@@ -13,7 +13,7 @@ import { revalidatePath } from "next/cache";
 import * as servicePostes from "@/lib/services/postes";
 import * as serviceBaremes from "@/lib/services/baremes";
 import * as servicePaie from "@/lib/services/paie-variable";
-import { TYPES_COMPOSANTE_VARIABLE } from "@/lib/referentiels";
+import { COMPOSANTES_PROPOSEES } from "@/lib/baremes";
 import { contexteCourant } from "@/lib/utilisateur-courant";
 import { appelerService, echecFormulaire, lireFormulaire } from "@/lib/actions-serveur";
 import type { ResultatAction } from "@/lib/validations";
@@ -88,7 +88,8 @@ export async function enregistrerBareme(posteId: string, donnees: FormData): Pro
   };
   const entree = {
     dateEffet: lire("dateEffet"),
-    composantes: TYPES_COMPOSANTE_VARIABLE.map(({ valeur: type }) => ({
+    // Lot B : seules les trois primes du Business Manager se saisissent.
+    composantes: COMPOSANTES_PROPOSEES.map((type) => ({
       type,
       active: lire(`${type}.active`) === "on",
       montant: lire(`${type}.montant`),
@@ -97,6 +98,8 @@ export async function enregistrerBareme(posteId: string, donnees: FormData): Pro
       joursAcquisition: lire(`${type}.joursAcquisition`),
       delaiMois: lire(`${type}.delaiMois`),
       seuilJours: lire(`${type}.seuilJours`),
+      moisAcquisition: lire(`${type}.moisAcquisition`),
+      pasConsultants: lire(`${type}.pasConsultants`),
       paliers: Array.from({ length: PALIERS_PROPOSES }, (_, n) => ({
         seuil: lire(`${type}.p${n}.seuil`) ?? "",
         montant: lire(`${type}.p${n}.montant`),

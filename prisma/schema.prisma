@@ -389,8 +389,8 @@ model Utilisateur {
   rythmesFixes             RythmeObjectif[]        @relation("RythmeFixePar")
   objectifsMensuelsFixes   ObjectifMensuel[]       @relation("ObjectifMensuelFixePar")
   chargesMensuellesSaisies ChargesMensuelles[]     @relation("ChargesMensuellesSaisiesPar")
-  postesChargesCrees      PosteCharge[]           @relation("PosteChargeCreePar")
-  montantsChargesSaisis   MontantCharge[]         @relation("MontantChargeSaisiPar")
+  postesChargesCrees       PosteCharge[]           @relation("PosteChargeCreePar")
+  montantsChargesSaisis    MontantCharge[]         @relation("MontantChargeSaisiPar")
   calendriersModifies      CalendrierAnnee[]       @relation("CalendrierModifiePar")
   modelesRgpdModifies      ModeleInformationRgpd[] @relation("ModeleRgpdModifiePar")
 
@@ -3784,6 +3784,10 @@ model BaremeComposante {
   /// Jours d'intercontrat cumulés dans le trimestre au-delà desquels la
   /// modulation s'applique.
   seuilJours       Int?
+  /// Lot B : la prime de D+ s'acquiert à cette durée de mission, en mois.
+  moisAcquisition  Int?
+  /// Lot B : l'écart entre deux paliers de consultants en mission.
+  pasConsultants   Int?
 
   paliers BaremePalier[]
 

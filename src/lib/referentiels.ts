@@ -2659,13 +2659,13 @@ export const TYPES_COMPOSANTE_VARIABLE = [
     valeur: "PRIME_DEMARRAGE",
     libelle: "Prime par démarrage (D+)",
     ton: "succes",
-    aide: "Versée au porteur du besoin quand la mission atteint le nombre de jours travaillés prévu. Mission arrêtée avant, ou période d'essai rompue : pas de prime.",
+    aide: "Versée au porteur du besoin quand la mission atteint sa durée (trois mois), payée le mois qui suit la fin de ce trimestre. Mission arrêtée avant : pas de prime.",
   },
   {
     valeur: "PRIME_OUVERTURE",
     libelle: "Prime d'ouverture de compte",
     ton: "succes",
-    aide: "Premier D+ sur un compte qui n'a jamais été client (un compte « déjà client avant le CRM » n'ouvre rien). Acquise en même temps que la prime du D+.",
+    aide: "Une fois par compte et pour toujours, au porteur du PREMIER D+ du compte, si cette première mission atteint sa durée. Un compte « déjà client avant le CRM » n'ouvre rien. Acquise et payée en même temps que la prime du D+.",
   },
   {
     valeur: "PRIME_CONFIRMATION",
@@ -2708,6 +2708,13 @@ export const TYPES_COMPOSANTE_VARIABLE = [
     libelle: "Modulation par l'intercontrat",
     ton: "attention",
     aide: "Au-delà d'un nombre de jours d'intercontrat cumulés dans le trimestre (imputés au porteur de la dernière mission), le bonus trimestriel est réduit d'un pourcentage, jamais sous zéro. Les primes de D+ ne sont jamais touchées.",
+  },
+  {
+    // Lot B (décision de Louis du 08/12/2026).
+    valeur: "PALIER_CONSULTANTS",
+    libelle: "Palier de consultants en mission",
+    ton: "succes",
+    aide: "Chaque fois que le nombre de consultants en mission EN MÊME TEMPS sur le périmètre atteint 5, 10, 15, 20… pour la PREMIÈRE fois. Payée le mois qui suit la fin du trimestre où le palier est atteint.",
   },
 ] as const satisfies readonly EntreeReferentiel<string>[];
 

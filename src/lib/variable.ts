@@ -315,7 +315,12 @@ export type LigneVariable = {
   /** Ce que dit la ligne en plus de son montant (« 3 D+ acquis · palier 2 »). */
   detail?: string | null;
   /** Bonus : ce que la ligne vaudrait si tous les D+ en attente étaient acquis. */
-  potentielCentimes?: number | null;
+  potentielCentimes?: number | null;  /**
+   * Lot B : le mois de paie d'une prime acquise — le mois qui suit la fin du
+   * trimestre d'acquisition. Absent, la prime se paie dès son mois
+   * d'acquisition (règle d'avant, gardée pour les anciens barèmes).
+   */
+  payableLe?: Mois | null;
 };
 
 /**
@@ -376,14 +381,34 @@ export function primesDeDemarrage(p: {
     const bareme = posteId ? baremeEnVigueur(p.baremes.get(posteId) ?? [], jourDPlus) : null;
 
     const demarrage = composanteActive(bareme, "PRIME_DEMARRAGE");
-    const seuilJours = demarrage?.joursAcquisition ?? JOURS_ACQUISITION_PAR_DEFAUT;
-    const etat = etatDuDemarrage({
-      mission,
-      jours: p.joursParMission.get(mission.id) ?? [],
-      seuilJours,
-      calendrier: p.calendrier,
-      aujourdhui: p.aujourdhui,
-    });
+    const ouverture = composanteActive(bareme, "PRIME_OUVERTURE");
+    // Lot B : un barème qui dit une durée en MOIS suit la règle des trois mois
+    // (acquise au jour anniversaire, payée le mois qui suit la fin du
+    // trimestre) ; un ancien barème garde ses jours travaillés.
+    const moisAcquisition = demarrage?.moisAcquisition ?? ouverture?.moisAcquisition ?? null;
+    let payableLe: Mois | null = null;
+    let detail: string | null = null;
+    let etat: EtatDemarrage;
+    if (moisAcquisition !== null) {
+      const parDuree = etatApresDuree({ mission, moisAcquisition, aujourdhui: p.aujourdhui });
+      etat = parDuree;
+      if (mission.motifFin === "RUPTURE_PERIODE_ESSAI") {
+        etat = { ...parDuree, statut: "PERDUE", acquisLe: null, prevueLe: null, motif: "Période d'essai rompue" };
+      } else if (parDuree.statut === "ACQUISE" && parDuree.acquisLeJour) {
+        payableLe = moisDePaiement(parDuree.acquisLeJour);
+        detail = `${moisAcquisition} mois le ${jourLisible(parDuree.acquisLeJour)} · payée avec la paie de ${moisLisible(payableLe)}`;
+      } else if (parDuree.statut === "EN_ATTENTE" && parDuree.prevueLe) {
+        detail = `${moisAcquisition} mois le ${jourLisible(parDuree.prevueLe)} · payée avec la paie de ${moisLisible(moisDePaiement(parDuree.prevueLe))}`;
+      }
+    } else {
+      etat = etatDuDemarrage({
+        mission,
+        jours: p.joursParMission.get(mission.id) ?? [],
+        seuilJours: demarrage?.joursAcquisition ?? JOURS_ACQUISITION_PAR_DEFAUT,
+        calendrier: p.calendrier,
+        aujourdhui: p.aujourdhui,
+      });
+    }
     etats.set(mission.id, { ...etat, personneId, jourDPlus, posteId });
 
     const ligne = (type: TypeComposanteVariable, prefixe: string, montantCentimes: number): LigneVariable => ({
@@ -401,13 +426,13 @@ export function primesDeDemarrage(p: {
       acquisLe: etat.acquisLe,
       prevueLe: etat.prevueLe,
       cumulCentiemes: etat.cumulCentiemes,
-      seuilJours: etat.seuilJours,
+      seuilJours: moisAcquisition !== null ? null : etat.seuilJours,
       motif: etat.motif,
+      ...(moisAcquisition !== null ? { payableLe, detail, cumulCentiemes: null } : {}),
     });
 
     if (demarrage) lignes.push(ligne("PRIME_DEMARRAGE", "DPLUS", demarrage.montantCentimes ?? 0));
 
-    const ouverture = composanteActive(bareme, "PRIME_OUVERTURE");
     if (ouverture && mission.ouvreLeCompte && !mission.compteDejaClientAvantCrm) {
       lignes.push(ligne("PRIME_OUVERTURE", "OUVERTURE", ouverture.montantCentimes ?? 0));
     }
@@ -421,6 +446,180 @@ export function primesDeDemarrage(p: {
     }
   }
   return { lignes, etats };
+}
+
+// -----------------------------------------------------------------------------
+//  Lot B — le variable du Business Manager (décisions de Louis du 08/12/2026)
+// -----------------------------------------------------------------------------
+
+/** « AAAA-MM-JJ » + n mois, même jour (le 31 janvier + 1 mois = le 3 mars, comme `setMonth`). */
+export function jourPlusMois(jour: string, mois: number): string {
+  const date = new Date(`${jour}T12:00:00`);
+  date.setMonth(date.getMonth() + mois);
+  return cleJour(date);
+}
+
+/**
+ * LE MOIS DE PAIE D'UNE PRIME ACQUISE LE `jour` : le mois qui suit la fin du
+ * trimestre où elle est acquise. Exemple de Louis : un D+ le 1er mars atteint
+ * trois mois le 1er juin (2e trimestre) ; le trimestre se clôt le 30 juin, la
+ * prime part avec la paie de juillet.
+ */
+export function moisDePaiement(jour: string): Mois {
+  const annee = Number(jour.slice(0, 4));
+  const mois = Number(jour.slice(5, 7));
+  const finDeTrimestre = Math.ceil(mois / 3) * 3;
+  const suivant = finDeTrimestre + 1;
+  return suivant > 12 ? `${annee + 1}-01` : `${annee}-${String(suivant).padStart(2, "0")}`;
+}
+
+/**
+ * Où en est un D+ quand la prime s'acquiert à une DURÉE de mission (lot B) :
+ * acquise le jour où la mission atteint `moisAcquisition` mois, si elle n'a
+ * pas pris fin avant ; perdue si elle s'arrête avant ; sinon en attente, avec
+ * la date d'acquisition — certaine, pas estimée : elle ne dépend que du
+ * calendrier.
+ */
+export function etatApresDuree(p: {
+  mission: MissionDuVariable;
+  moisAcquisition: number;
+  aujourdhui: string;
+}): EtatDemarrage & { acquisLeJour: string | null } {
+  const base = { seuilJours: 0, cumulCentiemes: 0, acquisLe: null, prevueLe: null, acquisLeJour: null } as const;
+  if (p.mission.statut === "ANNULEE_AVANT_DEMARRAGE" || !p.mission.demarrageReelLe) {
+    return { ...base, statut: "PERDUE", motif: "Mission annulée" };
+  }
+  const echeance = jourPlusMois(cleJour(p.mission.demarrageReelLe), p.moisAcquisition);
+  // La mission doit être en cours LE JOUR de l'échéance : finie la veille, elle
+  // n'a pas duré trois mois.
+  if (p.mission.finReelleLe && cleJour(p.mission.finReelleLe) < echeance) {
+    return { ...base, statut: "PERDUE", motif: `Mission arrêtée avant ${p.moisAcquisition} mois` };
+  }
+  if (echeance <= p.aujourdhui) {
+    return { ...base, statut: "ACQUISE", acquisLe: echeance.slice(0, 7) as Mois, acquisLeJour: echeance, motif: null };
+  }
+  return { ...base, statut: "EN_ATTENTE", prevueLe: echeance, motif: null };
+}
+
+/**
+ * LES PALIERS DE CONSULTANTS EN MISSION (lot B) : le jour où le nombre de
+ * consultants SIMULTANÉMENT en mission sur un périmètre atteint chaque
+ * multiple de `pas` POUR LA PREMIÈRE FOIS. Un consultant compte une fois, même
+ * s'il a deux missions qui se chevauchent. Rend les seuils atteints et leur
+ * premier jour, jusqu'à `aujourdhui`.
+ */
+export function premiersPaliers(p: {
+  missions: readonly { candidatId: string; debut: string; fin: string | null }[];
+  pas: number;
+  aujourdhui: string;
+}): { seuil: number; jour: string; nombre: number }[] {
+  if (p.pas <= 0) return [];
+  // Les périodes de chaque consultant, fusionnées.
+  const parConsultant = new Map<string, { debut: string; fin: string }[]>();
+  for (const mission of p.missions) {
+    if (mission.debut > p.aujourdhui) continue;
+    const fin = mission.fin === null || mission.fin > p.aujourdhui ? p.aujourdhui : mission.fin;
+    if (fin < mission.debut) continue;
+    parConsultant.set(mission.candidatId, [...(parConsultant.get(mission.candidatId) ?? []), { debut: mission.debut, fin }]);
+  }
+  const evenements: { jour: string; delta: number }[] = [];
+  for (const periodes of parConsultant.values()) {
+    periodes.sort((a, b) => a.debut.localeCompare(b.debut));
+    let courante: { debut: string; fin: string } | null = null;
+    const fusionnees: { debut: string; fin: string }[] = [];
+    for (const periode of periodes) {
+      if (courante && periode.debut <= lendemain(courante.fin)) {
+        if (periode.fin > courante.fin) courante.fin = periode.fin;
+      } else {
+        if (courante) fusionnees.push(courante);
+        courante = { ...periode };
+      }
+    }
+    if (courante) fusionnees.push(courante);
+    for (const periode of fusionnees) {
+      evenements.push({ jour: periode.debut, delta: 1 });
+      evenements.push({ jour: lendemain(periode.fin), delta: -1 });
+    }
+  }
+  // Le même jour, les sorties d'abord : un consultant qui part la veille
+  // d'une arrivée n'est pas « simultané » avec elle.
+  evenements.sort((a, b) => a.jour.localeCompare(b.jour) || a.delta - b.delta);
+  const atteints: { seuil: number; jour: string; nombre: number }[] = [];
+  let nombre = 0;
+  let prochain = p.pas;
+  let i = 0;
+  while (i < evenements.length) {
+    const jour = evenements[i].jour;
+    while (i < evenements.length && evenements[i].jour === jour) {
+      nombre += evenements[i].delta;
+      i += 1;
+    }
+    while (nombre >= prochain && jour <= p.aujourdhui) {
+      atteints.push({ seuil: prochain, jour, nombre });
+      prochain += p.pas;
+    }
+  }
+  return atteints;
+}
+
+/**
+ * LES LIGNES DES PALIERS DE CONSULTANTS (lot B) : une prime par palier
+ * atteint pour la première fois, si le barème du poste de la personne, CE
+ * JOUR-LÀ, porte la composante active. Un palier atteint avant le barème ne
+ * paie rien et ne se rejoue pas : le suivant reste le prochain multiple.
+ */
+export function lignesDePaliers(p: {
+  personneId: string;
+  missions: readonly { candidatId: string; debut: string; fin: string | null }[];
+  affectations: readonly AffectationPoste[];
+  baremes: ReadonlyMap<string, readonly BaremeLu[]>;
+  aujourdhui: string;
+}): LigneVariable[] {
+  const posteDuJour = posteEnVigueur(p.affectations, p.aujourdhui);
+  const baremeDuJour = posteDuJour ? baremeEnVigueur(p.baremes.get(posteDuJour) ?? [], p.aujourdhui) : null;
+  const pas = composanteActive(baremeDuJour, "PALIER_CONSULTANTS")?.pasConsultants ?? null;
+  if (!pas) return [];
+  const lignes: LigneVariable[] = [];
+  for (const palier of premiersPaliers({ missions: p.missions, pas, aujourdhui: p.aujourdhui })) {
+    const posteId = posteEnVigueur(p.affectations, palier.jour);
+    const bareme = posteId ? baremeEnVigueur(p.baremes.get(posteId) ?? [], palier.jour) : null;
+    const composante = composanteActive(bareme, "PALIER_CONSULTANTS");
+    if (!composante) continue;
+    const payableLe = moisDePaiement(palier.jour);
+    lignes.push({
+      cle: `PALIER:${p.personneId}:${palier.seuil}`,
+      personneId: p.personneId,
+      type: "PALIER_CONSULTANTS",
+      evenementLe: palier.jour,
+      missionId: null,
+      compteId: null,
+      candidatId: null,
+      posteId,
+      baremeId: bareme?.id ?? null,
+      montantCentimes: composante.montantCentimes ?? 0,
+      statut: "ACQUISE",
+      acquisLe: palier.jour.slice(0, 7) as Mois,
+      prevueLe: null,
+      cumulCentiemes: null,
+      seuilJours: null,
+      motif: null,
+      detail: `${palier.seuil} consultants en mission le ${jourLisible(palier.jour)} · payée avec la paie de ${moisLisible(payableLe)}`,
+      payableLe,
+    });
+  }
+  return lignes;
+}
+
+const NOMS_DES_MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+
+/** « juillet 2026 ». */
+export function moisLisible(mois: Mois): string {
+  return `${NOMS_DES_MOIS[Number(mois.slice(5, 7)) - 1]} ${mois.slice(0, 4)}`;
+}
+
+/** « 01/06/2026 ». */
+function jourLisible(jour: string): string {
+  return `${jour.slice(8, 10)}/${jour.slice(5, 7)}/${jour.slice(0, 4)}`;
 }
 
 // -----------------------------------------------------------------------------

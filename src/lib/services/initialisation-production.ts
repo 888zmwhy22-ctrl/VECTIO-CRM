@@ -48,7 +48,9 @@ export type ControleDeDepart = {
 const SOCIETES_DE_DEPART = ["groupe", "mistral", "consulting"];
 
 /** Les postes posés par la migration du lot « Variable », tels que le code les connaît. */
-const POSTES_DE_DEPART = POSTES_INITIAUX.map((poste) => poste.code);
+// Lot B : seul le Business Manager a un variable ; les autres postes sont
+// archivés par la migration `variable_business_manager`.
+const POSTES_DE_DEPART = POSTES_INITIAUX.map((poste) => poste.code).filter((code) => code === "BUSINESS_MANAGER");
 
 function manquants(attendus: readonly string[], trouves: readonly string[]): string[] {
   return attendus.filter((code) => !trouves.includes(code));

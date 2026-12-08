@@ -182,11 +182,11 @@ function Cartes({ v }: { v: VariableAffiche }) {
   const { cartes } = v;
   return (
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      <Carte1 titre={`Acquis en ${v.annee}`} valeur={euros(cartes.acquisCentimes)} detail="Gagné : les jours sont travaillés, le trimestre est clos." />
+      <Carte1 titre={`Acquis en ${v.annee}`} valeur={euros(cartes.acquisCentimes)} detail="Gagné : la mission a atteint ses trois mois, ou le palier est franchi. Payé le mois qui suit le trimestre." />
       <Carte1
         titre="En attente"
         valeur={euros(cartes.enAttenteCentimes)}
-        detail={`${cartes.demarragesVersLeSeuil} D+ en route vers leurs jours travaillés`}
+        detail={`${cartes.demarragesVersLeSeuil} D+ en route vers leurs trois mois`}
       />
       <Carte1
         titre="Ton prochain démarrage"
@@ -228,7 +228,7 @@ function Graphique({ v }: { v: VariableAffiche }) {
     <Carte>
       <EnTeteCarte
         titre="Mes primes dans le temps"
-        sousTitre="Par mois d'acquisition. Le prévu est estimé : il n'est acquis qu'une fois les jours travaillés."
+        sousTitre="Par mois d'acquisition. Le prévu n'est acquis qu'une fois la mission arrivée à ses trois mois."
         action={
           <div className="flex items-center gap-3 text-xs text-texte-doux">
             <span className="flex items-center gap-1.5">

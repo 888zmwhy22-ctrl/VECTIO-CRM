@@ -16,7 +16,15 @@ import { useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Bouton, Carte, Champ, EnTeteCarte } from "@/components/ui/primitives";
 import { ChampFormulaire } from "@/components/ui/champ-formulaire";
-import { CHAMPS_DU_TYPE, JOURS_ACQUISITION_PAR_DEFAUT, DELAI_CONFIRMATION_PAR_DEFAUT, type BaremeLu } from "@/lib/baremes";
+import {
+  CHAMPS_DU_TYPE,
+  COMPOSANTES_PROPOSEES,
+  JOURS_ACQUISITION_PAR_DEFAUT,
+  DELAI_CONFIRMATION_PAR_DEFAUT,
+  MOIS_ACQUISITION_PAR_DEFAUT,
+  PAS_CONSULTANTS_PAR_DEFAUT,
+  type BaremeLu,
+} from "@/lib/baremes";
 import { TYPES_COMPOSANTE_VARIABLE } from "@/lib/referentiels";
 import { enregistrerBareme } from "@/app/administration/variables/actions";
 
@@ -88,7 +96,8 @@ export function FormulaireBareme({
         </div>
       </Carte>
 
-      {TYPES_COMPOSANTE_VARIABLE.map((entree) => {
+      {/* Lot B : seules les trois primes du Business Manager se règlent. */}
+      {TYPES_COMPOSANTE_VARIABLE.filter((entree) => COMPOSANTES_PROPOSEES.includes(entree.valeur)).map((entree) => {
         const type = entree.valeur;
         const champs = CHAMPS_DU_TYPE[type];
         const existante = depart?.composantes.find((composante) => composante.type === type);
@@ -115,13 +124,35 @@ export function FormulaireBareme({
                   <Champ id={`${type}.montant`} name={`${type}.montant`} inputMode="decimal" defaultValue={enEuros(existante?.montantCentimes)} className="w-40" />
                 </ChampFormulaire>
               ) : null}
-              {champs.jours ? (
+              {champs.jours && !champs.mois ? (
                 <ChampFormulaire id={`${type}.joursAcquisition`} libelle="Jours travaillés pour l'acquérir">
                   <Champ
                     id={`${type}.joursAcquisition`}
                     name={`${type}.joursAcquisition`}
                     inputMode="numeric"
                     defaultValue={existante?.joursAcquisition ?? JOURS_ACQUISITION_PAR_DEFAUT}
+                    className="w-40"
+                  />
+                </ChampFormulaire>
+              ) : null}
+              {champs.mois ? (
+                <ChampFormulaire id={`${type}.moisAcquisition`} libelle="Durée de mission pour l'acquérir (mois)">
+                  <Champ
+                    id={`${type}.moisAcquisition`}
+                    name={`${type}.moisAcquisition`}
+                    inputMode="numeric"
+                    defaultValue={existante?.moisAcquisition ?? MOIS_ACQUISITION_PAR_DEFAUT}
+                    className="w-40"
+                  />
+                </ChampFormulaire>
+              ) : null}
+              {champs.pas ? (
+                <ChampFormulaire id={`${type}.pasConsultants`} libelle="Écart entre deux paliers (consultants)">
+                  <Champ
+                    id={`${type}.pasConsultants`}
+                    name={`${type}.pasConsultants`}
+                    inputMode="numeric"
+                    defaultValue={existante?.pasConsultants ?? PAS_CONSULTANTS_PAR_DEFAUT}
                     className="w-40"
                   />
                 </ChampFormulaire>

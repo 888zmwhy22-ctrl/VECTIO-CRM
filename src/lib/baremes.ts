@@ -29,6 +29,13 @@ export type ComposanteLue = {
   joursAcquisition: number | null;
   delaiMois: number | null;
   seuilJours: number | null;
+  /**
+   * Lot B : la prime de D+ s'acquiert quand la mission atteint cette DURÉE,
+   * en mois. Vide sur un barème d'avant : on reste aux jours travaillés.
+   */
+  moisAcquisition?: number | null;
+  /** Lot B : l'écart entre deux paliers de consultants (5 → 5, 10, 15…). */
+  pasConsultants?: number | null;
   paliers: PalierLu[];
 };
 
@@ -42,9 +49,19 @@ export const DELAI_CONFIRMATION_PAR_DEFAUT = 12;
 /** Ce que chaque type lit. Le reste du formulaire est masqué, le reste de la ligne vide. */
 export const CHAMPS_DU_TYPE: Record<
   TypeComposanteVariable,
-  { montant?: true; taux?: true; seuil?: true; jours?: true; delai?: true; seuilJours?: true; paliers?: "NOMBRE" | "ATTEINTE" }
+  {
+    montant?: true;
+    taux?: true;
+    seuil?: true;
+    jours?: true;
+    mois?: true;
+    pas?: true;
+    delai?: true;
+    seuilJours?: true;
+    paliers?: "NOMBRE" | "ATTEINTE";
+  }
 > = {
-  PRIME_DEMARRAGE: { montant: true, jours: true },
+  PRIME_DEMARRAGE: { montant: true, mois: true, jours: true },
   PRIME_OUVERTURE: { montant: true },
   PRIME_CONFIRMATION: { montant: true, delai: true },
   BONUS_TRIMESTRIEL: { paliers: "NOMBRE" },
@@ -53,7 +70,20 @@ export const CHAMPS_DU_TYPE: Record<
   CROISSANCE_FINANCIERE: { paliers: "ATTEINTE" },
   TAUX_MARGE_MINIMAL: { taux: true },
   MODULATION_INTERCONTRAT: { seuilJours: true, taux: true },
+  PALIER_CONSULTANTS: { montant: true, pas: true },
 };
+
+/**
+ * LOT B — LES SEULES COMPOSANTES QUE L'ON COMPOSE ENCORE (décision de Louis
+ * du 08/12/2026) : le Business Manager touche une prime par D+, une prime
+ * d'ouverture de compte et une prime par palier de consultants. Les autres
+ * types restent au référentiel pour relire les barèmes d'avant et leur
+ * journal ; l'éditeur ne les propose plus.
+ */
+export const COMPOSANTES_PROPOSEES: readonly TypeComposanteVariable[] = ["PRIME_DEMARRAGE", "PRIME_OUVERTURE", "PALIER_CONSULTANTS"];
+
+export const MOIS_ACQUISITION_PAR_DEFAUT = 3;
+export const PAS_CONSULTANTS_PAR_DEFAUT = 5;
 
 /** Les composantes dont la période est le trimestre. */
 export const COMPOSANTES_TRIMESTRIELLES: readonly TypeComposanteVariable[] = [
@@ -161,11 +191,18 @@ export function decrireComposante(composante: ComposanteLue): string[] {
   switch (composante.type) {
     case "PRIME_DEMARRAGE":
       phrases.push(
-        `${euros(composante.montantCentimes ?? 0)} par D+, acquis à ${composante.joursAcquisition ?? JOURS_ACQUISITION_PAR_DEFAUT} jours travaillés.`,
+        composante.moisAcquisition
+          ? `${euros(composante.montantCentimes ?? 0)} par D+ dont la mission dure ${composante.moisAcquisition} mois, payé le mois qui suit la fin du trimestre où ils sont atteints.`
+          : `${euros(composante.montantCentimes ?? 0)} par D+, acquis à ${composante.joursAcquisition ?? JOURS_ACQUISITION_PAR_DEFAUT} jours travaillés.`,
       );
       break;
     case "PRIME_OUVERTURE":
-      phrases.push(`${euros(composante.montantCentimes ?? 0)} par compte ouvert.`);
+      phrases.push(`${euros(composante.montantCentimes ?? 0)} par compte ouvert, une fois pour toujours, si la première mission atteint sa durée.`);
+      break;
+    case "PALIER_CONSULTANTS":
+      phrases.push(
+        `${euros(composante.montantCentimes ?? 0)} chaque fois que ${composante.pasConsultants ?? PAS_CONSULTANTS_PAR_DEFAUT}, ${2 * (composante.pasConsultants ?? PAS_CONSULTANTS_PAR_DEFAUT)}, ${3 * (composante.pasConsultants ?? PAS_CONSULTANTS_PAR_DEFAUT)}… consultants sont en mission en même temps sur le périmètre, la première fois seulement.`,
+      );
       break;
     case "PRIME_CONFIRMATION":
       phrases.push(

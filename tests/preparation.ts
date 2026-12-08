@@ -156,6 +156,10 @@ beforeEach(async () => {
     db.parametresFinanciers.deleteMany(),
     db.lettreObjectifs.deleteMany(),
     db.poste.deleteMany({ where: { code: { notIn: POSTES_INITIAUX.map((poste) => poste.code) } } }),
+    // Lot B : la migration archive les postes autres que Business Manager. Le
+    // moteur du variable sait encore les lire (l'historique validé) : les
+    // tests le vérifient sur les cinq postes de départ, rendus actifs.
+    db.poste.updateMany({ where: { code: { in: POSTES_INITIAUX.map((poste) => poste.code) } }, data: { archiveLe: null } }),
     // Les utilisateurs avant les agences : un utilisateur pointe vers son
     // agence, et une agence vers son responsable. On coupe d'abord le lien
     // qui part des personnes.
