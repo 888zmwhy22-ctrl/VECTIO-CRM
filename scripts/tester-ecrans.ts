@@ -3812,6 +3812,8 @@ async function lesCelebrations(utilisateurs: Personne[]) {
   verifier("un Business Manager n'y entre pas", refuse.statut === 404, `Statut ${refuse.statut}.`);
   const inconnu = await ouvrir("/animations/son/inexistant", fondateur);
   verifier("un son inconnu est introuvable", inconnu.statut === 404, `Statut ${inconnu.statut}.`);
+}
+
 async function laSuppressionDefinitive(utilisateurs: Personne[]) {
   titre("49. Suppression définitive : le bouton, les blocages, « Voir les archivés », puis plus rien (lot J)");
   const fondateur = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
