@@ -181,6 +181,7 @@ export async function exigerDroitSurFiche(
   // Founders (`refusChangementDePorteur`).
   if (
     refus?.code === "PERIMETRE" &&
+    contexte.utilisateurId &&
     action === "modifier" &&
     objet === "CONTACT" &&
     fiche &&

@@ -23,6 +23,7 @@ import {
 import { nomComplet } from "@/lib/utils";
 import { lireContactAModifier } from "@/lib/services/contacts";
 import { contexteLecture } from "@/lib/utilisateur-courant";
+import { peutReattribuer } from "@/lib/services/droits";
 
 export const dynamic = "force-dynamic";
 
@@ -78,7 +79,7 @@ export default async function PageModifierContact({
           contact={contact}
           comptes={comptes}
           managersPossibles={managersPossibles}
-          utilisateurs={utilisateurs}
+          utilisateurs={peutReattribuer(await contexteLecture()) ? utilisateurs : null}
         />
 
         {/* Zone d'archivage, volontairement séparée du formulaire pour

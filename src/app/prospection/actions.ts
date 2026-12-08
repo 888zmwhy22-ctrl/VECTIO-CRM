@@ -70,3 +70,15 @@ export async function supprimerFiltre(id: string): Promise<ResultatAction> {
   revalidatePath("/prospection");
   return { succes: true };
 }
+
+/** « Prendre ce compte » (audit Business first) : un compte que personne ne suit passe à soi. */
+export async function prendreCompteLibre(compteId: string): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => serviceComptes.prendreCompte(compteId, await contexteCourant()),
+    "Le compte n'a pas pu être pris.",
+  );
+  if (!resultat.succes) return resultat;
+  revalidatePath("/prospection/appel");
+  revalidatePath(`/comptes/${compteId}`);
+  return { succes: true, id: compteId };
+}

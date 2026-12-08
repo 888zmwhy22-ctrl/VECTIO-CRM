@@ -260,7 +260,20 @@ export function filtreMissions(perimetre: Perimetre) {
  * mémoire : `ficheVisible`, OU le contact libre (`contactsLibres`).
  */
 export function filtreContacts(perimetre: Perimetre) {
-  return clauseFiche(perimetre, (ids) => ({ compteId: { in: ids } }), CLAUSE_CONTACT_LIBRE);
+  return clauseFiche(perimetre, (ids) => ({ compteId: { in: ids } }), ...libresSiConnecte(perimetre, CLAUSE_CONTACT_LIBRE));
+}
+
+/**
+ * Les fiches LIBRES ne s'ouvrent qu'à une personne CONNECTÉE : sans identité,
+ * le périmètre est vide et aucune affaire n'est visible (règle 17).
+ */
+function libresSiConnecte(perimetre: Perimetre, clause: object): object[] {
+  return !perimetre.total && perimetre.soi ? [clause] : [];
+}
+
+/** Vrai si ce périmètre est celui d'une personne connectée (les libres s'ouvrent). */
+export function estConnecte(perimetre: Perimetre): boolean {
+  return perimetre.total || !!perimetre.soi;
 }
 
 /**
@@ -280,8 +293,8 @@ export function filtreComptes(perimetre: Perimetre): { AND?: object[] } {
   if (perimetre.soi) branches.push({ proprietaireId: perimetre.soi });
   const partages = comptesPartages(perimetre);
   if (partages.length > 0) branches.push({ id: { in: partages } });
-  // 08/12/2026 : un compte LIBRE s'ouvre dans tout le groupe.
-  branches.push(CLAUSE_COMPTE_LIBRE);
+  // 08/12/2026 : un compte LIBRE s'ouvre dans tout le groupe, à qui est connecté.
+  branches.push(...libresSiConnecte(perimetre, CLAUSE_COMPTE_LIBRE));
   return { AND: [{ OR: branches }] };
 }
 
@@ -296,7 +309,7 @@ export function compteVisible(
   if (perimetre.total) return true;
   if (perimetre.soi && compte.proprietaireId === perimetre.soi) return true;
   if (societeVisible(perimetre, compte.entite)) return true;
-  if (compte.libre) return true;
+  if (compte.libre && perimetre.soi) return true;
   return comptesPartages(perimetre).includes(compte.id);
 }
 
@@ -310,7 +323,10 @@ export function compteVisible(
  */
 export function filtreComptesProspection(perimetre: Perimetre): { AND?: object[] } {
   if (perimetre.total) return {};
-  const branches: object[] = [{ AND: [clausePyramide(perimetre), clauseSociete(perimetre)] }, CLAUSE_COMPTE_LIBRE];
+  const branches: object[] = [
+    { AND: [clausePyramide(perimetre), clauseSociete(perimetre)] },
+    ...libresSiConnecte(perimetre, CLAUSE_COMPTE_LIBRE),
+  ];
   if (perimetre.soi) branches.push({ proprietaireId: perimetre.soi });
   const partages = comptesPartages(perimetre);
   if (partages.length > 0) branches.push({ id: { in: partages } });
@@ -323,7 +339,7 @@ export function compteDeProspection(
   compte: { id: string; entite: string; proprietaireId: string | null },
   libre: boolean,
 ): boolean {
-  if (perimetre.total || libre) return true;
+  if (perimetre.total || (libre && perimetre.soi)) return true;
   if (perimetre.soi && compte.proprietaireId === perimetre.soi) return true;
   if (estDansPerimetre(perimetre, compte.proprietaireId) && societeVisible(perimetre, compte.entite)) return true;
   return comptesPartages(perimetre).includes(compte.id);

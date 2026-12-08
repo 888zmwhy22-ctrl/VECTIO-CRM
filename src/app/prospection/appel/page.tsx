@@ -26,6 +26,8 @@ import { GestionListes } from "@/app/contacts/[id]/gestion-listes";
 import { db } from "@/lib/db";
 import { peutExporter } from "@/lib/services/exports";
 import { listerFiltresProspection } from "@/lib/services/filtres-prospection";
+import { ComptesAPrendre } from "./comptes-a-prendre";
+import { listerComptesAPrendre } from "@/lib/services/comptes";
 import { ContexteProspect } from "@/components/prospection/contexte-prospect";
 import { PourAccrocher } from "@/components/prospection/pour-accrocher";
 import { fonctionActive } from "@/lib/interrupteurs";
@@ -96,13 +98,16 @@ export default async function ModeAppelPage({ searchParams }: { searchParams: Pr
   await relireAvantAffichage(contexte, new Date());
 
   const modeAppelSeul = fonctionActive("MODE_APPEL_SEUL");
-  const [session, options, enregistres, listes, inconnus] = await Promise.all([
+  const [session, options, enregistres, listes, aPrendre, inconnus] = await Promise.all([
     lireSessionAppel(filtres, { debut: depuis, contactId: contactDemande }, contexte),
     modeAppelSeul ? lireOptionsFiltresProspection(contexte) : Promise.resolve(null),
     modeAppelSeul ? listerFiltresProspection(contexte) : Promise.resolve([]),
     modeAppelSeul
       ? db.liste.findMany({ orderBy: { nom: "asc" }, select: { id: true, nom: true, couleur: true } })
       : Promise.resolve([]),
+    // Audit Business first : les comptes que personne ne suit, à prendre
+    // (mis de côté le 08/12/2026 : l'interrupteur rend une liste vide).
+    listerComptesAPrendre(contexte),
     // Lot « Flunter » : les appels passés à des inconnus, à transformer en fiches.
     listerAppelsInconnus(contexte),
   ]);
@@ -248,6 +253,7 @@ export default async function ModeAppelPage({ searchParams }: { searchParams: Pr
               </Link>
             )}
           </Carte>
+          {aPrendre.total > 0 ? <ComptesAPrendre comptes={aPrendre.comptes} total={aPrendre.total} /> : null}
           {inconnus.succes && inconnus.donnees.total > 0 ? (
             <Link
               href="/utilisateur/connexions#appels-inconnus"

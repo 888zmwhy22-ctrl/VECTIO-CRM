@@ -3443,6 +3443,52 @@ async function quiVoitQuoi(utilisateurs: Personne[]) {
   }
 }
 
+/**
+ * 42. LES COMPTES NON ATTRIBUÉS (décision de Louis du 08/12/2026) : un
+ * Business Manager voit et appelle un compte que personne ne suit, de tout le
+ * groupe ; il ne voit jamais dans ses listes le compte d'un collègue, et
+ * « Comptes que personne ne suit » a disparu.
+ */
+async function lesComptesNonAttribues(utilisateurs: Personne[]) {
+  titre("42. Comptes non attribués : visibles et appelables par un BM, ceux d'un collègue non");
+  const bm = await unBusinessManagerSansEquipe(utilisateurs);
+  const collegue = utilisateurs.find((u) => u.habilitation === "MANAGER" && u.id !== bm?.id);
+  if (!bm || !collegue) {
+    verifier("deux Business Managers existent dans le jeu de démonstration", false);
+    return;
+  }
+  const societes = await db.utilisateurSociete.findMany({ orderBy: { societeCode: "asc" }, where: { utilisateurId: bm.id }, select: { societeCode: true } });
+  const societe = societes.map((s) => s.societeCode).find((c) => c !== "groupe") ?? "mistral";
+  const marque = `Libre${Date.now().toString(36)}`;
+  const libre = await db.compte.create({ data: { nom: `Prospect libre ${marque}`, entite: societe } });
+  const contactLibre = await db.contact.create({ data: { prenom: "Ninon", nom: marque, compteId: libre.id, entite: societe } });
+  const pris = await db.compte.create({ data: { nom: `Prospect suivi ${marque}`, entite: societe, proprietaireId: collegue.id } });
+  const contactPris = await db.contact.create({
+    data: { prenom: "Ninon", nom: `${marque}suivi`, compteId: pris.id, entite: societe, proprietaireId: collegue.id },
+  });
+  try {
+    const liste = (await ouvrir(`/comptes?q=${marque}`, bm, societe)).texte;
+    verifier("la liste des comptes du BM montre le compte non attribué", liste.includes(`Prospect libre ${marque}`));
+    verifier("et pas celui d'un collègue", !liste.includes(`Prospect suivi ${marque}`));
+    const depuis = encodeURIComponent(new Date().toISOString());
+    const appel = (await ouvrir(`/prospection/appel?statut=TOUS&porteur=libres&q=${marque}&depuis=${depuis}`, bm, societe)).texte;
+    verifier(
+      "le mode appel « Non attribués » lui propose le contact libre, et lui seul",
+      /Contact\s*1\s*sur\s*1/.test(appel),
+      "La session devrait compter un contact.",
+    );
+    verifier("« Comptes que personne ne suit » a disparu du mode appel", !appel.includes("Comptes que personne ne suit"));
+    const fiche = await ouvrir(`/contacts/${contactLibre.id}`, bm, societe);
+    verifier("la fiche du contact libre s'ouvre", fiche.statut === 200, `Statut ${fiche.statut}.`);
+    const autre = await ouvrir(`/contacts/${contactPris.id}`, bm, societe);
+    verifier("celle du contact d'un collègue reste introuvable", autre.statut === 404, `Statut ${autre.statut}.`);
+  } finally {
+    const maintenant = new Date();
+    await db.contact.updateMany({ where: { id: { in: [contactLibre.id, contactPris.id] } }, data: { archiveLe: maintenant } });
+    await db.compte.updateMany({ where: { id: { in: [libre.id, pris.id] } }, data: { archiveLe: maintenant } });
+  }
+}
+
 async function main() {
   // Le harnais crée des fiches et en archive : jamais sur la base réelle.
   await exigerBaseJetable("npm run test:ecrans");
@@ -3578,6 +3624,7 @@ async function main() {
     await claudeResteEteint(utilisateurs);
     await laConservationDesContacts(admin, sansDirection);
     await laCarteNExposePasUnCandidat(utilisateurs);
+    await lesComptesNonAttribues(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {

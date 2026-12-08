@@ -21,6 +21,7 @@ import {
   brutDe,
   FILTRES_PAR_DEFAUT,
   lireFiltresBase,
+  PORTEUR_NON_ATTRIBUES,
   versRequete,
   type FiltresBase,
 } from "@/lib/filtres-prospection";

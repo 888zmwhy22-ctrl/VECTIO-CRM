@@ -11,6 +11,7 @@ import { BoutonArchivage } from "@/components/archivage/bouton-archivage";
 import { formaterNombre } from "@/lib/utils";
 import { lireCompteAModifier } from "@/lib/services/comptes";
 import { contexteLecture } from "@/lib/utilisateur-courant";
+import { peutReattribuer } from "@/lib/services/droits";
 import {
   listerOptionsComptesParents,
   listerOptionsUtilisateurs,
@@ -64,7 +65,7 @@ export default async function PageModifierCompte({
           action={modifierCompte.bind(null, id)}
           compte={compte}
           comptesParents={comptesParents}
-          utilisateurs={utilisateurs}
+          utilisateurs={peutReattribuer(await contexteLecture()) ? utilisateurs : null}
         />
 
         {/* Zone d'archivage, volontairement séparée du formulaire. */}

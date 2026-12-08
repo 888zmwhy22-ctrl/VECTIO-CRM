@@ -44,6 +44,7 @@ import {
 import { finQuiFaitFoi, STATUTS_MISSION_ACTIFS } from "@/lib/missions";
 import {
   compteDeProspection,
+  estConnecte,
   ficheVisible,
   filtreComptes,
   filtreContacts,
@@ -414,7 +415,7 @@ export async function selectionnerProspects(
   // `filtreContactsProspection`.
   const libres = await comptesLibres(db, retenues.map((ligne) => ligne.compteId));
   for (const ligne of retenues) {
-    const libre = !!ligne.compteId && libres.has(ligne.compteId);
+    const libre = estConnecte(perimetre) && !!ligne.compteId && libres.has(ligne.compteId);
     const contactVu = ficheVisible(perimetre, ligne) || (libre && !ligne.proprietaireId);
     const compteVu = !ligne.compte || compteDeProspection(perimetre, ligne.compte, libre);
     if (contactVu && compteVu) visibles.push(ligne);

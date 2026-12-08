@@ -204,7 +204,7 @@ export async function exigerAccesAuCompte(
   // Un compte LIBRE se travaille dans tout le groupe (08/12/2026) : on y
   // consigne un appel, une relance, un besoin, un nouveau contact — sans qu'il
   // change de porteur.
-  if ((await comptesLibres(db, [compte.id])).has(compte.id)) return null;
+  if (contexte.utilisateurId && (await comptesLibres(db, [compte.id])).has(compte.id)) return null;
 
   const ailleurs = await decrireCompteAilleurs(compte.id);
   const lectureSeule = comptesPartages(p).includes(compte.id);

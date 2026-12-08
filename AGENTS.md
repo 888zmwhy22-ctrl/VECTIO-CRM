@@ -447,6 +447,20 @@ décision, pas paraphraser le *quoi* du code.
       Les CONTACTS, eux, suivent le périmètre ET la société
       (`listerContacts`, `lireFicheContact`, et les contacts de
       `lireFicheCompte`, annoncés en nombre comme les besoins).
+    - **LES COMPTES NON ATTRIBUÉS SONT À TOUS, CEUX D'UN COLLÈGUE À LUI**
+      (décision de Louis du 08/12/2026). Un compte LIBRE — sans porteur, non
+      archivé, pas client (`CLAUSE_COMPTE_LIBRE`, `src/lib/prospection.ts`) —
+      et ses contacts sans porteur (`CLAUSE_CONTACT_LIBRE`) se voient, s'ouvrent
+      et s'appellent depuis TOUT le groupe, par toute personne CONNECTÉE
+      (`estConnecte`). Les LISTES (Comptes & contacts, Mode appel) ne montrent
+      que ses comptes, sa descendance, ses accès partagés et les libres
+      (`filtreComptesProspection`, `filtreContactsProspection` et son jumeau en
+      mémoire `compteDeProspection`) : jamais le compte d'un collègue ni un
+      client d'un autre. La FICHE d'un compte reste lisible dans sa société
+      (elle dit qui le suit). Appeler, consigner, créer un contact ou un besoin
+      sur un compte libre N'ATTRIBUE RIEN. Le Mode appel offre « Suivis par :
+      Non attribués » (`PORTEUR_NON_ATTRIBUES`). L'anti-double-appel et
+      l'opposition ne changent pas (règles 4 et 54).
     - **LE VIVIER EST ENTRE LES DEUX** : une personne DISPONIBLE est visible de
       tous, une personne EN MISSION ne l'est que dans le périmètre de sa
       mission, et une mission terminée la rend au vivier. La règle s'écrit
@@ -1150,8 +1164,18 @@ décision, pas paraphraser le *quoi* du code.
       conséquence, pas une décision de répartition. Un ingénieur d'affaires
       qui gagne un client doit le recevoir sans porter la permission de
       répartir.
-    - **UN COMPTE QUE PERSONNE NE SUIT SE PREND D'UN CLIC** (audit Business
-      first, décision 4 de Louis, interrupteur `COMPTES_A_PRENDRE`) : sans
+    - **SEULS LES FOUNDERS ATTRIBUENT** (décision de Louis du 08/12/2026) :
+      changer le porteur d'un compte OU d'un contact, à la création comme à la
+      modification, demande `REPARTIR_SES_COMPTES` (`refusChangementDePorteur`,
+      `droits.ts`) — d'un clic depuis la fiche (« Attribuer »), en masse depuis
+      la liste. Le champ « Propriétaire » n'est montré qu'à qui le peut
+      (`peutReattribuer`). Un compte créé par un BM reste à son nom ; un
+      Founder le réattribue.
+    - **« COMPTES À PRENDRE » EST MIS DE CÔTÉ** (08/12/2026) : interrupteur
+      `COMPTES_A_PRENDRE` marqué `misDeCote`, donc ÉTEINT PARTOUT, poste
+      compris (`interrupteurAllume`). Le code reste, pour mémoire :
+      ~~UN COMPTE QUE PERSONNE NE SUIT SE PREND D'UN CLIC~~ (audit Business
+      first, décision 4 de Louis) : sans
       porteur, d'une de SES sociétés, pas client (`comptesFermesAuDemarchage`),
       aucun contact porté par un actif ni réservé (règle 54) — conditions
       écrites une fois (`raisonDeNePasPrendre`, `comptes.ts`). Le Mode appel

@@ -103,7 +103,8 @@ export function FormulaireCompte({
   ) => Promise<ResultatAction>;
   compte?: CompteModifiable;
   comptesParents: OptionSimple[];
-  utilisateurs: OptionSimple[];
+  /** `null` : qui suit la fiche ne se choisit pas ici (seuls les Founders attribuent). */
+  utilisateurs: OptionSimple[] | null;
 }) {
   const router = useRouter();
   const [etat, envoyer] = useActionState(action, null);
@@ -347,6 +348,7 @@ export function FormulaireCompte({
             />
           </ChampFormulaire>
 
+          {utilisateurs ? (
           <ChampFormulaire
             id="proprietaireId"
             libelle="Propriétaire"
@@ -363,6 +365,7 @@ export function FormulaireCompte({
               libelleVide={compte ? "Non attribué" : "Vous-même (par défaut)"}
             />
           </ChampFormulaire>
+          ) : null}
 
           <ChampFormulaire
             id="notes"

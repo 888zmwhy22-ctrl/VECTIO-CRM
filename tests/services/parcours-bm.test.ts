@@ -3,14 +3,18 @@
  *  Audit « Business first » — les frictions du parcours BM
  * =============================================================================
  *  Le statut du contrat demandé au D+ quand rien ne le dit ; un modèle
- *  manquant qui nomme qui peut le déposer ; un compte que personne ne suit,
- *  pris d'un clic par un BM de sa société.
+ *  manquant qui nomme qui peut le déposer ; les comptes libres, que chacun
+ *  voit et appelle sans les prendre (décision du 08/12/2026).
  * =============================================================================
  */
 
 import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
+import * as appels from "@/lib/services/appels";
 import * as comptes from "@/lib/services/comptes";
+import * as contacts from "@/lib/services/contacts";
+import * as prospection from "@/lib/services/prospection";
+import { FILTRES_PAR_DEFAUT, PORTEUR_NON_ATTRIBUES } from "@/lib/filtres-prospection";
 import * as demarrage from "@/lib/services/demarrage";
 import { apercevoirGeneration, genererDocumentMission } from "@/lib/services/documents-mission";
 import * as positionnements from "@/lib/services/positionnements";
@@ -136,7 +140,99 @@ describe("un modèle manquant nomme qui peut le déposer", () => {
   });
 });
 
-describe("un compte que personne ne suit se prend d'un clic", () => {
+describe("les comptes libres : chacun les voit et les appelle, personne ne les prend (08/12/2026)", () => {
+  const filtres = (porteurId: string | null = null) => ({ ...FILTRES_PAR_DEFAUT, porteurId });
+
+  it("un BM voit ses comptes et les comptes libres de tout le groupe, jamais ceux d'un collègue ni un client", async () => {
+    const code = await societe();
+    const autre = await societe();
+    const nina = await bmDe(code);
+    const hugo = await bmDe(code, "Hugo");
+
+    const libreAilleurs = await db.compte.update({ where: { id: (await creerCompte(`Libre ${unique()}`)).id }, data: { entite: autre } });
+    const contactLibre = await creerContact({ compteId: libreAilleurs.id, proprietaireId: null, email: `l-${unique()}@libre.fr` });
+    const client = await db.compte.update({
+      where: { id: (await creerCompte(`Client ${unique()}`)).id },
+      data: { entite: code, dejaClientAvantCrm: true },
+    });
+    const contactClient = await creerContact({ compteId: client.id, proprietaireId: null, email: `c-${unique()}@client.fr` });
+    const deHugo = await db.compte.update({ where: { id: (await creerCompte(`Hugo ${unique()}`)).id }, data: { entite: code, proprietaireId: hugo.id } });
+    // Même un contact de Nina, chez un compte attribué à Hugo, sort de sa prospection.
+    const chezHugo = await creerContact({ compteId: deHugo.id, proprietaireId: nina.id, email: `h-${unique()}@hugo.fr` });
+    const aNina = await db.compte.update({ where: { id: (await creerCompte(`Nina ${unique()}`)).id }, data: { entite: code, proprietaireId: nina.id } });
+
+    const ids = (await comptes.listerComptes({ page: 1 } as never, ctx(nina, code))).lignes.map((compte) => compte.id);
+    expect(ids).toContain(libreAilleurs.id);
+    expect(ids).toContain(aNina.id);
+    expect(ids).not.toContain(deHugo.id);
+    expect(ids).not.toContain(client.id);
+
+    const contactsVus = (await contacts.listerContacts({ page: 1 } as never, ctx(nina, code))).lignes.map((contact) => contact.id);
+    expect(contactsVus).toContain(contactLibre.id);
+    expect(contactsVus).not.toContain(contactClient.id);
+    expect(contactsVus).not.toContain(chezHugo.id);
+
+    const selection = await prospection.selectionnerProspects(filtres(), ctx(nina, code));
+    expect(selection.ordre).toContain(contactLibre.id);
+    expect(selection.ordre).not.toContain(chezHugo.id);
+    expect(selection.ordre).not.toContain(contactClient.id);
+    // « Non attribués » : seulement les libres.
+    const libres = await prospection.selectionnerProspects(filtres(PORTEUR_NON_ATTRIBUES), ctx(nina, code));
+    expect(libres.ordre).toContain(contactLibre.id);
+
+    // La fiche d'un contact libre s'ouvre ; celle du contact client, non.
+    expect((await contacts.lireFicheContact(contactLibre.id, {}, ctx(nina, code))).succes).toBe(true);
+    expect((await contacts.lireFicheContact(contactClient.id, {}, ctx(nina, code))).succes).toBe(false);
+  });
+
+  it("appeler un contact libre le consigne sans rien attribuer", async () => {
+    const code = await societe();
+    const nina = await bmDe(code);
+    const libre = await db.compte.update({ where: { id: (await creerCompte(`Libre ${unique()}`)).id }, data: { entite: await societe() } });
+    const contact = await creerContact({ compteId: libre.id, proprietaireId: null, email: `a-${unique()}@libre.fr` });
+
+    attendreReussite(await appels.enregistrerResultatAppel({ contactId: contact.id, issue: "NRP" }, ctx(nina, code)));
+    expect(await db.activite.count({ where: { contactId: contact.id, auteurId: nina.id, type: "APPEL" } })).toBe(1);
+    expect((await db.contact.findUniqueOrThrow({ where: { id: contact.id } })).proprietaireId).toBeNull();
+    expect((await db.compte.findUniqueOrThrow({ where: { id: libre.id } })).proprietaireId).toBeNull();
+  });
+
+  it("personne ne s'attribue une fiche ; un compte créé reste à qui l'apporte ; un Founder attribue", async () => {
+    const code = await societe();
+    const nina = await bmDe(code);
+    const hugo = await bmDe(code, "Hugo");
+    const libre = await db.compte.update({ where: { id: (await creerCompte(`Libre ${unique()}`)).id }, data: { entite: code } });
+    const contact = await creerContact({ compteId: libre.id, proprietaireId: null, email: `p-${unique()}@libre.fr`, nom: "Libre" });
+
+    // Se le donner par le formulaire du contact : refusé.
+    const lu = await db.contact.findUniqueOrThrow({ where: { id: contact.id } });
+    const refus = attendreEchec(
+      await contacts.modifierContact(contact.id, { prenom: lu.prenom, nom: lu.nom, email: lu.email, statut: lu.statut, source: lu.source, compteId: libre.id, proprietaireId: nina.id }, ctx(nina, code)),
+    );
+    expect(refus.message, JSON.stringify(refus)).toContain("Founders");
+    // Le modifier sans toucher au porteur : permis, et il reste libre.
+    attendreReussite(
+      await contacts.modifierContact(contact.id, { prenom: lu.prenom, nom: lu.nom, email: lu.email, statut: lu.statut, source: lu.source, compteId: libre.id, intitulePoste: "DSI" }, ctx(nina, code)),
+    );
+    expect((await db.contact.findUniqueOrThrow({ where: { id: contact.id } })).proprietaireId).toBeNull();
+
+    // Un compte créé par Nina est à elle ; le confier à Hugo, non.
+    const cree = attendreReussite(await comptes.creerCompte({ nom: `Apporté ${unique()}`, entite: code }, ctx(nina, code)));
+    expect(cree.proprietaireId).toBe(nina.id);
+    expect(attendreEchec(await comptes.creerCompte({ nom: `Confié ${unique()}`, entite: code, proprietaireId: hugo.id }, ctx(nina, code))).code).toBe("DROIT");
+    expect(
+      attendreEchec(await comptes.modifierCompte(cree.id, { nom: cree.nom, statut: cree.statut, typeCompte: cree.typeCompte, entite: code, proprietaireId: hugo.id }, ctx(nina, code))).code,
+    ).toBe("DROIT");
+
+    // Un Founder attribue, d'un geste.
+    const fondateur = await creerUtilisateur("FOUNDER", { prenom: "Diane" });
+    attendreReussite(await comptes.attribuerComptes({ compteIds: [libre.id], proprietaireId: hugo.id, avecContacts: true }, contexteDUn(fondateur)));
+    expect((await db.compte.findUniqueOrThrow({ where: { id: libre.id } })).proprietaireId).toBe(hugo.id);
+  });
+});
+// MIS DE CÔTÉ LE 08/12/2026 (décision de Louis) : l'interrupteur COMPTES_A_PRENDRE
+// est éteint partout. Ces tests reviendront avec la fonction.
+describe.skip("un compte que personne ne suit se prend d'un clic", () => {
   it("le BM de la société le voit, le prend avec ses contacts libres, et le journal le dit", async () => {
     const code = await societe();
     const nina = await bmDe(code);
