@@ -12,7 +12,8 @@
 import { format } from "date-fns";
 import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
-import { enregistrerCharges, enregistrerCra, enregistrerFacture } from "@/lib/services/finance-saisie";
+import { enregistrerCra, enregistrerFacture } from "@/lib/services/finance-saisie";
+import { saisirCharges } from "../charges-de-test";
 import {
   facturerLesCraValides,
   listerFacturesARegler,
@@ -139,12 +140,10 @@ describe("la fin de mois groupée", () => {
   it("reprend les charges du mois précédent, sans écraser un mois déjà saisi", async () => {
     const code = await societe();
     const contexte = await fondateur();
-    attendreReussite(await enregistrerCharges({ entite: code, mois: "2026-02", chargesExploitation: "12000", amortissements: "800" }, contexte));
+    attendreReussite(await saisirCharges({ entite: code, mois: "2026-02", chargesExploitation: "12000", amortissements: "800" }, contexte));
     expect(attendreReussite(await reprendreChargesDuMoisPrecedent({ societe: code, ...MARS }, contexte, MAINTENANT)).faits).toBe(1);
-    expect(await db.chargesMensuelles.findUniqueOrThrow({ where: { entite_mois: { entite: code, mois: "2026-03" } } })).toMatchObject({
-      chargesExploitationCentimes: 1_200_000,
-      amortissementsCentimes: 80_000,
-    });
+    const mars = await db.montantCharge.findMany({ where: { mois: "2026-03", poste: { entite: code } }, select: { montantCentimes: true } });
+    expect(mars.map((m) => m.montantCentimes).sort((a, b) => (a ?? 0) - (b ?? 0))).toEqual([80_000, 1_200_000]);
     const rejoue = attendreReussite(await reprendreChargesDuMoisPrecedent({ societe: code, ...MARS }, contexte, MAINTENANT));
     expect(rejoue.faits).toBe(0);
     expect(rejoue.ecartes[0].raison).toContain("déjà saisies");

@@ -333,8 +333,8 @@ l'espace en COSMIC FOUNDER, en Founder et en « voir comme » un Founder).
 Même interrupteur `ESPACE_FINANCE`, toujours éteint en production. Nouvelle
 dépendance : Recharts 3.11.0 (MIT), version figée.
 
-- [ ] « Charges mensuelles » s'ouvre en « voir comme » un Founder (en
-      lecture seule, sans « Enregistrer ») — c'était le 404
+- [ ] Finance › Charges s'ouvre en « voir comme » un Founder (en
+      lecture seule, sans saisie ni corbeille) — c'était le 404
 - [ ] Menu › Finance : société, créances échues / non échues (cliquables
       vers Saisie › Créances), Jour à Année, ← → et la plage, l'indicateur
 - [ ] La courbe : « Prévu » en pointillés, « Réel » en trait plein, qui
@@ -458,9 +458,11 @@ Founder seulement — rien à cocher pour BUSINESS MANAGER.
       facture réglée affiche sa date ; « Modifier » rouvre la saisie
 - [ ] Un numéro déjà pris est refusé
 - [ ] Créances clients : échu en rouge, total
-- [ ] Administration › Charges mensuelles : janvier saisi, février le
-      reprend « à confirmer » ; l'EBITDA et l'EBIT du mois apparaissent dans
-      l'espace dès que la marge du mois est complète
+- [ ] Finance › Charges (lot « Charges détaillées ») : ajouter, renommer,
+      retirer un poste ; janvier saisi, février le propose en italique ;
+      « Recopier jusqu'en décembre » ; vue « Année » lisible sans défiler à
+      1 280 px ; les charges reprises apparaissent en « Charges (reprise) » ;
+      l'EBITDA et l'EBIT de l'espace suivent les postes
 
 ### Lot 16 — Tableau de bord : objectifs mensuels, prévisionnel (07/12/2026)
 

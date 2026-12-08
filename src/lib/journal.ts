@@ -55,6 +55,7 @@ import {
   ORIGINES_RYTHME_OBJECTIF,
   ORIGINES_OBJECTIF_MENSUEL,
   SOURCES_REGLEMENT,
+  TYPES_POSTE_CHARGE,
   STATUTS_CRA,
   STATUTS_FACTURE,
   JOURS_POINT_HEBDO,
@@ -651,6 +652,17 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     mois: texte("Mois"),
     chargesExploitationCentimes: montant("Charges d'exploitation"),
     amortissementsCentimes: montant("Dotations aux amortissements"),
+  },
+  POSTE_CHARGE: {
+    entite: texte("Société"),
+    libelle: texte("Libellé"),
+    type: referentiel("Type", TYPES_POSTE_CHARGE),
+    retireDepuis: texte("Retiré à partir de"),
+  },
+  MONTANT_CHARGE: {
+    posteId: texte("Poste"),
+    mois: texte("Mois"),
+    montantCentimes: montant("Montant"),
   },
   CALENDRIER: {
     annee: nombre("Année"),

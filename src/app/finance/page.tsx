@@ -152,6 +152,8 @@ export default async function PageFinance({ searchParams }: { searchParams: Prom
   const finActuelle = lireDateFin(espace.fin) ?? new Date();
   const decalee = (sens: -1 | 1) => ecrireDateFin(finDecalee(espace.vue, espace.plage, finActuelle, sens));
   const saisie = `/finance/saisie?societe=${encodeURIComponent(espace.societe)}`;
+  // Le Groupe n'a pas de charges à lui : l'écran s'ouvre sur la première société.
+  const charges = `/finance/charges${espace.societe === SOCIETE_GROUPE ? "" : `?societe=${encodeURIComponent(espace.societe)}`}`;
 
   // Le réel en trait plein, l'estimé en pointillés ; au passage de l'un à
   // l'autre, le point est dans les deux séries pour que le trait ne se coupe pas.
@@ -259,6 +261,9 @@ export default async function PageFinance({ searchParams }: { searchParams: Prom
                 Explorateur
               </BoutonLien>
             ) : null}
+            <BoutonLien href={charges} taille="sm">
+              Charges
+            </BoutonLien>
             {/* Finance indicative : la page « Saisie » est mise de côté. */}
             {indicative ? null : (
               <BoutonLien href={saisie} taille="sm">
@@ -632,17 +637,17 @@ export default async function PageFinance({ searchParams }: { searchParams: Prom
             {espace.total.ebitdaHors.length > 0 ? (
               <p data-ebitda-hors>
                 « * » sur l&apos;EBITDA et l&apos;EBIT : le Groupe les additionne hors {espace.total.ebitdaHors.join(", ")}, faute de
-                charges mensuelles saisies pour elle — son EBITDA n&apos;est pas compté zéro.{" "}
-                <Link href="/administration/charges-mensuelles" className="text-marque-texte underline">
-                  Charges mensuelles
+                charges saisies pour elle — son EBITDA n&apos;est pas compté zéro.{" "}
+                <Link href={charges} className="text-marque-texte underline">
+                  Charges
                 </Link>
               </p>
             ) : null}
             {espace.periodes.some((l) => !l.chargesSaisies) ? (
               <p>
-                Aucune charge mensuelle saisie pour certaines périodes : leur EBITDA et leur EBIT ne sont pas calculés.{" "}
-                <Link href="/administration/charges-mensuelles" className="text-marque-texte underline">
-                  Charges mensuelles
+                Aucune charge saisie pour certaines périodes : leur EBITDA et leur EBIT ne sont pas calculés.{" "}
+                <Link href={charges} className="text-marque-texte underline">
+                  Charges
                 </Link>
               </p>
             ) : null}

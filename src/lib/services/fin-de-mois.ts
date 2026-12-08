@@ -19,7 +19,7 @@
  *      rien saisi ce mois-ci.
  *
  *  CHAQUE LIGNE PASSE PAR LE SERVICE ORDINAIRE (`enregistrerCra`,
- *  `enregistrerFacture`, `enregistrerCharges`) : mêmes refus, même journal.
+ *  `enregistrerFacture`, `confirmerMoisDeCharges`) : mêmes refus, même journal.
  *  Un geste groupé n'est donc PAS une transaction unique : chaque ligne est
  *  écrite ou refusée seule, et le compte rendu NOMME ce qui a été écarté
  *  (règle 26 : une ligne écartée n'est jamais comptée en silence). Rejouer le
@@ -32,7 +32,6 @@ import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
 import { refusFonctionEteinte } from "@/lib/interrupteurs";
 import { SOURCE_SAISIE } from "@/lib/referentiels";
-import { decalerMois, type Mois } from "@/lib/finance/valeurs";
 import { filtreMissions } from "@/lib/perimetre";
 import { schemaReglementsGroupes } from "@/lib/validations";
 import {
@@ -45,7 +44,8 @@ import { exigerPermission } from "@/lib/services/droits";
 import { journaliserModification } from "@/lib/services/journal";
 import { perimetreDe } from "@/lib/services/perimetre";
 import { lireSaisieFinance, SOCIETE_GROUPE, type MissionDuMoisFinance } from "@/lib/services/pilotage";
-import { enregistrerCharges, enregistrerCra, enregistrerFacture } from "@/lib/services/finance-saisie";
+import { enregistrerCra, enregistrerFacture } from "@/lib/services/finance-saisie";
+import { confirmerMoisDeCharges, lireChargesDuMois } from "@/lib/services/charges";
 
 /** Ce qu'un geste groupé a fait, et ce qu'il a laissé — chaque ligne nommée. */
 export type BilanFinDeMois = { faits: number; ecartes: { ligne: string; raison: string }[] };
@@ -283,30 +283,27 @@ export async function reprendreChargesDuMoisPrecedent(
   if (!lue.succes) return lue;
   const { mois, societes, societe } = lue.donnees;
   const codes = societe === SOCIETE_GROUPE ? societes.map((s) => s.code) : [societe];
-  const precedent: Mois = decalerMois(mois, -1);
 
-  const lignes = await db.chargesMensuelles.findMany({ where: { entite: { in: codes }, mois: { in: [mois, precedent] } } });
+  // Lot « Charges détaillées » : reprendre le mois précédent, c'est CONFIRMER
+  // la proposition du mois — les postes du dernier mois saisi, tels quels.
   const bilan: BilanFinDeMois = { faits: 0, ecartes: [] };
   for (const code of codes) {
     const nom = societes.find((s) => s.code === code)?.nom ?? code;
-    if (lignes.some((ligne) => ligne.entite === code && ligne.mois === mois)) {
-      bilan.ecartes.push({ ligne: nom, raison: "Les charges de ce mois sont déjà saisies." });
+    const lu = await lireChargesDuMois({ entite: code, mois }, contexte);
+    if (!lu.succes) {
+      bilan.ecartes.push({ ligne: nom, raison: lu.message });
       continue;
     }
-    const avant = lignes.find((ligne) => ligne.entite === code && ligne.mois === precedent);
-    if (!avant) {
-      bilan.ecartes.push({ ligne: nom, raison: "Rien de saisi le mois précédent." });
+    if (!lu.donnees.propose) {
+      bilan.ecartes.push({
+        ligne: nom,
+        raison: lu.donnees.postes.some((p) => p.montantCentimes !== null)
+          ? "Les charges de ce mois sont déjà saisies."
+          : "Rien de saisi le mois précédent.",
+      });
       continue;
     }
-    const resultat = await enregistrerCharges(
-      {
-        entite: code,
-        mois,
-        chargesExploitation: avant.chargesExploitationCentimes === null ? "" : euros(avant.chargesExploitationCentimes),
-        amortissements: avant.amortissementsCentimes === null ? "" : euros(avant.amortissementsCentimes),
-      },
-      contexte,
-    );
+    const resultat = await confirmerMoisDeCharges({ entite: code, mois }, contexte);
     if (resultat.succes) bilan.faits += 1;
     else bilan.ecartes.push({ ligne: nom, raison: resultat.message });
   }

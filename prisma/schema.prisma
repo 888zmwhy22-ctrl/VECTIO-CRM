@@ -389,6 +389,8 @@ model Utilisateur {
   rythmesFixes             RythmeObjectif[]        @relation("RythmeFixePar")
   objectifsMensuelsFixes   ObjectifMensuel[]       @relation("ObjectifMensuelFixePar")
   chargesMensuellesSaisies ChargesMensuelles[]     @relation("ChargesMensuellesSaisiesPar")
+  postesChargesCrees      PosteCharge[]           @relation("PosteChargeCreePar")
+  montantsChargesSaisis   MontantCharge[]         @relation("MontantChargeSaisiPar")
   calendriersModifies      CalendrierAnnee[]       @relation("CalendrierModifiePar")
   modelesRgpdModifies      ModeleInformationRgpd[] @relation("ModeleRgpdModifiePar")
 
@@ -4952,6 +4954,69 @@ model ChargesMensuelles {
 
   @@unique([entite, mois])
   @@map("charges_mensuelles")
+}
+
+/// LOT « CHARGES DÉTAILLÉES » (08/12/2026) — les charges d'une société se
+/// saisissent par POSTE (loyer, voitures, salaires direction, outils…), que
+/// les Founders composent eux-mêmes. Remplace la saisie globale de
+/// `charges_mensuelles`, reprise par la migration en un poste « Charges
+/// (reprise) » (et « Amortissements (reprise) ») — l'ancienne table reste,
+/// ni lue ni écrite.
+///
+/// Le TYPE décide où le poste compte : EXPLOITATION dans l'EBITDA,
+/// AMORTISSEMENT dans l'EBIT seulement (`TYPES_POSTE_CHARGE`).
+///
+/// UN POSTE NE SE SUPPRIME PAS (règle 8) : il se RETIRE à partir d'un mois
+/// (`retireDepuis`, « AAAA-MM ») — il disparaît de ce mois et des suivants,
+/// ses montants des mois d'avant restent et comptent. Journalisé (objet
+/// `POSTE_CHARGE`).
+model PosteCharge {
+  id String @id @default(cuid())
+
+  /// Le code de la société (table `societes`), jamais le Groupe.
+  entite  String
+  libelle String
+  /// EXPLOITATION | AMORTISSEMENT — voir TYPES_POSTE_CHARGE.
+  type    String
+
+  /// Le premier mois où le poste ne compte plus ; vide = actif.
+  retireDepuis String?
+
+  creeParId String?
+  creePar   Utilisateur? @relation("PosteChargeCreePar", fields: [creeParId], references: [id], onDelete: SetNull)
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  montants MontantCharge[]
+
+  @@index([entite])
+  @@map("postes_charges")
+}
+
+/// Le montant d'un poste pour un mois, en CENTIMES (règle 27). Une ligne par
+/// poste et par mois ; un mois est « saisi » pour une société dès qu'il a
+/// une ligne. Vide (`null`) = effacé à la main, jamais zéro. Journalisé
+/// (objet `MONTANT_CHARGE`).
+model MontantCharge {
+  id String @id @default(cuid())
+
+  posteId String
+  poste   PosteCharge @relation(fields: [posteId], references: [id], onDelete: Restrict)
+  /// « AAAA-MM ».
+  mois    String
+
+  montantCentimes Int?
+
+  saisiParId String?
+  saisiPar   Utilisateur? @relation("MontantChargeSaisiPar", fields: [saisiParId], references: [id], onDelete: SetNull)
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  @@unique([posteId, mois])
+  @@index([mois])
+  @@map("montants_charges")
 }
 
 /// LOT « FLUNTER » (décisions de Louis du 08/12/2026) — CE QUE LE CRM A ÉCRIT

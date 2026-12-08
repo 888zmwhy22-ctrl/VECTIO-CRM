@@ -2355,12 +2355,26 @@ décision, pas paraphraser le *quoi* du code.
       du même consultant et du même mois est écarté à CHAQUE lecture
       (`sansCraEnDouble`, `src/lib/finance/cra-en-double.ts`) : une nouvelle
       lecture de `cra_mensuels` y passe ses lignes.
-    - **LES CHARGES** (Administration › Charges mensuelles,
-      `charges_mensuelles`, journalisées) : deux montants par société et par
-      mois, jamais pour le Groupe ; un mois vide PROPOSE le précédent, sans
-      rien écrire. Elles se LISENT avec `VOIR_FINANCE` et s'écrivent avec
-      `SAISIR_FINANCE` hors « voir comme » (`peutSaisirFinance`) : lire par
-      la porte d'écriture renvoyait un 404 en « voir comme » un Founder.
+    - **LES CHARGES SONT DES POSTES** (lot « Charges détaillées », décision
+      de Louis du 08/12/2026, Finance › Charges, `services/charges.ts`, calcul
+      pur `src/lib/charges.ts`) : par société, jamais pour le Groupe, Louis
+      ajoute, renomme et retire ses postes (`postes_charges`), chacun
+      d'EXPLOITATION (EBITDA) ou d'AMORTISSEMENT (EBIT seulement), et saisit un
+      montant par poste et par mois (`montants_charges`), dans la ligne ; tout
+      se journalise (`POSTE_CHARGE`, `MONTANT_CHARGE`). Un mois est SAISI dès
+      qu'un poste actif y porte un montant ; sinon il PROPOSE le dernier mois
+      saisi, poste par poste, sans rien écrire — saisir un poste écrit aussi
+      la proposition des autres, « Confirmer » l'écrit telle quelle, et
+      « Recopier jusqu'en décembre » REMPLACE les mois suivants de l'année. La
+      corbeille pose `retireDepuis` (le mois affiché) : les mois d'avant
+      gardent le poste et ses montants, rien ne se supprime. L'espace Finance
+      lit la somme des postes par type (`chargesDeLaSociete`), mois proposés
+      compris, « estimés ». La migration a repris chaque ligne de
+      `charges_mensuelles` en postes « Charges (reprise) » et « Amortissements
+      (reprise) » ; l'ancienne table reste, ni lue ni écrite. Elles se LISENT
+      avec `VOIR_FINANCE` et s'écrivent avec `SAISIR_FINANCE` hors « voir
+      comme » (`peutSaisirFinance`). L'ancienne adresse
+      `/administration/charges-mensuelles` redirige.
     - **LA FINANCE AU JOUR** (lot « Finance au jour et HNO », 07/12/2026) :
       `productionSurPeriodes` (`src/lib/finance.ts`, pur) produit le prévu et
       le réel de n'importe quelle période — `previsionSurPeriodes` et
@@ -2400,7 +2414,7 @@ décision, pas paraphraser le *quoi* du code.
       (émise aujourd'hui, 30 jours, TVA 20 %, numéro `SOCIETE-AAAA-NNNN`
       qui suit le plus grand déjà pris), cocher des règlements, reprendre les
       charges du mois précédent. Chaque ligne passe par `enregistrerCra`,
-      `enregistrerFacture`, `enregistrerCharges` : pas de transaction
+      `enregistrerFacture`, `confirmerMoisDeCharges` : pas de transaction
       d'ensemble, un compte rendu qui NOMME chaque ligne écartée, et rejouer
       ne refait rien. **AUCUN CRA NI FACTURE AVANT LE D+** : une mission « à
       démarrer », ou un mois antérieur à son démarrage (réel, sinon prévu),
