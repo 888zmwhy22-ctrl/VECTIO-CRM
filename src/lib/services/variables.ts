@@ -30,6 +30,7 @@ import {
   joursTheoriques,
   moisDePrestation,
   primesDeDemarrage,
+  lignesDePaliers,
   uniteEnJours,
   type FactureDuVariable,
   type JoursDuMois,
@@ -430,8 +431,32 @@ export async function calculerVariable(personneId: string, annee: number, mainte
       lignesTrimestrielles.push(...lignesDuSegment({ personneId, segment, donnees, demarrages: etats }));
     }
   }
+  // Lot B : les paliers de consultants en mission sur son périmètre —
+  // ses missions et celles de toute sa descendance, D+ fait, non annulées.
+  const membres = await descendanceDe(personneId);
+  const missionsDuPerimetre = await db.mission.findMany({
+    where: {
+      ...ACTIF,
+      proprietaireId: { in: membres },
+      demarrageReelLe: { not: null },
+      statut: { not: "ANNULEE_AVANT_DEMARRAGE" },
+    },
+    select: { candidatId: true, demarrageReelLe: true, finReelleLe: true },
+    orderBy: { id: "asc" },
+  });
+  const lignesDePalier = lignesDePaliers({
+    personneId,
+    missions: missionsDuPerimetre.map((mission) => ({
+      candidatId: mission.candidatId,
+      debut: cleJour(mission.demarrageReelLe!),
+      fin: mission.finReelleLe ? cleJour(mission.finReelleLe) : null,
+    })),
+    affectations: affectations.get(personneId) ?? [],
+    baremes,
+    aujourdhui,
+  });
   return {
-    lignes: [...demarrages.lignes, ...lignesTrimestrielles],
+    lignes: [...demarrages.lignes, ...lignesTrimestrielles, ...lignesDePalier],
     etats: demarrages.etats,
     segments,
     calendrier,

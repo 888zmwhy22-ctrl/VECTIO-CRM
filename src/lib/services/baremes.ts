@@ -46,6 +46,8 @@ const SELECTION_BAREME = {
       joursAcquisition: true,
       delaiMois: true,
       seuilJours: true,
+      moisAcquisition: true,
+      pasConsultants: true,
       paliers: { select: { seuil: true, montantCentimes: true, tauxCentiemes: true }, orderBy: { seuil: "asc" } },
     },
   },
@@ -59,7 +61,9 @@ const SELECTION_BAREME = {
  */
 export async function lireVersionsDeBaremes(posteIds?: readonly string[]): Promise<Map<string, BaremeLu[]>> {
   const versions = await db.bareme.findMany({
-    where: posteIds ? { posteId: { in: [...posteIds] } } : {},
+    // Lot B : le barème d'un poste ARCHIVÉ ne paie plus rien — seul le
+    // Business Manager a un variable. L'historique déjà validé reste figé.
+    where: { ...(posteIds ? { posteId: { in: [...posteIds] } } : {}), poste: { archiveLe: null } },
     orderBy: { dateEffet: "asc" },
     select: SELECTION_BAREME,
   });
@@ -91,7 +95,8 @@ export async function listerBaremes(contexte: Contexte): Promise<ResultatService
     return echecDroit("Les barèmes se gèrent avec « Gérer les postes et les barèmes du variable ».");
   }
   const [postes, versions] = await Promise.all([
-    db.poste.findMany({ orderBy: [{ ordre: "asc" }, { libelle: "asc" }] }),
+    // Lot B : un poste archivé quitte la liste ; son historique reste au journal.
+    db.poste.findMany({ where: ACTIF, orderBy: [{ ordre: "asc" }, { libelle: "asc" }] }),
     lireVersionsDeBaremes(),
   ]);
   const aujourdhui = cleJour(new Date());

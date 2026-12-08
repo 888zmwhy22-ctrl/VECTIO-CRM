@@ -138,7 +138,7 @@ async function calculerMois(
     }
     const dues = new Map<string, LigneVariable>();
     for (const ligne of lignes.values()) {
-      if (ligne.statut === "ACQUISE" && ligne.acquisLe !== null && ligne.acquisLe <= mois) dues.set(ligne.cle, ligne);
+      if (ligne.statut === "ACQUISE" && ligne.acquisLe !== null && (ligne.payableLe ?? ligne.acquisLe) <= mois) dues.set(ligne.cle, ligne);
     }
     // Une clé déjà payée qui n'est plus due doit figurer même si le calcul ne
     // la rend plus. Les lignes « Reprise » ont leur propre comptabilité.

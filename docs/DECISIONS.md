@@ -166,6 +166,42 @@ coche sur une facture saisie AVANT le lot 0 (`cocherFactureSaisie`).
   candidat sourcé). L'**ordre de mission ne concerne plus qu'un salarié** :
   ni proposé, ni demandé au D+, ni générable pour un freelance ou un porté.
 
+### Lot B — le variable du Business Manager seul
+
+- **Le moteur des barèmes est gardé**, et les trois primes de Louis y sont
+  des composantes : D+ (1 000 €, `moisAcquisition` = 3), ouverture
+  (1 500 €), et la nouvelle « Palier de consultants en mission » (1 500 €,
+  `pasConsultants` = 5). Deux colonnes AJOUTÉES à `baremes_composantes`
+  (migration `20261229090000_variable_business_manager`, additive).
+- **La migration** archive les postes autres que Business Manager (ils
+  quittent les listes ; un barème de poste archivé ne paie plus rien,
+  l'historique validé reste figé) ; elle crée un barème BM au 01/01/2026 s'il
+  n'en a pas ; s'il n'existe AUCUN mois validé, elle réécrit le barème BM aux
+  trois primes et désactive les autres composantes. Si un mois est déjà
+  validé, elle n'y touche pas : Louis saisit une nouvelle version, datée après.
+- **Trois mois** = le même jour, trois mois plus tard (`jourPlusMois`) ; la
+  mission doit être en cours ce jour-là. Arrêtée avant, la prime est perdue.
+  Rupture de période d'essai : perdue, toujours (règle d'avant, gardée).
+- **Paiement** : le mois qui suit la fin du trimestre d'acquisition
+  (`moisDePaiement`, champ `payableLe` de la ligne). La paie ne compte une
+  prime qu'à partir de ce mois. Un ancien barème (jours travaillés) garde
+  l'ancienne règle, pour que l'historique ne bouge pas.
+- **L'ouverture** suit l'état de la mission qui a ouvert le compte (même
+  échéance, même paiement) ; un compte « déjà client avant le CRM » n'ouvre
+  rien.
+- **Paliers** : périmètre = missions portées par le BM et toute sa
+  descendance (pyramide), D+ fait, non annulées ; un consultant compte une
+  fois ; chaque multiple de 5 paie la PREMIÈRE fois qu'il est atteint, s'il
+  l'est pendant que le barème BM est en vigueur pour la personne (un palier
+  franchi avant le barème ne paie pas et ne se rejoue pas). Le bénéficiaire
+  est la personne dont c'est le périmètre.
+- **Le poste ne s'attribue pas tout seul** : il faut que Louis affecte chaque
+  Business Manager au poste Business Manager (Administration › Postes et
+  variables). Sans poste, pas de variable.
+- Les tests du moteur tournent encore sur les cinq postes de départ, rendus
+  actifs par `tests/preparation.ts` : ils éprouvent la lecture de
+  l'historique.
+
 ## Décisions de la nuit du 08/12 à relire
 
 > Prises seul, sans attendre, selon la consigne : « l'option la plus simple et

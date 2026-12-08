@@ -2701,6 +2701,8 @@ const schemaComposanteSaisie = z.object({
   joursAcquisition: saisieLibre.optional(),
   delaiMois: saisieLibre.optional(),
   seuilJours: saisieLibre.optional(),
+  moisAcquisition: saisieLibre.optional(),
+  pasConsultants: saisieLibre.optional(),
   paliers: z.array(schemaPalierSaisi).max(12).optional(),
 });
 
@@ -2778,6 +2780,9 @@ export const schemaBareme = z
       if (champs.montant) manque(brute.montant, "montant", "Montant");
       if (champs.taux) manque(brute.taux, "taux", "Pourcentage");
       if (champs.seuilJours) manque(brute.seuilJours, "seuilJours", "Jours d'intercontrat");
+      // La durée en mois reste facultative : vide, la prime suit l'ancienne
+      // règle des jours travaillés (barèmes d'avant le lot B).
+      if (champs.pas) manque(brute.pasConsultants, "pasConsultants", "Écart entre deux paliers");
 
       composantes.push({
         type: brute.type,
@@ -2788,6 +2793,8 @@ export const schemaBareme = z
         joursAcquisition: champs.jours ? lire(brute.joursAcquisition, entier, "joursAcquisition", "Jours") : null,
         delaiMois: champs.delai ? lire(brute.delaiMois, entier, "delaiMois", "Délai") : null,
         seuilJours: champs.seuilJours ? lire(brute.seuilJours, entier, "seuilJours", "Jours d'intercontrat") : null,
+        moisAcquisition: champs.mois ? lire(brute.moisAcquisition, entier, "moisAcquisition", "Durée de mission") : null,
+        pasConsultants: champs.pas ? lire(brute.pasConsultants, entier, "pasConsultants", "Écart entre deux paliers") : null,
         paliers,
       });
     });

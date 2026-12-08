@@ -1562,6 +1562,18 @@ décision, pas paraphraser le *quoi* du code.
 39. **Le variable : des données datées, un calcul pur, un mois validé
     figé** (lot « Variable », section 3 bis de `docs/VISION.md`).
 
+    - **DEPUIS LE LOT B (08/12/2026), SEUL LE BUSINESS MANAGER A UN
+      VARIABLE** : les autres postes sont archivés, et le barème d'un poste
+      archivé ne paie plus (`lireVersionsDeBaremes`). Trois primes : D+
+      (`moisAcquisition` : acquise le jour où la mission atteint trois mois,
+      perdue si elle s'arrête avant), ouverture de compte (même échéance que
+      le D+ qui l'ouvre), et palier de consultants en mission
+      (`pasConsultants` : 5, 10, 15… atteints pour la PREMIÈRE fois sur sa
+      pyramide, `premiersPaliers`, `lignesDePaliers`). Une prime se paie le
+      mois qui suit la fin du trimestre d'acquisition (`moisDePaiement`,
+      `LigneVariable.payableLe`, lu par la validation). Un barème sans
+      `moisAcquisition` garde la règle des jours travaillés ci-dessous.
+
     - **TOUT EST DONNÉE** : postes (`postes`, distincts des habilitations),
       poste de chacun DATÉ (`postes_utilisateurs`, une ligne par changement),
       barèmes en VERSIONS à date d'effet (`baremes`, composantes et paliers en

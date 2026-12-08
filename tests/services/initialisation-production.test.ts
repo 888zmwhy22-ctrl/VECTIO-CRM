@@ -38,7 +38,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await db.poste.updateMany({ where: { code: "DIRECTEUR" }, data: { archiveLe: null } });
+  await db.poste.updateMany({ where: { code: "BUSINESS_MANAGER" }, data: { archiveLe: null } });
 });
 
 describe("une base fraîchement migrée", () => {
@@ -99,10 +99,10 @@ describe("des données de départ incomplètes", () => {
   });
 
   it("arrêtent tout AVANT la première écriture, en nommant ce qui manque", async () => {
-    await db.poste.updateMany({ where: { code: "DIRECTEUR" }, data: { archiveLe: new Date() } });
+    await db.poste.updateMany({ where: { code: "BUSINESS_MANAGER" }, data: { archiveLe: new Date() } });
 
     const refus = attendreEchec(await initialiserLaProduction(LOUIS));
-    expect(refus.message).toMatch(/Postes : manque : DIRECTEUR/);
+    expect(refus.message).toMatch(/Postes : manque : BUSINESS_MANAGER/);
     expect(refus.message).toMatch(/Rien n'a été écrit/);
     expect(await db.utilisateur.count()).toBe(0);
   });
