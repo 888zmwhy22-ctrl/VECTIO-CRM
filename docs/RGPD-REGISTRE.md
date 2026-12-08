@@ -135,7 +135,17 @@
   réponse est un brouillon à relire ; rien n'en est gardé sauf le .docx
   généré. « Claude · Détection des profils » n'envoie que des profils
   NUMÉROTÉS (titre, séniorité, compétences, disponibilité) — ni nom, ni
-  rémunération. Chaque appel laisse une ligne sans contenu (règle 23).
+  rémunération ; depuis le lot « Recherche de profils par l'IA »
+  (08/12/2026), pour un candidat en process ou un consultant en
+  intercontrat, aussi un extrait de son CV pseudonymisé de la même façon
+  et sans montant. **Les commentaires — notes, comptes rendus
+  d'entretien, échanges — ne sont JAMAIS envoyés** : ils nomment des tiers
+  (collègues, clients, managers) qu'aucun remplacement automatique ne
+  retrouve à coup sûr. Ils restent lus sur le serveur du CRM, par des
+  règles, pour présélectionner les profils. Le texte lu d'un CV est gardé
+  en base pour cette recherche (`documents.texteCv`) et effacé avec le
+  fichier à l'anonymisation. Chaque appel laisse une ligne sans contenu,
+  avec son coût (règle 23).
 - **Conservation appliquée** : **24 mois** après le dernier contact (ou la
   collecte), ou après le dernier consentement s'il est plus récent
   (`src/lib/conservation.ts`). L'échéance est signalée 60 jours avant ; un
@@ -429,7 +439,7 @@ n'invalident pas le registre, ils disent ce qui reste à faire.
 | Pennylane | Comptabilité (lecture seule) | Factures, clients | France **[à confirmer]** | **[À COMPLÉTER PAR LOUIS]** |
 | Evaboot | Extraction de listes depuis LinkedIn Sales Navigator, hors CRM | Contacts professionnels | **[À COMPLÉTER PAR LOUIS]** | **[À COMPLÉTER PAR LOUIS]** |
 | FullEnrich | Enrichissement d'emails et de téléphones, hors CRM | Contacts professionnels | **[À COMPLÉTER PAR LOUIS]** | **[À COMPLÉTER PAR LOUIS]** |
-| Anthropic (facultatif, **désactivé** ; chaque usage s'active à part dans Administration › IA, journalisé) | Analyse de transcriptions, recherche d'actualités d'entreprise ; depuis le lot 20, rédaction d'un dossier de compétences et ordre des profils d'un besoin | Transcription d'une réunion, sans email, numéro ni profil en ligne ; nom, site et secteur d'une entreprise ; CV pseudonymisé (trigramme, sans coordonnées) et texte du besoin sans client ; profils numérotés sans nom ni rémunération | États-Unis — transfert hors UE ; base (DPF, clauses types) **[À COMPLÉTER PAR LOUIS avant toute activation]** | **à signer avant activation** |
+| Anthropic (facultatif, **désactivé** ; chaque usage s'active à part dans Administration › IA, journalisé) | Analyse de transcriptions, recherche d'actualités d'entreprise ; depuis le lot 20, rédaction d'un dossier de compétences et ordre des profils d'un besoin | Transcription d'une réunion, sans email, numéro ni profil en ligne ; nom, site et secteur d'une entreprise ; CV pseudonymisé (trigramme, sans coordonnées) et texte du besoin sans client ; profils numérotés sans nom ni rémunération, avec un extrait de CV pseudonymisé sans montant — jamais les commentaires sur les candidats | États-Unis — transfert hors UE ; base (DPF, clauses types) **[À COMPLÉTER PAR LOUIS avant toute activation]** | **à signer avant activation** |
 
 ## 9. Exercice des droits
 

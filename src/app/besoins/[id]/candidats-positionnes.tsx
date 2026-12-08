@@ -305,7 +305,7 @@ export function CandidatsPositionnes({
                   disabled={reclassement || !claude.configure}
                   title={
                     claude.configure
-                      ? "Claude ordonne ces profils pour ce besoin, CV et commentaires compris. Il ne reçoit ni nom, ni coordonnées, ni rémunération."
+                      ? "Claude ordonne ces profils pour ce besoin, sur leur fiche et un extrait de leur CV. Il ne reçoit ni nom, ni coordonnées, ni rémunération, ni commentaire."
                       : "Claude n'est pas configuré sur cette installation."
                   }
                   data-reclasser-claude
