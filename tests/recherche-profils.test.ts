@@ -1,19 +1,11 @@
 /**
  * Lot « Recherche de profils par l'IA » — les fonctions pures : les mots
- * trouvés dans le CV et les commentaires, et ce qui part vers Claude (sans
- * nom, coordonnées ni montant).
+ * trouvés dans le CV et les commentaires, et le CV qui part vers Claude (sans
+ * nom, coordonnées ni montant). Les commentaires ne partent pas.
  */
 
 import { describe, expect, it } from "vitest";
-import {
-  commentairesPourIa,
-  cvPourIa,
-  COMMENTAIRES_POUR_IA_MAX,
-  motsTrouves,
-  nomsConnus,
-  remplacerNomsConnus,
-  sansMontants,
-} from "@/lib/recherche-profils";
+import { cvPourIa, motsTrouves, sansMontants } from "@/lib/recherche-profils";
 import { intercontratsDabord } from "@/lib/ia/reclassement";
 
 describe("motsTrouves", () => {
@@ -47,58 +39,19 @@ describe("sansMontants", () => {
   });
 });
 
-describe("remplacerNomsConnus", () => {
-  const noms = nomsConnus(
-    [
-      { prenom: "Gérard", nom: "Dumoulin" },
-      { prenom: "Inès", nom: "Petit" },
-    ],
-    ["Nébula Banque", "Orion"],
-  );
-
-  it("remplace personnes et entreprises connues, accents et casse ignorés", () => {
-    const texte = "Échange avec gerard DUMOULIN de NEBULA BANQUE puis avec Petit chez Orion.";
-    const propre = remplacerNomsConnus(texte, noms);
-    expect(propre).toBe("Échange avec [personne] de [entreprise] puis avec [personne] chez [entreprise].");
-  });
-
-  it("un nom d'un seul mot n'est remplacé que s'il porte une majuscule", () => {
-    expect(remplacerNomsConnus("un petit projet", noms)).toBe("un petit projet");
-  });
-});
-
-describe("ce qui part vers Claude", () => {
+describe("ce qui part vers Claude : le CV seulement", () => {
   const identite = { prenom: "Léa", nom: "Garnier" };
-  const noms = nomsConnus([{ prenom: "Gérard", nom: "Dumoulin" }], ["Nébula Banque"]);
 
-  it("des commentaires sans candidat, coordonnées, montant, civilité ni nom connu", () => {
-    const envoye = commentairesPourIa(
-      [
-        "Léa Garnier très solide en Kafka, recommandée par Gérard Dumoulin (Nébula Banque).",
-        "Rappeler au 06 12 34 56 78 ou lea.garnier@exemple.fr — prétentions 55 k€.",
-        "Vu avec M. Lefranc, son ancien manager : rigoureuse.",
-      ],
-      identite,
-      "L_GA",
-      noms,
-    )!;
-    expect(envoye).not.toMatch(/Léa|Garnier|Gérard|Dumoulin|Nébula|Lefranc|06 12|exemple\.fr|55/i);
-    expect(envoye).toContain("L_GA");
-    expect(envoye).toContain("[personne]");
-    expect(envoye).toContain("[entreprise]");
-    expect(envoye).toContain("Kafka");
-  });
-
-  it("tronque les commentaires, les plus récents d'abord", () => {
-    const envoye = commentairesPourIa(["récent", "x".repeat(5_000)], identite, "L_GA", noms)!;
-    expect(envoye.startsWith("- récent")).toBe(true);
-    expect(envoye.length).toBeLessThan(COMMENTAIRES_POUR_IA_MAX + 50);
-  });
-
-  it("un CV sans nom ni montant", () => {
-    const cv = cvPourIa("Léa GARNIER\nlea.garnier@exemple.fr\nData engineer, salaire 50 000 €\nSpark, Kafka", identite, "L_GA")!;
-    expect(cv).not.toMatch(/Garnier|exemple\.fr|50 000/i);
+  it("un CV sans nom, coordonnées ni montant", () => {
+    const cv = cvPourIa("Léa GARNIER\nlea.garnier@exemple.fr\n06 12 34 56 78\nData engineer, salaire 50 000 €\nSpark, Kafka", identite, "L_GA")!;
+    expect(cv).not.toMatch(/Garnier|exemple\.fr|06 12|50 000/i);
+    expect(cv).toContain("L_GA");
     expect(cv).toContain("Kafka");
+  });
+
+  it("rien sans CV lu", () => {
+    expect(cvPourIa(null, identite, "L_GA")).toBeNull();
+    expect(cvPourIa("   ", identite, "L_GA")).toBeNull();
   });
 });
 

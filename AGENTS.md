@@ -2453,6 +2453,8 @@ décision, pas paraphraser le *quoi* du code.
     Administration › IA, `ACTIVER_CLAUDE` ; vidé à l'anonymisation) et les
     commentaires — notes, comptes rendus d'entretien, échanges
     (`SELECTION_TEXTES_LUS`, `motsTrouves`, `src/lib/recherche-profils.ts`).
+    Les commentaires ne servent qu'aux règles : ils ne partent jamais chez
+    Claude (règle 60).
 
 60. **Claude rédige un brouillon et ordonne une présélection ; Louis
     l'allume, un plafond l'arrête** (lot 20, décisions de Louis du
@@ -2482,10 +2484,11 @@ décision, pas paraphraser le *quoi* du code.
       pour une réunion, la transcription SANS COORDONNÉES (`sansCoordonnees` :
       ni email, ni numéro, ni profil en ligne) ;
       pour les profils d'un besoin, depuis le lot « Recherche de profils par
-      l'IA », un extrait du CV (`cvPourIa`) et des commentaires
-      (`commentairesPourIa`) : ni coordonnées, ni montant (`sansMontants`),
-      les personnes et entreprises CONNUES du CRM et les noms précédés d'une
-      civilité remplacés (`remplacerNomsConnus`). Le coût de chaque appel est
+      l'IA », un extrait du CV (`cvPourIa` : pseudonymisé, sans montant —
+      `sansMontants`). **JAMAIS LES COMMENTAIRES** (notes, comptes rendus,
+      échanges ; décision de Louis du 08/12/2026) : ils nomment des tiers
+      sans civilité, qu'aucun remplacement ne retrouve à coup sûr. Ils ne
+      servent qu'aux règles (`motsTrouves`). Le coût de chaque appel est
       rendu à l'écran (`consigner` le renvoie).
     - **CLAUDE PROPOSE, LE BM ÉCRIT** (règle 24) : `redigerDossierParIa` rend
       un brouillon que l'éditeur ordinaire relit ; rien n'est gardé, le

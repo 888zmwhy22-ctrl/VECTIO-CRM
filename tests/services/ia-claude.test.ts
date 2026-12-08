@@ -30,7 +30,6 @@ import {
   contexteDUn,
   creerCandidatEnBase,
   creerCompte,
-  creerContact,
   creerUtilisateur,
   joindreDocument,
 } from "../outils";
@@ -336,18 +335,21 @@ describe("Claude reclasse les profils d'un besoin", () => {
     expect(await db.appelIa.findFirstOrThrow()).toMatchObject({ sujet: "Reclassement des profils d'un besoin", objetId: besoin.id, coutMicrodollars: 18_000 });
   });
 
-  it("lot Recherche de profils : envoie CV et commentaires nettoyés, garde l'intercontrat en tête, rend le coût", async () => {
+  it("lot Recherche de profils : envoie le CV nettoyé, JAMAIS les commentaires, garde l'intercontrat en tête, rend le coût", async () => {
     const marque = Math.random().toString(36).slice(2, 8);
     const competence = `zorg${marque}`;
     const compte = await creerCompte(`Nébula ${marque}`);
-    await creerContact({ prenom: "Gérard", nom: `Dumoulin${marque}`, compteId: compte.id });
     const besoin = await db.besoin.create({
       data: { titre: "Data Engineer", compteId: compte.id, competences: competence, entite: "mistral" },
     });
     const consultant = await creerCandidatEnBase({ prenom: "Léa", nom: `Garnier${marque}`, competences: "Java", statut: "CONSULTANT", typeContrat: "CDI" });
     await db.candidat.update({
       where: { id: consultant.id },
-      data: { consultantDepuisLe: new Date("2026-10-01T00:00:00"), notes: `Très bonne en ${competence}, vue avec Gérard Dumoulin${marque} chez Nébula ${marque}. Joignable au 06 12 34 56 78, prétentions 55 k€.` },
+      // Un nom inconnu du CRM, sans civilité : c'est le cas courant.
+      data: { consultantDepuisLe: new Date("2026-10-01T00:00:00"), notes: `Très bonne en ${competence}, vue avec Dupuis chez Nébula ${marque}. Joignable au 06 12 34 56 78, prétentions 55 k€.` },
+    });
+    await db.entretien.create({
+      data: { candidatId: consultant.id, niveau: 1, dateEntretien: new Date("2026-11-02T10:00:00"), compteRendu: "Recommandée par Bertrand, son manager.", avis: "GO" },
     });
     const autre = await creerCandidatEnBase({ nom: `Aubert${marque}`, competences: competence, statut: "EN_PROCESS" });
     const cv = await joindreDocument(autre.id, "CV");
@@ -360,13 +362,14 @@ describe("Claude reclasse les profils d'un besoin", () => {
     const reclasse = attendreReussite(await reclasserProfilsParIa(besoin.id, contexteDUn(fondateur), service, MAINTENANT));
 
     const envoye = JSON.stringify(recus.reclassement[0]);
-    expect(envoye).not.toMatch(new RegExp(`Garnier|Dumoulin|Nébula|Aubert|exemple\\.fr|06 12|55 k|48 000`, "i"));
+    expect(envoye).not.toMatch(new RegExp(`Garnier|Dupuis|Bertrand|Nébula|Très bonne|Recommandée|Aubert|exemple\\.fr|06 12|55 k|48 000`, "i"));
     expect(envoye).toContain(competence);
-    expect(envoye).toContain("[personne]");
-    expect(envoye).toContain("[entreprise]");
     const [premier, second] = recus.reclassement[0].profils;
+    // Présélectionnée PAR SES COMMENTAIRES (lus par les règles), sans qu'ils partent.
     expect(premier.intercontrat).toBe(true);
-    expect(premier.commentaires).toContain(competence);
+    expect(premier.raisons[0]).toContain("lue dans le CV ou les commentaires");
+    expect(premier.cv ?? null).toBeNull();
+    expect(Object.keys(premier)).not.toContain("commentaires");
     expect(second.cv).toContain(competence);
     // Le faux Claude inverse l'ordre : l'intercontrat reste pourtant en tête.
     expect(reclasse.profils[0].candidatId).toBe(consultant.id);

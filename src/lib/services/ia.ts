@@ -48,7 +48,7 @@ import { startOfMonth } from "date-fns";
 import { coutEnMicrodollars, dollarsEnClair, etatDuPlafond, tarifDu, type EtatPlafond } from "@/lib/ia/tarifs";
 import type { ConsommationIa } from "@/lib/ia/dossier";
 import { intercontratsDabord, ordreSur, type ProfilAReclasser } from "@/lib/ia/reclassement";
-import { commentairesPourIa, cvPourIa, nomsConnus } from "@/lib/recherche-profils";
+import { cvPourIa } from "@/lib/recherche-profils";
 import {
   besoinSansClient,
   fuitesDIdentite,
@@ -59,7 +59,7 @@ import {
 } from "@/lib/dossier-competences";
 import { trigramme } from "@/lib/documents-mission";
 import { lireSourcesDuDossier } from "@/lib/services/dossier-competences";
-import { lireCorrespondances, SELECTION_TEXTES_LUS, STATUTS_TEXTES_LUS, textesLusDe } from "@/lib/services/positionnements";
+import { lireCorrespondances, SELECTION_TEXTES_LUS, STATUTS_TEXTES_LUS } from "@/lib/services/positionnements";
 import { lireParametresPilotage } from "@/lib/services/reglages-pilotage";
 import { aLaPermission } from "@/lib/services/droits";
 import { formaterDate } from "@/lib/utils";
@@ -504,22 +504,6 @@ export async function redigerDossierParIa(
 export type ProfilReclasse = { candidatId: string; raison: string | null };
 
 /**
- * Les noms que le CRM connaît, à remplacer dans les commentaires avant
- * l'envoi : candidats, contacts et collaborateurs, archivés compris (un
- * commentaire ancien les cite encore), et tous les comptes. Lu à chaque
- * reclassement : un clic, pas une page.
- */
-async function lireNomsConnus() {
-  const [candidats, contacts, utilisateurs, comptes] = await Promise.all([
-    db.candidat.findMany({ where: { anonymiseLe: null }, select: { prenom: true, nom: true } }),
-    db.contact.findMany({ select: { prenom: true, nom: true } }),
-    db.utilisateur.findMany({ select: { prenom: true, nom: true } }),
-    db.compte.findMany({ select: { nom: true } }),
-  ]);
-  return nomsConnus([...candidats, ...contacts, ...utilisateurs], comptes.map((c) => c.nom));
-}
-
-/**
  * L'ordre de Claude sur la présélection (`lireCorrespondances`, quarante
  * profils au plus, les intercontrats d'abord). RIEN N'EST ÉCRIT NI GARDÉ :
  * l'écran montre l'ordre tant qu'il est ouvert, le calcul reste celui de la
@@ -529,9 +513,14 @@ async function lireNomsConnus() {
  * NUMÉRO, son titre, sa séniorité, ses compétences, son ancienneté, sa
  * disponibilité et les raisons du calcul. Pour un candidat EN PROCESS ou un
  * consultant EN INTERCONTRAT, aussi un extrait de son CV (pseudonymisé, sans
- * montant) et de ses commentaires (sans coordonnées ni montant, les personnes
- * et entreprises connues remplacées — `src/lib/recherche-profils.ts`). Jamais
- * un nom ni une rémunération.
+ * montant — `cvPourIa`). Jamais un nom ni une rémunération.
+ *
+ * LES COMMENTAIRES NE PARTENT PAS (décision de Louis du 08/12/2026) : notes,
+ * comptes rendus et échanges citent des personnes et des entreprises qu'aucun
+ * remplacement ne retrouve à coup sûr — personne n'écrit « M. » ou « Mme ».
+ * Ils restent lus par les RÈGLES (`lireCorrespondances`), dans le CRM : seul
+ * leur effet sur la présélection, et la raison « dont N lues dans le CV ou les
+ * commentaires », arrive jusqu'ici.
  *
  * LES INTERCONTRATS RESTENT EN TÊTE, quoi que Claude réponde
  * (`intercontratsDabord`). Le coût de l'appel revient avec l'ordre.
@@ -555,17 +544,17 @@ export async function reclasserProfilsParIa(
   const profils = correspondances.donnees.profils;
   if (profils.length < 2) return echec("Il faut au moins deux profils pour les reclasser.");
 
-  const [besoin, fiches, noms] = await Promise.all([
+  const [besoin, fiches] = await Promise.all([
     db.besoin.findUnique({
       where: { id: besoinId },
       select: { titre: true, description: true, competences: true, seniorite: true, compte: { select: { nom: true } } },
     }),
     db.candidat.findMany({
       where: { id: { in: profils.map((p) => p.candidat.id) } },
-      select: { id: true, prenom: true, nom: true, statut: true, competences: true, anneesExperience: true, ...SELECTION_TEXTES_LUS },
+      // Le CV seulement : les commentaires ne sont pas même lus ici.
+      select: { id: true, prenom: true, nom: true, statut: true, competences: true, anneesExperience: true, documents: SELECTION_TEXTES_LUS.documents },
       orderBy: { id: "asc" },
     }),
-    lireNomsConnus(),
   ]);
   if (!besoin) return echecIntrouvable("Ce besoin n'existe plus.");
   const parId = new Map(fiches.map((f) => [f.id, f]));
@@ -573,9 +562,8 @@ export async function reclasserProfilsParIa(
   const aReclasser: ProfilAReclasser[] = profils.map((p, index) => {
     const fiche = parId.get(p.candidat.id);
     const intercontrat = p.intercontrat !== null;
-    // Le CV et les commentaires : en process ou en intercontrat seulement.
+    // Le CV : en process ou en intercontrat seulement.
     const lit = fiche && (intercontrat || (STATUTS_TEXTES_LUS as readonly string[]).includes(fiche.statut));
-    const textes = lit ? textesLusDe(fiche) : null;
     const code = fiche ? trigramme(fiche.prenom, fiche.nom) : "";
     return {
       numero: index + 1,
@@ -587,8 +575,7 @@ export async function reclasserProfilsParIa(
         p.candidat.disponibleLe && p.candidat.disponibleLe > maintenant ? `à partir du ${formaterDate(p.candidat.disponibleLe)}` : "disponible",
       intercontrat,
       raisons: p.raisons,
-      cv: textes && fiche ? cvPourIa(textes.cv, fiche, code) : null,
-      commentaires: textes && fiche ? commentairesPourIa(textes.commentaires, fiche, code, noms) : null,
+      cv: lit && fiche ? cvPourIa(fiche.documents[0]?.texteCv ?? null, fiche, code) : null,
     };
   });
   const texteBesoin = besoinSansClient(
