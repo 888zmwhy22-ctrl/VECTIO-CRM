@@ -1,0 +1,89 @@
+/**
+ * =============================================================================
+ *  Flunter — ce que vaut une issue d'appel Flunter dans le CRM (fonctions pures)
+ * =============================================================================
+ *  Flunter numérote ses issues (`callOutcome`) ; leur libellé est une clé de
+ *  traduction (« outcome.not_interested ») ou une issue personnalisée de
+ *  l'organisation. La correspondance se RÈGLE dans Administration › Aide à
+ *  l'appel (table `issues_flunter`) ; sans réglage, elle se déduit du libellé
+ *  (`issueParDefaut`), prudemment : ce qu'on ne reconnaît pas ne donne AUCUNE
+ *  issue plutôt qu'une issue fausse.
+ *
+ *  SEULES QUATRE ISSUES SE DÉDUISENT : répondeur, ne répond pas, pas
+ *  intéressé, rappeler. « RDV pris » et « Besoin détecté » créent un
+ *  rendez-vous ou un besoin dans le CRM — une issue Flunter ne les fabrique
+ *  pas : ils se saisissent dans le Mode appel, avec leur date et leur compte.
+ * =============================================================================
+ */
+
+import type { IssueAppel } from "@/lib/referentiels";
+
+/** Les issues du CRM qu'une issue Flunter peut donner. */
+export const ISSUES_DEDUCTIBLES = ["REPONDEUR", "NRP", "PAS_INTERESSE", "RAPPELER"] as const satisfies readonly IssueAppel[];
+export type IssueDeductible = (typeof ISSUES_DEDUCTIBLES)[number];
+
+export function estIssueDeductible(valeur: string | null | undefined): valeur is IssueDeductible {
+  return (ISSUES_DEDUCTIBLES as readonly string[]).includes(valeur ?? "");
+}
+
+/** Statuts Flunter où personne n'a décroché : 4 sans réponse, 5 occupé, 6 annulé, 8 échec. */
+const SANS_REPONSE = new Set([4, 5, 6, 8]);
+
+const sansAccents = (texte: string) => texte.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+
+/** Les libellés connus de Flunter, en français. */
+const LIBELLES_CONNUS: Record<string, string> = {
+  not_interested: "Pas intéressé",
+  wrong_contact: "Mauvais contact",
+  wrong_number: "Mauvais numéro",
+  call_back: "À rappeler",
+  callback: "À rappeler",
+  voicemail: "Messagerie",
+  no_answer: "Pas de réponse",
+  meeting: "Rendez-vous",
+  meeting_booked: "Rendez-vous pris",
+  interested: "Intéressé",
+};
+
+/** « outcome.not_interested » → « Pas intéressé » ; un texte libre reste tel quel. */
+export function libelleIssueFlunter(cle: string): string {
+  const morceaux = cle.split(".");
+  if (morceaux[0] !== "outcome" || morceaux.length < 2) return cle;
+  const base = LIBELLES_CONNUS[morceaux[1]] ?? morceaux[1].replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+  const indexPerso = morceaux.indexOf("custom");
+  return indexPerso >= 0 ? `${base} (personnalisée${morceaux[indexPerso + 1] ? ` ${morceaux[indexPerso + 1]}` : ""})` : base;
+}
+
+/**
+ * La correspondance PAR DÉFAUT, d'après le libellé. Ordre voulu : « pas
+ * intéressé » se teste avant « intéressé », et rien d'autre ne se devine.
+ */
+export function issueParDefaut(libelle: string): IssueDeductible | null {
+  const t = sansAccents(libelle).replace(/[._-]/g, " ");
+  if (/\bnot interested\b|\bpas interesse|\bnon interesse/.test(t)) return "PAS_INTERESSE";
+  if (/\bcall ?back\b|\brecall\b|\brappel/.test(t)) return "RAPPELER";
+  if (/\bvoice ?mail\b|\brepondeur\b|\bmessagerie\b/.test(t)) return "REPONDEUR";
+  if (/\bno answer\b|\bunreachable\b|\bne repond|\bnrp\b|\binjoignable\b|\bpas de reponse\b/.test(t)) return "NRP";
+  return null;
+}
+
+/**
+ * L'issue que le CRM peut affirmer pour un appel. Les faits de l'appel
+ * passent d'abord — messagerie, personne n'a décroché —, puis l'issue choisie
+ * par l'appelant dans Flunter : réglée, sinon déduite de son libellé.
+ */
+export function issueDeLAppel(
+  appel: { messagerie: boolean; statut: number; issue: number | null },
+  reglees: ReadonlyMap<number, string | null>,
+  libelles: ReadonlyMap<number, string>,
+): IssueDeductible | null {
+  if (appel.messagerie) return "REPONDEUR";
+  if (SANS_REPONSE.has(appel.statut)) return "NRP";
+  if (appel.issue === null) return null;
+  if (reglees.has(appel.issue)) {
+    const reglee = reglees.get(appel.issue) ?? null;
+    return estIssueDeductible(reglee) ? reglee : null;
+  }
+  const libelle = libelles.get(appel.issue);
+  return libelle ? issueParDefaut(libelle) : null;
+}

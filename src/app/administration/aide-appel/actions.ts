@@ -21,3 +21,25 @@ export async function modifierModelesAccroche(_etatPrecedent: ResultatAction | n
   revalidatePath("/administration/aide-appel");
   return { succes: true, message: "Phrases enregistrées : le prochain contact appelé les verra." };
 }
+
+/**
+ * Lot « Flunter » : la correspondance des issues d'appel. Le formulaire
+ * envoie, par ligne, `valeur`, `cle` et `issue` (champs répétés, dans l'ordre).
+ */
+export async function enregistrerIssuesFlunter(_etatPrecedent: ResultatAction | null, donnees: FormData): Promise<ResultatAction> {
+  const { enregistrerReglageIssuesFlunter } = await import("@/lib/services/flunter-issues");
+  const valeurs = donnees.getAll("valeur");
+  const cles = donnees.getAll("cle");
+  const issues = donnees.getAll("issue");
+  const lignes = valeurs.map((valeur, index) => ({ valeur, cle: cles[index], issue: issues[index] }));
+  const resultat = await appelerService(
+    async () => enregistrerReglageIssuesFlunter({ lignes }, await contexteCourant()),
+    "La correspondance n'a pas pu être enregistrée.",
+  );
+  if (!resultat.succes) return { succes: false, message: resultat.message };
+  revalidatePath("/administration/aide-appel");
+  return {
+    succes: true,
+    message: resultat.donnees.modifiees > 0 ? `${resultat.donnees.modifiees} correspondance(s) enregistrée(s).` : "Rien n'a changé.",
+  };
+}

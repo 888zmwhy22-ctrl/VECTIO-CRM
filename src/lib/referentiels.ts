@@ -234,6 +234,9 @@ export const SOURCES_CONTACT = [
   { valeur: "SALON", libelle: "Salon / événement", ton: "premium" },
   { valeur: "SITE_WEB", libelle: "Site web", ton: "succes", aide: "Formulaire de contact entrant." },
   { valeur: "SAISIE_MANUELLE", libelle: "Saisie manuelle", ton: "neutre" },
+  // Lot « Flunter » (08/12/2026) : créé depuis un appel passé dans Flunter
+  // à quelqu'un que le CRM ne connaissait pas.
+  { valeur: "APPEL_FLUNTER", libelle: "Appel Flunter", ton: "neutre", aide: "Créé depuis un appel passé dans Flunter." },
   // Lot « Intelligence de compte » : un ancien manager CITÉ par un candidat
   // dans son parcours. La date de collecte est celle de la citation, et
   // l'expérience qui le cite reste reliée au contact (`interlocuteurContactId`).
@@ -1575,6 +1578,8 @@ export const OBJETS_JOURNALISES = [
   { valeur: "EXPORT_DONNEES", libelle: "Export de données", ton: "neutre" },
   // Lot « Flunter » (08/12/2026) : une liste envoyée en campagne d'appel.
   { valeur: "FLUNTER", libelle: "Envoi vers Flunter", ton: "neutre" },
+  // Même lot : la correspondance d'une issue d'appel Flunter avec les nôtres.
+  { valeur: "ISSUE_FLUNTER", libelle: "Issue d'appel Flunter", ton: "neutre" },
   { valeur: "API", libelle: "API", ton: "neutre" },
   // L'export CSV des traces d'accès est lui-même une sortie de données.
   { valeur: "TRACES_ACCES", libelle: "Traces d'accès", ton: "neutre" },

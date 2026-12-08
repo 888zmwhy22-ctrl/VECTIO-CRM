@@ -22,6 +22,8 @@ import { BoutonDeconnexion } from "@/app/utilisateur/connexions/bouton-deconnexi
 import { lireConnexion } from "@/lib/services/connexions";
 import { lireEtatFlunter } from "@/lib/services/flunter";
 import { ImportFlunter } from "@/app/utilisateur/connexions/import-flunter";
+import { AppelsInconnus } from "@/app/utilisateur/connexions/appels-inconnus";
+import { listerAppelsInconnus } from "@/lib/services/flunter-inconnus";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 import { formaterDateHeure } from "@/lib/utils";
 
@@ -75,6 +77,7 @@ export default async function PageConnexions({
   const resultat = await lireConnexion(contexte);
   // Lot « Connexions API » : absent si l'interrupteur est éteint.
   const flunter = await lireEtatFlunter(contexte);
+  const inconnus = await listerAppelsInconnus(contexte);
   const etat = resultat.succes ? resultat.donnees : null;
   const messageEchec = parametres.echec ? ECHECS[parametres.echec] : undefined;
 
@@ -200,6 +203,18 @@ export default async function PageConnexions({
                   n&apos;est lu tant qu&apos;elle manque ; le reste du CRM fonctionne normalement.
                 </p>
               )}
+            </div>
+          </Carte>
+        ) : null}
+
+        {inconnus.succes && ((flunter.succes && flunter.donnees.configure) || inconnus.donnees.total > 0) ? (
+          <Carte id="appels-inconnus">
+            <EnTeteCarte
+              titre="Appels vers des contacts inconnus"
+              sousTitre="Des personnes appelées depuis Flunter que le CRM ne connaît pas : créez la fiche (pré-remplie, l'appel y sera consigné) ou ignorez l'appel."
+            />
+            <div className="p-5">
+              <AppelsInconnus lignes={inconnus.donnees.lignes} total={inconnus.donnees.total} />
             </div>
           </Carte>
         ) : null}

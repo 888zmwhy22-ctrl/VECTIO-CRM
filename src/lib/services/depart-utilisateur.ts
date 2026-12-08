@@ -243,6 +243,7 @@ export const REFERENCES_A_UN_UTILISATEUR: readonly Reference[] = [
   // Lot « Flunter » : sa dernière relecture d'appels et ses campagnes d'appel
   // — des outils de travail à lui ; l'envoi lui-même reste au journal.
   { modele: "LectureFlunter", colonne: "utilisateurId", libelle: "relecture Flunter", personnelle: true, compter: (id) => db.lectureFlunter.count({ where: { utilisateurId: id } }) },
+  { modele: "AppelFlunterInconnu", colonne: "utilisateurId", libelle: "appel(s) Flunter à rattacher", personnelle: true, compter: (id) => db.appelFlunterInconnu.count({ where: { utilisateurId: id } }) },
   { modele: "CampagneFlunter", colonne: "utilisateurId", libelle: "campagne(s) Flunter", personnelle: true, compter: (id) => db.campagneFlunter.count({ where: { utilisateurId: id } }) },
 ];
 
@@ -454,6 +455,7 @@ export async function supprimerUtilisateur(
     await transaction.connexionMicrosoft.deleteMany({ where: { utilisateurId: id } });
     await transaction.vueFinanciere.deleteMany({ where: { creeParId: id } });
     await transaction.lectureFlunter.deleteMany({ where: { utilisateurId: id } });
+    await transaction.appelFlunterInconnu.deleteMany({ where: { utilisateurId: id } });
     await transaction.campagneFlunter.deleteMany({ where: { utilisateurId: id } });
     await transaction.utilisateur.delete({ where: { id } });
     await journaliserSuppression(

@@ -471,6 +471,7 @@ model Utilisateur {
   /// Lot « Flunter » : sa dernière relecture d'appels, ses campagnes.
   lectureFlunter   LectureFlunter?
   campagnesFlunter CampagneFlunter[]
+  appelsFlunterInconnus AppelFlunterInconnu[]
 
   @@map("utilisateurs")
 }
@@ -768,6 +769,7 @@ model Contact {
   /// Lot « Flunter » : son identifiant chez Flunter, ses campagnes.
   contactFlunter          ContactFlunter?
   membresCampagnesFlunter MembreCampagneFlunter[]
+  appelsFlunterInconnus   AppelFlunterInconnu[]
 
   @@map("contacts")
 }
@@ -4978,4 +4980,53 @@ model MembreCampagneFlunter {
   @@id([campagneId, contactId])
   @@index([contactId])
   @@map("membres_campagnes_flunter")
+}
+
+/// LOT « FLUNTER » (décisions de Louis du 08/12/2026) — LA CORRESPONDANCE DES
+/// ISSUES D'APPEL. Flunter numérote ses issues (`callOutcome`) et chaque
+/// organisation y ajoute les siennes : le CRM ne peut pas les deviner. Une
+/// ligne par issue Flunter, réglée dans Administration › Aide à l'appel,
+/// journalisée (objet `ISSUE_FLUNTER`). Sans ligne, une correspondance PAR
+/// DÉFAUT se déduit du libellé (`issueParDefaut`, `src/lib/flunter/issues.ts`).
+/// `issueAppel` vide = « décroché, sans issue déduite » : un rendez-vous ou
+/// un besoin ne se déduisent jamais d'une issue, ils se saisissent.
+model IssueFlunter {
+  valeurFlunter  Int      @id
+  libelleFlunter String
+  issueAppel     String?
+  modifieLe      DateTime @updatedAt
+
+  @@map("issues_flunter")
+}
+
+/// Un appel passé dans Flunter vers quelqu'un que le CRM ne connaît pas :
+/// gardé pour qu'on décide — « Créer le contact » (pré-rempli, par la
+/// création ordinaire : dédoublonnage, opposition, compte) ou « Ignorer ».
+/// Modèle TECHNIQUE et PERSONNEL (la file de travail de qui a appelé) : ni
+/// archivé ni journalisé. UNE DONNÉE MINIMALE ET PROVISOIRE : l'identité lue
+/// chez Flunter est EFFACÉE dès que l'appel est traité ; seul l'identifiant
+/// de l'appel reste, pour ne pas le reproposer.
+model AppelFlunterInconnu {
+  id                 String      @id @default(cuid())
+  appelUuid          String      @unique
+  utilisateurId      String
+  utilisateur        Utilisateur @relation(fields: [utilisateurId], references: [id], onDelete: Restrict)
+  le                 DateTime
+  dureeSecondes      Int         @default(0)
+  issueAppel         String?
+  flunterContactUuid String?
+  prenom             String?
+  nom                String?
+  email              String?
+  telephone          String?
+  entreprise         String?
+  poste              String?
+  creeLe             DateTime    @default(now())
+  traiteLe           DateTime?
+  /// Le contact créé depuis cet appel, quand c'est le cas.
+  contactId          String?
+  contact            Contact?    @relation(fields: [contactId], references: [id], onDelete: Restrict)
+
+  @@index([utilisateurId, traiteLe])
+  @@map("appels_flunter_inconnus")
 }
