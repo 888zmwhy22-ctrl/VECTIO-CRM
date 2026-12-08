@@ -3876,14 +3876,15 @@ async function lesCelebrationsJusquAuClic(utilisateurs: Personne[]) {
     // aucune « ouverture » consignée au D+.
     const ligneRPlus = avant.texte.split("\n").find((ligne) => ligne.includes(`"positionnementId":"${unRPlus.id}"`)) ?? "";
     const annonce = JSON.parse(ligneRPlus.replace(/^data: /, "") || "{}") as { ouverture?: { compteId: string } | null };
-    const mission = await db.mission.findUnique({ where: { positionnementId: unRPlus.id }, select: { id: true, creeLe: true, compteId: true, compte: { select: { dejaClientAvantCrm: true } } } });
+    const mission = await db.mission.findUnique({ where: { positionnementId: unRPlus.id }, select: { id: true, compteId: true, compte: { select: { dejaClientAvantCrm: true } } } });
     const ouvreLeCompte = Boolean(
       mission &&
         !mission.compte.dejaClientAvantCrm &&
+        // Une mission annulée avant démarrage ne compte pas : le compte reste « à ouvrir ».
         (await db.mission.count({
-          where: { compteId: mission.compteId, id: { not: mission.id }, OR: [{ creeLe: { lt: mission.creeLe } }, { creeLe: mission.creeLe, id: { lt: mission.id } }] },
+          where: { compteId: mission.compteId, id: { not: mission.id }, statut: { not: "ANNULEE_AVANT_DEMARRAGE" }, creeLe: { lt: new Date(instant) } },
         })) === 0 &&
-        (await db.ouvertureDeCompte.count({ where: { compteId: mission.compteId, ouvertLe: { lt: mission.creeLe } } })) === 0,
+        (await db.ouvertureDeCompte.count({ where: { compteId: mission.compteId, ouvertLe: { lt: new Date(instant) } } })) === 0,
     );
     verifier(
       `l'annonce du R+ dit s'il ouvre le compte (${ouvreLeCompte ? "premier R+ du client" : "client déjà ouvert"})`,
