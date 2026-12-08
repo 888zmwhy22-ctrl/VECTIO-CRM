@@ -237,7 +237,7 @@ export function construireEntonnoir(
 }
 
 // -----------------------------------------------------------------------------
-//  Pipeline pondéré
+//  Probabilités d'aboutir (colonnes « RT & besoins »)
 // -----------------------------------------------------------------------------
 
 /**
@@ -298,9 +298,9 @@ export const JOURS_FACTURES_PAR_MOIS = 20;
  * bas. `null` si le besoin n'en porte aucun : il n'est jamais compté pour
  * zéro, il est annoncé « sans TJM ».
  *
- * ÉCRITE UNE FOIS (règle 21) : l'en-tête des colonnes « RT & besoins » et le
- * pipeline pondéré des tableaux de bord la lisent tous les deux, sans quoi
- * deux écrans afficheraient deux pipelines pour les mêmes besoins.
+ * ÉCRITE UNE FOIS (règle 21) : l'en-tête des colonnes « RT & besoins », le
+ * R+ par défaut et la suggestion de profils la lisent. (Le pipeline pondéré
+ * a été supprimé au lot 0, le 08/12/2026.)
  */
 export function tarifDuBesoin(besoin: {
   tjmMin: number | null;
@@ -339,28 +339,6 @@ export function tarifDUnBesoinLu(besoin: BesoinTarife): number | null {
     tjmMax: besoin.tjmMax,
     tjmVendus: besoin.positionnements?.map((positionnement) => positionnement.tjmVendu),
   });
-}
-
-/**
- * Chiffre d'affaires journalier pondéré : le tarif de chaque besoin
- * (`tarifDuBesoin`), par la probabilité de son statut.
- *
- * PLUS DE NOMBRE DE POSTES depuis le 28/10/2026 : un besoin est unique. Deux
- * postes identiques font deux besoins, et chacun pèse pour lui-même — ce qui
- * remet l'argent d'accord avec le processus, qui ferme le besoin au premier
- * D+ et n'en a jamais pourvu deux.
- */
-export function pipelinePondere(
-  besoins: readonly BesoinTarife[],
-  ponderations: Ponderations = PONDERATIONS_PIPELINE,
-): number {
-  return Math.round(
-    besoins.reduce((total, besoin) => {
-      const poids = ponderations[besoin.statut as keyof Ponderations];
-      if (!poids) return total;
-      return total + ((tarifDUnBesoinLu(besoin) ?? 0) * poids) / 100;
-    }, 0),
-  );
 }
 
 /**

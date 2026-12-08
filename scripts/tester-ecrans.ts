@@ -110,9 +110,12 @@ const ESPACE_FINANCE = fonctionsActives().has("ESPACE_FINANCE");
 // Lot S6 (« Simplification ») : allumé, les onglets Business et Recrutement
 // sont masqués (leur adresse ramène à l'onglet « Tableau de bord »).
 const TABLEAU_UNIQUE = fonctionsActives().has("TABLEAU_DE_BORD_UNIQUE");
-// Finance indicative (08/12/2026) : la saisie financière est mise de côté —
-// plus de page « Saisie », plus de « CA facturé », « à date » au lieu de « réel ».
-const SAISIE_FINANCE = fonctionsActives().has("FINANCE_SAISIE");
+// Lot 0 (08/12/2026) : la saisie financière est SUPPRIMÉE — plus de page
+// « Saisie », plus de « CA facturé », « à date » au lieu de « réel ». Les
+// contrôles vérifient que la page reste introuvable.
+const SAISIE_FINANCE: boolean = false;
+// Lot 0 : la base de prospection n'existe plus ; son adresse redirige vers le Mode appel.
+const MODE_APPEL_SEUL_TOUJOURS: boolean = true;
 const COL_CA_REEL = SAISIE_FINANCE ? "CA réalisé" : "CA à date";
 const COL_MARGE_REELLE = SAISIE_FINANCE ? "Marge réelle" : "Marge à date";
 const COL_EBITDA_REEL = SAISIE_FINANCE ? "EBITDA réel" : "EBITDA à date";
@@ -287,7 +290,7 @@ async function aucunEcranNeTombe(admin: Personne, ids: Record<string, string>) {
     // Lot 10c. Le mode appel reçoit son heure de début, sinon il redirige
     // pour la poser — et une redirection n'est pas un écran qui répond.
     // Lot 18 : sans base, l'ancienne adresse redirige — le contrôle 13 l'éprouve.
-    ...(fonctionsActives().has("MODE_APPEL_SEUL")
+    ...(MODE_APPEL_SEUL_TOUJOURS
       ? [`/prospection/appel?portee=BASE&depuis=${encodeURIComponent(new Date().toISOString())}`]
       : ["/prospection", "/prospection?portee=BASE", "/prospection?statut=TOUS&comptes=PROSPECTS"]),
     `/prospection/appel?depuis=${encodeURIComponent(new Date().toISOString())}`,
@@ -1199,7 +1202,7 @@ async function laBaseEtLeModeAppel(utilisateurs: Personne[]) {
     return /Personne à appeler dans cette sélection/.test(texte) ? 0 : -1;
   };
 
-  const MODE_APPEL_SEUL = fonctionsActives().has("MODE_APPEL_SEUL");
+  const MODE_APPEL_SEUL = MODE_APPEL_SEUL_TOUJOURS;
   const EXPORTS = fonctionsActives().has("EXPORTS");
   // Les « N restants » de la colonne des comptes, additionnés.
   const sommeDesRestants = (texte: string) =>
@@ -2965,7 +2968,7 @@ async function pasDeDoubleAppel(utilisateurs: Personne[]) {
     verifier("après l'appel du Manager, il reste dans SON mode appel", await dansLeModeAppel(appelant));
     verifier("après l'appel du Manager, il sort du mode appel de son responsable", !(await dansLeModeAppel(responsable)));
     // Lot 18 : sans base de prospection, c'est la fiche (ci-dessous) qui dit qui suit.
-    if (!fonctionsActives().has("MODE_APPEL_SEUL")) {
+    if (!MODE_APPEL_SEUL_TOUJOURS) {
       const base = await ouvrir(`/prospection?${criteres}`, responsable, societe);
       verifier(
         "la base du responsable l'affiche encore, « Suivi par » le Manager",

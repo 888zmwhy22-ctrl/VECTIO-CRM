@@ -19,7 +19,7 @@ import { notFound } from "next/navigation";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { ActionEtatVide, ActionPrincipale, BoutonLien, Carte, EnTeteCarte, EtatVide } from "@/components/ui/primitives";
 import { contexteLecture } from "@/lib/utilisateur-courant";
-import { peutSaisirFinance } from "@/lib/services/finance-saisie";
+import { peutSaisirFinance } from "@/lib/services/finance-acces";
 import {
   lireChargesDeLAnneeDetaillees,
   lireChargesDuMois,

@@ -981,9 +981,7 @@ function BlocProspection({ journee, enTete = false, numero }: { journee: MaJourn
           <span className="text-lg font-bold text-texte">{objectifDuBloc}</span>
           <span className="text-sm text-texte-doux">
             {sources.length === 0
-              ? fonctionActive("MODE_APPEL_SEUL")
-                ? "Personne à appeler ni à rappeler aujourd'hui dans tes contacts : élargis les critères du Mode appel pour en choisir."
-                : "Personne à appeler ni à rappeler aujourd'hui dans tes contacts : ouvre la base de prospection pour en choisir."
+              ? "Personne à appeler ni à rappeler aujourd'hui dans tes contacts : élargis les critères du Mode appel pour en choisir."
               : sources.map((source, index) => `${index === 0 ? "D'abord" : "puis"} ${source.libelle.toLowerCase()} (${source.n})`).join(", ")}
           </span>
         </div>

@@ -661,7 +661,7 @@ décision, pas paraphraser le *quoi* du code.
     — on reformule le commentaire, on ne relâche pas le test.
 
 21. **Un chiffre ne se calcule qu'à un endroit.** CA, marge, taux
-    d'intercontrat, pipeline pondéré, entonnoir : tout vient de
+    d'intercontrat, entonnoir : tout vient de
     `src/lib/services/pilotage.ts` (et des fonctions pures de
     `src/lib/missions.ts` et `src/lib/business.ts`). Depuis le lot 10a, les
     cold calls, P+, RDV, besoins, CV envoyés, RT, R+ et D+ se comptent dans
@@ -694,7 +694,7 @@ décision, pas paraphraser le *quoi* du code.
       les écarte du classement ; un contact sans entreprise y reste.
     - **Le tarif d'un besoin aussi** (lot 10d) : `tarifDuBesoin`
       (`src/lib/business.ts`) — TJM vendu d'un R+, sinon TJM haut —, lu par
-      les colonnes « RT & besoins » et par `pipelinePondere`, avec les
+      les colonnes « RT & besoins », avec les
       probabilités RÉGLÉES (`lirePonderations`, jamais la constante).
     - **Le jugement aussi a un seul endroit** : « Dans les clous », la
       couleur d'une case, l'état de charge se décident dans `src/lib/rythme.ts`
@@ -1181,18 +1181,8 @@ décision, pas paraphraser le *quoi* du code.
       la liste. Le champ « Propriétaire » n'est montré qu'à qui le peut
       (`peutReattribuer`). Un compte créé par un BM reste à son nom ; un
       Founder le réattribue.
-    - **« COMPTES À PRENDRE » EST MIS DE CÔTÉ** (08/12/2026) : interrupteur
-      `COMPTES_A_PRENDRE` marqué `misDeCote`, donc ÉTEINT PARTOUT, poste
-      compris (`interrupteurAllume`). Le code reste, pour mémoire :
-      ~~UN COMPTE QUE PERSONNE NE SUIT SE PREND D'UN CLIC~~ (audit Business
-      first, décision 4 de Louis) : sans
-      porteur, d'une de SES sociétés, pas client (`comptesFermesAuDemarchage`),
-      aucun contact porté par un actif ni réservé (règle 54) — conditions
-      écrites une fois (`raisonDeNePasPrendre`, `comptes.ts`). Le Mode appel
-      les propose ; `prendreCompte` passe le compte et ses contacts SANS
-      porteur à soi, conditionné en base (deux clics, un seul prend),
-      journalisé, jamais en « voir comme ». C'est une prise pour soi, pas une
-      répartition : aucune permission de répartir n'est demandée.
+    - **« COMPTES À PRENDRE » EST SUPPRIMÉ** (lot 0, 08/12/2026) : personne
+      ne s'attribue un compte lui-même ; seuls les Founders attribuent.
 
 30. **Ce qui se diffuse en direct ne se réveille jamais tout seul** (lot 9b).
     L'annonce d'ouverture est le SEUL endroit du CRM où quelque chose atteint
@@ -1823,10 +1813,8 @@ décision, pas paraphraser le *quoi* du code.
       le total est leur somme, aucune raison ne nomme personne. Poids réglés
       (somme 100), paliers dans le code. La prochaine personne
       (`src/lib/prochaine-personne.ts`) ne porte que sur les contacts visibles.
-    - **L'ASSISTANT NE REÇOIT RIEN DE NOMINATIF** : `src/lib/ia/assistant-compte.ts`
-      construit seul ce qui partirait, sans candidat, consultant ni nom ;
-      `tests/architecture.test.ts` le vérifie. Interrupteur `ASSISTANT_COMPTE`
-      éteint tant que Louis n'a pas tranché le point I2.
+    - **L'ASSISTANT DE COMPTE A ÉTÉ SUPPRIMÉ** (lot 0, 08/12/2026) : code et
+      écran retirés, tables gardées. L'intelligence de compte reste.
 
 44. **Un salaire devient un coût par des paramètres datés, et un seul calcul**
     (corrections terrain V1, point 4).
@@ -2269,7 +2257,7 @@ décision, pas paraphraser le *quoi* du code.
 
     - **L'ONGLET BUSINESS NE MONTRE AUCUN MONTANT** : ni CA, ni marge, ni
       pipeline pondéré. Le pipeline pondéré a QUITTÉ le tableau de bord
-      (`pipelinePondere` reste un calcul de `business.ts`, sans écran ici).
+      (puis a été supprimé au lot 0, le 08/12/2026).
     - **LE PRÉVISIONNEL, MOIS PAR MOIS** : onglet Finance (`VOIR_FINANCE`),
       CA et marge brute prévisionnels des douze mois et leur total, année au
       choix (`?annee=`). Calcul pur `previsionMensuelle` (`src/lib/finance.ts`,
@@ -2285,20 +2273,16 @@ décision, pas paraphraser le *quoi* du code.
     que remplir les mêmes champs** (lot 17, interrupteur `ESPACE_FINANCE`,
     décisions de Louis du 07/12/2026).
 
-    **DEPUIS LE 08/12/2026, LA FINANCE EST INDICATIVE** (décision de Louis) :
-    l'interrupteur `FINANCE_SAISIE` est MIS DE CÔTÉ (`misDeCote`, éteint
-    partout, poste compris), et avec lui `FIN_DE_MOIS_RAPIDE`. Plus de page
-    « Saisie », plus de CRA ni de facture saisis (`enregistrerCra`,
-    `enregistrerFacture`, `facturerLesCraValides` rendent « introuvable »),
-    plus de créances ni de « CA facturé ». `lireEspaceFinance` ne lit plus
-    `cra_mensuels` (`indicative: true`) : « Prévu » et « À date » (le CRA
-    THÉORIQUE jusqu'à aujourd'hui) se calculent depuis le CRM seul — missions,
-    TJM, coûts, jours ouvrés fériés exclus, astreintes PLANIFIÉES, charges
-    mensuelles pour l'EBITDA, qui se saisissent toujours. L'écran dit que, sans
-    CRA, seules les astreintes planifiées comptent dans les HNO. Le code de la
-    saisie reste, éprouvé par ses tests (`rallumerPendantCeFichier`) : le jour
-    où Payfit et Qonto rempliront ces tables, on retire le drapeau. Ce qui suit
-    décrit la saisie telle qu'elle reviendrait.
+    **DEPUIS LE LOT 0 (08/12/2026), LA SAISIE FINANCIÈRE EST SUPPRIMÉE** :
+    page « Saisie », CRA, factures, règlements, créances, « Fin de mois » et
+    numérotation des factures n'existent plus, ni leurs interrupteurs.
+    `lireEspaceFinance` ne lit pas `cra_mensuels` (`indicative: true`) :
+    « Prévu » et « À date » (le CRA THÉORIQUE jusqu'à aujourd'hui) se
+    calculent depuis le CRM seul. Les TABLES `cra_mensuels` et
+    `factures_clients` restent, avec les connecteurs, `finance-synchro.ts` et
+    le rapprochement : Payfit et Qonto, en sommeil, les rempliront en LECTURE
+    (règle 26). Les deux portes des charges vivent dans
+    `services/finance-acces.ts`. Ce qui suit sur la saisie est historique.
 
     - **LISIBLE D'UN COUP D'ŒIL** (décision de Louis du 08/12/2026) : quatre
       grandes cartes — CA, marge brute en € et en % (pas de % sur une marge
@@ -2425,11 +2409,11 @@ décision, pas paraphraser le *quoi* du code.
       FOUNDER, en Founder et en « voir comme » un Founder ; contrôle 41 :
       l'estimé se dit, rien après aujourd'hui, sans marge pas d'EBITDA).
 
-58. **La prospection se fait dans le Mode appel** (lot 18, interrupteur
-    `MODE_APPEL_SEUL`, décision de Louis du 07/12/2026). La base de
-    prospection quitte le menu et la bulle d'actions ; `/prospection`
-    redirige vers `/prospection/appel` avec les MÊMES critères (la page le
-    fait, l'interrupteur décidant). Les critères (`FiltresProspection`, même
+58. **La prospection se fait dans le Mode appel** (lot 18, décision de Louis
+    du 07/12/2026 ; permanent depuis le lot 0, l'interrupteur `MODE_APPEL_SEUL`
+    est retiré). La page « Base de prospection » est SUPPRIMÉE ; `/prospection`
+    redirige vers `/prospection/appel` avec les MÊMES critères
+    (`REDIRECTIONS`, `plan-du-site.ts`). Les critères (`FiltresProspection`, même
     adresse, même `selectionnerProspects` — règle 21), la portée, « Listes »,
     « Nouvelle liste » et « Exporter » vivent au-dessus de la session ;
     changer un critère commence une nouvelle session. « Exporter » garde la
@@ -2486,8 +2470,7 @@ décision, pas paraphraser le *quoi* du code.
       N'ALLUME RIEN** : `refusAvantAppel` (`services/ia.ts`) refuse tout appel
       à Anthropic dont l'usage n'a pas sa bascule — analyse de réunion et
       actualités comprises (`USAGES_CLAUDE`). Un nouvel usage reçoit sa
-      bascule ; seul l'assistant de compte, éteint par `ASSISTANT_COMPTE`,
-      n'en a pas encore.
+      bascule.
     - **LA CONSIGNE EST LE GUIDE** (`docs/GUIDE_EXTRACTION.md`, sans ses
       étapes de dossiers), réécrite dans `src/lib/ia/dossier.ts`, envoyée en
       bloc système MIS EN CACHE (`cache_control`). Ce qui part : le CV

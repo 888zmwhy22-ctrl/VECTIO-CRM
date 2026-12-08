@@ -3,10 +3,9 @@
  *  L'espace Finance (lot 17, Finance v2 du 07/12/2026)
  * =============================================================================
  *  UN SEUL ÉCRAN, LISIBLE D'UN COUP D'ŒIL (décision de Louis) : en haut, la
- *  société (ou le Groupe), la période et l'indicateur, avec les créances
- *  échues et non échues ; puis la courbe ; puis le tableau, une ligne par
- *  période. Rien d'autre : les CRA, les factures et le détail des créances
- *  vivent sur la page « Saisie » (`/finance/saisie`).
+ *  société (ou le Groupe), la période et l'indicateur, puis la
+ *  courbe ; puis le tableau, une ligne par période. Les CRA, factures et
+ *  créances ne se saisissent plus (lot 0, 08/12/2026) : tout est estimé.
  *
  *  LOT « FINANCE AU JOUR ET HNO » : toutes les vues portent tous les
  *  indicateurs. Là où aucun CRA réel n'existe, la valeur réelle est le CRA
@@ -151,7 +150,6 @@ export default async function PageFinance({ searchParams }: { searchParams: Prom
   };
   const finActuelle = lireDateFin(espace.fin) ?? new Date();
   const decalee = (sens: -1 | 1) => ecrireDateFin(finDecalee(espace.vue, espace.plage, finActuelle, sens));
-  const saisie = `/finance/saisie?societe=${encodeURIComponent(espace.societe)}`;
   // Le Groupe n'a pas de charges à lui : l'écran s'ouvre sur la première société.
   const charges = `/finance/charges${espace.societe === SOCIETE_GROUPE ? "" : `?societe=${encodeURIComponent(espace.societe)}`}`;
 
@@ -264,12 +262,6 @@ export default async function PageFinance({ searchParams }: { searchParams: Prom
             <BoutonLien href={charges} taille="sm">
               Charges
             </BoutonLien>
-            {/* Finance indicative : la page « Saisie » est mise de côté. */}
-            {indicative ? null : (
-              <BoutonLien href={saisie} taille="sm">
-                Saisie
-              </BoutonLien>
-            )}
           </div>
         }
       />
@@ -291,22 +283,6 @@ export default async function PageFinance({ searchParams }: { searchParams: Prom
                 </Pastille>
               ))}
             </div>
-            {indicative ? null : (
-            <div className="flex flex-wrap gap-2" data-creances>
-              <Link href={`${saisie}#creances`} className="rounded-lg border border-bordure bg-surface-haute px-3 py-1.5 hover:bg-survol">
-                <span className="block text-xs text-texte-doux">Créances échues</span>
-                <span className={cn("text-sm font-semibold tabular-nums", espace.creancesTotal.echuCentimes > 0 ? "text-danger" : "text-texte")} data-export-chiffre="Créances échues">
-                  {montant(espace.creancesTotal.echuCentimes)}
-                </span>
-              </Link>
-              <Link href={`${saisie}#creances`} className="rounded-lg border border-bordure bg-surface-haute px-3 py-1.5 hover:bg-survol">
-                <span className="block text-xs text-texte-doux">Créances non échues</span>
-                <span className="text-sm font-semibold text-texte tabular-nums" data-export-chiffre="Créances non échues">
-                  {montant(espace.creancesTotal.nonEchuCentimes)}
-                </span>
-              </Link>
-            </div>
-            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2" data-espace-finance-vue={espace.vue}>

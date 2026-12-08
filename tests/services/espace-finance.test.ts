@@ -26,22 +26,14 @@ import {
   valoriserHno,
 } from "@/lib/finance";
 import { finDecalee, libellePlage, lireDateFin, lirePlage, lireVue, periodesFinance } from "@/lib/periodes-finance";
-import {
-  enregistrerCra,
-  enregistrerFacture,
-  numeroNormalise,
-  peutSaisirFinance,
-  tvaDe,
-} from "@/lib/services/finance-saisie";
-import { enregistrerConditionsHno } from "@/lib/services/missions";
+import { numeroNormalise, peutSaisirFinance } from "@/lib/services/finance-acces";
 import { ajouterPosteCharge, lireChargesDuMois } from "@/lib/services/charges";
 import { saisirCharges } from "../charges-de-test";
 import { synchroniserFinance, type ExportFinancier } from "@/lib/services/finance-synchro";
-import { lireEspaceFinance, lireSaisieFinance, SOCIETE_GROUPE } from "@/lib/services/pilotage";
+import { lireEspaceFinance, SOCIETE_GROUPE } from "@/lib/services/pilotage";
 import {
   attendreEchec,
   attendreReussite,
-  avecFinance,
   contexteDe,
   creerBesoinEnBase,
   creerCandidatEnBase,
@@ -49,12 +41,8 @@ import {
   creerMissionEnBase,
   creerUtilisateur,
   societesDe,
-  rallumerPendantCeFichier,
 } from "../outils";
 
-// La saisie financière est MISE DE CÔTÉ le 08/12/2026 (Finance indicative) :
-// son code reste, ses tests aussi, pour le jour où Payfit et Qonto reviennent.
-rallumerPendantCeFichier("FINANCE_SAISIE", "FIN_DE_MOIS_RAPIDE");
 
 const fondateur = async () => {
   const moi = await creerUtilisateur("COSMIC_FOUNDER");
@@ -133,9 +121,7 @@ describe("le calcul, sans base", () => {
     expect(chargesAuProrata(saisies, new Date(2026, 1, 1), new Date(2026, 1, 28, 23, 59)).charges.chargesExploitationCentimes).toBeNull();
   });
 
-  it("la TVA d'une facture saisie, et un numéro comparé sans casse ni espaces", () => {
-    expect(tvaDe(1_200_000, 2000)).toBe(240_000);
-    expect(tvaDe(1_000, 550)).toBe(55);
+  it("un numéro de facture se compare sans casse ni espaces", () => {
     expect(numeroNormalise(" fa-2026 12 ")).toBe(numeroNormalise("FA-202612"));
   });
 });
@@ -192,103 +178,6 @@ describe("qui saisit", () => {
     expect(new Set(lignes.map((ligne) => ligne.habilitation.code))).toEqual(new Set(["COSMIC_FOUNDER", "FOUNDER"]));
   });
 
-  it("refuse un ingénieur d'affaires, même avec la finance en lecture", async () => {
-    const mission = await missionDeTest();
-    const manager = await creerUtilisateur("MANAGER");
-    const refus = attendreEchec(
-      await enregistrerCra({ missionId: mission.id, mois: "2026-03", jours: "20" }, contexteDe(manager.id, avecFinance("MANAGER"))),
-    );
-    expect(refus.code).toBe("DROIT");
-    expect(await db.craMensuel.count()).toBe(0);
-  });
-});
-
-describe("le CRA saisi", () => {
-  it("va dans cra_mensuels, source SAISIE, porte sa mission, et se journalise", async () => {
-    const contexte = await fondateur();
-    const mission = await missionDeTest();
-    const { id } = attendreReussite(
-      await enregistrerCra({ missionId: mission.id, mois: "2026-03", jours: "18,5", recu: "on" }, contexte),
-    );
-    const cra = await db.craMensuel.findUniqueOrThrow({ where: { id } });
-    expect(cra).toMatchObject({ sourceExterne: "SAISIE", missionId: mission.id, quantiteCentiemes: 1850, statut: "SAISI" });
-    expect(cra.recuLe).not.toBeNull();
-
-    // Une seconde saisie MET À JOUR la même ligne : validé.
-    attendreReussite(await enregistrerCra({ missionId: mission.id, mois: "2026-03", jours: "18,5", valide: "on" }, contexte));
-    expect(await db.craMensuel.count()).toBe(1);
-    expect((await db.craMensuel.findUniqueOrThrow({ where: { id } })).statut).toBe("VALIDE");
-    expect(await db.journalModification.count({ where: { objet: "CRA_SAISI", objetId: id } })).toBeGreaterThan(0);
-  });
-
-  it("refuse un second CRA à côté de celui de Payfit", async () => {
-    const contexte = await fondateur();
-    const mission = await missionDeTest();
-    await db.craMensuel.create({
-      data: {
-        candidatId: mission.candidatId,
-        salarieExterneId: "c-1",
-        mois: "2026-03",
-        quantiteCentiemes: 2000,
-        statut: "VALIDE",
-        sourceExterne: "PAYFIT",
-        sourceExterneId: `payfit:c-1:2026-03:${mission.id}`,
-        synchroniseLe: new Date(),
-      },
-    });
-    const refus = attendreEchec(await enregistrerCra({ missionId: mission.id, mois: "2026-03", jours: "20" }, contexte));
-    expect(refus.message).toContain("Payfit");
-  });
-});
-
-describe("la facture saisie", () => {
-  it("calcule la TVA et le TTC, passe « réglée » avec sa date, et refuse un numéro déjà pris", async () => {
-    const contexte = await fondateur();
-    const mission = await missionDeTest();
-    const { id } = attendreReussite(
-      await enregistrerFacture(
-        { missionId: mission.id, mois: "2026-03", numero: "FA-2026-031", montantHt: "12 000", emiseLe: "2026-04-01" },
-        contexte,
-      ),
-    );
-    let facture = await db.factureClient.findUniqueOrThrow({ where: { id } });
-    expect(facture).toMatchObject({
-      sourceExterne: "SAISIE",
-      missionId: mission.id,
-      compteId: mission.compteId,
-      montantHtCentimes: 1_200_000,
-      montantTvaCentimes: 240_000,
-      montantTtcCentimes: 1_440_000,
-      statut: "A_PAYER",
-    });
-
-    attendreReussite(
-      await enregistrerFacture(
-        { id, missionId: mission.id, mois: "2026-03", numero: "FA-2026-031", montantHt: "12000", emiseLe: "2026-04-01", payeeLe: "2026-05-02" },
-        contexte,
-      ),
-    );
-    facture = await db.factureClient.findUniqueOrThrow({ where: { id } });
-    expect(facture).toMatchObject({ statut: "PAYEE", montantPayeCentimes: 1_440_000, reglementSource: "SAISIE" });
-
-    const doublon = attendreEchec(
-      await enregistrerFacture(
-        { missionId: mission.id, mois: "2026-04", numero: "fa-2026-031 ", montantHt: "100", emiseLe: "2026-05-01" },
-        contexte,
-      ),
-    );
-    expect(doublon.code).toBe("ETAT");
-    expect(await db.factureClient.count()).toBe(1);
-  });
-
-  it("le numéro est obligatoire", async () => {
-    const contexte = await fondateur();
-    const mission = await missionDeTest();
-    const refus = attendreEchec(
-      await enregistrerFacture({ missionId: mission.id, mois: "2026-03", numero: "", montantHt: "100", emiseLe: "2026-04-01" }, contexte),
-    );
-    expect(refus.erreurs?.numero?.[0]).toContain("obligatoire");
-  });
 });
 
 /** Un export Qonto déposé, comme l'écran de synchronisation le remet au service. */
@@ -306,12 +195,22 @@ describe("Qonto allumé un jour", () => {
   it("coche « réglée » sur la facture saisie de même numéro, sans en créer une seconde, et nomme un écart de montant", async () => {
     const contexte = await fondateur();
     const mission = await missionDeTest();
-    const { id } = attendreReussite(
-      await enregistrerFacture(
-        { missionId: mission.id, mois: "2026-10", numero: "F-777", montantHt: "12000", emiseLe: "2026-10-15", echeanceLe: "2026-11-30" },
-        contexte,
-      ),
-    );
+    // Une facture saisie avant le lot 0 (la saisie n'existe plus) : elle reste en base.
+    const { id } = await db.factureClient.create({
+      data: {
+        numero: "F-777",
+        missionId: mission.id,
+        compteId: mission.compteId,
+        montantHtCentimes: 1_200_000,
+        montantTtcCentimes: 1_440_000,
+        emiseLe: new Date("2026-10-15T00:00:00"),
+        echeanceLe: new Date("2026-11-30T00:00:00"),
+        statut: "EMISE",
+        sourceExterne: "SAISIE",
+        sourceExterneId: "saisie:facture:F-777",
+        synchroniseLe: new Date(),
+      },
+    });
 
     const bilan = attendreReussite(
       await synchroniserFinance(
@@ -330,14 +229,6 @@ describe("Qonto allumé un jour", () => {
     expect(facture.montantHtCentimes).toBe(1_200_000);
     expect(bilan.ecartees.some((ligne) => ligne.motif.includes("montant différent"))).toBe(true);
 
-    // « Réglée » dit par Qonto ne se réécrit plus à la main.
-    attendreReussite(
-      await enregistrerFacture(
-        { id, missionId: mission.id, mois: "2026-10", numero: "F-777", montantHt: "12000", emiseLe: "2026-10-15", payeeLe: "" },
-        contexte,
-      ),
-    );
-    expect((await db.factureClient.findUniqueOrThrow({ where: { id } })).statut).toBe("PAYEE");
   });
 });
 
@@ -407,32 +298,6 @@ describe("l'espace Finance", () => {
     expect(espace.periodes[2].ebitdaPrevuCentimes).toBeNull();
   });
 
-  it("montre les missions du mois avec leurs saisies, et les créances échues", async () => {
-    const contexte = await fondateur();
-    const mission = await missionDeTest({ entite: "mistral" });
-    attendreReussite(await enregistrerCra({ missionId: mission.id, mois: "2026-03", jours: "20", valide: "on" }, contexte));
-    attendreReussite(
-      await enregistrerFacture(
-        { missionId: mission.id, mois: "2026-03", numero: "F-1", montantHt: "12000", emiseLe: "2026-03-31", echeanceLe: "2026-04-10" },
-        contexte,
-      ),
-    );
-    const espace = attendreReussite(await lireEspaceFinance({ societe: "mistral", ...ANNEE_2026 }, contexte, MARS_CLOS));
-    const saisie = attendreReussite(await lireSaisieFinance({ societe: "mistral", annee: 2026, mois: 3 }, contexte, MARS_CLOS));
-    const ligne = saisie.missions.find((m) => m.id === mission.id);
-    expect(ligne?.cra).toMatchObject({ joursCentiemes: 2000, valide: true, recu: true });
-    expect(ligne?.factures.map((f) => f.numero)).toEqual(["F-1"]);
-    expect(espace.periodes[2].caRealiseCentimes).toBe(1_200_000);
-    expect(espace.periodes[2].caFactureCentimes).toBe(1_200_000);
-    expect(espace.creancesTotal.echuCentimes).toBe(1_440_000);
-    expect(saisie.creancesTotal).toEqual(espace.creancesTotal);
-    // Mars est réel (CRA saisi) ; avril, commencé, est ESTIMÉ (CRA théorique)
-    // jusqu'à aujourd'hui — et le dit.
-    expect(espace.periodes[2].reelEstime).toBe(false);
-    expect(espace.periodes[3].reelEstime).toBe(true);
-    expect(espace.dernierePeriodeReelle).toBe(3);
-  });
-
   it("un trimestre est la somme de ses mois ; un mois sans charges reprend le dernier mois saisi", async () => {
     const contexte = await fondateur();
     await missionDeTest({ entite: "mistral" });
@@ -474,63 +339,6 @@ describe("l'espace Finance", () => {
     // Charges : 2 200 € × 5 / 22 jours ouvrés = 500 €.
     expect(semaine.ebitdaPrevuCentimes).toBe(5 * 20_000 - 50_000);
     expect(semaine.ebitdaReelCentimes).toBe(5 * 20_000 - 50_000);
-  });
-
-  it("un CRA saisi remplace l'estimé de son mois, et les jours fériés ne se produisent pas", async () => {
-    const contexte = await fondateur();
-    const mission = await missionDeTest({ entite: "mistral" });
-    // Mai 2026 : 21 jours de semaine moins quatre fériés (1er, 8, 14 et 25 mai) = 17.
-    const avant = attendreReussite(
-      await lireEspaceFinance({ societe: "mistral", ...ANNEE_2026 }, contexte, new Date("2026-06-10T12:00:00")),
-    );
-    expect(avant.periodes[4].caPrevuCentimes).toBe(17 * 60_000);
-    expect(avant.periodes[4].caRealiseCentimes).toBe(17 * 60_000);
-    expect(avant.periodes[4].reelEstime).toBe(true);
-    attendreReussite(await enregistrerCra({ missionId: mission.id, mois: "2026-05", jours: "15", valide: "on" }, contexte));
-    const apres = attendreReussite(
-      await lireEspaceFinance({ societe: "mistral", ...ANNEE_2026 }, contexte, new Date("2026-06-10T12:00:00")),
-    );
-    expect(apres.periodes[4].caRealiseCentimes).toBe(15 * 60_000);
-    expect(apres.periodes[4].reelEstime).toBe(false);
-  });
-
-  it("les HNO du CRA entrent dans le CA, la marge et le HT proposé", async () => {
-    const contexte = await fondateur();
-    const mission = await missionDeTest({ entite: "mistral" });
-    attendreReussite(
-      await enregistrerConditionsHno(
-        mission.id,
-        {
-          majorations: [
-            { cote: "VENTE", type: "SAMEDI", mode: "POURCENT", valeur: "50" },
-            { cote: "ACHAT", type: "SAMEDI", mode: "POURCENT", valeur: "25" },
-            { cote: "VENTE", type: "ASTREINTE", mode: "MONTANT", valeur: "100" },
-          ],
-        },
-        contexte,
-      ),
-    );
-    attendreReussite(
-      await enregistrerCra({ missionId: mission.id, mois: "2026-03", jours: "20", hno_SAMEDI: "2", hno_ASTREINTE: "1", valide: "on" }, contexte),
-    );
-    // Mission démarrée et facturée : la marge réelle d'un mois clos est celle du
-    // lot 17 (facturé − coûts réels), et le coût y compte les HNO côté achat.
-    await db.mission.update({ where: { id: mission.id }, data: { statut: "EN_COURS", demarrageReelLe: new Date("2026-01-05T00:00:00") } });
-    attendreReussite(
-      await enregistrerFacture(
-        { missionId: mission.id, mois: "2026-03", numero: "F-HNO", montantHt: "13900", emiseLe: "2026-03-31" },
-        contexte,
-      ),
-    );
-    const espace = attendreReussite(await lireEspaceFinance({ societe: "mistral", ...ANNEE_2026 }, contexte, MARS_CLOS));
-    // 20 × 600 + 2 samedis × 900 + une astreinte à 100 € = 13 900 €.
-    expect(espace.periodes[2].caRealiseCentimes).toBe(1_390_000);
-    const saisie = attendreReussite(await lireSaisieFinance({ societe: "mistral", annee: 2026, mois: 3 }, contexte, MARS_CLOS));
-    const ligne = saisie.missions.find((m) => m.id === mission.id);
-    expect(ligne?.cra?.hno).toEqual({ SAMEDI: 200, ASTREINTE: 100 });
-    expect(ligne?.htProposeCentimes).toBe(1_390_000);
-    // Coût : 20 × 400 + 2 × 500 = 9 000 € ; marge 4 900 €.
-    expect(espace.periodes[2].margeReelleCentimes).toBe(490_000);
   });
 
   it("la carte « Aujourd'hui » : un jour ouvré produit, depuis le 1er du mois à date", async () => {
@@ -582,20 +390,6 @@ describe("audit « Business first » (07/12/2026) — des chiffres qui ne menten
   const AVRIL = new Date("2026-04-15T12:00:00");
   const ANNEE_2026 = { vue: "MOIS", plage: "12", fin: "2026-12-15" };
 
-  it("la marge réelle d'un mois clos se lit sur les CRA, même sans aucune facture saisie", async () => {
-    const contexte = await fondateur();
-    const mission = await missionDeTest({ entite: "mistral" });
-    attendreReussite(await enregistrerCra({ missionId: mission.id, mois: "2026-03", jours: "20", valide: "on" }, contexte));
-    const espace = attendreReussite(await lireEspaceFinance({ societe: "mistral", ...ANNEE_2026 }, contexte, AVRIL));
-    const mars = espace.periodes[2];
-    expect(mars.clos).toBe(true);
-    expect(mars.caFactureCentimes).toBe(0);
-    // 20 jours × (600 − 400) € : avant, sans facture, elle valait −8 000 €.
-    expect(mars.margeReelleCentimes).toBe(20 * 20_000);
-    // La même que la somme de ses semaines : le mois et la semaine disent pareil.
-    expect(mars.margeReelleCentimes).toBeGreaterThan(0);
-  });
-
   it("l'EBITDA du Groupe additionne les sociétés qui ont des charges, et nomme les autres", async () => {
     const contexte = { ...(await fondateur()), societes: societesDe("mistral", "consulting") };
     await missionDeTest({ entite: "mistral", tjmVendu: 600 });
@@ -616,24 +410,4 @@ describe("audit « Business first » (07/12/2026) — des chiffres qui ne menten
     expect(groupe.periodes[0].ebitdaPrevuCentimes).toBeNull();
   });
 
-  it("un CRA de Payfit arrivé APRÈS une saisie ne double pas les jours du mois", async () => {
-    const contexte = await fondateur();
-    const mission = await missionDeTest({ entite: "mistral" });
-    attendreReussite(await enregistrerCra({ missionId: mission.id, mois: "2026-03", jours: "15", valide: "on" }, contexte));
-    await db.craMensuel.create({
-      data: {
-        candidatId: mission.candidatId,
-        salarieExterneId: "c-2",
-        mois: "2026-03",
-        quantiteCentiemes: 2000,
-        unite: "JOURS",
-        statut: "VALIDE",
-        sourceExterne: "PAYFIT",
-        sourceExterneId: `payfit:c-2:2026-03:${mission.id}`,
-        synchroniseLe: new Date(),
-      },
-    });
-    const espace = attendreReussite(await lireEspaceFinance({ societe: "mistral", ...ANNEE_2026 }, contexte, AVRIL));
-    expect(espace.periodes[2].caRealiseCentimes).toBe(15 * 60_000);
-  });
 });
