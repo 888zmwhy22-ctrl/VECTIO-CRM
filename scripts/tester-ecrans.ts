@@ -3852,24 +3852,33 @@ async function lesCelebrationsJusquAuClic(utilisateurs: Personne[]) {
   verifier("le flux s'ouvre et pose un curseur « t: » à la connexion", neuf.statut === 200 && Boolean(curseur), neuf.texte.slice(0, 200));
   verifier("sans repère, rien n'est rejoué (le direct commence à la connexion)", !neuf.texte.includes("event: rplus") && !neuf.texte.includes("event: ouverture"));
 
-  const dernier = await db.positionnement.findFirst({
-    where: { etape: "R_PLUS", archiveLe: null, supprimeLe: null, etapeLe: { not: null } },
-    orderBy: [{ etapeLe: "desc" }, { id: "desc" }],
+  // Le jeu de démonstration ne date pas ses R+ (`etapeLe` vide) : on date le
+  // premier d'il y a une minute — comme s'il était tombé pendant la veille —,
+  // puis on rend la valeur d'avant (la base est jetable, `exigerBaseJetable`).
+  const unRPlus = await db.positionnement.findFirst({
+    where: { etape: "R_PLUS", archiveLe: null, supprimeLe: null },
+    orderBy: ORDRE_FIXE,
     select: { id: true, etapeLe: true },
   });
-  if (!dernier?.etapeLe) return verifier("le jeu de démonstration a au moins un R+", false);
-  const instant = dernier.etapeLe.getTime();
-
-  const avant = await lireLeFluxDesAnnonces(fondateur, `t:${instant - 1}`);
-  const posRPlus = avant.texte.indexOf(`"positionnementId":"${dernier.id}"`);
-  verifier(
-    "un curseur d'avant le dernier R+ le rejoue, avant le nouveau curseur",
-    posRPlus >= 0 && posRPlus < avant.texte.indexOf("event: curseur"),
-    avant.texte.slice(0, 300),
-  );
-  if (instant + 20_000 <= Date.now()) {
+  if (!unRPlus) return verifier("le jeu de démonstration a au moins un R+", false);
+  const instant = Date.now() - 60_000;
+  await db.positionnement.update({ where: { id: unRPlus.id }, data: { etapeLe: new Date(instant) } });
+  try {
+    const avant = await lireLeFluxDesAnnonces(fondateur, `t:${instant - 1}`);
+    const posRPlus = avant.texte.indexOf(`"positionnementId":"${unRPlus.id}"`);
+    verifier(
+      "un curseur d'avant le R+ le rejoue, avant le nouveau curseur",
+      posRPlus >= 0 && posRPlus < avant.texte.indexOf("event: curseur"),
+      avant.texte.slice(0, 300),
+    );
     const apres = await lireLeFluxDesAnnonces(fondateur, `t:${instant + 20_000}`);
-    verifier("un curseur d'après ne le rejoue pas", apres.statut === 200 && !apres.texte.includes(`"positionnementId":"${dernier.id}"`), apres.texte.slice(0, 300));
+    verifier(
+      "un curseur d'après ne le rejoue pas",
+      apres.statut === 200 && apres.texte.includes("event: curseur") && !apres.texte.includes(`"positionnementId":"${unRPlus.id}"`),
+      apres.texte.slice(0, 300),
+    );
+  } finally {
+    await db.positionnement.update({ where: { id: unRPlus.id }, data: { etapeLe: unRPlus.etapeLe } });
   }
 }
 
