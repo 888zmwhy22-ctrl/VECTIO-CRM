@@ -20,9 +20,12 @@ const PARAMETRES = {
   transportCentimesParMois: 0,
 };
 
-async function mission(options: { coutJournalier?: number | null; contrat?: string; parametres?: boolean } = {}) {
+async function mission(
+  options: { coutJournalier?: number | null; contrat?: string; parametres?: boolean; porteur?: string } = {},
+) {
   if (options.parametres !== false) await db.parametresFinanciers.create({ data: PARAMETRES });
-  const porteur = await creerUtilisateur("MANAGER");
+  // Un Founder : coût et marge d'une mission sont aux Founders (08/12/2026).
+  const porteur = await creerUtilisateur(options.porteur ?? "FOUNDER");
   const compte = await creerCompte();
   const candidat = await creerCandidatEnBase({ statut: "CONSULTANT" });
   await db.candidat.update({
@@ -81,9 +84,16 @@ describe("le coût et la marge d'une mission", () => {
     expect(await lireCoutEtMargeMission(m.id, sansLesSalaires(porteur), maintenant)).toEqual({ cout: null, reserve: true });
   });
 
-  it("un coût saisi sur la mission prime, et se voit comme avant (règle 18)", async () => {
+  it("dans l'autre sens : un Business Manager porteur ne voit ni le coût ni la marge, même saisis (08/12/2026)", async () => {
+    const calcule = await mission({ porteur: "MANAGER" });
+    expect(await lireCoutEtMargeMission(calcule.mission.id, contexteDUn(calcule.porteur), maintenant)).toEqual({ cout: null, reserve: true });
+    const saisi = await mission({ porteur: "MANAGER", coutJournalier: 400, parametres: false });
+    expect(await lireCoutEtMargeMission(saisi.mission.id, contexteDUn(saisi.porteur), maintenant)).toEqual({ cout: null, reserve: true });
+  });
+
+  it("un coût saisi sur la mission prime (règle 18)", async () => {
     const { porteur, mission: m } = await mission({ coutJournalier: 400 });
-    expect(await lireCoutEtMargeMission(m.id, sansLesSalaires(porteur), maintenant)).toMatchObject({
+    expect(await lireCoutEtMargeMission(m.id, contexteDUn(porteur), maintenant)).toMatchObject({
       saisi: true,
       cout: { centimes: 40_000 },
       marge: { parJourCentimes: 20_000, pourcent: 33 },

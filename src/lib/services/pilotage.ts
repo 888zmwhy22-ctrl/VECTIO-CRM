@@ -73,7 +73,7 @@ import {
   type VueFinance,
 } from "@/lib/periodes-finance";
 import { lireCalendrier } from "@/lib/services/calendrier";
-import { ficheFinanciereDe, porteursDesMissionsActives, visibiliteFinanciere, visibiliteFinanciereDe } from "@/lib/services/visibilite";
+import { ficheFinanciereDe, financeDeMissionVisible, voitLaFinanceDesMissions, porteursDesMissionsActives, visibiliteFinanciere, visibiliteFinanciereDe } from "@/lib/services/visibilite";
 import { ficheDansSonPerimetrePropre } from "@/lib/perimetre";
 import {
   intersection,
@@ -339,7 +339,8 @@ export async function lireChiffres(filtres: FiltresPilotage, contexte: Contexte,
     missionsEnCours: enCours.length,
     missionsADemarrer: aDemarrer.length,
     caParJour: cumul.tjmVendu,
-    margeParJour: cumul.marge,
+    // La marge : la finance des missions, aux Founders (08/12/2026).
+    margeParJour: voitLaFinanceDesMissions(contexte) ? cumul.marge : null,
     missionsSansCout: cumul.sansCout,
     caAVenirParJour: cumulAVenir.tjmVendu,
     /** Démarrages prévus déjà passés, sans D+ enregistré. */
@@ -1483,6 +1484,8 @@ export async function lireCoutEtMargeMission(
   const perimetre = await perimetreDe(contexte);
   // Accès partagé, ou hors périmètre : aucun chiffre (règle 32).
   if (!ficheDansSonPerimetrePropre(perimetre, mission)) return null;
+  // Coût et marge sont la finance de la mission : aux Founders (08/12/2026).
+  if (!financeDeMissionVisible(contexte, perimetre, mission)) return { cout: null, reserve: true };
 
   const tjmCentimes = mission.tjmVendu * 100;
   const avecMarge = (cout: CoutJournalier & { connu: true }, saisi: boolean): CoutEtMargeMission => {

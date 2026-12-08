@@ -219,8 +219,8 @@ export default async function FicheConsultantPage({
               ) : (
                 <p className="text-sm leading-relaxed text-texte-doux">
                   La rémunération d&apos;un consultant n&apos;est pas visible depuis votre rôle.
-                  Le TJM vendu et la marge de vos missions, eux, le sont : ce sont eux qui
-                  pilotent votre activité.
+                  Le TJM vendu de vos missions, lui, l&apos;est : c&apos;est lui qui pilote
+                  votre activité.
                 </p>
               )}
             </div>
@@ -359,12 +359,13 @@ function BlocMissions({
               </span>
               <span className="whitespace-nowrap text-xs text-texte tabular-nums">
                 {/* Une mission vue par un accès partagé : chiffres réservés à sa société (règle 32). */}
-                {mission.tjmVendu === null || !mission.marge ? (
+                {mission.tjmVendu === null ? (
                   <span className="text-texte-faible">chiffres réservés à sa société</span>
                 ) : (
                   <>
                     {formaterNombre(mission.tjmVendu)} €
-                    {mission.marge.coutInconnu ? "" : ` · marge ${mission.marge.pourcent} %`}
+                    {/* La marge : aux Founders seuls (08/12/2026), `null` pour les autres. */}
+                    {!mission.marge || mission.marge.coutInconnu ? "" : ` · marge ${mission.marge.pourcent} %`}
                   </>
                 )}
               </span>

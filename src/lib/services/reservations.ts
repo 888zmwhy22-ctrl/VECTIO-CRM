@@ -205,6 +205,16 @@ export async function blocagesDeDemarchage(
   contactIds: readonly string[],
   contexte: Contexte,
   maintenant: Date,
+  {
+    clientsAppelables = false,
+  }: {
+    /**
+     * Le filtre « Clients seulement » du mode appel (décision de Louis du
+     * 08/12/2026) : on a CHOISI d'appeler ses clients, ils ne sont pas
+     * écartés. La réservation par un collègue, elle, vaut toujours.
+     */
+    clientsAppelables?: boolean;
+  } = {},
 ): Promise<Map<string, Blocage>> {
   const blocages = new Map<string, Blocage>();
   if (!antiDoubleAppelActif() || contactIds.length === 0) return blocages;
@@ -214,7 +224,7 @@ export async function blocagesDeDemarchage(
     reservationsDesContacts(contactIds, maintenant),
   ]);
   for (const id of contactIds) {
-    if (clients.has(id)) {
+    if (clients.has(id) && !clientsAppelables) {
       blocages.set(id, { type: "CLIENT", libelle: libelleReservation({ type: "CLIENT", gerePar: clients.get(id) ?? null }), parId: null });
       continue;
     }

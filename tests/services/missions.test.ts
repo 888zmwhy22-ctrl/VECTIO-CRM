@@ -259,13 +259,27 @@ describe("lecture : une mission est cloisonnée comme un besoin", () => {
     attendreEchec(await missions.lireMission(mission.id, contexteDUn(moi)));
   });
 
-  it("la liste porte la marge, calculée une seule fois", async () => {
-    const porteur = await creerUtilisateur("MANAGER");
+  it("la liste porte la marge, calculée une seule fois — pour un Founder", async () => {
+    const porteur = await creerUtilisateur("FOUNDER");
     await missionDe(porteur, { tjmVendu: 650, coutJournalier: 455 });
 
     const [vue] = await missions.listerMissions({ portee: "mistral" }, contexteDUn(porteur));
 
     expect(vue.marge).toEqual({ parJour: 195, pourcent: 30, coutInconnu: false });
+    expect(vue.financeMasquee).toBe(false);
+  });
+
+  it("dans l'autre sens : un Business Manager garde le TJM vendu de sa mission, sans coût ni marge", async () => {
+    const porteur = await creerUtilisateur("MANAGER");
+    await missionDe(porteur, { tjmVendu: 650, coutJournalier: 455 });
+
+    const [vue] = await missions.listerMissions({ portee: "mistral" }, contexteDUn(porteur));
+
+    expect(vue.tjmVendu).toBe(650);
+    expect(vue.coutJournalier).toBeNull();
+    expect(vue.marge).toBeNull();
+    expect(vue.chiffresMasques).toBe(false);
+    expect(vue.financeMasquee).toBe(true);
   });
 
   it("la portée d'entité s'ajoute au périmètre, elle ne le remplace pas", async () => {

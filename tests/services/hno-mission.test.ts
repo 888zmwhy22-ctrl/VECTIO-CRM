@@ -1,7 +1,8 @@
 /**
  * LOT A — LES HNO AU PLUS SIMPLE (décision de Louis du 08/12/2026) : deux
  * montants par mission et par mois, que l'on corrige, journalisés sur la
- * mission, saisis par qui peut modifier la mission et en voir les chiffres.
+ * mission, saisis par qui peut modifier la mission et en voir la finance
+ * (les Founders, depuis le 08/12/2026).
  */
 import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
@@ -17,8 +18,9 @@ import {
   creerUtilisateur,
 } from "../outils";
 
-async function situation() {
-  const porteur = await creerUtilisateur("MANAGER");
+// Depuis le 08/12/2026, les HNO sont la finance de la mission : aux Founders.
+async function situation(role = "FOUNDER") {
+  const porteur = await creerUtilisateur(role);
   const compte = await creerCompte(`Client HNO ${Math.random().toString(36).slice(2, 7)}`);
   const candidat = await creerCandidatEnBase({});
   const besoin = await creerBesoinEnBase({ compteId: compte.id, entite: "mistral" });
@@ -62,5 +64,21 @@ describe("les HNO d'une mission", () => {
     const autre = await creerUtilisateur("MANAGER");
     attendreEchec(await enregistrerHnoDuMois(mission.id, { mois: "2026-03", factureEnPlus: "100" }, contexteDUn(autre)));
     expect(await db.hnoMensuel.count({ where: { missionId: mission.id } })).toBe(0);
+  });
+
+  it("dans l'autre sens : un Business Manager porteur ne saisit ni ne lit les HNO (08/12/2026)", async () => {
+    const { mission } = await situation();
+    await db.hnoMensuel.create({
+      data: { missionId: mission.id, mois: "2026-03", factureEnPlusCentimes: 40_000, payeEnPlusCentimes: 25_000 },
+    });
+    const bm = await creerUtilisateur("MANAGER");
+    await db.mission.update({ where: { id: mission.id }, data: { proprietaireId: bm.id } });
+
+    const refus = attendreEchec(await enregistrerHnoDuMois(mission.id, { mois: "2026-04", factureEnPlus: "100" }, contexteDUn(bm)));
+    expect(refus.message).toContain("Founders");
+    const fiche = attendreReussite(await lireFicheMission(mission.id, contexteDUn(bm)));
+    expect(fiche.hnoMensuels).toEqual([]);
+    expect(fiche.tjmVendu).not.toBeNull();
+    expect(fiche.marge).toBeNull();
   });
 });

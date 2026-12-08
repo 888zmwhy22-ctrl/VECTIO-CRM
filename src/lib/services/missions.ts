@@ -23,7 +23,7 @@
  * =============================================================================
  */
 
-import { chiffresDeMissionVisibles } from "@/lib/services/visibilite";
+import { chiffresDeMissionVisibles, financeDeMissionVisible } from "@/lib/services/visibilite";
 import { signalerActivite } from "@/lib/signaux-activite";
 import { db } from "@/lib/db";
 import { ACTIF, filtreArchives } from "@/lib/archivage";
@@ -193,10 +193,15 @@ export function masquerChiffres<
   // TypeScript fabrique une intersection où `marge` devient impossible, et ne
   // signale plus aucun écran qui la lirait sans vérifier — la première
   // version de ce masque compilait, et la fiche aurait planté.
-  if (chiffresDeMissionVisibles(contexte, perimetre, mission)) {
-    return { ...mission, chiffresMasques: false };
+  if (financeDeMissionVisible(contexte, perimetre, mission)) {
+    return { ...mission, chiffresMasques: false, financeMasquee: false };
   }
-  return { ...mission, tjmVendu: null, coutJournalier: null, marge: null, chiffresMasques: true };
+  // Le TJM vendu sans la finance : le Business Manager de la mission
+  // (08/12/2026). Coût et marge restent aux Founders.
+  if (chiffresDeMissionVisibles(contexte, perimetre, mission)) {
+    return { ...mission, coutJournalier: null, marge: null, chiffresMasques: false, financeMasquee: true };
+  }
+  return { ...mission, tjmVendu: null, coutJournalier: null, marge: null, chiffresMasques: true, financeMasquee: true };
 }
 
 type ChiffresMasquables<T extends { marge: unknown }> = Omit<
@@ -207,6 +212,8 @@ type ChiffresMasquables<T extends { marge: unknown }> = Omit<
   coutJournalier: number | null;
   marge: T["marge"] | null;
   chiffresMasques: boolean;
+  /** Coût et marge masqués (Founders seulement), le TJM vendu peut rester. */
+  financeMasquee: boolean;
 };
 
 export type MissionListee = Awaited<ReturnType<typeof listerMissions>>[number];
@@ -287,14 +294,20 @@ export async function lireFicheMission(id: string, contexte: Contexte) {
     perimetre,
     contexte,
   );
-  // Les avenants portent leur propre TJM : masqués avec la mission.
+  // Les avenants portent leur propre TJM et leur propre coût : masqués avec
+  // la mission — le coût suit la finance (Founders), le TJM les chiffres.
   const avenants = (liste: typeof mission.renouvellements) =>
-    fiche.chiffresMasques ? liste.map((avenant) => ({ ...avenant, tjmVendu: null })) : liste;
+    liste.map((avenant) => ({
+      ...avenant,
+      tjmVendu: fiche.chiffresMasques ? null : avenant.tjmVendu,
+      coutJournalier: fiche.financeMasquee ? null : avenant.coutJournalier,
+    }));
 
   return reussite({
     ...fiche,
-    // Lot A : les HNO sont des chiffres de la mission, masqués avec eux.
-    hnoMensuels: fiche.chiffresMasques ? [] : mission.hnoMensuels,
+    // Lot A : les HNO sont la finance de la mission — aux Founders seuls
+    // depuis le 08/12/2026 (`financeDeMissionVisible`).
+    hnoMensuels: fiche.financeMasquee ? [] : mission.hnoMensuels,
     renouvellements: avenants(avenantsActifs),
     renouvellementsArchives: avenants(
       mission.renouvellements.filter((avenant) => avenant.archiveLe !== null),
@@ -1089,10 +1102,9 @@ function resumeHno(ligne: { mois: string; factureEnPlusCentimes: number; payeEnP
  * remettre les deux montants à zéro la neutralise, rien ne se supprime
  * (règle 8). Ces montants s'ajoutent au CA, au coût et à la marge ESTIMÉS.
  *
- * Qui peut : le droit de modifier la mission ET d'en voir les chiffres
- * (`chiffresDeMissionVisibles`, règle 55) — saisir un montant qu'on ne peut
- * pas relire n'aurait pas de sens, et le porteur d'une mission voit déjà son
- * TJM et son coût. Journalisé sur la mission, champ `hnoDuMois`.
+ * Qui peut : le droit de modifier la mission ET d'en voir la finance
+ * (`financeDeMissionVisible` : les Founders, 08/12/2026) — saisir un montant
+ * qu'on ne peut pas relire n'aurait pas de sens. Journalisé sur la mission, champ `hnoDuMois`.
  */
 export async function enregistrerHnoDuMois(
   missionId: string,
@@ -1107,8 +1119,8 @@ export async function enregistrerHnoDuMois(
   if (mission.archiveLe) return echecFicheArchivee("Cette mission est archivée");
   const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "MISSION", mission);
   if (refusDroit) return refusDroit;
-  if (!chiffresDeMissionVisibles(contexte, await perimetreDe(contexte), mission)) {
-    return echecDroit("Les HNO sont des chiffres de la mission : il faut pouvoir voir son TJM et son coût.");
+  if (!financeDeMissionVisible(contexte, await perimetreDe(contexte), mission)) {
+    return echecDroit("Les HNO sont la finance de la mission : elles sont réservées aux Founders.");
   }
   const { mois, factureEnPlus, payeEnPlus, commentaire } = analyse.data;
   const debut = mission.demarrageReelLe ?? mission.demarragePrevuLe;
@@ -1263,9 +1275,11 @@ export async function ajouterRenouvellement(
     });
   }
 
+  const financeVisible = financeDeMissionVisible(contexte, await perimetreDe(contexte), mission);
   const renouvellement = await db.$transaction(async (transaction) => {
     const cree = await transaction.renouvellement.create({
-      data: { ...analyse.data, missionId },
+      // Le coût d'un avenant est de la finance : aux Founders (08/12/2026).
+      data: { ...analyse.data, coutJournalier: financeVisible ? analyse.data.coutJournalier : null, missionId },
     });
     await journaliserCreation(transaction, "RENOUVELLEMENT", cree.id, contexte);
 
@@ -1292,7 +1306,7 @@ export async function modifierRenouvellement(
   const actuel = await db.renouvellement.findUnique({
     where: { id },
     include: {
-      mission: { select: { proprietaireId: true, archiveLe: true, demarragePrevuLe: true } },
+      mission: { select: { proprietaireId: true, archiveLe: true, demarragePrevuLe: true, entite: true, compteId: true } },
     },
   });
   if (!actuel) return echecIntrouvable("Ce renouvellement n'existe plus.");
@@ -1318,7 +1332,12 @@ export async function modifierRenouvellement(
   const renouvellement = await db.$transaction(async (transaction) => {
     const modifie = await transaction.renouvellement.update({
       where: { id },
-      data: analyse.data,
+      // ON N'EFFACE PAS CE QU'ON NE VOIT PAS (règle 55) : sans la finance de
+      // la mission (Founders, 08/12/2026), le coût de l'avenant garde sa
+      // valeur — le formulaire ne le montre pas, il arriverait vide.
+      data: financeDeMissionVisible(contexte, await perimetreDe(contexte), mission)
+        ? analyse.data
+        : { ...analyse.data, coutJournalier: fiche.coutJournalier },
     });
     await journaliserModification(transaction, "RENOUVELLEMENT", id, fiche, modifie, contexte);
 

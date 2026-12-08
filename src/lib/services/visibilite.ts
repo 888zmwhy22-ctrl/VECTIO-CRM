@@ -176,6 +176,28 @@ export function chiffresDeMissionVisibles(
 }
 
 /**
+ * LA FINANCE D'UNE MISSION — coût journalier, marge, HNO, totaux de CA et de
+ * marge — EST AUX FOUNDERS (décision de Louis du 08/12/2026) : la même
+ * permission que la page Direction (`VOIR_DIRECTION`), EN PLUS des chiffres
+ * de la mission (`chiffresDeMissionVisibles`). Un Business Manager garde le
+ * TJM vendu de ses missions, rien d'autre de financier. En « voir comme »,
+ * le contexte est celui de la personne regardée : elle voit ce qu'elle
+ * verrait.
+ */
+export function financeDeMissionVisible(
+  contexte: Contexte,
+  perimetre: Perimetre,
+  mission: { proprietaireId: string | null; entite: string; compteId?: string | null },
+): boolean {
+  return voitLaFinanceDesMissions(contexte) && chiffresDeMissionVisibles(contexte, perimetre, mission);
+}
+
+/** La case seule, pour un total qui ne porte sur aucune mission en particulier. */
+export function voitLaFinanceDesMissions(contexte: Contexte): boolean {
+  return aLaPermission(contexte, "VOIR_DIRECTION");
+}
+
+/**
  * Les porteurs des missions EN COURS OU À DÉMARRER de chaque personne
  * (corrections terrain V1, point 5) : c'est la mission d'aujourd'hui qui
  * ouvre le salaire, pas une mission terminée chez un autre client.

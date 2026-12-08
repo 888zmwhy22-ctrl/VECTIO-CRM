@@ -3904,6 +3904,113 @@ async function lesCelebrationsJusquAuClic(utilisateurs: Personne[]) {
   }
 }
 
+/**
+ * 52. LA FINANCE DES MISSIONS EST AUX FOUNDERS (décision de Louis du
+ * 08/12/2026) : le Business Manager garde le TJM vendu de sa mission, sans
+ * bandeau de CA ni de marge, sans coût ni marge sur la fiche mission, sans
+ * marge sur la fiche compte ; un Founder voit tout.
+ */
+async function laFinanceDesMissionsAuxFounders(utilisateurs: Personne[]) {
+  titre("52. Missions : coût, marge et totaux aux Founders ; le Business Manager garde le TJM vendu");
+  const fondateur = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  const managers = new Set(utilisateurs.filter((u) => u.habilitation === "MANAGER").map((u) => u.id));
+  const mission = await db.mission.findFirst({
+    where: { archiveLe: null, supprimeLe: null, statut: "EN_COURS", proprietaireId: { in: [...managers] } },
+    orderBy: ORDRE_FIXE,
+    select: { id: true, compteId: true, tjmVendu: true, proprietaireId: true },
+  });
+  const bm = utilisateurs.find((u) => u.id === mission?.proprietaireId);
+  if (!fondateur || !mission || !bm) return verifier("une mission en cours portée par un Business Manager existe dans le jeu de démonstration", false);
+
+  const listeBm = await ouvrir("/missions?statut=EN_COURS&portee=groupe", bm);
+  verifier("la liste s'ouvre pour le Business Manager", listeBm.statut === 200, `Statut ${listeBm.statut}.`);
+  verifier("sans bandeau « Chiffre d'affaires » ni « Marge »", !listeBm.texte.includes("Chiffre d'affaires") && !/\nMarge\n/.test(listeBm.texte));
+  verifier("sans marge sur les lignes, avec le TJM vendu", !/marge \d/.test(listeBm.texte) && listeBm.texte.includes("TJM vendu"));
+  const listeFondateur = await ouvrir("/missions?statut=EN_COURS&portee=groupe", fondateur);
+  verifier("un Founder voit le bandeau et les marges", listeFondateur.texte.includes("Chiffre d'affaires") && /\nMarge\n/.test(listeFondateur.texte));
+
+  const ficheBm = await ouvrir(`/missions/${mission.id}`, bm);
+  verifier(
+    "fiche mission du Business Manager : le TJM vendu, ni coût ni marge, ni HNO",
+    ficheBm.statut === 200 &&
+      ficheBm.texte.includes("TJM vendu") &&
+      !ficheBm.texte.includes("Coût journalier") &&
+      !/\nMarge\n/.test(ficheBm.texte) &&
+      !ficheBm.html.includes("Ajouter des HNO"),
+    `Statut ${ficheBm.statut}.`,
+  );
+  const ficheFondateur = await ouvrir(`/missions/${mission.id}`, fondateur);
+  verifier(
+    "la même fiche pour un Founder : coût, marge et HNO",
+    ficheFondateur.texte.includes("Coût journalier") && /\nMarge\n/.test(ficheFondateur.texte) && ficheFondateur.html.includes("Ajouter des HNO"),
+  );
+
+  const compteBm = await ouvrir(`/comptes/${mission.compteId}`, bm);
+  verifier("fiche compte du Business Manager : pas de marge dans « CA du mois »", compteBm.statut === 200 && !/marge \d/.test(compteBm.texte), `Statut ${compteBm.statut}.`);
+}
+
+/**
+ * 53. MODE APPEL — TOUT SAVOIR AVANT DE COMPOSER (08/12/2026) : tentatives,
+ * trois derniers échanges et dernier échange du compte, AVANT le numéro ; et
+ * un contact client ne s'appelle qu'avec « Clients seulement ».
+ */
+async function avantDAppeler(utilisateurs: Personne[]) {
+  titre("53. Mode appel : tentatives et derniers échanges avant le numéro ; les clients seulement si on les choisit");
+  const bm = await unBusinessManagerSansEquipe(utilisateurs);
+  if (!bm) return verifier("un Business Manager existe dans le jeu de démonstration", false);
+  const societes = await db.utilisateurSociete.findMany({ orderBy: { societeCode: "asc" }, where: { utilisateurId: bm.id }, select: { societeCode: true } });
+  const societe = societes.map((s) => s.societeCode).find((c) => c !== "groupe") ?? "mistral";
+  const marque = `Avant${Date.now().toString(36)}`;
+  const jour = (n: number) => new Date(Date.now() - n * 86_400_000);
+  const compte = await db.compte.create({ data: { nom: `Nova ${marque}`, entite: societe, proprietaireId: bm.id } });
+  const appele = await db.contact.create({
+    data: { prenom: "Aude", nom: marque, compteId: compte.id, entite: societe, proprietaireId: bm.id, telephone: numeroDeControle() },
+  });
+  const autre = await db.contact.create({ data: { prenom: "Claire", nom: `${marque}autre`, compteId: compte.id, entite: societe, proprietaireId: bm.id } });
+  const client = await db.compte.create({ data: { nom: `Client ${marque}`, entite: societe, proprietaireId: bm.id, dejaClientAvantCrm: true } });
+  const chezLeClient = await db.contact.create({
+    data: { prenom: "Cyril", nom: `${marque}client`, compteId: client.id, entite: societe, proprietaireId: bm.id, telephone: numeroDeControle() },
+  });
+  const activites = await Promise.all([
+    db.activite.create({ data: { type: "APPEL", sujet: "Appel", issueAppel: "NRP", contactId: appele.id, auteurId: bm.id, dateActivite: jour(40) } }),
+    db.activite.create({
+      data: { type: "APPEL", sujet: "Appel", issueAppel: "NRP", contactId: appele.id, auteurId: bm.id, dateActivite: jour(30), compteRendu: `répondeur ${marque}\nsuite` },
+    }),
+    db.activite.create({
+      data: { type: "RDV", sujet: "RDV", etapeBusiness: "P_PLUS", etatRendezVous: "REALISE", contactId: autre.id, auteurId: bm.id, dateActivite: jour(20) },
+    }),
+  ]);
+  try {
+    const depuis = encodeURIComponent(new Date().toISOString());
+    const session = await ouvrir(`/prospection/appel?statut=TOUS&q=${marque}&contact=${appele.id}&depuis=${depuis}`, bm, societe);
+    const bloc = session.html.indexOf("data-avant-appel");
+    verifier("la carte du contact porte « Avant d'appeler »", session.statut === 200 && bloc >= 0, `Statut ${session.statut}.`);
+    verifier("…avant le numéro", bloc >= 0 && bloc < session.html.indexOf('href="tel:'));
+    verifier("« 2 tentatives, dernière le … », calculé des appels consignés", /2 tentatives, dernière le \d{2}\/\d{2}/.test(session.texte) && session.html.includes('data-tentatives="2"'));
+    verifier("les derniers échanges : qui, résultat, première ligne de la note", session.texte.includes(`répondeur ${marque}`) && !session.texte.includes("\nsuite\n") && session.texte.includes("Ne répond pas"));
+    verifier("« Tout voir » mène à l'historique complet", session.html.includes(`/contacts/${appele.id}#echanges`));
+    // React sépare texte et valeurs par des commentaires : on lit la ligne d'un bloc (pièges connus).
+    const ligneCompte = fragment(session.texte.replace(/\s+/g, " "), "Chez Nova", "Listes de prospection").replace(/\s+/g, " ");
+    verifier(
+      "le dernier échange du compte, avec un autre contact",
+      ligneCompte.includes(`Chez Nova ${marque} :`) && ligneCompte.includes(`Claire ${marque}autre`) && /RDV le \d{2}\/\d{2}/.test(ligneCompte),
+      ligneCompte.slice(0, 200),
+    );
+    const fiche = await ouvrir(`/contacts/${appele.id}`, bm, societe);
+    verifier("l'historique complet porte bien son ancre", fiche.html.includes('id="echanges"'));
+
+    const parDefaut = (await ouvrir(`/prospection/appel?statut=TOUS&q=${marque}client&depuis=${depuis}`, bm, societe)).texte;
+    verifier("un contact client sort du mode appel par défaut", !/Contact\s*1\s*sur\s*1/.test(parDefaut));
+    const clients = (await ouvrir(`/prospection/appel?statut=TOUS&comptes=CLIENTS&q=${marque}client&depuis=${depuis}`, bm, societe)).texte;
+    verifier("…et s'appelle avec « Clients seulement »", /Contact\s*1\s*sur\s*1/.test(clients));
+  } finally {
+    const maintenant = new Date();
+    await db.activite.updateMany({ where: { id: { in: activites.map((a) => a.id) } }, data: { archiveLe: maintenant } });
+    await db.contact.updateMany({ where: { id: { in: [appele.id, autre.id, chezLeClient.id] } }, data: { archiveLe: maintenant } });
+    await db.compte.updateMany({ where: { id: { in: [compte.id, client.id] } }, data: { archiveLe: maintenant } });
+  }
+}
+
 async function laSuppressionDefinitive(utilisateurs: Personne[]) {
   titre("49. Suppression définitive : le bouton, les blocages, « Voir les archivés », puis plus rien (lot J)");
   const fondateur = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
@@ -4138,6 +4245,8 @@ async function main() {
     await lesCelebrations(utilisateurs);
     await lesCelebrationsJusquAuClic(utilisateurs);
     await laSuppressionDefinitive(utilisateurs);
+    await laFinanceDesMissionsAuxFounders(utilisateurs);
+    await avantDAppeler(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
