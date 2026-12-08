@@ -23,6 +23,7 @@
  */
 
 import { z } from "zod";
+import { LIMITES_DOSSIER, type Dossier } from "@/lib/dossier-competences";
 
 /** Ce que Claude rend, et rien d'autre. Revalidé à l'arrivée (règle 3). */
 export const schemaDossierIa = z.object({
@@ -64,6 +65,43 @@ export const schemaDossierIa = z.object({
 });
 
 export type DossierIa = z.infer<typeof schemaDossierIa>;
+
+/**
+ * Ce que Claude rend, en dossier du CRM : rien d'inventé, les vides retirés,
+ * l'entreprise en majuscules (le guide le veut, le CRM ne le confie pas au
+ * modèle). Les LIMITES et le « une ligne par champ » viennent ensuite, de
+ * `ajusterAuxLimites`, le même pour la lecture du CV.
+ */
+export function dossierDepuisClaude(ia: DossierIa, trigramme: string): Dossier {
+  return {
+    trigramme,
+    poste: ia.poste.trim(),
+    anneesExperience: ia.anneesExperience?.trim() || null,
+    competences: ia.competences.map((ligne) => ligne.trim()).filter(Boolean),
+    langues: ia.langues.map((l) => ({ langue: l.langue.trim(), niveau: l.niveau?.trim() || null })).filter((l) => l.langue),
+    formations: ia.formations
+      .map((f) => ({ annee: f.annee?.trim() || null, diplome: f.diplome.trim(), etablissement: f.etablissement?.trim() || null }))
+      .filter((f) => f.diplome),
+    experiences: ia.experiences.map((e) => ({
+      periode: e.periode.trim(),
+      entreprise: e.entreprise.trim().toLocaleUpperCase("fr-FR"),
+      titre: e.titre.trim(),
+      contexte: e.contexte?.trim() || null,
+      missions: e.missions.map((m) => m.trim()).filter(Boolean),
+      environnement: null,
+    })),
+  };
+}
+
+/**
+ * L'intitulé proposé (il nomme le fichier) : celui du besoin, sinon celui de
+ * Claude, sinon le poste — sur une ligne, et dans sa limite. Avant le
+ * correctif, un titre de besoin de plus de 80 caractères faisait refuser.
+ */
+export function intituleDuDossier(titreBesoin: string | null, intituleClaude: string, poste: string): string {
+  const choisi = [titreBesoin, intituleClaude, poste].map((t) => t?.replace(/\s+/g, " ").trim() ?? "").find(Boolean) ?? "Dossier";
+  return choisi.length > LIMITES_DOSSIER.intitule ? `${choisi.slice(0, LIMITES_DOSSIER.intitule - 1).trimEnd()}…` : choisi;
+}
 
 export type DemandeDossierIa = {
   /** Le texte du CV, PSEUDONYMISÉ par le CRM avant de partir. */

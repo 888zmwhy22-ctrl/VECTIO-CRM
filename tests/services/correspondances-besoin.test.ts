@@ -70,7 +70,7 @@ describe("profils qui correspondent à un besoin (lot 19)", () => {
     expect(profils.map((p) => p.candidat.id)).toEqual([consultant.id, complet.id]);
   });
 
-  it("lit le CV et les commentaires d'un candidat en process, pas ceux d'un candidat en veille", async () => {
+  it("lit le CV et les commentaires d'un candidat en process comme en veille (décision du 08/12/2026 : toute la base)", async () => {
     const m = motsUniques();
     const besoin = await besoinSur(m.a);
     const enProcess = await creerCandidatEnBase({ competences: "Java", statut: "EN_PROCESS" });
@@ -88,7 +88,7 @@ describe("profils qui correspondent à un besoin (lot 19)", () => {
     const ids = profils.map((p) => p.candidat.id);
     expect(ids).toContain(enProcess.id);
     expect(ids).toContain(parCommentaire.id);
-    expect(ids).not.toContain(enVeille.id);
+    expect(ids).toContain(enVeille.id);
     expect(profils.find((p) => p.candidat.id === enProcess.id)?.raisons[0]).toBe(
       "1 compétence sur 1 (dont 1 lue dans le CV ou les commentaires)",
     );

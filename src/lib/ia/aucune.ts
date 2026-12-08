@@ -16,7 +16,7 @@
  * =============================================================================
  */
 
-import type { ResultatActualites, ServiceIa } from "@/lib/ia/extraction";
+import type { ServiceIa } from "@/lib/ia/extraction";
 import type { ResultatDossierIa } from "@/lib/ia/dossier";
 import type { ResultatReclassement } from "@/lib/ia/reclassement";
 
@@ -27,10 +27,6 @@ export function serviceIaAucun(): ServiceIa {
   return {
     fournisseur: "aucun",
     modele: "aucun",
-
-    async actualitesDuCompte(): Promise<ResultatActualites> {
-      return { succes: false, message: REFUS };
-    },
 
     async redigerDossier(): Promise<ResultatDossierIa> {
       return { succes: false, message: REFUS };

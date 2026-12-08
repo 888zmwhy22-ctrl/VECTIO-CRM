@@ -59,7 +59,9 @@ export type SuggestionAffichee = {
 };
 
 /** Lot 20 : la place d'un profil dans l'ordre de Claude ; un absent va à la fin. */
-function indexDans(ordre: Map<string, string | null>, id: string): number {
+type AvisClaude = { raison: string | null; manque: string | null };
+
+function indexDans(ordre: Map<string, AvisClaude>, id: string): number {
   const index = [...ordre.keys()].indexOf(id);
   return index === -1 ? ordre.size : index;
 }
@@ -90,7 +92,7 @@ export function CandidatsPositionnes({
   const [tousLesProfils, setTousLesProfils] = useState(false);
   // Lot 20 : l'ordre de Claude et ses raisons, tant que la carte est ouverte.
   // Rien n'est gardé : recharger la page rend l'ordre du calcul.
-  const [ordreClaude, setOrdreClaude] = useState<Map<string, string | null> | null>(null);
+  const [ordreClaude, setOrdreClaude] = useState<Map<string, AvisClaude> | null>(null);
   const [messageClaude, setMessageClaude] = useState<string | null>(null);
   const [coutClaude, setCoutClaude] = useState<string | null>(null);
   const [reclassement, demarrerReclassement] = useTransition();
@@ -108,7 +110,7 @@ export function CandidatsPositionnes({
         setMessageClaude(`${resultat.message} L'ordre du calcul reste affiché.`);
         return;
       }
-      setOrdreClaude(new Map(resultat.donnees.profils.map((p) => [p.candidatId, p.raison])));
+      setOrdreClaude(new Map(resultat.donnees.profils.map((p) => [p.candidatId, { raison: p.raison, manque: p.manque }])));
       setCoutClaude(resultat.donnees.cout);
     });
   }
@@ -143,9 +145,14 @@ export function CandidatsPositionnes({
           <p className="mt-0.5 truncate text-xs text-texte-doux" title={suggestion.raisons.join(" · ")}>
             {suggestion.raisons.join(" · ")}
           </p>
-          {ordreClaude?.get(suggestion.candidat.id) ? (
+          {ordreClaude?.get(suggestion.candidat.id)?.raison ? (
             <p className="mt-0.5 text-xs text-texte" data-raison-claude>
-              Claude : {ordreClaude.get(suggestion.candidat.id)}
+              Claude : {ordreClaude.get(suggestion.candidat.id)?.raison}
+            </p>
+          ) : null}
+          {ordreClaude?.get(suggestion.candidat.id)?.manque ? (
+            <p className="mt-0.5 text-xs text-texte-doux" data-manque-claude>
+              Manque : {ordreClaude.get(suggestion.candidat.id)?.manque}
             </p>
           ) : null}
         </div>
@@ -294,7 +301,7 @@ export function CandidatsPositionnes({
               totalCorrespondances === 0
                 ? "Aucun candidat du vivier ni consultant en intercontrat ne cite une compétence de ce besoin."
                 : ordreClaude
-                  ? `Reclassés par Claude pour ce besoin, sur les profils anonymes${coutClaude ? ` · coût de cet appel : ${coutClaude}` : ""}. Recharger la page rend l'ordre du calcul.`
+                  ? `Claude a lu les CV, sans nom ni coordonnées, des vingt premiers et les a reclassés pour ce besoin${coutClaude ? ` · coût de cet appel : ${coutClaude}` : ""}. Recharger la page rend l'ordre du calcul.`
                   : "L'intercontrat d'abord, puis par les compétences du besoin — fiche, CV et commentaires —, la disponibilité, la séniorité et le tarif."
             }
             action={

@@ -32,43 +32,15 @@ import type { DemandeReclassement, ResultatReclassement } from "@/lib/ia/reclass
 // qu'elles contiennent (règle 8) ; l'anonymisation d'un contact les vide
 // toujours (`rgpd-contacts.ts`).
 
-/** Ce que l'appelant fournit pour une recherche d'actualités. */
-export type DemandeActualites = {
-  /** Nom de l'entreprise, tel qu'il figure dans le CRM. */
-  compte: string;
-  /** Son site, quand on le connaît : il lève les homonymes. */
-  siteWeb: string | null;
-  /** Son secteur, pour la même raison. */
-  secteur: string | null;
-};
-
-/** Une page citée par la recherche. */
-export type SourceActualite = { titre: string; url: string };
-
-export type ResultatActualites =
-  | {
-      succes: true;
-      /** Quelques lignes, en français, prêtes à lire avant un rendez-vous. */
-      texte: string;
-      sources: SourceActualite[];
-      jetonsEntree: number;
-      jetonsSortie: number;
-    }
-  | { succes: false; message: string };
+// LES ACTUALITÉS D'UNE ENTREPRISE ONT ÉTÉ SUPPRIMÉES à leur tour (décision de
+// Louis du 08/12/2026, comme l'analyse de réunion). La colonne
+// `claudeActualitesActif` reste en base, ni lue ni écrite, et les appels déjà
+// consignés restent dans `appels_ia`.
 
 export interface ServiceIa {
   /** Nom du fournisseur, tel qu'il sera inscrit au journal des appels. */
   readonly fournisseur: string;
   readonly modele: string;
-  /**
-   * Les dernières nouvelles publiques d'une entreprise, avec leurs sources.
-   *
-   * SORT DU CRM LE NOM DU CLIENT, et rien d'autre : pas un besoin, pas un
-   * contact, pas un chiffre. C'est le minimum pour chercher, et c'est tout ce
-   * qui part — raison de plus pour que l'appel passe par le même garde-fou et
-   * laisse la même trace que les autres appels.
-   */
-  actualitesDuCompte(demande: DemandeActualites): Promise<ResultatActualites>;
   /**
    * Lot 20 : le dossier de compétences rédigé selon le guide de Louis, depuis
    * un CV PSEUDONYMISÉ. FACULTATIF comme l'assistant : son absence vaut refus,

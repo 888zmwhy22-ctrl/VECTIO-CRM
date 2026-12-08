@@ -597,11 +597,10 @@ export type Suggestion = {
 
 /**
  * Lot « Recherche de profils par l'IA » : ce qui se lit au-delà de la fiche,
- * et pour QUI — un candidat EN PROCESS ou un consultant EN INTERCONTRAT
- * (décision de Louis du 08/12/2026). Un candidat en veille reste trouvé par
- * ses compétences et son poste seulement.
+ * et pour QUI — TOUTE LA BASE (décision de Louis du 08/12/2026, la seconde) :
+ * candidats en process ET en veille, consultants en intercontrat.
  */
-export const STATUTS_TEXTES_LUS = ["EN_PROCESS"] as const;
+export const STATUTS_TEXTES_LUS = ["EN_PROCESS", "EN_VEILLE"] as const;
 
 /** Les commentaires lus d'un profil, au plus : les plus récents. */
 const COMMENTAIRES_LUS_MAX = 20;
@@ -678,8 +677,17 @@ const SUGGESTIONS_MAX = 8;
  * (vingt au lot 19), les consultants en intercontrat d'abord.
  */
 export const PROFILS_MAX = 40;
-/** Plafond de la présélection en base, avant le classement en mémoire. */
-const PRESELECTION_MAX = 300;
+/**
+ * Ceux dont Claude lit le CV complet, parmi les `PROFILS_MAX` (décision de
+ * Louis du 08/12/2026) : les vingt premiers du calcul, intercontrats en tête.
+ */
+export const PROFILS_POUR_CLAUDE = 20;
+/**
+ * Plafond de la présélection en base, avant le classement en mémoire. Assez
+ * haut pour couvrir toute la base de démonstration et la base réelle : c'est
+ * le texte complet qui trie, pas l'ordre des identifiants.
+ */
+const PRESELECTION_MAX = 2_000;
 /** Score minimal : une compétence du besoin au moins. */
 const SCORE_MINIMAL = 10;
 /**
@@ -776,8 +784,8 @@ export async function lireCorrespondances(
         {
           OR: [
             ...mots.flatMap((mot) => [{ competences: contientTexte(mot) }, { titre: contientTexte(mot) }]),
-            // Le CV et les commentaires, pour un candidat en process ou un
-            // consultant en intercontrat seulement.
+            // Le CV et les commentaires : toute la base — en process, en
+            // veille, intercontrat.
             {
               AND: [
                 {
