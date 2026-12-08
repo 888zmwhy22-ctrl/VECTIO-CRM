@@ -526,6 +526,13 @@ décision, pas paraphraser le *quoi* du code.
       arrondi, et personne ne saurait quel chiffre croire. Un coût INCONNU
       n'est jamais compté comme une marge NULLE — l'un appelle une saisie,
       l'autre une négociation.
+    - **LE COÛT CALCULÉ D'UN CONSULTANT A UNE TABLE** (point 7, 08/12/2026) :
+      `lireTableDesCouts` (`services/couts-consultants.ts`), à deux moments —
+      `{ aujourdhui }` (fiches, tableaux de bord, prévu de Finance) et
+      `{ mois }` (salaire relu au journal, paramètres du premier jour : marge
+      réelle, variable). Aucun service ne rappelle `coutJournalierDe`
+      lui-même. `scripts/non-regression-couts.ts` compare les écrans de la
+      démo avant / après un changement du calcul.
     - Le `coutJournalier` SAISI sur la mission fait la marge et se voit dans
       le périmètre ; la **rémunération de la personne** relève de la fiche
       consultant et d'un droit à part (`peutVoirSalaire`).

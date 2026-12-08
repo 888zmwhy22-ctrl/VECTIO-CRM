@@ -64,7 +64,8 @@ import {
 import type { Prisma } from "@/generated/prisma/client";
 import type { Calendrier } from "@/lib/calendrier";
 import { calculerMarge, cumulerMarges, finQuiFaitFoi, joursEntre, PALIERS_ALERTE_FIN, tjmEnVigueur } from "@/lib/missions";
-import { coutJournalierDe, parametresPourLeMois, RAISONS_COUT_INCONNU, salaireAuMois, type CoutJournalier } from "@/lib/cout-employeur";
+import { RAISONS_COUT_INCONNU, type CoutJournalier } from "@/lib/cout-employeur";
+import { lireTableDesCouts } from "@/lib/services/couts-consultants";
 import { cleJour } from "@/lib/periodes";
 import {
   ecrireDateFin,
@@ -77,7 +78,7 @@ import {
   type PeriodeFinance,
   type VueFinance,
 } from "@/lib/periodes-finance";
-import { lireHeuresParJour, lireVersionsParametresFinanciers, parametresFinanciersAu } from "@/lib/services/parametres-financiers";
+import { lireHeuresParJour } from "@/lib/services/parametres-financiers";
 import { lireCalendrier } from "@/lib/services/calendrier";
 import { ficheFinanciereDe, porteursDesMissionsActives, visibiliteFinanciere, visibiliteFinanciereDe } from "@/lib/services/visibilite";
 import { ficheDansSonPerimetrePropre } from "@/lib/perimetre";
@@ -1071,7 +1072,7 @@ export async function calculerMargeReelle(
   ]);
   const ids = consultants.map((consultant) => consultant.id);
 
-  const [paie, saisis, cra, versionsParametres, historiqueSalaires] = await Promise.all([
+  const [paie, saisis, cra, tableDesCouts] = await Promise.all([
     // Les mois APRÈS la période aussi : une paie ultérieure prouve qu'un
     // consultant en intercontrat est toujours salarié.
     db.coutConsultant.findMany({
@@ -1093,33 +1094,12 @@ export async function calculerMargeReelle(
     // Corrections terrain V1 (décision du 02/12/2026) : à défaut de paie et de
     // coût saisi, le coût CALCULÉ — avec les paramètres et le salaire de CE
     // mois-là, pour qu'aucun changement ultérieur ne refasse un mois passé.
-    lireVersionsParametresFinanciers(),
-    db.journalModification.findMany({
-      where: { objet: "CANDIDAT", objetId: { in: ids }, champ: "salaireAnnuelCentimes" },
-      select: { objetId: true, nouvelleValeur: true, creeLe: true },
-    }),
+    // La table unique des coûts le calcule (point 7, 08/12/2026).
+    lireTableDesCouts(ids, { personnes: consultants, avecHistorique: true }),
   ]);
 
-  const salaires = new Map<string, { le: Date; centimes: number | null }[]>();
-  for (const ligne of historiqueSalaires) {
-    const valeur = ligne.nouvelleValeur === null ? null : Number(ligne.nouvelleValeur);
-    salaires.set(ligne.objetId, [
-      ...(salaires.get(ligne.objetId) ?? []),
-      { le: ligne.creeLe, centimes: valeur !== null && Number.isInteger(valeur) ? valeur : null },
-    ]);
-  }
-  const parId = new Map(consultants.map((consultant) => [consultant.id, consultant]));
   const coutJournalierCalcule = (candidatId: string, leMois: Mois): number | null => {
-    const consultant = parId.get(candidatId);
-    if (!consultant) return null;
-    const { debut, fin } = bornesDuMois(leMois);
-    const cout = coutJournalierDe(
-      {
-        ...consultant,
-        salaireAnnuelCentimes: salaireAuMois(salaires.get(candidatId) ?? [], consultant.salaireAnnuelCentimes, fin),
-      },
-      parametresPourLeMois(versionsParametres, cleJour(debut)),
-    );
+    const cout = tableDesCouts.coutJournalier(candidatId, { mois: leMois });
     return cout.connu ? cout.centimes : null;
   };
 
@@ -1441,7 +1421,7 @@ async function coutsCalculesVisibles(
   if (!visibilite.permise) return couts;
 
   const ids = [...new Set(candidatIds)];
-  const [personnes, porteurs, parametres] = await Promise.all([
+  const [personnes, porteurs] = await Promise.all([
     db.candidat.findMany({
       where: { id: { in: ids } },
       select: {
@@ -1454,13 +1434,13 @@ async function coutsCalculesVisibles(
       },
     }),
     porteursDesMissionsActives(ids),
-    parametresFinanciersAu(maintenant),
   ]);
+  const table = await lireTableDesCouts(ids, { personnes });
   for (const personne of personnes) {
     if (!visibilite.pour({ proprietaireId: personne.proprietaireId, porteursDeMissions: porteurs.get(personne.id) ?? [] })) {
       continue;
     }
-    const cout = coutJournalierDe(personne, parametres);
+    const cout = table.coutJournalier(personne.id, { aujourdhui: maintenant });
     // À l'euro près, comme un coût saisi : c'est l'unité des marges agrégées.
     if (cout.connu) couts.set(personne.id, Math.round(cout.centimes / 100));
   }
@@ -1554,7 +1534,9 @@ export async function lireCoutEtMargeMission(
   const visibilite = visibiliteFinanciere(contexte, perimetre);
   if (!visibilite.pour(await ficheFinanciereDe(mission.candidat))) return { cout: null, reserve: true };
 
-  const cout = coutJournalierDe(mission.candidat, await parametresFinanciersAu(maintenant));
+  const cout = (await lireTableDesCouts([mission.candidat.id], { personnes: [mission.candidat] })).coutJournalier(mission.candidat.id, {
+    aujourdhui: maintenant,
+  });
   if (!cout.connu) return { cout: null, reserve: false, raison: RAISONS_COUT_INCONNU[cout.raison] };
   return avecMarge(cout, false);
 }

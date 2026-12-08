@@ -202,6 +202,49 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
 - Rien à allumer en production : c'est de la présentation, sans
   interrupteur.
 
+**Point 7 — Table unique des coûts**
+
+- UNE fonction calcule le coût journalier d'un consultant :
+  `lireTableDesCouts` (`src/lib/services/couts-consultants.ts`). La fiche
+  mission, la fiche consultant, les coûts visibles des tableaux de bord et de
+  l'espace Finance, et la marge réelle des objectifs et du variable la lisent.
+- Elle répond à DEUX questions, gardées telles qu'avant pour qu'aucun chiffre
+  ne bouge : « que coûte-t-il AUJOURD'HUI ? » (salaire actuel, paramètres en
+  vigueur ce jour — fiches, tableaux de bord, prévu de Finance) et « que
+  coûtait-il CE MOIS-LÀ ? » (salaire relu au journal, paramètres du premier
+  jour du mois — marge réelle, variable). Les unifier en une seule aurait
+  changé des chiffres affichés.
+- La priorité paie Payfit → coût saisi du mois → coût saisi sur la mission →
+  coût calculé reste où elle était (`imputerCoutsReels`) : la table ne
+  remplace que le dernier maillon.
+- Preuve : `scripts/non-regression-couts.ts` (capturer / comparer) relit 47
+  écrans de la base de démo (missions, consultants, Finance de chaque
+  société, variable de chacun, objectifs), en COSMIC FOUNDER et en Business
+  Manager : identiques avant et après. Il devient rouge si l'on fausse le
+  calcul (essayé : +50 € par jour → 3 écrans différents). Limite : sur la
+  démo, presque toutes les missions ont un coût saisi, donc le calcul ne se
+  voit qu'aux fiches consultant ; le test `tests/services/couts-consultants.test.ts`
+  couvre le reste (deux versions de paramètres, deux augmentations).
+- **À relire** : AVANT la première augmentation inscrite au journal, le calcul
+  mensuel prend le salaire que cette augmentation a ÉCRIT, pas celui qu'elle
+  a remplacé (`salaireAuMois`). C'était déjà le cas ; je ne l'ai pas changé
+  (consigne : aucun chiffre ne bouge). Le corriger rendrait le coût d'un mois
+  ancien plus juste, mais changerait la marge réelle de ces mois-là.
+- Rien à allumer en production.
+
+**Point 8 — Circuit cible de facturation** (noté, PAS codé)
+
+- Cible : **CRA validé dans Payfit → facture générée par le CRM sur le
+  modèle et la nomenclature Vectio → envoi par Qonto**.
+- Ce que cela demanderait, plus tard : lire le statut « validé » des CRA par
+  l'API Payfit (aujourd'hui seul le journal comptable est lu, règle 26) ;
+  générer la facture avec le moteur des documents de mission (règle 47), un
+  modèle « facture » déposé par société et une numérotation
+  `SOCIETE-AAAA-NNNN` (celle de la fin de mois rapide, mise de côté) ;
+  ÉCRIRE chez Qonto, ce que la règle 26 interdit aujourd'hui (« on ne fait
+  que lire ») — c'est la décision à prendre d'abord.
+- Rien n'a été codé, rien n'est allumé.
+
 ---
 
 ## 6 · Livré, pas encore vu à l'écran
