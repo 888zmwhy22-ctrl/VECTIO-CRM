@@ -15,9 +15,6 @@
  * =============================================================================
  */
 
-import { palierAtteintAuDPlus } from "@/lib/services/animations";
-import { lireOuvertureDeLaMission } from "@/lib/services/ouvertures";
-import { versAnnonce } from "@/lib/annonce-ouverture";
 import { revalidatePath } from "next/cache";
 import {
   ajouterRenouvellement,
@@ -128,15 +125,9 @@ export async function demarrerAvecPieces(missionId: string, donnees: FormData): 
 
   rafraichirApresDPlus(missionId);
   revalidatePath(`/candidats/${resultat.donnees.candidatId}`);
-  // L'auteur voit son annonce sans dépendre du flux en direct.
-  const ouverture = await lireOuvertureDeLaMission(missionId, await contexteCourant());
-  const palier = await palierAtteintAuDPlus(missionId);
-  return {
-    succes: true,
-    id: resultat.donnees.id,
-    ...(ouverture ? { annonce: versAnnonce(ouverture) } : {}),
-    ...(palier ? { palier } : {}),
-  };
+  // Aucune célébration au D+ (décision de Louis du 08/12/2026) : l'ouverture
+  // de compte se célèbre au premier R+ du client.
+  return { succes: true, id: resultat.donnees.id };
 }
 
 export async function demanderAccord(missionId: string): Promise<ResultatAction> {

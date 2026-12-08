@@ -135,27 +135,6 @@ export const PRESENTATION_CELEBRATION: Record<EvenementCelebre, { enCoin: boolea
   PALIER_CONSULTANTS: { enCoin: false },
 };
 
-/**
- * Le palier atteint par un D+ (lot I) : le multiple de `pas` que le nombre de
- * consultants SIMULTANÉMENT en mission atteint POUR LA PREMIÈRE FOIS grâce à
- * cette mission — comparé avec et sans elle, sur `premiersPaliers` (le calcul
- * du variable, lot B). Un palier est dû à cette mission s'il n'existerait pas
- * sans elle, ou seulement plus tard — ET s'il tombe le jour où elle démarre :
- * une mission démarrée il y a un mois ne « fait » pas le palier qu'une autre
- * vient d'atteindre. `null` : aucun.
- */
-export function palierNouveau(
-  avec: readonly { seuil: number; jour: string }[],
-  sans: readonly { seuil: number; jour: string }[],
-  jourDuDemarrage: string,
-): number | null {
-  const sansElle = new Map(sans.map((palier) => [palier.seuil, palier.jour]));
-  const nouveaux = avec
-    .filter((palier) => palier.jour === jourDuDemarrage && sansElle.get(palier.seuil) !== palier.jour)
-    .map((palier) => palier.seuil);
-  return nouveaux.length > 0 ? Math.max(...nouveaux) : null;
-}
-
 export type Celebration = { evenement: EvenementCelebre; titre: string; detail: string | null };
 
 export function celebrer(celebration: Celebration) {

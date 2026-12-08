@@ -18,7 +18,7 @@ import { Badge } from "@/components/ui/badge";
 import { MediaAnimation } from "@/components/layout/media-animation";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 import { listerAnimations, listerSons } from "@/lib/services/animations";
-import { EVENEMENTS_ANIMATION, libelle } from "@/lib/referentiels";
+import { EVENEMENTS_ANIMATION, EVENEMENTS_ANIMATION_PROPOSES, libelle } from "@/lib/referentiels";
 import { adresseAnimation, adresseSon, formaterPoids } from "@/lib/animations";
 import { formaterDuree } from "@/lib/sons";
 import { BoutonSupprimerSon, NouveauSon } from "@/app/administration/animations/depot-son";
@@ -36,7 +36,7 @@ export default async function PageAnimations() {
   if (!resultat.succes || !resultatSons.succes) notFound();
   // Lot K : un son par événement, coupé par défaut pour chacun (Mon profil).
   const sonsActifs = resultatSons.donnees.filter((son) => !son.retireLe);
-  const evenementsSansSon = EVENEMENTS_ANIMATION.filter((e) => !sonsActifs.some((son) => son.evenement === e.valeur));
+  const evenementsSansSon = EVENEMENTS_ANIMATION_PROPOSES.filter((e) => !sonsActifs.some((son) => son.evenement === e.valeur));
   const animations = resultat.donnees;
   const retirees = animations.filter((animation) => animation.retireLe);
   // Lot I : les cartes ne sont plus fixes — une par animation ACTIVE, et
@@ -44,7 +44,7 @@ export default async function PageAnimations() {
   const actives = animations
     .filter((animation) => !animation.retireLe)
     .map((animation) => ({ animation, evenement: EVENEMENTS_ANIMATION.find((e) => e.valeur === animation.evenement) }));
-  const libres = EVENEMENTS_ANIMATION.filter((e) => !actives.some(({ animation }) => animation.evenement === e.valeur));
+  const libres = EVENEMENTS_ANIMATION_PROPOSES.filter((e) => !actives.some(({ animation }) => animation.evenement === e.valeur));
 
   return (
     <>

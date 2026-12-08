@@ -1,8 +1,9 @@
 "use client";
 
 /**
- * Le flux en direct des annonces (lot K) : UNE connexion par écran, pour
- * l'ouverture de compte ET le R+. Ce composant ne montre rien : il relaie
+ * Le flux en direct des annonces (lot K) : UNE connexion par écran, pour le
+ * R+ — dont le premier chez un client se montre en ouverture de compte
+ * (décision de Louis du 08/12/2026 : plus rien n'est diffusé au D+). Ce composant ne montre rien : il relaie
  * chaque annonce reçue en événement de fenêtre, celui-là même que l'AUTEUR
  * déclenche depuis la réponse de son geste — chaque annonce n'a donc qu'une
  * porte d'entrée dans son composant, et ne s'affiche qu'une fois.
@@ -12,7 +13,6 @@
  */
 
 import { useEffect } from "react";
-import { EVENEMENT_ANNONCE_LOCALE } from "@/lib/annonce-ouverture";
 import { EVENEMENT_ANNONCE_RPLUS } from "@/lib/annonce-rplus";
 
 export function FluxAnnonces({ actif }: { actif: boolean }) {
@@ -28,7 +28,6 @@ export function FluxAnnonces({ actif }: { actif: boolean }) {
         // Une ligne illisible ne s'affiche pas.
       }
     };
-    source.addEventListener("ouverture", relayer(EVENEMENT_ANNONCE_LOCALE));
     source.addEventListener("rplus", relayer(EVENEMENT_ANNONCE_RPLUS));
     // AUCUNE GESTION D'ERREUR ICI, ET C'EST VOULU : `EventSource` se
     // reconnecte de lui-même, en renvoyant `Last-Event-ID`.

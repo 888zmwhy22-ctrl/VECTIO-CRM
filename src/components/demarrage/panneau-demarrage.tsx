@@ -15,8 +15,6 @@
  * =============================================================================
  */
 
-import { celebrer } from "@/lib/animations";
-import { EVENEMENT_ANNONCE_LOCALE } from "@/lib/annonce-ouverture";
 import { PropositionPropal } from "@/components/recrutement/proposition-propal";
 import { useCallback, useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
@@ -161,21 +159,8 @@ export function PanneauDemarrage({
         return;
       }
       effacerBrouillon(cleAction);
-      // Le compte s'ouvre : l'annonce est remise à l'écran de l'auteur tout de
-      // suite, sans attendre le flux en direct (corrections terrain V1).
-      if (resultat.annonce) {
-        window.dispatchEvent(new CustomEvent(EVENEMENT_ANNONCE_LOCALE, { detail: resultat.annonce }));
-      } else {
-        // Lot G : un D+ chez un client déjà ouvert a sa propre animation, à
-        // l'auteur seulement. Quand le D+ ouvre le compte, c'est l'annonce
-        // d'ouverture qui se montre, et pas les deux.
-        celebrer({ evenement: "D_PLUS", titre: "D+ !", detail: etat ? `${etat.candidat} chez ${etat.compte}` : null });
-      }
-      // Lot I : le palier atteint se célèbre après — il prend la place du D+
-      // s'il a son animation, sinon rien ne change.
-      if (resultat.palier) {
-        celebrer({ evenement: "PALIER_CONSULTANTS", titre: `${resultat.palier} consultants en mission !`, detail: "Un nouveau palier pour votre équipe." });
-      }
+      // Aucune célébration au D+ (décision de Louis du 08/12/2026) :
+      // l'ouverture de compte se célèbre au premier R+ du client.
       router.refresh();
       if (surReussite) surReussite();
       else surFermer();

@@ -25,8 +25,13 @@
  *
  *  CETTE ROUTE N'EST PAS UNE OPÉRATION DU CATALOGUE (règle 22) : ce n'est pas
  *  une opération mais un TRANSPORT. Elle n'écrit rien, ne décide rien, et se
- *  contente de relire un service — `lireOuverture` et `ouverturesDepuis`, qui
+ *  contente de relire un service — `lireAnnonceRPlus` et `rPlusDepuisLe`, qui
  *  reçoivent le contexte comme les autres.
+ *
+ *  DEPUIS LE 08/12/2026 (décision de Louis), ELLE NE PORTE PLUS QUE LE R+ :
+ *  l'ouverture de compte se célèbre au PREMIER R+ d'un client (l'annonce du
+ *  R+ le dit, `ouverture`), et le D+ ne diffuse plus rien. Une ouverture
+ *  consignée au D+ n'est donc ni envoyée en direct, ni rejouée.
  *
  *  CE QU'ELLE N'ENVOIE PAS : rien à qui n'est pas connecté, et rien d'une
  *  société qui n'est pas la sienne (audit du 16/11/2026) — sauf au Groupe, ou
@@ -36,8 +41,6 @@
  */
 
 import { ecouterLesAnnonces } from "@/lib/annonces";
-import { versAnnonce } from "@/lib/annonce-ouverture";
-import { lireOuverture, ouverturesDepuis, ouverturesDepuisLe, type Ouverture } from "@/lib/services/ouvertures";
 import { lireAnnonceRPlus, rPlusDepuisLe } from "@/lib/services/annonces-rplus";
 import type { AnnonceRPlus } from "@/lib/annonce-rplus";
 import { curseurDuFlux, lireCurseurDuFlux } from "@/lib/file-celebrations";
@@ -48,14 +51,10 @@ export const dynamic = "force-dynamic";
 
 /**
  * Une annonce, au format SSE. L'`id` est ce que renverra `Last-Event-ID` à la
- * reconnexion : depuis le 08/12/2026, un REPÈRE DANS LE TEMPS (« t:… »), le
- * même pour l'ouverture et le R+ — c'est lui qui permet de rejouer les deux
- * après une mise en veille. La file de l'écran écarte ce qu'elle a déjà vu.
+ * reconnexion : depuis le 08/12/2026, un REPÈRE DANS LE TEMPS (« t:… ») —
+ * c'est lui qui permet de rejouer les R+ après une mise en veille. La file de
+ * l'écran écarte ce qu'elle a déjà vu.
  */
-function evenement(ouverture: Ouverture, instant: Date): string {
-  return `id: ${curseurDuFlux(instant)}\nevent: ouverture\ndata: ${JSON.stringify(versAnnonce(ouverture))}\n\n`;
-}
-
 function evenementRPlus(annonce: AnnonceRPlus, instant: Date): string {
   return `id: ${curseurDuFlux(instant)}\nevent: rplus\ndata: ${JSON.stringify(annonce)}\n\n`;
 }
@@ -103,22 +102,12 @@ export async function GET(requete: Request): Promise<Response> {
 
       // LE RATTRAPAGE ENSUITE. Si le navigateur revient après une coupure
       // (onglet rouvert, ordinateur sorti de veille), il renvoie le dernier
-      // repère reçu : on rejoue ce qui s'est passé depuis, ouvertures ET R+,
-      // dans l'ordre, avant de brancher le direct.
-      if (dernierVu) {
+      // repère reçu : on rejoue les R+ faits depuis, dans l'ordre, avant de
+      // brancher le direct. Un repère d'une autre forme ne rejoue rien.
+      const depuis = lireCurseurDuFlux(dernierVu, new Date());
+      if (depuis) {
         try {
-          const depuis = lireCurseurDuFlux(dernierVu, new Date());
-          if (depuis) {
-            const [ouvertures, rPlus] = await Promise.all([ouverturesDepuisLe(depuis, contexte), rPlusDepuisLe(depuis, contexte)]);
-            const manquees = [
-              ...ouvertures.map((o) => ({ instant: o.ouvertLe, texte: evenement(o, o.ouvertLe) })),
-              ...rPlus.map((r) => ({ instant: r.instant, texte: evenementRPlus(r.annonce, r.instant) })),
-            ].sort((a, b) => a.instant.getTime() - b.instant.getTime());
-            for (const manquee of manquees) ecrire(manquee.texte);
-          } else {
-            // Un repère d'avant le 08/12/2026 : l'identifiant d'une ouverture.
-            for (const manquee of await ouverturesDepuis(dernierVu, contexte)) ecrire(evenement(manquee, manquee.ouvertLe));
-          }
+          for (const manque of await rPlusDepuisLe(depuis, contexte)) ecrire(evenementRPlus(manque.annonce, manque.instant));
         } catch {
           // Base injoignable à la reconnexion : on ouvre quand même le direct
           // plutôt que de refuser le flux. Le rattrapage retentera à la
@@ -134,23 +123,13 @@ export async function GET(requete: Request): Promise<Response> {
       ecrire(`id: ${curseurDuFlux(new Date())}\nevent: curseur\ndata: {}\n\n`);
 
       const arreter = ecouterLesAnnonces((annonce) => {
-        // Lot K : un R+ voyage par le même flux, avec le même repère.
-        if ("positionnementId" in annonce) {
-          void lireAnnonceRPlus(annonce.positionnementId, contexte)
-            .then((resultat) => {
-              if (resultat.succes) ecrire(evenementRPlus(resultat.donnees, new Date()));
-            })
-            .catch(() => {
-              // Une annonce perdue vaut mieux qu'un flux qui tombe.
-            });
-          return;
-        }
-        const { ouvertureId } = annonce;
-        // LE BUS NE PORTE QU'UN IDENTIFIANT : on relit la base, pour que ce
-        // qui s'affiche vienne d'elle et non d'un objet fabriqué en mémoire.
-        void lireOuverture(ouvertureId, contexte)
+        // Seul le R+ se diffuse (le D+ ne diffuse plus rien depuis le
+        // 08/12/2026). LE BUS NE PORTE QU'UN IDENTIFIANT : on relit la base,
+        // pour que ce qui s'affiche vienne d'elle et non de la mémoire.
+        if (!("positionnementId" in annonce)) return;
+        void lireAnnonceRPlus(annonce.positionnementId, contexte)
           .then((resultat) => {
-            if (resultat.succes) ecrire(evenement(resultat.donnees, new Date()));
+            if (resultat.succes) ecrire(evenementRPlus(resultat.donnees, new Date()));
           })
           .catch(() => {
             // Une annonce perdue vaut mieux qu'un flux qui tombe.

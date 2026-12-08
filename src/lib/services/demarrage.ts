@@ -809,7 +809,6 @@ export async function demarrer(
   // ici ; si quoi que ce soit échoue ensuite, ils sont retirés.
   const candidat = donnees.etat.candidat;
   const ranges: { cle: CleDePiece; documentId: string; range: FichierRange; fichier: FichierVerifie }[] = [];
-  let ouvertureAAnnoncer: string | null = null;
   try {
     for (const piece of verifies) {
       const documentId = nouvelIdentifiantDocument();
@@ -894,11 +893,10 @@ export async function demarrer(
       }
 
       const ecrit = await ecrireDPlus(transaction, actuelle, saisie.demarrageReelLe, contexte, maintenant);
-      ouvertureAAnnoncer = ecrit.ouvertureAAnnoncer;
       return ecrit.mission;
     });
 
-    annoncerApresDPlus(ouvertureAAnnoncer);
+    annoncerApresDPlus();
     return reussite(demarree);
   } catch (erreur) {
     for (const piece of ranges) await retirerFichierOrphelin(piece.range.cle);

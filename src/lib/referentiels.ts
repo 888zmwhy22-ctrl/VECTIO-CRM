@@ -2222,9 +2222,9 @@ export const EVENEMENTS_ANIMATION = [
     libelle: "R+",
     ton: "neutre",
     description:
-      "Au centre de l'écran, cinq secondes, style salle de marché — pour qui fait le R+ ET tous les écrans connectés. Votre image s'affiche dans la carte.",
+      "Au centre de l'écran, style salle de marché, jusqu'au clic — pour qui fait le R+ ET tous les écrans connectés, chez un client déjà ouvert. Votre image s'affiche dans la carte.",
   },
-  { valeur: "D_PLUS", libelle: "D+", ton: "neutre", description: "Une carte au centre de l'écran, pour qui vient de faire le D+ (sauf s'il ouvre le compte)." },
+  { valeur: "D_PLUS", libelle: "D+", ton: "neutre", description: "Plus montré : le D+ ne se célèbre plus (décision du 08/12/2026)." },
   { valeur: "RT", libelle: "RT", ton: "neutre", description: "Une carte discrète en bas de l'écran, pour qui vient de passer un candidat en RT." },
   {
     valeur: "RH_PLUS",
@@ -2236,15 +2236,25 @@ export const EVENEMENTS_ANIMATION = [
     valeur: "PALIER_CONSULTANTS",
     libelle: "Palier de consultants en mission",
     ton: "neutre",
-    description: "Une carte au centre de l'écran, pour qui fait le D+ qui porte son équipe à 5, 10, 15… consultants en mission pour la première fois.",
+    description: "Plus montré : le palier tombait au D+, qui ne se célèbre plus (décision du 08/12/2026).",
   },
   {
     valeur: "OUVERTURE_COMPTE",
     libelle: "Ouverture de compte",
     ton: "succes",
-    description: "Plein écran, huit secondes, pluie d'or et feux d'artifice, le nom du compte, du BM et du consultant — à tous les écrans connectés.",
+    description: "Plein écran, pluie d'or et feux d'artifice, jusqu'au clic — au PREMIER R+ d'un client, à tous les écrans connectés : le nom du compte, du BM et du candidat.",
   },
 ] as const satisfies readonly (EntreeReferentiel<string> & { description: string })[];
+
+/**
+ * Les événements qui ne se célèbrent PLUS (décision de Louis du 08/12/2026 :
+ * aucune célébration au D+, et le palier tombait au D+). Leurs valeurs restent
+ * (règle 14 : des animations déjà déposées les portent, et se suppriment),
+ * mais on n'en dépose plus — un média que rien ne montre serait un réglage
+ * qui ne fait rien.
+ */
+export const EVENEMENTS_ANIMATION_RETIRES: readonly string[] = ["D_PLUS", "PALIER_CONSULTANTS"];
+export const EVENEMENTS_ANIMATION_PROPOSES = EVENEMENTS_ANIMATION.filter((e) => !EVENEMENTS_ANIMATION_RETIRES.includes(e.valeur));
 
 export type EvenementAnimation = (typeof EVENEMENTS_ANIMATION)[number]["valeur"];
 

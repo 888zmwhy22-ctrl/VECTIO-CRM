@@ -150,73 +150,6 @@ export async function lireOuverture(id: string, contexte: Contexte) {
 }
 
 /**
- * Les ouvertures postérieures à celle-ci, de la plus ancienne à la plus
- * récente.
- *
- * C'EST LE RATTRAPAGE DE LA RECONNEXION. Azure coupe un flux resté silencieux
- * trop longtemps ; `EventSource` se reconnecte seul, en renvoyant le dernier
- * identifiant reçu dans l'en-tête `Last-Event-ID`. On rejoue alors ce qui
- * s'est passé pendant la coupure — sans cette fonction, une ouverture tombée
- * dans l'intervalle serait perdue pour tous ceux qui n'ont rien rechargé.
- *
- * LA BORNE EST UNE DATE, pas un identifiant : `cuid()` n'est pas ordonnable.
- * À égalité de date — deux D+ dans la même milliseconde —, l'identifiant
- * départage, ce qui rend la reprise stable.
- */
-export async function ouverturesDepuis(id: string | null, contexte: Contexte, maximum = 20) {
-  const recues = clauseOuverturesRecues(contexte, await annoncerAuGroupe());
-  const depuis = id
-    ? await db.ouvertureDeCompte.findUnique({
-        where: { id },
-        select: { ouvertLe: true, id: true },
-      })
-    : null;
-
-  const lignes = await db.ouvertureDeCompte.findMany({
-    where: {
-      AND: [
-        recues,
-        depuis
-          ? {
-              OR: [
-                { ouvertLe: { gt: depuis.ouvertLe } },
-                { ouvertLe: depuis.ouvertLe, id: { gt: depuis.id } },
-              ],
-            }
-          : // Sans repère, on ne rejoue RIEN : quelqu'un qui ouvre le CRM ce
-            // matin n'a pas à recevoir les annonces d'hier soir en rafale. Le
-            // direct commence à la connexion ; le passé est dans l'historique.
-            { id: "" },
-      ],
-    },
-    orderBy: [{ ouvertLe: "asc" }, { id: "asc" }],
-    take: maximum,
-    select: CHAMPS,
-  });
-
-  const perimetre = await perimetreDe(contexte);
-  return Promise.all(lignes.map((ligne) => avecCompteur(presenter(ligne, perimetre), ligne.compte.entite)));
-}
-
-/**
- * Ce qui a été ouvert DEPUIS un instant — le rattrapage d'un écran sorti de
- * veille, d'après le repère « t:… » du flux (`lireCurseurDuFlux`). Même
- * filtre de destinataires que le direct ; les plus récentes si elles sont
- * plus nombreuses que `maximum`, rendues dans l'ordre où elles sont arrivées.
- */
-export async function ouverturesDepuisLe(instant: Date, contexte: Contexte, maximum = 20) {
-  const recues = clauseOuverturesRecues(contexte, await annoncerAuGroupe());
-  const lignes = await db.ouvertureDeCompte.findMany({
-    where: { AND: [recues, { ouvertLe: { gt: instant } }] },
-    orderBy: [{ ouvertLe: "desc" }, { id: "desc" }],
-    take: maximum,
-    select: CHAMPS,
-  });
-  const perimetre = await perimetreDe(contexte);
-  return Promise.all(lignes.reverse().map((ligne) => avecCompteur(presenter(ligne, perimetre), ligne.compte.entite)));
-}
-
-/**
  * L'historique des ouvertures, du plus récent au plus ancien.
  *
  * Le même filtre que l'annonce : on ne retrouve dans l'historique que les
@@ -244,16 +177,3 @@ export async function listerOuvertures(
   return liste(lignes.map((ligne) => presenter(ligne, perimetre)), total, bornes);
 }
 
-/**
- * L'ouverture née du D+ de cette mission, s'il y en a une et qu'on la reçoit.
- *
- * C'EST CE QUI MONTRE L'ANNONCE À SON AUTEUR (corrections terrain V1) : le
- * panneau du D+ la reçoit dans la réponse de son propre geste, sans dépendre
- * du flux en direct. Les autres écrans, eux, la reçoivent par le flux.
- */
-export async function lireOuvertureDeLaMission(missionId: string, contexte: Contexte): Promise<Ouverture | null> {
-  const ligne = await db.ouvertureDeCompte.findUnique({ where: { missionId }, select: { id: true } });
-  if (!ligne) return null;
-  const lue = await lireOuverture(ligne.id, contexte);
-  return lue.succes ? lue.donnees : null;
-}

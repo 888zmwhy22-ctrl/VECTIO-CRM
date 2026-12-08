@@ -994,3 +994,24 @@ export async function compterOuverturesDeLaSociete(entite: string, periode: { gt
   const clauses = clausesIndicateurs(PERIMETRE_TOTAL, {});
   return db.ouvertureDeCompte.count({ where: { ...clauses.OUVERTURE(periode), compte: { is: { entite } } } });
 }
+
+/**
+ * Les comptes OUVERTS AU R+ par une société sur une période — « Comptes
+ * ouverts cette année » de la célébration d'ouverture (décision de Louis du
+ * 08/12/2026 : l'ouverture se célèbre au premier R+, plus au D+). Un compte
+ * compte l'année de sa PREMIÈRE mission — une mission naît au R+ (règle 18) —,
+ * sauf s'il était client avant le CRM. Le même nombre pour tous les lecteurs.
+ * L'indicateur « Ouvertures » des tableaux de bord et la prime du variable
+ * restent au D+ (`compterOuverturesDeLaSociete`, règle 39).
+ */
+export async function compterOuverturesAuRPlusDeLaSociete(entite: string, periode: { gte: Date; lte: Date }): Promise<number> {
+  const premieres = await db.mission.groupBy({
+    by: ["compteId"],
+    where: { compte: { is: { entite, dejaClientAvantCrm: false } } },
+    _min: { creeLe: true },
+  });
+  return premieres.filter((ligne) => {
+    const premiere = ligne._min.creeLe;
+    return premiere !== null && premiere >= periode.gte && premiere <= periode.lte;
+  }).length;
+}

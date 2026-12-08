@@ -3843,7 +3843,7 @@ async function lireLeFluxDesAnnonces(personne: Personne, dernierVu?: string): Pr
 }
 
 async function lesCelebrationsJusquAuClic(utilisateurs: Personne[]) {
-  titre("51. Célébrations jusqu'au clic : le flux pose un curseur « t: » et rejoue le R+ manqué pendant une veille");
+  titre("51. Célébrations jusqu'au clic : le flux pose un curseur « t: », rejoue le R+ manqué, et l'ouverture se célèbre au premier R+");
   const fondateur = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
   if (!fondateur) return verifier("un COSMIC FOUNDER existe dans le jeu de démonstration", false);
 
@@ -3871,6 +3871,27 @@ async function lesCelebrationsJusquAuClic(utilisateurs: Personne[]) {
       posRPlus >= 0 && posRPlus < avant.texte.indexOf("event: curseur"),
       avant.texte.slice(0, 300),
     );
+    // 08/12/2026 : le PREMIER R+ d'un client se célèbre en ouverture de compte,
+    // et le D+ ne diffuse plus rien — même un curseur très ancien ne rejoue
+    // aucune « ouverture » consignée au D+.
+    const ligneRPlus = avant.texte.split("\n").find((ligne) => ligne.includes(`"positionnementId":"${unRPlus.id}"`)) ?? "";
+    const annonce = JSON.parse(ligneRPlus.replace(/^data: /, "") || "{}") as { ouverture?: { compteId: string } | null };
+    const mission = await db.mission.findUnique({ where: { positionnementId: unRPlus.id }, select: { id: true, creeLe: true, compteId: true, compte: { select: { dejaClientAvantCrm: true } } } });
+    const ouvreLeCompte = Boolean(
+      mission &&
+        !mission.compte.dejaClientAvantCrm &&
+        (await db.mission.count({
+          where: { compteId: mission.compteId, id: { not: mission.id }, OR: [{ creeLe: { lt: mission.creeLe } }, { creeLe: mission.creeLe, id: { lt: mission.id } }] },
+        })) === 0 &&
+        (await db.ouvertureDeCompte.count({ where: { compteId: mission.compteId, ouvertLe: { lt: mission.creeLe } } })) === 0,
+    );
+    verifier(
+      `l'annonce du R+ dit s'il ouvre le compte (${ouvreLeCompte ? "premier R+ du client" : "client déjà ouvert"})`,
+      "ouverture" in annonce && (ouvreLeCompte ? annonce.ouverture?.compteId === mission?.compteId : annonce.ouverture === null),
+      ligneRPlus.slice(0, 300),
+    );
+    const ancien = await lireLeFluxDesAnnonces(fondateur, `t:${Date.UTC(2000, 0, 1)}`);
+    verifier("aucune ouverture consignée au D+ n'est rejouée, même depuis l'an 2000", ancien.statut === 200 && !ancien.texte.includes("event: ouverture"));
     const apres = await lireLeFluxDesAnnonces(fondateur, `t:${instant + 20_000}`);
     verifier(
       "un curseur d'après ne le rejoue pas",
