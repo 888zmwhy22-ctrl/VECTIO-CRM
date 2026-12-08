@@ -125,6 +125,21 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
 - Consigner un appel sur un contact libre l'autorise à être modifié par qui
   l'appelle (statut, notes), sans lui donner de porteur.
 
+**Point 2 — Finance indicative**
+
+- La saisie est MASQUÉE par un interrupteur mis de côté (`FINANCE_SAISIE`),
+  pas supprimée : page « Saisie », CRA et factures à la main, « Facturer » et
+  sa numérotation (`FIN_DE_MOIS_RAPIDE`), créances. Le service refuse aussi
+  (règle 15), pas seulement l'écran.
+- Les CHARGES MENSUELLES restent saisissables (Administration › Charges
+  mensuelles) : sans elles, pas d'EBITDA.
+- Un CRA déjà en base (ancienne saisie de recette, Payfit) est IGNORÉ par
+  l'espace Finance : « à date » est le CRA théorique, partout, pour que le
+  chiffre ne dépende pas de saisies anciennes.
+- Le variable et la marge réelle des objectifs n'ont pas été touchés ici : ils
+  relèvent des points 3 et 7.
+- En production, rien à allumer : la mise de côté vaut partout.
+
 ---
 
 ## 6 · Livré, pas encore vu à l'écran

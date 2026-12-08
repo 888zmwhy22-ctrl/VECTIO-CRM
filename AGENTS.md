@@ -2263,6 +2263,21 @@ décision, pas paraphraser le *quoi* du code.
     que remplir les mêmes champs** (lot 17, interrupteur `ESPACE_FINANCE`,
     décisions de Louis du 07/12/2026).
 
+    **DEPUIS LE 08/12/2026, LA FINANCE EST INDICATIVE** (décision de Louis) :
+    l'interrupteur `FINANCE_SAISIE` est MIS DE CÔTÉ (`misDeCote`, éteint
+    partout, poste compris), et avec lui `FIN_DE_MOIS_RAPIDE`. Plus de page
+    « Saisie », plus de CRA ni de facture saisis (`enregistrerCra`,
+    `enregistrerFacture`, `facturerLesCraValides` rendent « introuvable »),
+    plus de créances ni de « CA facturé ». `lireEspaceFinance` ne lit plus
+    `cra_mensuels` (`indicative: true`) : « Prévu » et « À date » (le CRA
+    THÉORIQUE jusqu'à aujourd'hui) se calculent depuis le CRM seul — missions,
+    TJM, coûts, jours ouvrés fériés exclus, astreintes PLANIFIÉES, charges
+    mensuelles pour l'EBITDA, qui se saisissent toujours. L'écran dit que, sans
+    CRA, seules les astreintes planifiées comptent dans les HNO. Le code de la
+    saisie reste, éprouvé par ses tests (`rallumerPendantCeFichier`) : le jour
+    où Payfit et Qonto rempliront ces tables, on retire le drapeau. Ce qui suit
+    décrit la saisie telle qu'elle reviendrait.
+
     - **UN ÉCRAN** (`/finance`, entrée « Finance » du menu, `VOIR_FINANCE`) :
       en haut la société, les créances échues et non échues, la VUE (jour,
       semaine, mois, trimestre, semestre, année — `src/lib/periodes-finance.ts`,

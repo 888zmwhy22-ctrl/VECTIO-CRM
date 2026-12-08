@@ -154,23 +154,27 @@ export default async function PageFinance({ searchParams }: { searchParams: Prom
   const horsSocietes = (l: LigneEspaceFinance, texte: string) => (texte !== "—" && l.ebitdaHors.length > 0 ? `${texte} *` : texte);
   const reelEstime = (l: LigneEspaceFinance) => l.reelEstime;
   const ebitdaReelEstime = (l: LigneEspaceFinance) => l.reelEstime || l.chargesReellesProposees;
-  const colonnes: Colonne[] = [
+  // FINANCE INDICATIVE (08/12/2026) : « à date » remplace « réel », et le CA
+  // facturé disparaît — aucune facture ne se saisit plus dans le CRM.
+  const indicative = espace.indicative;
+  const reel = (feminin: boolean) => (indicative ? "à date" : feminin ? "réelle" : "réel");
+  const colonnesCompletes: (Colonne | null)[] = [
     { titre: "CA prévu", valeur: (l) => montant(l.caPrevuCentimes) },
-    { titre: "CA réalisé", valeur: (l) => montant(l.caRealiseCentimes), estime: reelEstime },
-    { titre: "CA facturé", valeur: (l) => montant(l.caFactureCentimes) },
+    { titre: indicative ? "CA à date" : "CA réalisé", valeur: (l) => montant(l.caRealiseCentimes), estime: reelEstime },
+    indicative ? null : { titre: "CA facturé", valeur: (l) => montant(l.caFactureCentimes) },
     {
       titre: "Marge prévue",
       valeur: (l) => `${montant(l.margePrevueCentimes)}${l.margePrevueComplete ? "" : " *"}`,
       pourquoi: (l) => (l.margePrevueComplete ? undefined : "Des missions sans coût connu : leur CA n'y est pas."),
     },
     {
-      titre: "Marge réelle",
+      titre: `Marge ${reel(true)}`,
       valeur: (l) => (l.margeReelleCentimes === null ? "—" : `${montant(l.margeReelleCentimes)}${l.margeReelleComplete ? "" : " *"}`),
       pourquoi: sansCoutsReels,
       estime: reelEstime,
     },
     { titre: "Occup. prévue", valeur: (l) => taux(l.occupationPrevue) },
-    { titre: "Occup. réelle", valeur: (l) => taux(l.occupationReelle), estime: reelEstime },
+    { titre: `Occup. ${reel(true)}`, valeur: (l) => taux(l.occupationReelle), estime: reelEstime },
     {
       titre: "EBITDA prévu",
       valeur: (l) => horsSocietes(l, montant(l.ebitdaPrevuCentimes)),
@@ -180,14 +184,15 @@ export default async function PageFinance({ searchParams }: { searchParams: Prom
         sansCharges(l) ??
         (l.margePrevueComplete ? (l.chargesPrevuesProposees ? "Charges reprises du dernier mois saisi." : undefined) : "Marge prévue incomplète."),
     },
-    { titre: "EBITDA réel", valeur: (l) => horsSocietes(l, montant(l.ebitdaReelCentimes)), pourquoi: (l) => sansCoutsReels(l) ?? sansCharges(l), estime: ebitdaReelEstime },
+    { titre: `EBITDA ${reel(false)}`, valeur: (l) => horsSocietes(l, montant(l.ebitdaReelCentimes)), pourquoi: (l) => sansCoutsReels(l) ?? sansCharges(l), estime: ebitdaReelEstime },
     {
       titre: "EBIT prévu",
       valeur: (l) => horsSocietes(l, montant(l.ebitPrevuCentimes)),
       pourquoi: (l) => sansCharges(l) ?? (l.chargesPrevuesProposees ? "Charges reprises du dernier mois saisi." : undefined),
     },
-    { titre: "EBIT réel", valeur: (l) => horsSocietes(l, montant(l.ebitReelCentimes)), pourquoi: (l) => sansCoutsReels(l) ?? sansCharges(l), estime: ebitdaReelEstime },
+    { titre: `EBIT ${reel(false)}`, valeur: (l) => horsSocietes(l, montant(l.ebitReelCentimes)), pourquoi: (l) => sansCoutsReels(l) ?? sansCharges(l), estime: ebitdaReelEstime },
   ];
+  const colonnes = colonnesCompletes.filter((c): c is Colonne => c !== null);
   /** Une cellule : estimée, elle porte « ≈ », l'italique et le survol qui le dit. */
   const cellule = (colonne: Colonne, ligne: LigneEspaceFinance) => {
     const texte = colonne.valeur(ligne);
@@ -201,7 +206,11 @@ export default async function PageFinance({ searchParams }: { searchParams: Prom
     <>
       <EnTetePage
         titre="Finance"
-        sousTitre="Prévu (calculé depuis le CRM) et réel (CRA et factures saisis), par période."
+        sousTitre={
+          indicative
+            ? "Indicatif, calculé depuis le CRM : « Prévu » sur toute la période, « À date » estimé jusqu'à aujourd'hui."
+            : "Prévu (calculé depuis le CRM) et réel (CRA et factures saisis), par période."
+        }
         actions={
           <div className="flex flex-wrap gap-2">
             {/* Lot S1 : l'explorateur quitte le menu court ; il s'ouvre d'ici. */}
@@ -210,9 +219,12 @@ export default async function PageFinance({ searchParams }: { searchParams: Prom
                 Explorateur
               </BoutonLien>
             ) : null}
-            <BoutonLien href={saisie} taille="sm">
-              Saisie
-            </BoutonLien>
+            {/* Finance indicative : la page « Saisie » est mise de côté. */}
+            {indicative ? null : (
+              <BoutonLien href={saisie} taille="sm">
+                Saisie
+              </BoutonLien>
+            )}
           </div>
         }
       />
@@ -234,6 +246,7 @@ export default async function PageFinance({ searchParams }: { searchParams: Prom
                 </Pastille>
               ))}
             </div>
+            {indicative ? null : (
             <div className="flex flex-wrap gap-2" data-creances>
               <Link href={`${saisie}#creances`} className="rounded-lg border border-bordure bg-surface-haute px-3 py-1.5 hover:bg-survol">
                 <span className="block text-xs text-texte-doux">Créances échues</span>
@@ -248,6 +261,7 @@ export default async function PageFinance({ searchParams }: { searchParams: Prom
                 </span>
               </Link>
             </div>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2" data-espace-finance-vue={espace.vue}>
@@ -367,7 +381,8 @@ export default async function PageFinance({ searchParams }: { searchParams: Prom
             <CourbeFinance
               points={points}
               unite={INDICATEURS[indicateur].unite}
-              titre={`${INDICATEURS[indicateur].libelle}, prévu et réel, ${nomSociete}`}
+              titre={`${INDICATEURS[indicateur].libelle}, prévu et ${indicative ? "à date" : "réel"}, ${nomSociete}`}
+              indicative={indicative}
             />
           )}
         </Carte>
@@ -441,6 +456,14 @@ export default async function PageFinance({ searchParams }: { searchParams: Prom
               n&apos;est jamais compté zéro ; « * » : marge sans les missions dont le coût est inconnu.
               {espace.societe === SOCIETE_GROUPE ? " Le Groupe est la somme de ses sociétés." : ""}
             </p>
+            {indicative ? (
+              <p data-note-indicative>
+                D&apos;où viennent les chiffres : les missions, leur TJM vendu et leur coût journalier, chaque jour ouvré
+                (fériés exclus), les astreintes PLANIFIÉES et les charges mensuelles pour l&apos;EBITDA. Aucun CRA ni facture
+                n&apos;est saisi : <strong>sans CRA, seules les astreintes planifiées comptent dans les HNO</strong> (nuits,
+                samedis, dimanches et fériés travaillés n&apos;y sont pas).
+              </p>
+            ) : null}
             {espace.periodes.some((l) => l.reelEstime) ? (
               <p data-note-estime>
                 <span className="italic">≈ en italique</span> : {ESTIME} — chaque jour ouvré des missions, fériés exclus, au

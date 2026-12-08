@@ -65,7 +65,7 @@ function Survol({
       {valeurDe("reel") === "—" && valeurDe("estime") !== "—" ? (
         <p className="flex items-center gap-2">
           <span className="inline-block w-4 border-t-2 border-dotted border-marque-texte" aria-hidden />
-          Estimé (CRA théorique) <span className="ml-auto pl-3 tabular-nums">{valeurDe("estime")}</span>
+          À date (estimé) <span className="ml-auto pl-3 tabular-nums">{valeurDe("estime")}</span>
         </p>
       ) : (
         <p className="flex items-center gap-2">
@@ -81,9 +81,12 @@ export function CourbeFinance({
   points,
   unite,
   titre,
+  indicative = false,
 }: {
   points: PointCourbe[];
   unite: "centimes" | "pourcent";
+  /** Finance indicative (08/12/2026) : aucun réel saisi, la ligne « Réel » ne se montre pas. */
+  indicative?: boolean;
   /** Le nom accessible du graphique, lu par les lecteurs d'écran. */
   titre: string;
 }) {
@@ -138,7 +141,7 @@ export function CourbeFinance({
             isAnimationActive={false}
             connectNulls={false}
           />
-          <Line
+          {indicative ? null : <Line
             name="Réel"
             type="monotone"
             dataKey="reel"
@@ -148,9 +151,9 @@ export function CourbeFinance({
             activeDot={{ r: 4, stroke: "var(--color-surface)", strokeWidth: 2 }}
             isAnimationActive={false}
             connectNulls={false}
-          />
+          />}
           <Line
-            name="Estimé (CRA théorique)"
+            name="À date (estimé)"
             type="monotone"
             dataKey="estime"
             stroke={COULEUR_REEL}

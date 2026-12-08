@@ -108,6 +108,12 @@ const ESPACE_FINANCE = fonctionsActives().has("ESPACE_FINANCE");
 // Lot S6 (« Simplification ») : allumé, les onglets Business et Recrutement
 // sont masqués (leur adresse ramène à l'onglet « Tableau de bord »).
 const TABLEAU_UNIQUE = fonctionsActives().has("TABLEAU_DE_BORD_UNIQUE");
+// Finance indicative (08/12/2026) : la saisie financière est mise de côté —
+// plus de page « Saisie », plus de « CA facturé », « à date » au lieu de « réel ».
+const SAISIE_FINANCE = fonctionsActives().has("FINANCE_SAISIE");
+const COL_CA_REEL = SAISIE_FINANCE ? "CA réalisé" : "CA à date";
+const COL_MARGE_REELLE = SAISIE_FINANCE ? "Marge réelle" : "Marge à date";
+const COL_EBITDA_REEL = SAISIE_FINANCE ? "EBITDA réel" : "EBITDA à date";
 
 async function ouvrir(chemin: string, personne: Personne, entite = "mistral"): Promise<Page> {
   const reponse = await fetch(`${BASE}${chemin}`, {
@@ -267,8 +273,7 @@ async function aucunEcranNeTombe(admin: Personne, ids: Record<string, string>) {
           "/finance?societe=GROUPE&vue=SEMAINE&indicateur=OCCUPATION",
           "/finance?societe=GROUPE&vue=TRIMESTRE&indicateur=EBITDA",
           "/finance?societe=GROUPE&vue=ANNEE&plage=5",
-          "/finance/saisie",
-          "/finance/saisie?societe=GROUPE&mois=1",
+          ...(SAISIE_FINANCE ? ["/finance/saisie", "/finance/saisie?societe=GROUPE&mois=1"] : []),
           "/administration/charges-mensuelles",
         ]
       : ["/tableau-de-bord?onglet=finance"]),
@@ -405,7 +410,11 @@ async function totalEtDetailSAccordent(admin: Personne) {
   titre("2. Un total non nul n'a jamais un détail vide");
 
   let total = 0;
-  if (ESPACE_FINANCE) {
+  if (ESPACE_FINANCE && !SAISIE_FINANCE) {
+    // Finance indicative : aucune facture ne se saisit, il n'y a plus de total
+    // facturé ni de détail à confronter.
+    verifier("finance indicative : l'espace Finance ne montre plus de « CA facturé »", !(await ouvrir("/finance?societe=GROUPE", admin)).html.includes("CA facturé"));
+  } else if (ESPACE_FINANCE) {
     // Le total facturé de l'année, lu dans l'espace Finance du Groupe.
     const espace = await ouvrir(`/finance?societe=GROUPE&vue=MOIS&plage=12&fin=${new Date().getFullYear()}-12-15`, admin);
     const cellule = espace.html.match(/data-export-chiffre="CA facturé · total"[^>]*>([^<]*)</);
@@ -476,7 +485,7 @@ async function leMasqueTient(direction: Personne, sansSalaire: Personne) {
     // ne voit pas les rémunérations — ou l'espace lui est fermé.
     const masquee = await ouvrir("/finance?societe=GROUPE", sansSalaire);
     // Chaque case de la colonne « Marge réelle », total compris.
-    const cellules = [...masquee.html.matchAll(/data-indicateur="Marge réelle"[^>]*>([^<]*)</g)].map((m) => m[1]);
+    const cellules = [...masquee.html.matchAll(new RegExp(`data-indicateur="${COL_MARGE_REELLE}"[^>]*>([^<]*)<`, "g"))].map((m) => m[1]);
     const montants = cellules.filter((texte) => euros(texte).length > 0);
     verifier(
       `${sansSalaire.prenom} (${sansSalaire.habilitation}) ne lit aucune marge réelle dans l'espace Finance`,
@@ -3066,7 +3075,7 @@ async function lEspaceFinance(utilisateurs: Personne[]) {
   const parSociete = await Promise.all(societes.map((code) => ouvrir(`/finance?societe=${encodeURIComponent(code)}&${plage}`, fondateur)));
 
   const ecarts: string[] = [];
-  for (const indicateur of ["CA prévu", "CA facturé"]) {
+  for (const indicateur of ["CA prévu", SAISIE_FINANCE ? "CA facturé" : COL_CA_REEL]) {
     const duGroupe = cases(groupe.html, indicateur);
     verifier(`la colonne « ${indicateur} » a ses douze mois et son total`, duGroupe.size === 13, `${duGroupe.size} case(s).`);
     for (const [mois, texte] of duGroupe) {
@@ -3080,10 +3089,19 @@ async function lEspaceFinance(utilisateurs: Personne[]) {
   }
   verifier("le Groupe est la somme de ses sociétés, case par case", ecarts.length === 0, ecarts.slice(0, 3).join(" ; "));
 
-  const marges = cases(groupe.html, "Marge réelle");
-  const ebitda = cases(groupe.html, "EBITDA réel");
+  const marges = cases(groupe.html, COL_MARGE_REELLE);
+  const ebitda = cases(groupe.html, COL_EBITDA_REEL);
   const inventes = [...marges].filter(([mois, texte]) => texte === "—" && ebitda.get(mois) !== undefined && ebitda.get(mois) !== "—");
   verifier("sans marge réelle connue, aucun EBITDA réel n'est affiché", inventes.length === 0, inventes.map(([m]) => m).join(", "));
+
+  if (!SAISIE_FINANCE) {
+    // Finance indicative (08/12/2026) : ni saisie, ni facture, ni créance ; et
+    // l'écran dit que, sans CRA, seules les astreintes planifiées comptent.
+    const saisie = await ouvrir("/finance/saisie", fondateur);
+    verifier("finance indicative : la page « Saisie » est introuvable", saisie.statut === 404, `Statut ${saisie.statut}.`);
+    verifier("ni créances, ni « Facturer », ni « CA facturé » dans l'espace", !groupe.html.includes("data-creances") && !groupe.texte.includes("Facturer") && !groupe.texte.includes("CA facturé"));
+    verifier("l'écran dit que sans CRA seules les astreintes planifiées comptent", groupe.html.includes("data-note-indicative") && groupe.texte.includes("seules les astreintes planifiées"));
+  }
 
   const numeros = await db.factureClient.findMany({ orderBy: ORDRE_FIXE, where: { numero: { not: null }, absenteDepuisLe: null }, select: { numero: true } });
   const vus = new Map<string, number>();
@@ -3162,7 +3180,7 @@ async function laFinanceAuJour(utilisateurs: Personne[]) {
   );
 
   const crasDuMois = await db.craMensuel.count({ where: { mois: moisCourant } });
-  const realiseDuMois = lireCases(pages.mois.html).find((c) => c.periode === moisCourant && c.indicateur === "CA réalisé");
+  const realiseDuMois = lireCases(pages.mois.html).find((c) => c.periode === moisCourant && c.indicateur === COL_CA_REEL);
   verifier(
     "un mois sans aucun CRA n'affiche qu'un réalisé estimé, jamais du réel",
     crasDuMois > 0 || !realiseDuMois || realiseDuMois.texte === "—" || realiseDuMois.estime,
@@ -3175,7 +3193,7 @@ async function laFinanceAuJour(utilisateurs: Personne[]) {
   );
 
   const futurs = lireCases(pages.jour.html).filter(
-    (c) => /^\d{4}-\d{2}-\d{2}$/.test(c.periode) && c.periode > jour(aujourdhui) && ["CA réalisé", "Marge réelle", "EBITDA réel"].includes(c.indicateur),
+    (c) => /^\d{4}-\d{2}-\d{2}$/.test(c.periode) && c.periode > jour(aujourdhui) && [COL_CA_REEL, COL_MARGE_REELLE, COL_EBITDA_REEL].includes(c.indicateur),
   );
   const futursRemplis = futurs.filter((c) => c.texte !== "—" || c.estime);
   verifier(
@@ -3187,8 +3205,8 @@ async function laFinanceAuJour(utilisateurs: Personne[]) {
   const inventes: string[] = [];
   for (const page of [pages.jour, pages.semaine]) {
     const cases = lireCases(page.html);
-    for (const marge of cases.filter((c) => c.indicateur === "Marge réelle" && c.texte === "—")) {
-      const ebitda = cases.find((c) => c.periode === marge.periode && c.indicateur === "EBITDA réel");
+    for (const marge of cases.filter((c) => c.indicateur === COL_MARGE_REELLE && c.texte === "—")) {
+      const ebitda = cases.find((c) => c.periode === marge.periode && c.indicateur === COL_EBITDA_REEL);
       if (ebitda && ebitda.texte !== "—") inventes.push(marge.periode);
     }
   }
@@ -3225,7 +3243,7 @@ async function chaqueLienDeLaFinanceSOuvre(utilisateurs: Personne[]) {
       })(),
     },
   ];
-  const DEPARTS = ["/finance", "/finance?vue=JOUR", "/finance?vue=SEMAINE", "/finance?vue=TRIMESTRE", "/finance?vue=ANNEE", "/finance/saisie", "/administration/charges-mensuelles"];
+  const DEPARTS = ["/finance", "/finance?vue=JOUR", "/finance?vue=SEMAINE", "/finance?vue=TRIMESTRE", "/finance?vue=ANNEE", ...(SAISIE_FINANCE ? ["/finance/saisie"] : []), "/administration/charges-mensuelles"];
   for (const regard of regards) {
     const lire = (chemin: string) => fetch(`${BASE}${chemin}`, { headers: regard.enTetes, redirect: "manual" });
     const liens = new Set<string>();

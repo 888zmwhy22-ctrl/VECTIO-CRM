@@ -8,6 +8,7 @@
  * =============================================================================
  */
 
+import { afterAll, beforeAll } from "vitest";
 import { INTERRUPTEURS } from "@/lib/interrupteurs";
 import { db } from "@/lib/db";
 import { clesDeDedoublonnage } from "@/lib/dedoublonnage";
@@ -490,4 +491,21 @@ export async function enProduction<T>(geste: () => Promise<T>): Promise<T> {
     if (avant === undefined) delete process.env.ENVIRONNEMENT;
     else process.env.ENVIRONNEMENT = avant;
   }
+}
+
+/**
+ * Rallume, le temps d'un fichier de tests, une fonction MISE DE CÔTÉ
+ * (`misDeCote`, éteinte partout, poste compris) : son code reste, et ses tests
+ * doivent rester justes pour le jour où elle revient. À appeler au niveau du
+ * fichier — `beforeAll` / `afterAll` rendent le catalogue tel qu'il était.
+ */
+export function rallumerPendantCeFichier(...cles: string[]) {
+  const catalogue = INTERRUPTEURS as Record<string, { misDeCote?: true }>;
+  const avant = new Map(cles.map((cle) => [cle, catalogue[cle].misDeCote]));
+  beforeAll(() => {
+    for (const cle of cles) delete catalogue[cle].misDeCote;
+  });
+  afterAll(() => {
+    for (const [cle, valeur] of avant) if (valeur) catalogue[cle].misDeCote = valeur;
+  });
 }
