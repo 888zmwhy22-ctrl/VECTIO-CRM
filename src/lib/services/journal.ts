@@ -138,6 +138,26 @@ export async function journaliserSuppression(
 }
 
 /**
+ * Une fiche vient d'être SUPPRIMÉE DÉFINITIVEMENT (lot J,
+ * `services/suppression.ts`) : une ligne, avec ce qu'on a supprimé en clair —
+ * la fiche n'apparaissant plus nulle part, rien d'autre ne le dirait.
+ */
+export async function journaliserSuppressionDefinitive(
+  client: ClientTransaction,
+  objet: ObjetJournalise,
+  objetId: string,
+  libelle: string,
+  contexte: Contexte,
+): Promise<void> {
+  await client.journalModification.create({
+    data: {
+      ...ligneEvenement(randomUUID(), objet, objetId, "SUPPRESSION", contexte),
+      ancienneValeur: tronquer(libelle),
+    },
+  });
+}
+
+/**
  * Une personne vient de TRANCHER une ressemblance que le CRM lui signalait
  * (lot « Intelligence de compte ») : « C'est une entité distincte de
  * Méridien ». Une ligne, sur la fiche concernée ; le choix est la nouvelle

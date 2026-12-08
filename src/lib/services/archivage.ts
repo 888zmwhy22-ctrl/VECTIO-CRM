@@ -73,6 +73,9 @@ export async function changerArchivage<
 ): Promise<ResultatService<T>> {
   const actuelle = await acces.lire();
   if (!actuelle) return echecIntrouvable(messageIntrouvable);
+  // Lot J : une fiche supprimée définitivement ne revient pas — la restaurer
+  // la ferait réapparaître partout. Pour l'écran, elle n'existe plus.
+  if ((actuelle as { supprimeLe?: Date | null }).supprimeLe) return echecIntrouvable(messageIntrouvable);
 
   // Archiver, c'est modifier : le contrôle des droits se fait ici, une fois
   // pour tous les objets archivables, plutôt que recopié dans vingt fonctions

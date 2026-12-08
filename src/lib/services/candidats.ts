@@ -258,12 +258,12 @@ export async function lireFicheCandidat(
   { archives = false }: { archives?: boolean },
   contexte: Contexte,
 ) {
-  const historique = archives ? {} : ACTIF;
+  const historique = filtreArchives(archives ? "tous" : "actifs");
   const ARCHIVES = { archiveLe: { not: null } } as const;
 
   const [candidat, perimetre] = await Promise.all([
     db.candidat.findUnique({
-      where: { id },
+      where: { id, supprimeLe: null },
       include: {
         archivePar: { select: { prenom: true, nom: true } },
         anonymisePar: { select: { prenom: true, nom: true } },
@@ -390,7 +390,7 @@ export async function lireCandidatVisible(
   contexte: Contexte,
 ): Promise<ResultatService<Candidat>> {
   const [lu, perimetre] = await Promise.all([
-    db.candidat.findUnique({ where: { id }, include: { missions: MISSIONS_QUI_OCCUPENT } }),
+    db.candidat.findUnique({ where: { id, supprimeLe: null }, include: { missions: MISSIONS_QUI_OCCUPENT } }),
     perimetreDe(contexte),
   ]);
   if (!lu) return echecIntrouvable("Ce candidat n'existe plus.");
@@ -455,7 +455,7 @@ export type CandidatDuPipeline = Awaited<ReturnType<typeof listerPipelineCandida
 export async function lireCandidatAModifier(id: string, contexte: Contexte) {
   const [candidat, perimetre] = await Promise.all([
     db.candidat.findUnique({
-      where: { id },
+      where: { id, supprimeLe: null },
       include: { leviers: { select: { levier: true } }, missions: MISSIONS_QUI_OCCUPENT },
     }),
     perimetreDe(contexte),
@@ -541,6 +541,8 @@ async function trouverCorrespondances(
         // d'être du dédoublonnage (« ne recréez pas, restaurez »). Les fiches
         // anonymisées, elles, ne portent plus rien qui puisse correspondre.
         anonymiseLe: null,
+        // Lot J : une fiche supprimée définitivement n'existe plus pour personne.
+        supprimeLe: null,
         ...(idExclu ? { id: { not: idExclu } } : {}),
       },
       take: CORRESPONDANCES_MAX,

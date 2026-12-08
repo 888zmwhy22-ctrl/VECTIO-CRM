@@ -416,7 +416,7 @@ export const TUILES_ADMINISTRATION: readonly Tuile[] = [
     cle: "variables",
     section: "finance",
     avancee: true,
-    libelle: "Postes et variables",
+    libelle: "Variables",
     description: "Les postes, le poste daté de chacun, les barèmes et leurs dates d'effet.",
     href: "/administration/variables",
     condition: permission("GERER_VARIABLES"),

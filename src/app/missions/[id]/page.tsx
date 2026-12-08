@@ -22,6 +22,7 @@ import { JournalModifications } from "@/components/journal/journal-modifications
 import { ReclamationsDeLaFiche } from "@/components/qualite/liste-reclamations";
 import { SuiviDeLaMission } from "@/components/qualite/sections-suivi";
 import { BandeauArchive } from "@/components/archivage/bandeau-archive";
+import { SuppressionDeLaFiche } from "@/components/suppression/suppression-de-la-fiche";
 import { lireJournalReserve } from "@/lib/services/journal";
 import { lireFicheMission, lireMission } from "@/lib/services/missions";
 import { lireDemarrage } from "@/lib/services/demarrage";
@@ -140,6 +141,7 @@ export default async function FicheMission({
             archiveLe={mission.archiveLe}
             archivePar={mission.archivePar}
             restaurer={restaurer.bind(null, mission.id)}
+            suppression={<SuppressionDeLaFiche objet="MISSION" id={mission.id} redirectionApres="/missions" />}
           />
         ) : null}
 

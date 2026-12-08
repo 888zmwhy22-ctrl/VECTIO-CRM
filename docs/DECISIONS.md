@@ -384,6 +384,64 @@ Claude (`claudeReunionsActif`) et à `MENU_COURT` pour ses liens.
 - le reste de Claude (dossier, profils, actualités) et `Calendars.Read`
   (rendez-vous passés) ne dépendaient pas de l'analyse.
 
+### Lot J — suppression définitive, poste = habilitation (08/12/2026)
+
+**Suppression définitive** (règle 70). Une MASQUE, jamais un `DELETE` : la
+colonne `supprimeLe` (quinze tables, migration additive) écarte la fiche de
+toutes les listes, archives comprises, de sa fiche, du dédoublonnage et des
+menus ; les calculs qui lisent `ACTIF` ou l'historique la comptent toujours,
+donc aucun chiffre passé ne bouge. Choix faits sans attendre :
+- On ne supprime que ce qui est ARCHIVÉ (ou retiré, pour un modèle, une
+  animation, un poste de charge).
+- La suppression d'un candidat du vivier ou d'un contact passe par
+  l'anonymisation ordinaire (règle 16), sous la permission
+  `SUPPRIMER_DEFINITIVEMENT` — le Founder n'a pas « Décider des
+  anonymisations RGPD ». Un consultant n'est PAS anonymisé (ses données
+  relèvent du contrat de travail) : caché seulement, CV et dossiers effacés.
+- Un compte supprimé perd son SIREN et son SIRET (uniques) : l'entreprise se
+  recrée. Un modèle supprimé libère son type et son code dans sa société.
+- Le journal garde une ligne `SUPPRESSION` avec ce qui a été supprimé, SAUF
+  le nom d'une personne anonymisée (« le candidat », « le contact »).
+- Restent visibles, sans bouton : les échanges et tâches d'une fiche
+  supprimée qui apparaissent ailleurs que sur elle (ils comptent dans les
+  indicateurs passés, et leur lien mène à « introuvable »).
+
+**Ce qui est supprimable** : comptes, contacts, candidats, consultants,
+besoins, missions (terminées ou annulées), positionnements, échanges, tâches,
+documents, animations retirées, modèles de la bibliothèque retirés, postes de
+charge retirés. Boutons posés sur les cinq fiches (bandeau « Fiche
+archivée »), les animations retirées, les modèles retirés de la bibliothèque
+et les postes de charge retirés ; échanges, tâches, documents et
+positionnements se suppriment par le service (avec leur fiche, ou plus tard
+d'un bouton).
+
+**Ce qui ne l'est pas, et pourquoi** :
+- Habilitations : le journal et les traces les désignent ; une habilitation
+  archivée ne se donne déjà plus à personne.
+- Utilisateurs : ils ont leurs trois gestes (supprimer sans trace, départ,
+  anonymisation — règle 31).
+- Postes et barèmes du variable : le variable payé les relit (règle 39).
+- Poste de charge qui a porté un montant : il fait l'EBITDA passé ; retiré,
+  il a déjà quitté les mois suivants.
+- Challenges, points hebdo, objectifs : figés ou publiés, ils sont l'histoire
+  de l'équipe.
+- Registre qualité (réclamations, actions, points de suivi, enquêtes,
+  évaluations), bilans et entretiens RH : conservation ISO 9001 et légale.
+- Pièces légales (contrats, titres de séjour, vigilance, contrats clients) :
+  cachées avec leur fiche, gardées dans SharePoint le temps que la loi impose
+  (règle 50).
+- Miroirs financiers (CRA, factures) : ce sont des copies de Payfit et Qonto.
+
+**Poste = habilitation** : le variable suit l'habilitation (Business Manager
+→ poste « Business Manager », sinon aucun). Le réglage « Poste » quitte
+Administration › Variables (devenue « Variables ») ; les postes, barèmes et
+lignes datées restent en base. Inviter quelqu'un ou changer son habilitation
+pose une ligne datée du jour (jamais dans le passé, au journal). Seul le
+VARIABLE dépendait du poste ; le coût, la finance et les marges n'en
+dépendent pas. Le passé ne bouge pas : les primes déjà calculées relisent le
+poste en vigueur à leur date. La migration a réaligné, à la date du jour,
+les utilisateurs sur Alternant, Business Unit Manager ou Directeur.
+
 ### Lot I — fiche besoin lisible, Claude une seule fois, animations (08/12/2026)
 
 Fiche besoin refaite : bandeau (statut en clair et sa phrase, client, TJM,
@@ -712,6 +770,23 @@ Choix pris sans attendre :
       refusé ; un court se dépose, s'écoute, se joue chez qui a coché « Jouer
       le son des célébrations », jamais chez les autres
 - [ ] Recette : une image ou vidéo déposée pour le R+ apparaît dans la carte
+
+### Lot J — suppression définitive, poste = habilitation (08/12/2026)
+
+Règle 70. Aucun interrupteur. `npm run test:ecrans` (contrôle 49).
+
+- [ ] Recette, en Founder : archiver un compte sans rien d'actif, puis
+      « Supprimer définitivement » : la fenêtre dit ce qui part ; après, le
+      compte n'est ni dans la liste, ni dans « Voir les archivés », ni dans ⌘K
+- [ ] Recette : un compte archivé qui porte un besoin ouvert affiche le
+      blocage avec son lien, sans bouton de confirmation
+- [ ] Recette : supprimer un candidat archivé avec un CV : le fichier a
+      disparu de SharePoint
+- [ ] Recette, en Business Manager : aucun bouton « Supprimer définitivement »
+- [ ] Recette : les chiffres du tableau de bord et de Finance d'un mois passé
+      sont les mêmes avant et après une suppression
+- [ ] Recette : Administration › Variables n'a plus de réglage « Poste » ; un
+      utilisateur passé en Business Manager voit son variable le jour même
 
 ### Administration regroupée (08/12/2026)
 

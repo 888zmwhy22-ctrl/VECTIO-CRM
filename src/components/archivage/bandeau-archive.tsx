@@ -10,7 +10,7 @@
  * =============================================================================
  */
 
-import { useState, useTransition } from "react";
+import { useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Archive, Loader2, RotateCcw } from "lucide-react";
 import { Bouton } from "@/components/ui/primitives";
@@ -21,12 +21,15 @@ export function BandeauArchive({
   archiveLe,
   archivePar,
   restaurer,
+  suppression,
   className,
 }: {
   archiveLe: Date;
   archivePar: { prenom: string; nom: string } | null;
   /** Action serveur de restauration, identifiant déjà attaché (via .bind). */
   restaurer: () => Promise<ResultatAction>;
+  /** Lot J : « Supprimer définitivement », pour qui en a le droit. */
+  suppression?: ReactNode;
   className?: string;
 }) {
   const router = useRouter();
@@ -82,6 +85,7 @@ export function BandeauArchive({
         )}
         Restaurer
       </Bouton>
+      {suppression}
     </div>
   );
 }

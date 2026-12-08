@@ -117,6 +117,8 @@ export const HABILITATIONS_INITIALES: readonly HabilitationInitiale[] = [
       "REGLER_PILOTAGE",
       "GERER_RGPD",
       "EXPORTER_DONNEES_PERSONNE",
+      // Lot J : la suppression définitive, aux deux Founders seulement.
+      "SUPPRIMER_DEFINITIVEMENT",
       "VOIR_COMME",
       "ENVOYER_DOCUMENTS_SHAREPOINT",
       "CONSULTER_ERREURS",
@@ -182,6 +184,8 @@ export const HABILITATIONS_INITIALES: readonly HabilitationInitiale[] = [
       "EXPORTER_DONNEES",
       // Lot 12 : le droit d'accès RGPD va aux deux Founders (décision de Louis).
       "EXPORTER_DONNEES_PERSONNE",
+      // Lot J : la suppression définitive, aux deux Founders seulement.
+      "SUPPRIMER_DEFINITIVEMENT",
       "JOURNAL_COMPLET",
     ],
   },

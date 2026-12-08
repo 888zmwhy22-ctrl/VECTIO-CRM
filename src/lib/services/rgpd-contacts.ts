@@ -56,7 +56,7 @@ import {
   type Contexte,
   type ResultatService,
 } from "@/lib/services/contexte";
-import { exigerDroit } from "@/lib/services/droits";
+import { exigerDroit, exigerPermission } from "@/lib/services/droits";
 import {
   journaliserAnonymisation,
   journaliserArchivage,
@@ -427,11 +427,16 @@ export async function anonymiserContact(
   entree: unknown,
   contexte: Contexte,
   maintenant: Date = new Date(),
+  /** Lot J : la suppression définitive anonymise sous SA permission. */
+  autorisation: "RGPD" | "SUPPRESSION" = "RGPD",
 ): Promise<ResultatService<{ id: string; dejaAnonymise: boolean }>> {
   const analyse = schemaAnonymisationContact.safeParse(entree ?? {});
   if (!analyse.success) return echecValidation(analyse.error);
 
-  const refus = exigerDroit(contexte, "gerer", "CONTACT");
+  const refus =
+    autorisation === "SUPPRESSION"
+      ? exigerPermission(contexte, "SUPPRIMER_DEFINITIVEMENT")
+      : exigerDroit(contexte, "gerer", "CONTACT");
   if (refus) return refus;
 
   const contact = await db.contact.findUnique({

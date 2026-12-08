@@ -148,3 +148,65 @@ describe("le poste de chacun, daté", () => {
     attendreReussite(await changerArchivagePoste(poste.id, false, contexte));
   });
 });
+
+describe("lot J : le poste suit l'habilitation", () => {
+  const AUJOURDHUI = new Date("2026-12-08T10:00:00");
+
+  it("passer en Business Manager donne le variable du BM à partir du jour même ; le passé ne bouge pas", async () => {
+    const louis = await creerUtilisateur("COSMIC_FOUNDER");
+    const sabine = await creerUtilisateur("FOUNDER");
+    // Un ancien poste, comme en recette : Directeur depuis janvier.
+    await db.posteUtilisateur.create({ data: { utilisateurId: sabine.id, posteId: await idDuPoste("DIRECTEUR"), du: "2026-01-01" } });
+    const bm = await db.habilitation.findUniqueOrThrow({ where: { code: "MANAGER" } });
+    const { modifierUtilisateur } = await import("@/lib/services/utilisateurs");
+    const fiche = await db.utilisateur.findUniqueOrThrow({ where: { id: sabine.id } });
+
+    attendreReussite(
+      await modifierUtilisateur(
+        sabine.id,
+        { prenom: fiche.prenom, nom: fiche.nom, email: fiche.email, habilitationId: bm.id, actif: true },
+        contexteDUn(louis),
+        AUJOURDHUI,
+      ),
+    );
+    const historique = (await historiquesDePostes([sabine.id])).get(sabine.id) ?? [];
+    expect(historique.map((l) => [l.du, l.libelle])).toEqual([
+      ["2026-01-01", "Directeur"],
+      ["2026-12-08", "Business Manager"],
+    ]);
+    expect(posteEnVigueur(historique, "2026-11-30")).toBe(await idDuPoste("DIRECTEUR"));
+    expect(await db.journalModification.count({ where: { objet: "POSTE_UTILISATEUR", objetId: historique[1].id } })).toBeGreaterThan(0);
+  });
+
+  it("redevenir Founder retire le variable ; garder la même habilitation n'écrit rien", async () => {
+    const louis = await creerUtilisateur("COSMIC_FOUNDER");
+    const inès = await creerUtilisateur("MANAGER");
+    await db.posteUtilisateur.create({ data: { utilisateurId: inès.id, posteId: await idDuPoste("BUSINESS_MANAGER"), du: "2026-01-01" } });
+    const { modifierUtilisateur } = await import("@/lib/services/utilisateurs");
+    const fiche = await db.utilisateur.findUniqueOrThrow({ where: { id: inès.id } });
+    const base = { prenom: fiche.prenom, nom: fiche.nom, email: fiche.email, actif: true };
+
+    attendreReussite(await modifierUtilisateur(inès.id, { ...base, habilitationId: fiche.habilitationId, intitulePoste: "BM senior" }, contexteDUn(louis), AUJOURDHUI));
+    expect(await db.posteUtilisateur.count({ where: { utilisateurId: inès.id } })).toBe(1);
+
+    const founder = await db.habilitation.findUniqueOrThrow({ where: { code: "FOUNDER" } });
+    attendreReussite(await modifierUtilisateur(inès.id, { ...base, habilitationId: founder.id }, contexteDUn(louis), AUJOURDHUI));
+    const historique = (await historiquesDePostes([inès.id])).get(inès.id) ?? [];
+    expect(historique.at(-1)).toMatchObject({ du: "2026-12-08", posteId: null });
+  });
+
+  it("une invitation en Business Manager naît avec son poste ; un Founder sans", async () => {
+    const louis = await creerUtilisateur("COSMIC_FOUNDER");
+    const { inviterUtilisateur } = await import("@/lib/services/utilisateurs");
+    const bm = await db.habilitation.findUniqueOrThrow({ where: { code: "MANAGER" } });
+    const founder = await db.habilitation.findUniqueOrThrow({ where: { code: "FOUNDER" } });
+    const invite = attendreReussite(
+      await inviterUtilisateur({ email: `bm-${Date.now()}@vectio.test`, prenom: "Nour", nom: "B", habilitationId: bm.id, societes: ["mistral"] }, contexteDUn(louis), AUJOURDHUI),
+    );
+    expect((await historiquesDePostes([invite.id])).get(invite.id)?.map((l) => l.libelle)).toEqual(["Business Manager"]);
+    const autre = attendreReussite(
+      await inviterUtilisateur({ email: `f-${Date.now()}@vectio.test`, prenom: "Sabine", nom: "R", habilitationId: founder.id, societes: ["mistral"] }, contexteDUn(louis), AUJOURDHUI),
+    );
+    expect((await historiquesDePostes([autre.id])).get(autre.id) ?? []).toEqual([]);
+  });
+});

@@ -15,14 +15,13 @@ import { Badge } from "@/components/ui/badge";
 import { BoutonLien, Carte, EnTeteCarte } from "@/components/ui/primitives";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 import { listerBaremes } from "@/lib/services/baremes";
-import { listerPersonnesVariable, listerPostes } from "@/lib/services/postes";
+import { listerPersonnesVariable } from "@/lib/services/postes";
 import { decrireBareme } from "@/lib/baremes";
 import { cleJour } from "@/lib/periodes";
 import { formaterDate } from "@/lib/utils";
-import { SectionPostes } from "@/app/administration/variables/postes";
 import { SectionPersonnes } from "@/app/administration/variables/personnes";
 
-export const metadata: Metadata = { title: "Postes et variables" };
+export const metadata: Metadata = { title: "Variables" };
 export const dynamic = "force-dynamic";
 
 export default async function PagePostesEtVariables() {
@@ -33,14 +32,13 @@ export default async function PagePostesEtVariables() {
     listerPersonnesVariable(contexte, annee),
   ]);
   if (!baremes.succes || !personnes.succes) notFound();
-  const postes = await listerPostes({ archives: true });
 
   return (
     <>
       <EnTetePage
-        filAriane={[{ libelle: "Administration" }, { libelle: "Postes et variables" }]}
-        titre="Postes et variables"
-        sousTitre="Tout est donnée : montants, pourcentages, paliers et seuils se saisissent ici, avec une date d'effet. Une nouvelle version ne change jamais le passé."
+        filAriane={[{ libelle: "Administration" }, { libelle: "Variables" }]}
+        titre="Variables"
+        sousTitre="Le variable du Business Manager s'applique à toute personne qui porte l'habilitation Business Manager ; les Founders n'en ont pas. Montants, paliers et seuils se saisissent ici, avec une date d'effet : une nouvelle version ne change jamais le passé."
         actions={
           <BoutonLien href="/tableau-de-bord/variable/regles" taille="sm">
             Voir la page des règles
@@ -48,8 +46,6 @@ export default async function PagePostesEtVariables() {
         }
       />
       <div className="space-y-6 p-4 sm:p-8">
-        <SectionPostes postes={postes} />
-
         <Carte>
           <EnTeteCarte
             titre="Barèmes"
@@ -106,7 +102,6 @@ export default async function PagePostesEtVariables() {
         <div id="personnes-variable" className="scroll-mt-24">
           <SectionPersonnes
             personnes={personnes.donnees}
-            postes={postes.filter((poste) => !poste.archive).map((poste) => ({ valeur: poste.id, libelle: poste.libelle }))}
             annee={annee}
             aujourdhui={cleJour(new Date())}
           />

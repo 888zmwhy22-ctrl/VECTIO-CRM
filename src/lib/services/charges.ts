@@ -69,13 +69,29 @@ async function refusSociete(entite: string) {
 /** Les postes d'une société, exploitation d'abord, dans l'ordre de leur création. */
 async function postesDe(entite: string): Promise<PosteLu[]> {
   const postes = await db.posteCharge.findMany({
-    where: { entite },
+    // Lot J : un poste supprimé (jamais saisi) n'apparaît plus nulle part.
+    where: { entite, supprimeLe: null },
     orderBy: [{ creeLe: "asc" }, { id: "asc" }],
     select: { id: true, libelle: true, type: true, retireDepuis: true },
   });
   return postes
     .map((poste) => ({ ...poste, type: poste.type as TypePosteCharge }))
     .sort((a, b) => (a.type === b.type ? 0 : a.type === "EXPLOITATION" ? -1 : 1));
+}
+
+async function retiresSansMontant(postes: PosteLu[]): Promise<{ id: string; libelle: string }[]> {
+  const retires = postes.filter((poste) => poste.retireDepuis !== null);
+  if (retires.length === 0) return [];
+  const avecMontant = new Set(
+    (
+      await db.montantCharge.findMany({
+        where: { posteId: { in: retires.map((p) => p.id) }, montantCentimes: { not: 0 } },
+        select: { posteId: true },
+        distinct: ["posteId"],
+      })
+    ).map((ligne) => ligne.posteId),
+  );
+  return retires.filter((poste) => !avecMontant.has(poste.id)).map((poste) => ({ id: poste.id, libelle: poste.libelle }));
 }
 
 async function montantsDe(posteIds: readonly string[], jusquAu: Mois): Promise<MontantPourCalcul[]> {
@@ -117,6 +133,11 @@ export type ChargesDuMoisLues = {
   totaux: TotauxCharges;
   /** Postes retirés avant ce mois : ils ne sont plus montés, seulement comptés. */
   postesRetires: number;
+  /**
+   * Lot J : les postes retirés qui n'ont JAMAIS porté de montant — eux seuls
+   * se suppriment définitivement (un montant fait l'EBITDA passé).
+   */
+  retiresSansMontant: { id: string; libelle: string }[];
 };
 
 export async function lireChargesDuMois(
@@ -147,6 +168,7 @@ export async function lireChargesDuMois(
     proposeDepuis: lu.proposeDepuis,
     totaux: totauxDesCharges(actifs, lu.valeurs),
     postesRetires: postes.length - actifs.length,
+    retiresSansMontant: await retiresSansMontant(postes),
   });
 }
 

@@ -340,11 +340,12 @@ describe("filtres de lecture", () => {
   it("ne montre que les fiches actives par défaut, même face à une valeur inconnue", () => {
     expect(lireVueArchives(undefined)).toBe("actifs");
     expect(lireVueArchives("n'importe quoi")).toBe("actifs");
-    expect(filtreArchives("actifs")).toEqual({ archiveLe: null });
+    // Lot J : aucune vue ne montre une fiche supprimée définitivement.
+    expect(filtreArchives("actifs")).toEqual({ archiveLe: null, supprimeLe: null });
   });
 
   it("propose les archives seules, ou tout", () => {
-    expect(filtreArchives(lireVueArchives("archives"))).toEqual({ archiveLe: { not: null } });
-    expect(filtreArchives(lireVueArchives("tous"))).toEqual({});
+    expect(filtreArchives(lireVueArchives("archives"))).toEqual({ archiveLe: { not: null }, supprimeLe: null });
+    expect(filtreArchives(lireVueArchives("tous"))).toEqual({ supprimeLe: null });
   });
 });

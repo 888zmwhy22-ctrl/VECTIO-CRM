@@ -108,8 +108,13 @@ describe("règle 16 — aucune anonymisation ni suppression automatique", () => 
     // déposer quand l'écriture en base échoue — un fichier orphelin, que
     // personne n'a jamais vu, et non une donnée effacée.
     const DEPOT = path.join("src", "lib", "services", "documents.ts");
+    // Lot J : la suppression définitive, décidée d'un clic par un Founder sur
+    // une fiche ARCHIVÉE, après confirmation — jamais automatique. Elle
+    // n'efface que les fichiers que le CRM a lus ou produits (CV, dossiers,
+    // profils, documents générés), jamais une pièce que la loi fait garder.
+    const SUPPRESSION = path.join("src", "lib", "services", "suppression.ts");
     const effacements = occurrences([...BIBLIOTHEQUE, ...INTERFACE], /\.effacer(Dossier)?\(/).filter(
-      (ligne) => !ligne.startsWith(RGPD) && !ligne.startsWith(DEPOT),
+      (ligne) => !ligne.startsWith(RGPD) && !ligne.startsWith(DEPOT) && !ligne.startsWith(SUPPRESSION),
     );
 
     expect(effacements).toEqual([]);
@@ -210,6 +215,11 @@ describe("règle 15 — les droits sont vérifiés dans la couche de services", 
     // Sa lecture, elle, exige `CONSULTER_ERREURS`. Le fichier reste hors du
     // catalogue d'API (`consignerErreurServeur` dans `SANS_CONTEXTE`).
     "erreurs-serveur.ts",
+    // Lot J : aligne le poste (le variable) sur l'habilitation. N'exporte
+    // qu'une étape appelée DANS la transaction d'`inviterUtilisateur` et de
+    // `modifierUtilisateur`, qui ont déjà vérifié le droit de gérer les
+    // utilisateurs ; hors du catalogue d'API (elle ne reçoit qu'un client).
+    "poste-habilitation.ts",
   ]);
 
   const SERVICES = fichiersSource("src/lib/services");
@@ -295,6 +305,8 @@ describe("règle 9 — tout champ d'un objet journalisé est suivi par le journa
     // au changement d'étape, que le journal trace déjà, auteur compris.
     "etapeLe",
     "etapeParId",
+    // Lot J : la suppression définitive a sa ligne `SUPPRESSION` au journal.
+    "supprimeLe",
     "rendezVousPrisLe",
     "clotureLe",
     // Identifiant interne du fichier dans le stockage : jamais montré.
