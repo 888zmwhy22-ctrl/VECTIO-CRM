@@ -549,7 +549,10 @@ décision, pas paraphraser le *quoi* du code.
       dépend pas de qui regarde, et chaque mois se calcule avec les paramètres
       en vigueur son premier jour (`parametresPourLeMois` : avant la toute
       PREMIÈRE version, c'est elle qui vaut — décision du 02/12/2026) et le
-      salaire de ce mois-là, relu au journal (`salaireAuMois`). Les versions
+      salaire de ce mois-là, relu au journal (`salaireAuMois` : avant la
+      PREMIÈRE augmentation, le salaire qu'elle a remplacé — décision de Louis
+      du 08/12/2026 ; un salaire saisi sur une fiche VIDE vaut aussi pour les
+      mois d'avant). Les versions
       suivantes ne se datent que dans le futur : une nouvelle version ou une
       augmentation ne refont jamais un mois passé ; un mois VALIDÉ ne bouge
       jamais, une prime devenue due part en régularisation.

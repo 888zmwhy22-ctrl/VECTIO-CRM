@@ -69,18 +69,36 @@ describe("la table unique des coûts", () => {
     await augmentation(c.id, 5_400_000, 6_000_000, "2026-11-10");
     const table = await lireTableDesCouts([c.id], { avecHistorique: true });
     const enSeptembre = { ...c, salaireAnnuelCentimes: 5_400_000 };
+    const avantAugmentation = { ...c, salaireAnnuelCentimes: 4_800_000 };
 
     // Septembre : l'augmentation du 15 compte (salaire à la FIN du mois), paramètres de juillet.
     expect(table.coutJournalier(c.id, { mois: "2026-09" })).toEqual(coutJournalierDe(enSeptembre, JUILLET));
     // Novembre : la seconde augmentation, le salaire actuel.
     expect(table.coutJournalier(c.id, { mois: "2026-11" })).toEqual(coutJournalierDe(c, JUILLET));
-    // Mars : paramètres de janvier. AVANT la première ligne du journal,
-    // `salaireAuMois` rend la valeur que cette ligne a ÉCRITE, pas l'ancienne :
-    // c'est le calcul d'avant la table, gardé tel quel (aucun chiffre ne
-    // change), et noté dans DECISIONS.md pour Louis.
-    expect(table.coutJournalier(c.id, { mois: "2026-03" })).toEqual(coutJournalierDe(enSeptembre, JANVIER));
-    // Avant la toute première version, c'est elle qui vaut (décision du 02/12/2026).
-    expect(table.coutJournalier(c.id, { mois: "2025-11" })).toEqual(coutJournalierDe(enSeptembre, JANVIER));
+    // Mars : paramètres de janvier, et le salaire EN VIGUEUR alors — celui que
+    // la première augmentation a remplacé (correction de Louis du 08/12/2026).
+    expect(table.coutJournalier(c.id, { mois: "2026-03" })).toEqual(coutJournalierDe(avantAugmentation, JANVIER));
+    // Avant la toute première version des paramètres, c'est elle qui vaut (décision du 02/12/2026).
+    expect(table.coutJournalier(c.id, { mois: "2025-11" })).toEqual(coutJournalierDe(avantAugmentation, JANVIER));
+  });
+
+  it("un salaire saisi tard (il était vide) vaut aussi pour les mois d'avant", async () => {
+    await db.parametresFinanciers.create({ data: JANVIER });
+    const c = await consultant("SALARIE", 4_800_000);
+    await db.journalModification.create({
+      data: {
+        evenementId: `saisie-${c.id}`,
+        objet: "CANDIDAT",
+        objetId: c.id,
+        action: "MODIFICATION",
+        champ: "salaireAnnuelCentimes",
+        ancienneValeur: null,
+        nouvelleValeur: "4800000",
+        creeLe: new Date("2026-09-15T12:00:00"),
+      },
+    });
+    const table = await lireTableDesCouts([c.id], { avecHistorique: true });
+    expect(table.coutJournalier(c.id, { mois: "2026-03" })).toEqual(coutJournalierDe(c, JANVIER));
   });
 
   it("sans l'historique demandé, un mois garde le salaire actuel", async () => {
