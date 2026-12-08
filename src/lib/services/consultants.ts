@@ -51,8 +51,7 @@ import {
 import { echecFicheArchivee } from "@/lib/services/archivage";
 import { aLaPermission } from "@/lib/services/droits";
 import { ficheFinanciereDe, visibiliteFinanciereDe } from "@/lib/services/visibilite";
-import { coutJournalierDe } from "@/lib/cout-employeur";
-import { parametresFinanciersAu } from "@/lib/services/parametres-financiers";
+import { lireTableDesCouts } from "@/lib/services/couts-consultants";
 import { journaliserCreation, journaliserModification, tracerConsultationSalaire } from "@/lib/services/journal";
 import { exigerDroitSurFiche, perimetreDe } from "@/lib/services/perimetre";
 import type { Candidat, Prisma } from "@/generated/prisma/client";
@@ -377,7 +376,7 @@ export async function lireFicheConsultant(id: string, contexte: Contexte, mainte
      * Les paramètres se règlent dans Administration, plus sur la fiche.
      */
     coutJournalier: salaireVisible
-      ? coutJournalierDe(consultant, await parametresFinanciersAu(maintenant))
+      ? (await lireTableDesCouts([consultant.id], { personnes: [consultant] })).coutJournalier(consultant.id, { aujourdhui: maintenant })
       : null,
     /** Lot « Variable » : les coûts mensuels saisis à la main, sous le même masque que le salaire. */
     coutsSaisis: salaireVisible
