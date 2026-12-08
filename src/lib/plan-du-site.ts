@@ -175,7 +175,11 @@ export const MENU = [
     titre: "Finance",
     entrees: [
       // Lot 17 : l'espace Finance — les Founders (`VOIR_FINANCE`).
-      { cle: "finance", libelle: "Finance", href: "/finance", condition: fonction("ESPACE_FINANCE", permission("VOIR_FINANCE")) },
+      // Lot C (décision de Louis du 08/12/2026) : la Finance de chacun — le CA
+      // estimé de son périmètre — est à TOUS ; la Direction, juste après, aux
+      // Founders (`VOIR_DIRECTION`).
+      { cle: "finance", libelle: "Finance", href: "/finance", condition: TOUJOURS },
+      { cle: "direction", libelle: "Direction", href: "/direction", condition: fonction("ESPACE_FINANCE", permission("VOIR_DIRECTION")) },
       // Un OUTIL, pas une page (règle 44) : l'entrée ouvre la même fenêtre que
       // la bulle d'actions. Ouverte à tous.
       { cle: "moulinette", libelle: "Moulinette", outil: "moulinette", condition: fonction("MOULINETTE_TJM", TOUJOURS) },
@@ -440,7 +444,7 @@ export const TUILES_ADMINISTRATION: readonly Tuile[] = [
     section: "finance",
     libelle: "Charges",
     description: "Les postes de charges de chaque société, mois par mois : l'exploitation fait l'EBITDA, l'amortissement l'EBIT.",
-    href: "/finance/charges",
+    href: "/direction/charges",
     condition: fonction("ESPACE_FINANCE", finance("SAISIR_FINANCE")),
     ouvreLAdministration: true,
   },
@@ -762,7 +766,9 @@ export const REDIRECTIONS = [
   { source: "/candidats/pipeline", destination: "/candidats?affichage=colonnes" },
   { source: "/positionnements", destination: "/besoins?affichage=mes-rt" },
   // Lot « Charges détaillées » : les charges quittent l'administration pour Finance › Charges.
-  { source: "/administration/charges-mensuelles", destination: "/finance/charges" },
+  { source: "/administration/charges-mensuelles", destination: "/direction/charges" },
+  // Lot C : les charges détaillées suivent l'écran Direction.
+  { source: "/finance/charges", destination: "/direction/charges" },
   // Lot 0 (08/12/2026) : la page « Base de prospection » est supprimée ; ses
   // critères passent tels quels au Mode appel (règle 58).
   { source: "/prospection", destination: "/prospection/appel" },
@@ -861,7 +867,7 @@ export const ROUTES: Record<string, readonly PointAcces[]> = {
   "/consultants/[id]": [lien("src/app/consultants/page.tsx")],
 
   // --- Finance ---
-  "/pilotage/explorateur": [lien("src/app/finance/page.tsx"), ALLER],
+  "/pilotage/explorateur": [lien("src/app/direction/page.tsx"), ALLER],
   "/pilotage/synchronisations": [tuile("synchronisations")],
   "/pilotage/rapprochement": [tuile("rapprochement"), lien("src/app/tableau-de-bord/onglets/finance.tsx")],
 
@@ -881,7 +887,8 @@ export const ROUTES: Record<string, readonly PointAcces[]> = {
   "/administration/variables/validation": [tuile("validation-variable")],
   "/administration/parametres-financiers": [tuile("parametres-financiers")],
   "/finance": [menu("finance")],
-  "/finance/charges": [lien("src/app/finance/page.tsx"), tuile("charges-mensuelles")],
+  "/direction": [menu("direction")],
+  "/direction/charges": [lien("src/app/direction/page.tsx"), tuile("charges-mensuelles")],
   "/administration/aide-appel": [tuile("aide-appel")],
   "/administration/modeles-documents": [tuile("modeles-documents")],
   "/administration/plan-classement": [tuile("plan-classement")],

@@ -205,12 +205,14 @@ const SOCLE_DU_MENU = [
   "objectifs",
   "missions",
   "consultants",
+  // Lot C : la Finance de chacun (CA estimé) est à tous.
+  "finance",
 ];
 
 /** Le menu attendu, entrée par entrée — la liste validée par Louis. */
 const MENUS_ATTENDUS: Record<string, { menu: string[]; tuiles: string[] }> = {
   COSMIC_FOUNDER: {
-    menu: [...SOCLE_DU_MENU.slice(0, 6), "challenges", "missions", "consultants", "administration"],
+    menu: [...SOCLE_DU_MENU.slice(0, 6), "challenges", "missions", "consultants", "finance", "administration"],
     tuiles: [
       "utilisateurs",
       "habilitations",
@@ -342,12 +344,12 @@ describe("plan du site — chaque habilitation voit exactement les entrées pré
     ];
 
     it("un Business Manager a exactement les entrées décidées par Louis, dans son ordre", () => {
-      expect(menuDe(court("MANAGER"))).toEqual([...MENU_DE_LOUIS, "moulinette"]);
+      expect(menuDe(court("MANAGER"))).toEqual([...MENU_DE_LOUIS, "finance", "moulinette"]);
     });
 
     it("les Founders y ajoutent Finance avant la Moulinette, puis Administration en dernier", () => {
       for (const code of ["FOUNDER", "COSMIC_FOUNDER"]) {
-        expect(menuDe(court(code)), code).toEqual([...MENU_DE_LOUIS, "finance", "moulinette", "administration"]);
+        expect(menuDe(court(code)), code).toEqual([...MENU_DE_LOUIS, "finance", "direction", "moulinette", "administration"]);
       }
     });
 

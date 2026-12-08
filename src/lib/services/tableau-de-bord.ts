@@ -908,10 +908,9 @@ export async function lireCasesDesSemaines(p: {
   const calendrier = p.calendrier ?? (await lireCalendrier());
 
   // L'OBJECTIF DE CHAQUE SEMAINE, par la même lecture que les jauges et
-  // l'écran des objectifs. DEPUIS LE LOT 16, une semaine n'en a pas (les
-  // objectifs sont mensuels) : la lecture rend vide, et chaque case reste
-  // neutre. La lecture est gardée pour que grille, point hebdo et jauges
-  // continuent de passer par le même chemin.
+  // l'écran des objectifs. DEPUIS LE LOT C, une semaine en a de nouveau un :
+  // celui qui a été saisi, sinon la PROPOSITION tirée du mois (« dérivé »).
+  // Grille, point hebdo et jauges passent par ce même chemin.
   const [realises, objectifsParSemaine] = await Promise.all([
     lireEvenementsActivite(p.perimetre, {
       debut: passees[0].debut,

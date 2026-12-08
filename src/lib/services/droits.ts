@@ -315,6 +315,19 @@ export function refusSansFinance(contexte: Contexte): EchecService | null {
 }
 
 /**
+ * LOT C — LA DIRECTION AUX FOUNDERS : marge, EBITDA, EBIT et charges ne se
+ * lisent qu'avec `VOIR_DIRECTION`. « Introuvable » pour les autres (règle 10).
+ * La Finance de chacun — le CA estimé de son périmètre — n'en dépend pas.
+ */
+export function voitLaDirection(contexte: Contexte): boolean {
+  return aLaPermission(contexte, "VOIR_DIRECTION");
+}
+
+export function refusSansDirection(contexte: Contexte): EchecService | null {
+  return voitLaDirection(contexte) ? null : echecIntrouvable("Cette page n'existe pas.");
+}
+
+/**
  * Vrai si cette personne peut déclencher une lecture des outils financiers.
  *
  * Sert à l'écran pour ne pas proposer un bouton qui refusera — le service, lui,

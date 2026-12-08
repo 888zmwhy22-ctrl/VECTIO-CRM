@@ -129,8 +129,8 @@ describe("les chiffres : ceux du tableau de bord, figés à l'envoi", () => {
       });
     }
     const appels = vue.chiffres.find((c) => c.indicateur === "COLD_CALL")!;
-    // Lot 16 : une semaine n'a pas d'objectif, le point non plus.
-    expect(appels).toMatchObject({ valeur: 7, objectif: null, valeurPrecedente: 3 });
+    // Lot C : la semaine propose l'objectif du mois ÷ ses quatre semaines, arrondi au-dessus.
+    expect(appels).toMatchObject({ valeur: 7, objectif: 3, objectifDerive: true, valeurPrecedente: 3 });
   });
 
   it("une fois envoyé, le point garde ses chiffres même si une donnée change ensuite", async () => {
@@ -152,7 +152,7 @@ describe("les chiffres : ceux du tableau de bord, figés à l'envoi", () => {
     expect(ligne.lignes.find((l) => l.indicateur === "COLD_CALL")!.cases[index].valeur).toBe(9);
   });
 
-  it("un objectif du mois ne devient pas un objectif de semaine : le point fige un objectif vide", async () => {
+  it("lot C : le point fige l'objectif de la semaine, proposé depuis le mois", async () => {
     const p = await pyramide();
     await objectifSurPeriode({
       utilisateurId: p.alternant.id,
@@ -165,7 +165,7 @@ describe("les chiffres : ceux du tableau de bord, figés à l'envoi", () => {
     attendreReussite(await points.envoyerMonPoint(textes(), contexteDUn(p.alternant), MAINTENANT));
     const apres = attendreReussite(await points.lirePointHebdo({ semaine: S45 }, contexteDUn(p.alternant), MAINTENANT));
     expect(apres.chiffresFiges).toBe(true);
-    expect(apres.chiffres.find((c) => c.indicateur === "BESOIN")?.objectif ?? null).toBeNull();
+    expect(apres.chiffres.find((c) => c.indicateur === "BESOIN")?.objectif).toBe(2);
   });
 
   it("le point de la semaine en cours ne s'envoie qu'à partir du vendredi", async () => {

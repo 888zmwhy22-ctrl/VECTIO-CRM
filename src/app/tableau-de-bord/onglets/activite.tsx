@@ -151,7 +151,7 @@ export async function OngletActivite({
       <div className="mb-3 flex flex-wrap items-baseline gap-x-4 gap-y-2">
         <h2 className="text-sm font-semibold text-texte">Grille d&apos;activité</h2>
         <span className="text-xs text-texte-doux">
-          4 semaines passées · cette semaine · 8 semaines à venir — le réalisé ; les objectifs sont mensuels
+          4 semaines passées · cette semaine · 8 semaines à venir — le réalisé face à l’objectif de chaque semaine (saisi, ou proposé depuis le mois)
         </span>
         <div className="flex flex-wrap gap-3 text-xs text-texte-doux sm:ml-auto">
           <Legende classe="border border-marque bg-marque/10">déjà planifié</Legende>

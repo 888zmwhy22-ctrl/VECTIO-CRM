@@ -30,11 +30,12 @@ import { numeroNormalise, peutSaisirFinance } from "@/lib/services/finance-acces
 import { ajouterPosteCharge, lireChargesDuMois } from "@/lib/services/charges";
 import { saisirCharges } from "../charges-de-test";
 import { synchroniserFinance, type ExportFinancier } from "@/lib/services/finance-synchro";
-import { lireEspaceFinance, SOCIETE_GROUPE } from "@/lib/services/pilotage";
+import { consulterChiffresFinanciers, lireCaEstime, lireEspaceFinance, SOCIETE_GROUPE } from "@/lib/services/pilotage";
 import {
   attendreEchec,
   attendreReussite,
   contexteDe,
+  contexteDUn,
   creerBesoinEnBase,
   creerCandidatEnBase,
   creerCompte,
@@ -368,7 +369,7 @@ describe("l'espace Finance", () => {
     const lecteur = await creerUtilisateur("FOUNDER");
     const contexte = {
       ...contexteDe(lecteur.id, {
-        habilitation: { id: "x", nom: "x", permissions: new Set(["VOIR_FINANCE"]), portee: "GROUPE" },
+        habilitation: { id: "x", nom: "x", permissions: new Set(["VOIR_FINANCE", "VOIR_DIRECTION"]), portee: "GROUPE" },
       }),
       societes: societesDe("mistral"),
     };
@@ -413,4 +414,28 @@ describe("audit « Business first » (07/12/2026) — des chiffres qui ne menten
     expect(groupe.periodes[0].ebitdaPrevuCentimes).toBeNull();
   });
 
+});
+
+describe("lot C — la Finance de chacun, la Direction aux Founders", () => {
+  it("un Business Manager n'ouvre ni la Direction, ni ses charges, ni les chiffres de l'API", async () => {
+    const bm = await creerUtilisateur("MANAGER");
+    const contexte = contexteDUn(bm, { societes: societesDe("mistral") });
+    expect(attendreEchec(await lireEspaceFinance({}, contexte)).code).toBe("INTROUVABLE");
+    expect(attendreEchec(await lireChargesDuMois({ entite: "mistral", mois: "2026-03" }, contexte)).code).toBe("INTROUVABLE");
+    expect(attendreEchec(await consulterChiffresFinanciers({ portee: "groupe", du: new Date("2026-01-01"), au: new Date("2026-12-31") } as Parameters<typeof consulterChiffresFinanciers>[0], contexte)).code).toBe("INTROUVABLE");
+  });
+
+  it("chacun lit le CA estimé de SON périmètre, mois par mois, sans marge", async () => {
+    const mission = await missionDeTest({ tjmVendu: 500 });
+    const porteur = contexteDUn({ id: mission.proprietaireId!, code: "MANAGER" }, { societes: societesDe("mistral") });
+    const sien = attendreReussite(await lireCaEstime({ annee: 2026 }, porteur));
+    expect(sien.missions).toBe(1);
+    expect(sien.mois[2].caCentimes).toBeGreaterThan(0);
+    expect(sien.caCentimes).toBe(sien.mois.reduce((total, ligne) => total + ligne.caCentimes, 0));
+    expect(Object.keys(sien)).not.toContain("margeCentimes");
+
+    const autre = await creerUtilisateur("MANAGER");
+    const sienne = attendreReussite(await lireCaEstime({ annee: 2026 }, contexteDUn(autre, { societes: societesDe("mistral") })));
+    expect(sienne.caCentimes).toBe(0);
+  });
 });

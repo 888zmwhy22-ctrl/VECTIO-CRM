@@ -202,6 +202,37 @@ coche sur une facture saisie AVANT le lot 0 (`cocherFactureSaisie`).
   actifs par `tests/preparation.ts` : ils éprouvent la lecture de
   l'historique.
 
+### Lot C — Finance pour tous, Direction pour les Founders, objectifs de la semaine
+
+- **Finance** (`/finance`, au menu pour TOUS) : le CA ESTIMÉ seul de son
+  périmètre (missions, TJM vendu, jours ouvrés, HNO), mois par mois et sur
+  l'année, avec la courbe — `lireCaEstime` (`pilotage.ts`), qui relit
+  `previsionMensuelle` (règle 21). Périmètre SANS accès partagés, toutes les
+  sociétés de la personne. Aucune marge, aucun coût.
+- **Direction** (`/direction`, après Finance, Founders seuls) : l'ancien
+  espace Finance déplacé tel quel (CA, marge brute, occupation, EBITDA, EBIT,
+  estimés) et les charges (`/direction/charges`). Nouvelle permission
+  `VOIR_DIRECTION` (migration `20261230090000_voir_direction`, posée sur
+  COSMIC FOUNDER et Founder) : `refusSansDirection` ferme `lireEspaceFinance`
+  et la lecture des charges — « introuvable » pour un BM, adresse tapée
+  comprise ; l'API (`consulterChiffresFinanciers`) reste fermée par
+  `VOIR_FINANCE`, que les BM n'ont pas. Anciennes adresses redirigées.
+  `VOIR_FINANCE` garde l'explorateur, le rapprochement et l'API.
+- **Objectifs de CA et de marge retirés** : les indicateurs restent au
+  référentiel (règle 14, l'historique se lit) mais n'ont plus aucune
+  périodicité, donc ne se fixent ni ne s'affichent. Aucune ligne effacée.
+- **Objectifs de la semaine** (table `objectifs_hebdomadaires`, migration
+  `20261230100000_objectifs_hebdomadaires`, journal `OBJECTIF_HEBDO`) : un
+  entier par personne, indicateur (flux seulement, pas l'ETP) et semaine,
+  indépendant du mois. Une semaine appartient au mois de son JEUDI
+  (`src/lib/objectifs-hebdo.ts`). Sans saisie, elle PROPOSE l'objectif du
+  mois ÷ ses semaines, arrondi au-dessus, en italique « proposé » et
+  modifiable. Le mois ne se recalcule jamais depuis ses semaines. Une semaine
+  passée ne change plus. Grille, point hebdo (figé à l'envoi) et Ma journée
+  lisent la même valeur (`lireObjectifsSurPeriodes`).
+- Dépendances vérifiées avant de « retirer » : rien n'est supprimé dans ce
+  lot (pages déplacées, indicateurs gardés sans périodicité).
+
 ## Décisions de la nuit du 08/12 à relire
 
 > Prises seul, sans attendre, selon la consigne : « l'option la plus simple et

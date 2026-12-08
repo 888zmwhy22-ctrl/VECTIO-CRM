@@ -343,6 +343,7 @@ export async function enregistrerHnoDuMois(id: string, entree: unknown): Promise
 
   rafraichirMission(id);
   revalidatePath("/finance");
+  revalidatePath("/direction");
   return { succes: true, id };
 }
 

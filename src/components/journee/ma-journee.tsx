@@ -580,7 +580,8 @@ export async function MaJournee({
                         />
                       </div>
                       <span className="text-xs text-texte-faible tabular-nums">
-                        cette semaine : {ligne.realiseSemaine} · reste à faire ce mois : {Math.max(0, ligne.cible - ligne.realise)}
+                        cette semaine : {ligne.realiseSemaine}
+                        {ligne.cibleSemaine !== null ? ` / ${ligne.cibleSemaine}${ligne.semaineProposee ? " (proposé)" : ""}` : ""} · reste à faire ce mois : {Math.max(0, ligne.cible - ligne.realise)}
                       </span>
                     </div>
                   );
@@ -851,6 +852,13 @@ function ObjectifsEnUneLigne({ objectifs }: { objectifs: MaJournee["objectifs"] 
         objectifs.lignes.map((ligne) => (
           <span key={ligne.indicateur} className="tabular-nums">
             {ligne.libelle} <strong className={cn("font-semibold", ligne.realise >= ligne.cible ? "text-atteint" : "text-texte")}>{ligne.realise}</strong> / {ligne.cible}
+            {/* Lot C : l'objectif de la semaine, saisi ou proposé depuis le mois. */}
+            {ligne.cibleSemaine !== null ? (
+              <span className="text-texte-faible" data-objectif-semaine>
+                {" "}· semaine {ligne.realiseSemaine} / {ligne.cibleSemaine}
+                {ligne.semaineProposee ? " (proposé)" : ""}
+              </span>
+            ) : null}
           </span>
         ))
       )}
