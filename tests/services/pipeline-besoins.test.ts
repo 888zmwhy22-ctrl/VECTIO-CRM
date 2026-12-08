@@ -19,6 +19,8 @@ import {
   creerBesoinEnBase,
   creerCandidatEnBase,
   creerCompte,
+  creerUtilisateur,
+  contexteDUn,
   joindreDocument,
 } from "../outils";
 
@@ -114,6 +116,41 @@ describe("le statut suit les positionnements", () => {
     attendreEchec(
       await positionnements.changerEtapePositionnement(positionnement.id, { etape: "SHOOTE" }, contexte),
     );
+  });
+});
+
+describe("lot I : chaque ligne dit quand et par qui son étape a été faite", () => {
+  it("pose la date et l'auteur à chaque changement d'étape, jamais sans changement", async () => {
+    const [besoin, candidat] = await Promise.all([besoinNeuf(), candidatAvecCv()]);
+    const [awa, louis] = [await creerUtilisateur("COSMIC_FOUNDER"), await creerUtilisateur("COSMIC_FOUNDER")];
+
+    const cree = attendreReussite(
+      await positionnements.positionnerCandidat({ besoinId: besoin.id, candidatId: candidat.id, etape: "SHOOTE" }, contexteDUn(awa)),
+    );
+    expect(cree).toMatchObject({ etapeParId: awa.id });
+    expect(cree.etapeLe).toBeInstanceOf(Date);
+
+    const enRt = attendreReussite(await positionnements.changerEtapePositionnement(cree.id, { etape: "RT" }, contexteDUn(louis)));
+    expect(enRt.etapeParId).toBe(louis.id);
+
+    // Un complément sur la même étape ne la redate pas, ni ne change son auteur.
+    const meme = await positionnements.changerEtapePositionnement(cree.id, { etape: "RT" }, contexteDUn(awa));
+    if (meme.succes) {
+      expect(meme.donnees.etapeParId).toBe(louis.id);
+      expect(meme.donnees.etapeLe?.getTime()).toBe(enRt.etapeLe?.getTime());
+    }
+
+    attendreReussite(
+      await positionnements.changerEtapePositionnement(cree.id, { etape: "REFUSE", motifRefus: "TARIF", commentaireRefus: "trop cher" }, contexteDUn(awa)),
+    );
+    const fiche = attendreReussite(await besoins.lireFicheBesoin(besoin.id, {}, contexteDUn(louis)));
+    expect(fiche.positionnements[0]).toMatchObject({
+      etape: "REFUSE",
+      motifRefus: "TARIF",
+      commentaireRefus: "trop cher",
+      etapePar: { prenom: awa.prenom, nom: awa.nom },
+    });
+    expect(fiche.positionnements[0].refuseLe).toBeInstanceOf(Date);
   });
 });
 

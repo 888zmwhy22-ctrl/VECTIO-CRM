@@ -16,6 +16,7 @@
  * =============================================================================
  */
 
+import { celebrer } from "@/lib/animations";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Check, ChevronRight, Loader2 } from "lucide-react";
@@ -160,6 +161,8 @@ export function ProcessusCandidat({
         return;
       }
       effacerLeBrouillon();
+      // Lot I : le contrat signé (RH+) a son animation, si Louis en a créé une.
+      if (cible === "RH_PLUS") celebrer({ evenement: "RH_PLUS", titre: "Contrat signé !", detail: null });
       router.refresh();
     });
   }

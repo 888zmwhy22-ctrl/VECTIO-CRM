@@ -291,6 +291,10 @@ describe("règle 9 — tout champ d'un objet journalisé est suivi par le journa
     // d'une clôture de besoin — posées au passage d'étape, que le journal
     // trace déjà (étape, état du rendez-vous, statut).
     "rtLe",
+    // Lot I : quand et par qui l'étape d'un positionnement a changé — posés
+    // au changement d'étape, que le journal trace déjà, auteur compris.
+    "etapeLe",
+    "etapeParId",
     "rendezVousPrisLe",
     "clotureLe",
     // Identifiant interne du fichier dans le stockage : jamais montré.

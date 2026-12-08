@@ -5,9 +5,12 @@
  *  Une image, un GIF ou une courte vidéo par événement — R+, D+, ouverture
  *  de compte —, déposés par qui porte `GERER_ANIMATIONS` (les deux Founders).
  *
- *  - La plus récente non retirée d'un événement fait foi. En déposer une
- *    nouvelle RETIRE la précédente, dans la même transaction ; rien ne se
- *    supprime (règle 8), tout se journalise (objet `ANIMATION`, règle 9).
+ *  - UNE ANIMATION PAR ÉVÉNEMENT (lot I, décision de Louis du 08/12/2026) :
+ *    Louis la CRÉE (événement, titre, fichier) et la SUPPRIME lui-même. En
+ *    créer une sur un événement qui en a déjà une est REFUSÉ — on supprime
+ *    d'abord. « Supprimer » RETIRE (`retireLe`) : rien ne s'efface (règle 8),
+ *    tout se journalise (objet `ANIMATION`, règle 9), et l'animation retirée
+ *    reste listée. Sans animation, l'événement ne montre rien.
  *  - Le contenu est contrôlé par `verifierMediaAnimation` (taille, format,
  *    signature, programme déguisé), AVANT toute écriture.
  *  - Interrupteur `ANIMATIONS` (règle 40) : éteint, rien ne se dépose, rien ne
@@ -19,14 +22,19 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { fonctionActive, refusFonctionEteinte } from "@/lib/interrupteurs";
 import { EVENEMENTS_ANIMATION, valeursAutorisees, type EvenementAnimation } from "@/lib/referentiels";
-import { verifierMediaAnimation, type AnimationsActives } from "@/lib/animations";
-import { echec, echecIntrouvable, echecValidation, reussite, type Contexte, type ResultatService } from "@/lib/services/contexte";
+import { palierNouveau, verifierMediaAnimation, type AnimationsActives } from "@/lib/animations";
+import { ACTIF } from "@/lib/archivage";
+import { cleJour } from "@/lib/periodes";
+import { premiersPaliers } from "@/lib/variable";
+import { descendanceDe } from "@/lib/services/perimetre";
+import { echec, echecEtat, echecIntrouvable, echecValidation, reussite, type Contexte, type ResultatService } from "@/lib/services/contexte";
 import { aLaPermission, exigerPermission } from "@/lib/services/droits";
 import { journaliserCreation, journaliserModification } from "@/lib/services/journal";
 
 const SANS_CONTENU = {
   id: true,
   evenement: true,
+  titre: true,
   nomFichier: true,
   typeMime: true,
   tailleOctets: true,
@@ -58,6 +66,7 @@ export async function lireAnimationsActives(): Promise<AnimationsActives> {
 export type LigneAnimation = {
   id: string;
   evenement: string;
+  titre: string | null;
   nomFichier: string;
   typeMime: string;
   tailleOctets: number;
@@ -75,18 +84,19 @@ export async function listerAnimations(contexte: Contexte): Promise<ResultatServ
 }
 
 const schemaDepot = z.object({
-  evenement: z.enum(valeursAutorisees(EVENEMENTS_ANIMATION), { message: "Choisissez l'événement : R+, D+ ou ouverture de compte." }),
+  evenement: z.enum(valeursAutorisees(EVENEMENTS_ANIMATION), { message: "Choisissez l'événement." }),
+  titre: z.string().trim().min(1, "Donnez un titre à l'animation.").max(80, "80 caractères au plus."),
 });
 
 /**
- * Dépose l'animation d'un événement. La précédente est retirée dans la même
- * transaction : un événement n'a jamais deux animations actives.
+ * Crée l'animation d'un événement. Un événement qui en a déjà une est refusé
+ * (lot I) : on la supprime d'abord. La vérification est refaite DANS la
+ * transaction, pour que deux dépôts simultanés n'en laissent pas deux.
  */
 export async function deposerAnimation(
   entree: unknown,
   fichier: { nom: string; tailleOctets: number; contenu: ArrayBuffer | Uint8Array },
   contexte: Contexte,
-  maintenant: Date = new Date(),
 ): Promise<ResultatService<{ id: string }>> {
   const eteinte = refusFonctionEteinte("ANIMATIONS");
   if (eteinte) return eteinte;
@@ -99,32 +109,29 @@ export async function deposerAnimation(
   const verifie = verifierMediaAnimation({ nom: fichier.nom, tailleOctets: fichier.tailleOctets, contenu });
   if (!verifie.ok) return echec(verifie.message, { fichier: [verifie.message] });
   const { media } = verifie;
-  const { evenement } = analyse.data;
+  const { evenement, titre } = analyse.data;
+  const libelleEvenement = EVENEMENTS_ANIMATION.find((e) => e.valeur === evenement)?.libelle ?? evenement;
+  const dejaUne = `« ${libelleEvenement} » a déjà une animation : supprimez-la d'abord, un événement n'en a qu'une.`;
 
   const creee = await db.$transaction(async (transaction) => {
-    const precedentes = await transaction.animation.findMany({
-      where: { evenement, retireLe: null },
-      select: { id: true, evenement: true, nomFichier: true, tailleOctets: true, retireLe: true },
-    });
-    for (const precedente of precedentes) {
-      await transaction.animation.update({ where: { id: precedente.id }, data: { retireLe: maintenant } });
-      await journaliserModification(transaction, "ANIMATION", precedente.id, precedente, { ...precedente, retireLe: maintenant }, contexte);
-    }
+    if (await transaction.animation.count({ where: { evenement, retireLe: null } })) return null;
     const animation = await transaction.animation.create({
       data: {
         evenement,
+        titre,
         nomFichier: media.nom,
         typeMime: media.typeMime,
         tailleOctets: media.tailleOctets,
         contenu: Buffer.from(media.contenu),
         deposeParId: contexte.utilisateurId,
       },
-      select: { id: true, evenement: true, nomFichier: true, tailleOctets: true },
+      select: { id: true, evenement: true, titre: true, nomFichier: true, tailleOctets: true },
     });
     await journaliserCreation(transaction, "ANIMATION", animation.id, contexte);
     await journaliserModification(transaction, "ANIMATION", animation.id, {}, animation, contexte);
     return animation;
   });
+  if (!creee) return echecEtat(dejaUne, { evenement: [dejaUne] });
   return reussite({ id: creee.id });
 }
 
@@ -168,4 +175,43 @@ export async function lireMediaAnimation(
   if (!animation) return echecIntrouvable("Cette animation n'existe plus.");
   if (animation.retireLe && !aLaPermission(contexte, "GERER_ANIMATIONS")) return echecIntrouvable("Cette animation n'existe plus.");
   return reussite({ typeMime: animation.typeMime, contenu: new Uint8Array(animation.contenu) });
+}
+
+// -----------------------------------------------------------------------------
+//  Lot I : le palier de consultants en mission, célébré au D+ qui l'atteint
+// -----------------------------------------------------------------------------
+
+/** Les paliers célébrés : 5, 10, 15… consultants simultanément en mission. */
+export const PAS_PALIER_ANIMATION = 5;
+
+/**
+ * Le palier que CE D+ fait atteindre, pour la première fois, à l'équipe de son
+ * porteur (lui et toute sa descendance) — ou `null`. Le même calcul que le
+ * variable (`premiersPaliers`, lot B), comparé avec et sans cette mission :
+ * un D+ qui ne change rien au record ne célèbre rien. Une lecture, sans
+ * contexte : elle ne rend qu'un nombre, après un D+ que le service a déjà
+ * autorisé ; elle reste hors du catalogue d'API (règle 22).
+ */
+export async function palierAtteintAuDPlus(missionId: string, maintenant: Date = new Date()): Promise<number | null> {
+  if (!fonctionActive("ANIMATIONS")) return null;
+  const mission = await db.mission.findUnique({
+    where: { id: missionId },
+    select: { id: true, porteurAuDPlusId: true, proprietaireId: true, demarrageReelLe: true },
+  });
+  const porteur = mission?.porteurAuDPlusId ?? mission?.proprietaireId;
+  if (!mission?.demarrageReelLe || !porteur) return null;
+  const membres = await descendanceDe(porteur);
+  const missions = await db.mission.findMany({
+    where: { ...ACTIF, proprietaireId: { in: membres }, demarrageReelLe: { not: null }, statut: { not: "ANNULEE_AVANT_DEMARRAGE" } },
+    select: { id: true, candidatId: true, demarrageReelLe: true, finReelleLe: true },
+    orderBy: { id: "asc" },
+  });
+  const enJours = (liste: typeof missions) =>
+    liste.map((m) => ({ candidatId: m.candidatId, debut: cleJour(m.demarrageReelLe!), fin: m.finReelleLe ? cleJour(m.finReelleLe) : null }));
+  const aujourdhui = cleJour(maintenant);
+  return palierNouveau(
+    premiersPaliers({ missions: enJours(missions), pas: PAS_PALIER_ANIMATION, aujourdhui }),
+    premiersPaliers({ missions: enJours(missions.filter((m) => m.id !== mission.id)), pas: PAS_PALIER_ANIMATION, aujourdhui }),
+    cleJour(mission.demarrageReelLe),
+  );
 }

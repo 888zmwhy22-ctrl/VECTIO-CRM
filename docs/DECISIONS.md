@@ -384,6 +384,33 @@ Claude (`claudeReunionsActif`) et à `MENU_COURT` pour ses liens.
 - le reste de Claude (dossier, profils, actualités) et `Calendars.Read`
   (rendez-vous passés) ne dépendaient pas de l'analyse.
 
+### Lot I — fiche besoin lisible, Claude une seule fois, animations (08/12/2026)
+
+Fiche besoin refaite : bandeau (statut en clair et sa phrase, client, TJM,
+démarrage, durée, lieu, télétravail, séniorité, pilote, compétences), puis
+« Suivi des candidats » (une ligne chacun : étape, date et auteur — colonnes
+`positionnements.etapeLe` / `etapeParId` —, tarif proposé, geste suivant ;
+refusés en bas, grisés, avec motif), puis « Profils proposés », puis
+description, échanges, notes, journal ; colonne : PTF, tâches, pipeline et
+clôture, interlocuteurs, pilotage. « Shooté » devient « CV envoyé au client »
+(libellé seul, la valeur reste `SHOOTE`). Choix faits sans attendre :
+- Animations : RT, RH+ (contrat signé) et palier de consultants (5, 10, 15…
+  sur la pyramide du porteur, comme la prime) ajoutés ; P+ écarté (trop de
+  portes d'entrée). « Supprimer » RETIRE l'animation (rien ne s'efface en
+  base) : à l'écran, elle n'existe plus.
+- Recherche Claude : quand les règles trouvent moins de 20 profils (zéro
+  compris), Claude lit aussi les candidats éligibles les plus récents.
+  L'empreinte qui rouvre le bouton : compétences, description, séniorité
+  (pas le titre). Les deux tables (recherches, dossiers) sont TECHNIQUES,
+  non journalisées : l'appel est déjà dans `appels_ia`.
+- Dossier : le pitch de Claude est gardé avec le dossier (sinon il serait
+  perdu au second affichage). Nom du fichier : mots du titre du besoin reliés
+  par « - » (« C_FE_DATA-ENGINEER.docx »), 30 signes au plus.
+- Tarif proposé : le TJM vendu au R+, sinon le tarif du besoin (dit comme tel).
+- Les positionnements d'avant ce lot reçoivent comme date d'étape leur date
+  de refus, de R+, de RT ou de création, et comme auteur leur porteur pour
+  un CV envoyé ; sinon « par » reste vide.
+
 ### Lot H — Claude : actualités retirées, dossier fiable, recherche de profils (08/12/2026)
 
 **Actualités d'une entreprise supprimées** (comme l'analyse de réunion).

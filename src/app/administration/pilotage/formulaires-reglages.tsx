@@ -37,7 +37,7 @@ const COLONNES = [
  */
 const PROBABILITES = [
   { cle: "probabiliteOuvert", libelle: "Besoin ouvert" },
-  { cle: "probabiliteShoote", libelle: "Shooté" },
+  { cle: "probabiliteShoote", libelle: "CV envoyé au client" },
   { cle: "probabiliteRt", libelle: "RT" },
   { cle: "probabiliteRPlus", libelle: "R+" },
 ] as const;

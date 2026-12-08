@@ -800,10 +800,35 @@ export function canevasPitch(dossier: Dossier): string {
   return phrases.join(" ");
 }
 
-/** « Vectio dossier Data Engineer GCP L_CO.docx » — jamais le nom du candidat. */
-export function nomFichierDossier(intitule: string, code: string): string {
-  const propre = intitule.replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) || "Profil";
-  return `Vectio dossier ${propre} ${code}.docx`;
+/**
+ * L'INTITULÉ COURT D'UN BESOIN, pour un nom de fichier (lot I) : majuscules,
+ * sans accents, des tirets entre les mots, 30 caractères au plus coupés à un
+ * mot — « Data Engineer GCP » → « DATA-ENGINEER-GCP ».
+ */
+export function intituleCourt(titre: string): string {
+  const mots = titre
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toUpperCase()
+    .split(/[^A-Z0-9+#]+/)
+    .filter(Boolean);
+  let court = "";
+  for (const mot of mots) {
+    const suivant = court ? `${court}-${mot}` : mot;
+    if (suivant.length > 30) break;
+    court = suivant;
+  }
+  return court || (mots[0] ?? "").slice(0, 30);
+}
+
+/**
+ * LE NOM DU FICHIER (décision de Louis du 08/12/2026) : le trigramme, puis
+ * l'intitulé court du besoin — « L_DU_DEVOPS.docx » ; sans besoin, le
+ * trigramme seul — « L_DU.docx ». Jamais le nom du candidat.
+ */
+export function nomFichierDossier(code: string, titreBesoin: string | null): string {
+  const court = titreBesoin ? intituleCourt(titreBesoin) : "";
+  return `${court ? `${code}_${court}` : code}.docx`;
 }
 
 // -----------------------------------------------------------------------------

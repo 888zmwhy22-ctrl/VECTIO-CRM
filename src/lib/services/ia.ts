@@ -41,7 +41,7 @@ import { startOfMonth } from "date-fns";
 import { coutEnMicrodollars, dollarsEnClair, etatDuPlafond, tarifDu, type EtatPlafond } from "@/lib/ia/tarifs";
 import type { ConsommationIa } from "@/lib/ia/dossier";
 import { dossierDepuisClaude, intituleDuDossier } from "@/lib/ia/dossier";
-import { intercontratsDabord, ordreSur, type ProfilAReclasser } from "@/lib/ia/reclassement";
+import { ordreSur, type ProfilAReclasser } from "@/lib/ia/reclassement";
 import { cvPourIa } from "@/lib/recherche-profils";
 import {
   ajusterAuxLimites,
@@ -52,8 +52,10 @@ import {
   type Dossier,
 } from "@/lib/dossier-competences";
 import { trigramme } from "@/lib/documents-mission";
-import { lireSourcesDuDossier } from "@/lib/services/dossier-competences";
-import { lireCorrespondances, PROFILS_POUR_CLAUDE, SELECTION_TEXTES_LUS, STATUTS_TEXTES_LUS } from "@/lib/services/positionnements";
+import { garderDossierRedige, lireDossierRedigeGarde, lireSourcesDuDossier } from "@/lib/services/dossier-competences";
+import { lireCorrespondances, PROFILS_POUR_CLAUDE, SELECTION_TEXTES_LUS, STATUTS_TEXTES_LUS, type Suggestion } from "@/lib/services/positionnements";
+import { createHash } from "node:crypto";
+import { Prisma } from "@/generated/prisma/client";
 import { lireParametresPilotage } from "@/lib/services/reglages-pilotage";
 import { aLaPermission } from "@/lib/services/droits";
 import { formaterDate } from "@/lib/utils";
@@ -269,8 +271,14 @@ export async function redigerDossierParIa(
 
   const sources = await lireSourcesDuDossier(entree, contexte);
   if (!sources.succes) return sources;
-  const { candidat, besoin, texteBesoin, texteCv } = sources.donnees;
+  const { candidat, besoin, texteBesoin, texteCv, cvDocumentId } = sources.donnees;
   const code = trigramme(candidat.prenom, candidat.nom);
+
+  // CLAUDE N'EST APPELÉ QU'UNE FOIS par CV et par besoin (lot I, décision de
+  // Louis du 08/12/2026) : la rédaction gardée revient telle quelle, sans
+  // appel ni coût. Un nouveau CV déposé est un autre CV : Claude relit.
+  const garde = await lireDossierRedigeGarde(candidat, cvDocumentId, besoin?.id ?? null);
+  if (garde) return reussite({ dossier: garde.dossier, pitch: garde.pitch, intitule: garde.intitule, aVerifier: garde.aVerifier });
 
   const outil = service ?? (await serviceIa());
   const depart = Date.now();
@@ -299,7 +307,7 @@ export async function redigerDossierParIa(
   const pitch = ia.pitch.trim();
   const fuites = fuitesDIdentite(dossier, candidat);
   const fuitePitch = fuitesDIdentite({ ...dossier, poste: pitch, anneesExperience: null, competences: [], langues: [], formations: [], experiences: [] }, candidat);
-  return reussite({
+  const redige: DossierRedige = {
     dossier,
     pitch,
     intitule: intituleDuDossier(besoin?.titre ?? null, ia.intitule, dossier.poste),
@@ -311,7 +319,10 @@ export async function redigerDossierParIa(
       ...ia.remarques.map((r) => r.trim()).filter(Boolean),
       ...coupes,
     ],
-  });
+  };
+  // Gardée sous trigramme, telle que l'écran la reçoit (`dossiers_competences_ia`).
+  await garderDossierRedige({ candidatId: candidat.id, cvDocumentId, besoinId: besoin?.id ?? null, redige, creeParId: contexte.utilisateurId });
+  return reussite(redige);
 }
 
 // -----------------------------------------------------------------------------
@@ -321,14 +332,33 @@ export async function redigerDossierParIa(
 export type ProfilReclasse = { candidatId: string; raison: string | null; manque: string | null };
 
 /**
- * L'ordre de Claude sur la présélection (`lireCorrespondances` : les règles
- * lisent toute la base, CV complets compris ; quarante profils, les
- * intercontrats d'abord). CLAUDE LIT LES VINGT PREMIERS (`PROFILS_POUR_CLAUDE`)
- * avec leur CV complet, les ordonne et dit pour chacun ce qui le place et ce
- * qui lui manque ; les suivants restent à la suite, dans l'ordre du calcul
- * (décisions de Louis du 08/12/2026). RIEN N'EST ÉCRIT NI GARDÉ :
- * l'écran montre l'ordre tant qu'il est ouvert, le calcul reste celui de la
- * carte, de Ma journée et de l'API.
+ * L'ÉTAT DU BESOIN QUE CLAUDE A LU (lot I) : ses compétences, sa description
+ * et sa séniorité, normalisées. Une recherche vaut tant que cette empreinte
+ * ne change pas ; le titre, le TJM ou les dates n'y entrent pas — Claude ne
+ * classe pas sur eux.
+ */
+export function empreinteDuBesoin(besoin: { competences: string | null; description: string | null; seniorite: string | null }): string {
+  const propre = (texte: string | null) => (texte ?? "").replace(/\s+/g, " ").trim().toLocaleLowerCase("fr-FR");
+  return createHash("sha256")
+    .update([propre(besoin.competences), propre(besoin.description), propre(besoin.seniorite)].join("\u0000"))
+    .digest("hex");
+}
+
+/**
+ * LA RECHERCHE DE PROFILS PAR CLAUDE, UNE FOIS PAR BESOIN (décisions de Louis
+ * du 08/12/2026). Les règles présélectionnent dans toute la base, CV complets
+ * compris (`lireCorrespondances`) ; CLAUDE LIT LES VINGT PREMIERS
+ * (`PROFILS_POUR_CLAUDE`) avec leur CV complet — complétés, quand les règles
+ * en trouvent moins, par les profils éligibles les plus récents de la base
+ * (lot I : le bouton existe même à zéro profil, Claude cherche alors ce que
+ * les règles n'ont pas su lire). Il les ordonne et dit pour chacun ce qui le
+ * place et ce qui lui manque.
+ *
+ * LE RÉSULTAT EST GARDÉ (`recherches_profils_ia`), pour tous et avec sa date,
+ * et une seconde recherche est REFUSÉE tant que les compétences, la
+ * description et la séniorité du besoin n'ont pas changé (`empreinteDuBesoin`,
+ * index unique besoin × empreinte : deux clics simultanés n'en paient qu'un).
+ * C'est un modèle technique, comme `appels_ia` : ni archivé ni journalisé.
  *
  * CE QUI PART : le besoin sans le nom du client, et pour chaque profil un
  * NUMÉRO, son titre, sa séniorité, ses compétences, son ancienneté, sa
@@ -337,13 +367,10 @@ export type ProfilReclasse = { candidatId: string; raison: string | null; manque
  *
  * LES COMMENTAIRES NE PARTENT PAS (décision de Louis du 08/12/2026) : notes,
  * comptes rendus et échanges citent des personnes et des entreprises qu'aucun
- * remplacement ne retrouve à coup sûr — personne n'écrit « M. » ou « Mme ».
- * Ils restent lus par les RÈGLES (`lireCorrespondances`), dans le CRM : seul
- * leur effet sur la présélection, et la raison « dont N lues dans le CV ou les
- * commentaires », arrive jusqu'ici.
+ * remplacement ne retrouve à coup sûr. Ils restent lus par les RÈGLES.
  *
- * LES INTERCONTRATS RESTENT EN TÊTE, quoi que Claude réponde
- * (`intercontratsDabord`). Le coût de l'appel revient avec l'ordre.
+ * LES INTERCONTRATS RESTENT EN TÊTE, quoi que Claude réponde : c'est
+ * l'affichage qui les y met (`lireProfilsDuBesoin`).
  */
 export async function reclasserProfilsParIa(
   besoinId: string,
@@ -359,26 +386,33 @@ export async function reclasserProfilsParIa(
   if (!contexte.utilisateurId) return echecDroit("Déclarez qui vous êtes avant de faire appel à Claude.");
 
   // Les droits sont ceux de la carte : un besoin qu'on ne voit pas est introuvable.
-  const correspondances = await lireCorrespondances(besoinId, contexte, maintenant);
+  const correspondances = await lireCorrespondances(besoinId, contexte, maintenant, {
+    horsRegles: { complement: PROFILS_POUR_CLAUDE },
+  });
   if (!correspondances.succes) return correspondances;
-  const tous = correspondances.donnees.profils;
-  const profils = tous.slice(0, PROFILS_POUR_CLAUDE);
-  const suivants = tous.slice(PROFILS_POUR_CLAUDE);
-  if (profils.length < 2) return echec("Il faut au moins deux profils pour les reclasser.");
 
-  const [besoin, fiches] = await Promise.all([
-    db.besoin.findUnique({
-      where: { id: besoinId },
-      select: { titre: true, description: true, competences: true, seniorite: true, compte: { select: { nom: true } } },
-    }),
-    db.candidat.findMany({
-      where: { id: { in: profils.map((p) => p.candidat.id) } },
-      // Le CV seulement : les commentaires ne sont pas même lus ici.
-      select: { id: true, prenom: true, nom: true, statut: true, competences: true, anneesExperience: true, documents: SELECTION_TEXTES_LUS.documents },
-      orderBy: { id: "asc" },
-    }),
-  ]);
+  const besoin = await db.besoin.findUnique({
+    where: { id: besoinId },
+    select: { titre: true, description: true, competences: true, seniorite: true, compte: { select: { nom: true } } },
+  });
   if (!besoin) return echecIntrouvable("Ce besoin n'existe plus.");
+  const empreinte = empreinteDuBesoin(besoin);
+  const deja = await db.rechercheProfilsIa.findUnique({ where: { besoinId_empreinte: { besoinId, empreinte } }, select: { faiteLe: true } });
+  if (deja) {
+    return echecEtat(
+      `Claude a déjà cherché pour ce besoin le ${formaterDate(deja.faiteLe)} : son résultat est affiché. Il cherchera de nouveau si les compétences, la description ou la séniorité changent.`,
+    );
+  }
+
+  const profils = [...correspondances.donnees.profils, ...correspondances.donnees.horsRegles].slice(0, PROFILS_POUR_CLAUDE);
+  if (profils.length === 0) return echecEtat("Aucun candidat de la base ne peut être proposé pour ce besoin : rien à lire pour Claude.");
+
+  const fiches = await db.candidat.findMany({
+    where: { id: { in: profils.map((p) => p.candidat.id) } },
+    // Le CV seulement : les commentaires ne sont pas même lus ici.
+    select: { id: true, prenom: true, nom: true, statut: true, competences: true, anneesExperience: true, documents: SELECTION_TEXTES_LUS.documents },
+    orderBy: { id: "asc" },
+  });
   const parId = new Map(fiches.map((f) => [f.id, f]));
 
   const aReclasser: ProfilAReclasser[] = profils.map((p, index) => {
@@ -419,17 +453,84 @@ export async function reclasserProfilsParIa(
   const { coutMicrodollars } = await consigner(trace, contexte, outil, depart, resultat);
   if (!resultat.succes) return echec(resultat.message);
 
-  // Les vingt de Claude, puis les suivants dans l'ordre du calcul ; les
-  // intercontrats d'abord, sur la liste entière.
   const lus = ordreSur(aReclasser.map((p) => p.numero), resultat.reclassement).map(({ numero, raison, manque }) => ({
-    suggestion: profils[numero - 1],
+    candidatId: profils[numero - 1].candidat.id,
     raison,
     manque,
   }));
-  const ensemble = [...lus, ...suivants.map((suggestion) => ({ suggestion, raison: null, manque: null }))].map((p, numero) => ({ ...p, numero }));
-  const ordre = intercontratsDabord(ensemble, (numero) => ensemble[numero].suggestion.intercontrat !== null);
+  try {
+    await db.rechercheProfilsIa.create({
+      data: {
+        besoinId,
+        empreinte,
+        faiteParId: contexte.utilisateurId,
+        coutMicrodollars,
+        faiteLe: maintenant,
+        lignes: { create: lus.map((ligne, rang) => ({ candidatId: ligne.candidatId, rang: rang + 1, raison: ligne.raison, manque: ligne.manque })) },
+      },
+    });
+  } catch (erreur) {
+    // Deux clics simultanés : la première recherche gardée fait foi.
+    if (!(erreur instanceof Prisma.PrismaClientKnownRequestError && erreur.code === "P2002")) throw erreur;
+  }
+  return reussite({ profils: lus, cout: coutMicrodollars === null ? null : dollarsEnClair(coutMicrodollars) });
+}
+
+export type ProfilDuBesoin = Suggestion & { avis: { raison: string | null; manque: string | null } | null };
+
+export type ProfilsDuBesoin = {
+  total: number;
+  profils: ProfilDuBesoin[];
+  /** La recherche de Claude gardée pour ce besoin, la plus récente. */
+  recherche: { faiteLe: Date; faitePar: string | null; cout: string | null; aJour: boolean } | null;
+};
+
+/**
+ * CE QUE LA FICHE BESOIN AFFICHE (lot I) : les profils du calcul, avec la
+ * dernière recherche de Claude par-dessus, pour tout le monde. Dans l'ordre :
+ * les intercontrats (priorité absolue), puis ceux que Claude a classés, dans
+ * son ordre, puis ceux des règles qu'il n'a pas vus — les candidats arrivés
+ * depuis sa recherche comme les suivants. Un candidat devenu inéligible
+ * (positionné, opposé, parti en mission, anonymisé) disparaît, comme du
+ * calcul : la recherche gardée n'ouvre aucune fiche de plus.
+ */
+export async function lireProfilsDuBesoin(
+  besoinId: string,
+  contexte: Contexte,
+  maintenant: Date = new Date(),
+): Promise<ResultatService<ProfilsDuBesoin>> {
+  const recherche = await db.rechercheProfilsIa.findFirst({
+    where: { besoinId },
+    orderBy: { faiteLe: "desc" },
+    select: {
+      faiteLe: true,
+      empreinte: true,
+      coutMicrodollars: true,
+      faitePar: { select: { prenom: true, nom: true } },
+      lignes: { orderBy: { rang: "asc" }, select: { candidatId: true, raison: true, manque: true } },
+    },
+  });
+  const correspondances = await lireCorrespondances(besoinId, contexte, maintenant, {
+    horsRegles: recherche ? { ids: recherche.lignes.map((ligne) => ligne.candidatId) } : undefined,
+  });
+  if (!correspondances.succes) return correspondances;
+  const { total, profils, horsRegles } = correspondances.donnees;
+  if (!recherche) return reussite({ total, profils: profils.map((p) => ({ ...p, avis: null })), recherche: null });
+
+  const besoin = await db.besoin.findUnique({ where: { id: besoinId }, select: { competences: true, description: true, seniorite: true } });
+  const parId = new Map([...profils, ...horsRegles].map((p) => [p.candidat.id, p]));
+  const avis = new Map(recherche.lignes.map((ligne) => [ligne.candidatId, { raison: ligne.raison, manque: ligne.manque }]));
+  const classesParClaude = recherche.lignes.flatMap((ligne) => (parId.has(ligne.candidatId) ? [parId.get(ligne.candidatId)!] : []));
+  const ordre = [...classesParClaude, ...profils.filter((p) => !avis.has(p.candidat.id))];
+  const avecAvis = ordre.map((p) => ({ ...p, avis: avis.get(p.candidat.id) ?? null }));
   return reussite({
-    profils: ordre.map(({ suggestion, raison, manque }) => ({ candidatId: suggestion.candidat.id, raison, manque })),
-    cout: coutMicrodollars === null ? null : dollarsEnClair(coutMicrodollars),
+    total: Math.max(total, avecAvis.length),
+    profils: [...avecAvis.filter((p) => p.intercontrat), ...avecAvis.filter((p) => !p.intercontrat)],
+    recherche: {
+      faiteLe: recherche.faiteLe,
+      faitePar: recherche.faitePar ? `${recherche.faitePar.prenom} ${recherche.faitePar.nom}` : null,
+      cout: recherche.coutMicrodollars === null ? null : dollarsEnClair(recherche.coutMicrodollars),
+      aJour: besoin ? empreinteDuBesoin(besoin) === recherche.empreinte : false,
+    },
   });
 }

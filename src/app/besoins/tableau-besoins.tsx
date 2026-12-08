@@ -463,6 +463,8 @@ function FenetrePassage({
       } else if (resultat) {
         // Lot G : l'animation du R+, à l'auteur seulement (rien si aucune n'est réglée).
         if (cible === "R_PLUS") celebrer({ evenement: "R_PLUS", titre: "R+ !", detail: `${carte.titre} · ${carte.compte.nom}` });
+        // Lot I : le RT a aussi son animation, si Louis en a créé une.
+        if (cible === "RT") celebrer({ evenement: "RT", titre: "RT !", detail: `${carte.titre} · ${carte.compte.nom}` });
         surReussite();
       }
     });

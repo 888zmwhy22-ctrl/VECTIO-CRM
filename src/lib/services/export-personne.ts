@@ -252,6 +252,21 @@ async function exporterCandidat(id: string, contexte: Contexte): Promise<Resulta
       db.craMensuel.findMany({ where: { candidatId: id }, orderBy: { mois: "asc" } }),
     ]);
 
+  // Lot I : ce que Claude a écrit sur cette personne — ses dossiers rédigés
+  // et ses places dans les recherches de profils.
+  const [dossiersIa, lignesRechercheIa] = await Promise.all([
+    db.dossierCompetencesIa.findMany({
+      where: { candidatId: id },
+      orderBy: { creeLe: "asc" },
+      select: { creeLe: true, contenu: true, besoin: { select: { titre: true } } },
+    }),
+    db.rechercheProfilsIaLigne.findMany({
+      where: { candidatId: id },
+      orderBy: { recherche: { faiteLe: "asc" } },
+      select: { rang: true, raison: true, manque: true, recherche: { select: { faiteLe: true, besoin: { select: { titre: true } } } } },
+    }),
+  ]);
+
   const fiche: LigneExport = {
     Prénom: candidat.prenom,
     Nom: candidat.nom,
@@ -457,6 +472,22 @@ async function exporterCandidat(id: string, contexte: Contexte): Promise<Resulta
         cle: "cra",
         titre: "Comptes rendus d'activité (reçus de la paie)",
         lignes: cra.map((c) => ({ Mois: c.mois, Quantité: c.quantiteCentiemes / 100, Unité: c.unite, Statut: c.statut })),
+      },
+      {
+        cle: "dossiers-claude",
+        titre: "Dossiers de compétences rédigés par Claude",
+        lignes: dossiersIa.map((d) => ({ Le: date(d.creeLe), Besoin: d.besoin?.titre ?? "Aucun (dossier neutre)", Contenu: d.contenu })),
+      },
+      {
+        cle: "recherches-claude",
+        titre: "Recherches de profils par Claude",
+        lignes: lignesRechercheIa.map((l) => ({
+          Le: date(l.recherche.faiteLe),
+          Besoin: l.recherche.besoin.titre,
+          Rang: l.rang,
+          Raison: l.raison,
+          "Ce qui manque": l.manque,
+        })),
       },
       sectionEchanges(activites),
       sectionTaches(taches),

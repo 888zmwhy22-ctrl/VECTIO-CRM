@@ -21,6 +21,7 @@
  * =============================================================================
  */
 
+import { Prisma } from "@/generated/prisma/client";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
@@ -63,7 +64,7 @@ const INTROUVABLE = "Ce candidat est introuvable.";
 /** Ce que le CRM lit pour un dossier : le CV, sinon l'export LinkedIn. */
 const TYPES_SOURCE = ["CV", "PROFIL_LINKEDIN"] as const;
 
-type BesoinPropose = { id: string; libelle: string; entite: string; positionne: boolean };
+type BesoinPropose = { id: string; libelle: string; titre: string; entite: string; positionne: boolean };
 
 /** Le candidat, s'il est visible ; un refus sinon (le même « introuvable » qu'ailleurs). */
 async function lireCandidat(candidatId: string, contexte: Contexte) {
@@ -131,16 +132,16 @@ async function texteDuCv(candidatId: string, contexte: Contexte) {
     orderBy: [{ type: "asc" }, { creeLe: "desc" }],
     select: { id: true, nomFichier: true },
   });
-  if (!source) return { refus: echecEtat("Aucun CV sur la fiche : déposez-le d'abord, le dossier se lit dedans."), texte: "", nomFichier: null };
+  if (!source) return { refus: echecEtat("Aucun CV sur la fiche : déposez-le d'abord, le dossier se lit dedans."), texte: "", nomFichier: null, id: null };
   const fichier = await lireDocument(source.id, contexte);
-  if (!fichier.succes) return { refus: fichier, texte: "", nomFichier: null };
+  if (!fichier.succes) return { refus: fichier, texte: "", nomFichier: null, id: null };
   const extension = /\.[a-z0-9]+$/i.exec(source.nomFichier)?.[0].toLowerCase() ?? "";
   const { issue, texte } = await lireTexteCv(fichier.donnees.contenu, extension);
   if (issue === "SCANNE") {
-    return { refus: echec(`« ${source.nomFichier} » est une image (PDF scanné) : le CRM n'y lit aucun texte, donc aucune expérience. Déposez sur la fiche le CV en Word, ou un PDF enregistré depuis Word (son texte se sélectionne), puis rouvrez le dossier.`), texte: "", nomFichier: null };
+    return { refus: echec(`« ${source.nomFichier} » est une image (PDF scanné) : le CRM n'y lit aucun texte, donc aucune expérience. Déposez sur la fiche le CV en Word, ou un PDF enregistré depuis Word (son texte se sélectionne), puis rouvrez le dossier.`), texte: "", nomFichier: null, id: null };
   }
-  if (issue !== "LU") return { refus: echec(`« ${source.nomFichier} » ne se lit pas : un PDF ou un Word (.docx) est attendu.`), texte: "", nomFichier: null };
-  return { refus: null, texte, nomFichier: source.nomFichier };
+  if (issue !== "LU") return { refus: echec(`« ${source.nomFichier} » ne se lit pas : un PDF ou un Word (.docx) est attendu.`), texte: "", nomFichier: null, id: null };
+  return { refus: null, texte, nomFichier: source.nomFichier, id: source.id };
 }
 
 function texteDuBesoin(besoin: { titre: string; description: string | null; competences: string | null }): string {
@@ -185,7 +186,84 @@ export type PreparationDossier = {
   societeParDefaut: string | null;
   /** Le téléphone du BM manque dans « Mon profil » : son pied de page serait incomplet. */
   telephoneManquant: boolean;
+  /**
+   * Lot I : la rédaction de Claude GARDÉE pour ce CV et ce besoin, ou `null`.
+   * L'écran l'ouvre directement : Claude n'est pas rappelé.
+   */
+  redigeParClaude: (DossierRedigeGarde & { creeLe: Date }) | null;
 };
+
+/** Ce qu'une rédaction de Claude garde : le brouillon tel que l'écran le reçoit. */
+export type DossierRedigeGarde = { dossier: Dossier; pitch: string; intitule: string; aVerifier: string[] };
+
+const schemaRedigeGarde = z.object({
+  dossier: z.object({
+    poste: z.string(),
+    anneesExperience: z.string().nullable(),
+    competences: z.array(z.string()),
+    langues: z.array(z.object({ langue: z.string(), niveau: z.string().nullable() })),
+    formations: z.array(z.object({ annee: z.string().nullable(), diplome: z.string(), etablissement: z.string().nullable() })),
+    experiences: z.array(
+      z.object({
+        periode: z.string(),
+        entreprise: z.string(),
+        titre: z.string(),
+        contexte: z.string().nullable(),
+        missions: z.array(z.string()),
+        environnement: z.string().nullable(),
+      }),
+    ),
+  }),
+  pitch: z.string(),
+  intitule: z.string(),
+  aVerifier: z.array(z.string()),
+});
+
+/**
+ * LA RÉDACTION DE CLAUDE GARDÉE (lot I, décision de Louis du 08/12/2026) :
+ * une par CV et par besoin (ou sans besoin). Relue par un schéma (règle 3 :
+ * le texte en base n'est pas une garantie) ; le trigramme est RECALCULÉ, et un
+ * contenu illisible vaut « rien de gardé » — Claude sera rappelé.
+ */
+export async function lireDossierRedigeGarde(
+  candidat: { id: string; prenom: string; nom: string },
+  cvDocumentId: string,
+  besoinId: string | null,
+): Promise<(DossierRedigeGarde & { creeLe: Date }) | null> {
+  const garde = await db.dossierCompetencesIa.findFirst({
+    where: { candidatId: candidat.id, cvDocumentId, besoinId },
+    select: { contenu: true, creeLe: true },
+  });
+  if (!garde) return null;
+  let brut: unknown;
+  try {
+    brut = JSON.parse(garde.contenu);
+  } catch {
+    return null;
+  }
+  const lu = schemaRedigeGarde.safeParse(brut);
+  if (!lu.success) return null;
+  return { ...lu.data, dossier: { ...lu.data.dossier, trigramme: trigramme(candidat.prenom, candidat.nom) }, creeLe: garde.creeLe };
+}
+
+/** Garde la rédaction de Claude. Deux rédactions simultanées : la première gardée fait foi. */
+export async function garderDossierRedige(
+  p: { candidatId: string; cvDocumentId: string; besoinId: string | null; redige: DossierRedigeGarde; creeParId: string | null },
+): Promise<void> {
+  try {
+    await db.dossierCompetencesIa.create({
+      data: {
+        candidatId: p.candidatId,
+        cvDocumentId: p.cvDocumentId,
+        besoinId: p.besoinId,
+        contenu: JSON.stringify(p.redige),
+        creeParId: p.creeParId,
+      },
+    });
+  } catch (erreur) {
+    if (!(erreur instanceof Prisma.PrismaClientKnownRequestError && erreur.code === "P2002")) throw erreur;
+  }
+}
 
 type CandidatLu = NonNullable<Awaited<ReturnType<typeof lireCandidat>>["candidat"]>;
 type BesoinLu = Awaited<ReturnType<typeof besoinsDuCandidat>>[number];
@@ -198,6 +276,8 @@ export type SourcesDuDossier = {
   texteBesoin: string | null;
   texteCv: string;
   nomFichierCv: string;
+  /** Lot I : le CV lu — une rédaction de Claude se garde pour CE CV. */
+  cvDocumentId: string;
 };
 
 /**
@@ -229,6 +309,7 @@ export async function lireSourcesDuDossier(entree: unknown, contexte: Contexte):
     texteBesoin: besoin ? texteDuBesoin(besoin) : null,
     texteCv: cv.texte,
     nomFichierCv: cv.nomFichier!,
+    cvDocumentId: cv.id!,
   });
 }
 
@@ -253,7 +334,9 @@ export async function preparerDossierCompetences(
     contexte.utilisateurId ? db.utilisateur.findUnique({ where: { id: contexte.utilisateurId }, select: { telephone: true } }) : null,
   ]);
   const preferee = besoin?.entite ?? contexte.entite;
+  const redigeParClaude = await lireDossierRedigeGarde(candidat, sources.donnees.cvDocumentId, besoin?.id ?? null);
   return reussite({
+    redigeParClaude,
     dossier,
     aVerifier: [
       ...fuites.map((ou) => `Le nom ou les coordonnées du candidat apparaissent dans ${ou} : à retirer, sinon le dossier est refusé.`),
@@ -267,6 +350,7 @@ export async function preparerDossierCompetences(
     besoins: besoins.map((b) => ({
       id: b.id,
       libelle: `B-${String(b.numero).padStart(4, "0")} · ${b.titre}${b.positionne ? " · positionné" : ""}`,
+      titre: b.titre,
       entite: b.entite,
       positionne: b.positionne,
     })),
@@ -339,7 +423,8 @@ export const schemaGeneration = z.object({
     .optional()
     .transform((valeur) => valeur || null),
   entite: z.string().trim().min(1, "Choisissez le modèle de la société."),
-  intitule: texte(L.intitule).min(1, "Donnez un intitulé au dossier : il nomme le fichier."),
+  /** Gardé pour les appels d'avant le lot I : le nom du fichier vient du besoin (`nomFichierDossier`). */
+  intitule: texte(L.intitule).optional(),
   dossier: schemaDossier,
 });
 
@@ -361,11 +446,12 @@ export async function genererDossierCompetences(
   const candidat = lu.candidat!;
   if (candidat.archiveLe) return echecEtat("Cette fiche est archivée : rien ne s'y rattache.");
 
+  let titreBesoin: string | null = null;
   if (analyse.data.besoinId) {
     const besoins = await besoinsDuCandidat(candidat.id, lu.perimetre);
-    if (!besoins.some((b) => b.id === analyse.data.besoinId)) {
-      return echecIntrouvable("Ce besoin est introuvable, clos, ou hors de votre périmètre.");
-    }
+    const besoin = besoins.find((b) => b.id === analyse.data.besoinId);
+    if (!besoin) return echecIntrouvable("Ce besoin est introuvable, clos, ou hors de votre périmètre.");
+    titreBesoin = besoin.titre;
   }
 
   // Le trigramme se recalcule ici : l'écran ne décide pas de l'anonymat.
@@ -397,7 +483,7 @@ export async function genererDossierCompetences(
     if (erreur instanceof ModeleIllisible) return echec(erreur.message);
     throw erreur;
   }
-  const nomFichier = nomFichierDossier(analyse.data.intitule, code);
+  const nomFichier = nomFichierDossier(code, titreBesoin);
   const verifie = verifierFichierDocument({ nom: nomFichier, tailleOctets: contenu.byteLength, contenu });
   if (!verifie.succes) return verifie;
 

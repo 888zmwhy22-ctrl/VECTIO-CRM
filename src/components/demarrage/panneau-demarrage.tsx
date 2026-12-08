@@ -171,6 +171,11 @@ export function PanneauDemarrage({
         // d'ouverture qui se montre, et pas les deux.
         celebrer({ evenement: "D_PLUS", titre: "D+ !", detail: etat ? `${etat.candidat} chez ${etat.compte}` : null });
       }
+      // Lot I : le palier atteint se célèbre après — il prend la place du D+
+      // s'il a son animation, sinon rien ne change.
+      if (resultat.palier) {
+        celebrer({ evenement: "PALIER_CONSULTANTS", titre: `${resultat.palier} consultants en mission !`, detail: "Un nouveau palier pour votre équipe." });
+      }
       router.refresh();
       if (surReussite) surReussite();
       else surFermer();

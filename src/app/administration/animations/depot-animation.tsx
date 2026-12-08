@@ -1,9 +1,10 @@
 "use client";
 
 /**
- * Déposer l'animation d'un événement (lot G) — avec un APERÇU avant
- * d'enregistrer (demande de Louis) : le fichier choisi s'affiche tel qu'il
- * apparaîtra, avec son poids, et rien ne part avant « Enregistrer ».
+ * Créer une animation (lots G et I) : l'événement (parmi ceux qui n'en ont
+ * pas encore), un titre, puis le fichier — avec un APERÇU avant d'enregistrer
+ * (demande de Louis) : le fichier choisi s'affiche tel qu'il apparaîtra, avec
+ * son poids, et rien ne part avant « Créer l'animation ».
  *
  * L'aperçu lit le fichier dans le navigateur (`URL.createObjectURL`) : il ne
  * va nulle part. Le contrôle qui fait foi est celui du serveur (taille,
@@ -12,8 +13,10 @@
 
 import { useActionState, useEffect, useState, useTransition } from "react";
 import { useFormStatus } from "react-dom";
-import { Loader2, Trash2 } from "lucide-react";
-import { Bouton } from "@/components/ui/primitives";
+import { Loader2, Plus, Trash2 } from "lucide-react";
+import { Bouton, Champ } from "@/components/ui/primitives";
+import { ChampFormulaire } from "@/components/ui/champ-formulaire";
+import { ListeChoix } from "@/components/ui/liste-choix";
 import { ZoneDepot } from "@/components/ui/zone-depot";
 import { MediaAnimation } from "@/components/layout/media-animation";
 import { ACCEPTE_ANIMATION, formaterPoids, FORMATS_ANIMATION, TAILLE_MAX_ANIMATION, typeAnime } from "@/lib/animations";
@@ -26,7 +29,7 @@ function Enregistrer({ pret }: { pret: boolean }) {
   return (
     <Bouton type="submit" variante="principal" disabled={!pret || pending}>
       {pending ? <Loader2 className="size-3.5 animate-spin" /> : null}
-      Enregistrer l&apos;animation
+      Créer l&apos;animation
     </Bouton>
   );
 }
@@ -37,8 +40,36 @@ function typeDuFichier(fichier: File): string | null {
   return FORMATS_ANIMATION[point >= 0 ? fichier.name.slice(point).toLowerCase() : ""]?.mime ?? null;
 }
 
-export function DepotAnimation({ evenement, libelle }: { evenement: string; libelle: string }) {
-  const [etat, envoyer] = useActionState(deposer.bind(null, evenement), null);
+export function NouvelleAnimation({ evenements }: { evenements: { valeur: string; libelle: string }[] }) {
+  const [ouvert, setOuvert] = useState(false);
+  if (evenements.length === 0) {
+    return (
+      <p className="text-sm text-texte-doux" data-nouvelle-animation-impossible>
+        Chaque événement a déjà son animation : supprimez-en une pour la remplacer.
+      </p>
+    );
+  }
+  if (!ouvert) {
+    return (
+      <Bouton type="button" variante="principal" taille="lg" onClick={() => setOuvert(true)} data-nouvelle-animation>
+        <Plus className="size-4" />
+        Nouvelle animation
+      </Bouton>
+    );
+  }
+  return <FormulaireAnimation evenements={evenements} surFermer={() => setOuvert(false)} />;
+}
+
+function FormulaireAnimation({
+  evenements,
+  surFermer,
+}: {
+  evenements: { valeur: string; libelle: string }[];
+  surFermer: () => void;
+}) {
+  const [etat, envoyer] = useActionState(deposer, null);
+  const [evenement, setEvenement] = useState(evenements[0]?.valeur ?? "");
+  const [titre, setTitre] = useState("");
   // Le fichier et l'adresse de son aperçu naissent ENSEMBLE, au choix : rien
   // n'est recalculé dans un effet.
   const [choix, setChoix] = useState<{ fichier: File; apercu: string } | null>(null);
@@ -55,6 +86,7 @@ export function DepotAnimation({ evenement, libelle }: { evenement: string; libe
   if (etat?.succes && etat !== dernierSucces) {
     setDernierSucces(etat);
     setChoix(null);
+    surFermer();
   }
 
   const type = fichier ? typeDuFichier(fichier) : null;
@@ -62,14 +94,22 @@ export function DepotAnimation({ evenement, libelle }: { evenement: string; libe
   const erreurFichier = etat && !etat.succes ? (etat.erreurs?.fichier?.[0] ?? etat.message) : null;
 
   return (
-    <form action={envoyer} className="space-y-3" data-depot-animation={evenement}>
+    <form action={envoyer} className="space-y-3 rounded-xl border border-bordure bg-surface-haute p-5" data-depot-animation>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <ChampFormulaire id="evenement-animation" libelle="Événement" erreurs={etat && !etat.succes ? etat.erreurs?.evenement : undefined}>
+          <ListeChoix name="evenement" aria-label="Événement" options={evenements} valeur={evenement} surChangement={setEvenement} />
+        </ChampFormulaire>
+        <ChampFormulaire id="titre-animation" libelle="Titre" erreurs={etat && !etat.succes ? etat.erreurs?.titre : undefined}>
+          <Champ id="titre-animation" name="titre" value={titre} maxLength={80} onChange={(e) => setTitre(e.target.value)} placeholder="Billet de 100" />
+        </ChampFormulaire>
+      </div>
       <ZoneDepot
         name="fichier"
         fichier={fichier}
         formats={FORMATS}
         surChoix={choisir}
-        texte={`Glisse l'animation du ${libelle} ici ou clique pour la choisir`}
-        aria-label={`Animation : ${libelle}`}
+        texte="Glisse l'image, le GIF ou la vidéo ici ou clique pour la choisir"
+        aria-label="Fichier de l'animation"
       />
       {fichier ? (
         <div className="rounded-lg border border-bordure bg-surface-basse p-3" data-apercu-animation>
@@ -95,12 +135,10 @@ export function DepotAnimation({ evenement, libelle }: { evenement: string; libe
         </div>
       ) : null}
       <div className="flex flex-wrap items-center gap-3">
-        <Enregistrer pret={Boolean(fichier && type && !tropLourd)} />
-        {fichier ? (
-          <Bouton type="button" variante="fantome" taille="sm" onClick={() => choisir(null)}>
-            Annuler
-          </Bouton>
-        ) : null}
+        <Enregistrer pret={Boolean(evenement && titre.trim() && fichier && type && !tropLourd)} />
+        <Bouton type="button" variante="fantome" taille="sm" onClick={surFermer}>
+          Annuler
+        </Bouton>
         {etat?.succes ? (
           <p role="status" className="text-xs text-succes">
             {etat.message}
@@ -115,11 +153,22 @@ export function DepotAnimation({ evenement, libelle }: { evenement: string; libe
   );
 }
 
-export function BoutonRetirer({ id }: { id: string }) {
+/** « Supprimer », avec confirmation : l'événement ne montre plus rien (l'animation est retirée, jamais effacée). */
+export function BoutonSupprimer({ id, libelle }: { id: string; libelle: string }) {
   const [enCours, demarrer] = useTransition();
+  const [confirmer, setConfirmer] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
+  if (!confirmer) {
+    return (
+      <Bouton type="button" variante="danger" taille="sm" onClick={() => setConfirmer(true)} data-supprimer-animation>
+        <Trash2 className="size-3.5" />
+        Supprimer
+      </Bouton>
+    );
+  }
   return (
-    <span className="inline-flex items-center gap-2">
+    <span className="inline-flex flex-wrap items-center gap-2" data-confirmer-suppression>
+      <span className="text-xs text-texte">Plus rien ne s&apos;affichera au {libelle}. Supprimer ?</span>
       <Bouton
         type="button"
         variante="danger"
@@ -129,11 +178,15 @@ export function BoutonRetirer({ id }: { id: string }) {
           demarrer(async () => {
             const resultat = await retirer(id);
             setErreur(resultat.succes ? null : resultat.message);
+            if (resultat.succes) setConfirmer(false);
           })
         }
       >
         {enCours ? <Loader2 className="size-3.5 animate-spin" /> : <Trash2 className="size-3.5" />}
-        Retirer
+        Oui, supprimer
+      </Bouton>
+      <Bouton type="button" variante="fantome" taille="sm" onClick={() => setConfirmer(false)}>
+        Non
       </Bouton>
       {erreur ? (
         <span role="alert" className="text-xs text-danger">

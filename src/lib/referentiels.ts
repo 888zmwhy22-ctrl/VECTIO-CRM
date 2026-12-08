@@ -329,43 +329,45 @@ export const STATUTS_BESOIN = [
     valeur: "OUVERT",
     libelle: "Besoin ouvert",
     ton: "info",
-    aide: "Besoin exprimé : aucun CV n'est encore parti chez le client.",
+    aide: "Le client a exprimé ce besoin ; aucun CV ne lui est encore parti. Prochain geste : lui envoyer un profil.",
   },
   {
     valeur: "SHOOTE",
-    libelle: "Shooté",
+    // Lot I : « Shooté » ne parlait qu'aux initiés. Seul le libellé change,
+    // la valeur reste `SHOOTE` (règle 14).
+    libelle: "CV envoyé au client",
     ton: "accent",
-    aide: "Au moins un CV a été envoyé au client.",
+    aide: "Au moins un CV est parti chez le client, qui ne l'a pas encore reçu en entretien. Prochain geste : obtenir un RT.",
   },
   {
     valeur: "RT",
     libelle: "RT",
     ton: "premium",
-    aide: "Un candidat est en RT chez le client.",
+    aide: "Un candidat est en rendez-vous technique (RT) chez le client. Prochain geste : obtenir sa réponse, R+ ou refus.",
   },
   {
     valeur: "R_PLUS",
     libelle: "R+",
     ton: "succes",
-    aide: "Le client a retenu un candidat : la mission est à démarrer.",
+    aide: "Le client a retenu un candidat (R+) : la mission est à démarrer. Prochain geste : le D+, le jour où il commence.",
   },
   {
     valeur: "D_PLUS",
     libelle: "D+",
     ton: "succes",
-    aide: "Le consultant a démarré : le besoin est pourvu.",
+    aide: "Le consultant a démarré (D+) : le besoin est pourvu.",
   },
   {
     valeur: "PERDU",
     libelle: "Perdu",
     ton: "danger",
-    aide: "Le client a retenu un concurrent ou n'a pas donné suite — motif exigé.",
+    aide: "Le client a retenu un concurrent ou n'a pas donné suite.",
   },
   {
     valeur: "ANNULE",
     libelle: "Abandonné",
     ton: "neutre",
-    aide: "Le besoin n'existe plus (projet gelé, budget coupé) — motif exigé.",
+    aide: "Le besoin n'existe plus (projet gelé, budget coupé).",
   },
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
@@ -2206,9 +2208,28 @@ export type StatutAccordDemarrage = (typeof STATUTS_ACCORD_DEMARRAGE)[number]["v
  * discrète), le D+, et l'ouverture d'un compte (plein écran, confettis). La
  * `valeur` est stockée (règle 14).
  */
+/**
+ * Les événements qu'une animation peut célébrer. Lot I (décision de Louis du
+ * 08/12/2026) : chaque événement a AU PLUS une animation, que Louis crée et
+ * supprime lui-même ; s'y ajoutent les gestes du CRM qui s'y prêtent — le RT,
+ * le contrat signé (RH+) et le palier de consultants en mission.
+ */
 export const EVENEMENTS_ANIMATION = [
   { valeur: "R_PLUS", libelle: "R+", ton: "neutre", description: "Une carte discrète en bas de l'écran, pour qui vient de faire le R+." },
   { valeur: "D_PLUS", libelle: "D+", ton: "neutre", description: "Une carte au centre de l'écran, pour qui vient de faire le D+ (sauf s'il ouvre le compte)." },
+  { valeur: "RT", libelle: "RT", ton: "neutre", description: "Une carte discrète en bas de l'écran, pour qui vient de passer un candidat en RT." },
+  {
+    valeur: "RH_PLUS",
+    libelle: "Contrat signé (RH+)",
+    ton: "neutre",
+    description: "Une carte au centre de l'écran, pour qui vient de passer un candidat en RH+ (contrat signé).",
+  },
+  {
+    valeur: "PALIER_CONSULTANTS",
+    libelle: "Palier de consultants en mission",
+    ton: "neutre",
+    description: "Une carte au centre de l'écran, pour qui fait le D+ qui porte son équipe à 5, 10, 15… consultants en mission pour la première fois.",
+  },
   {
     valeur: "OUVERTURE_COMPTE",
     libelle: "Ouverture de compte",

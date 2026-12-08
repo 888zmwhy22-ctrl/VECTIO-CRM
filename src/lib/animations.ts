@@ -96,7 +96,7 @@ export function verifierMediaAnimation(fichier: {
 
 /** Ce que le gabarit passe aux écrans : l'animation de chaque événement, sans son contenu. */
 export type AnimationActive = { id: string; typeMime: string };
-export type AnimationsActives = Partial<Record<"R_PLUS" | "D_PLUS" | "OUVERTURE_COMPTE", AnimationActive>>;
+export type AnimationsActives = Partial<Record<EvenementCelebre | "OUVERTURE_COMPTE", AnimationActive>>;
 
 /** L'adresse d'un média, servie par `/animations/[id]`. */
 export const adresseAnimation = (id: string) => `/animations/${id}`;
@@ -104,7 +104,40 @@ export const adresseAnimation = (id: string) => `/animations/${id}`;
 /** L'événement de fenêtre par lequel un R+ ou un D+ demande son animation. */
 export const EVENEMENT_CELEBRATION = "vectio:celebration";
 
-export type Celebration = { evenement: "R_PLUS" | "D_PLUS"; titre: string; detail: string | null };
+/** Les gestes qui se célèbrent chez leur auteur ; l'ouverture de compte a son annonce (règle 30). */
+export type EvenementCelebre = "R_PLUS" | "D_PLUS" | "RT" | "RH_PLUS" | "PALIER_CONSULTANTS";
+
+/** Où et combien de temps : les petits gestes dans le coin, les grands au centre. */
+export const PRESENTATION_CELEBRATION: Record<EvenementCelebre, { enCoin: boolean; dureeMs: number }> = {
+  RT: { enCoin: true, dureeMs: 4000 },
+  R_PLUS: { enCoin: true, dureeMs: 4000 },
+  D_PLUS: { enCoin: false, dureeMs: 5000 },
+  RH_PLUS: { enCoin: false, dureeMs: 5000 },
+  PALIER_CONSULTANTS: { enCoin: false, dureeMs: 6000 },
+};
+
+/**
+ * Le palier atteint par un D+ (lot I) : le multiple de `pas` que le nombre de
+ * consultants SIMULTANÉMENT en mission atteint POUR LA PREMIÈRE FOIS grâce à
+ * cette mission — comparé avec et sans elle, sur `premiersPaliers` (le calcul
+ * du variable, lot B). Un palier est dû à cette mission s'il n'existerait pas
+ * sans elle, ou seulement plus tard — ET s'il tombe le jour où elle démarre :
+ * une mission démarrée il y a un mois ne « fait » pas le palier qu'une autre
+ * vient d'atteindre. `null` : aucun.
+ */
+export function palierNouveau(
+  avec: readonly { seuil: number; jour: string }[],
+  sans: readonly { seuil: number; jour: string }[],
+  jourDuDemarrage: string,
+): number | null {
+  const sansElle = new Map(sans.map((palier) => [palier.seuil, palier.jour]));
+  const nouveaux = avec
+    .filter((palier) => palier.jour === jourDuDemarrage && sansElle.get(palier.seuil) !== palier.jour)
+    .map((palier) => palier.seuil);
+  return nouveaux.length > 0 ? Math.max(...nouveaux) : null;
+}
+
+export type Celebration = { evenement: EvenementCelebre; titre: string; detail: string | null };
 
 export function celebrer(celebration: Celebration) {
   window.dispatchEvent(new CustomEvent(EVENEMENT_CELEBRATION, { detail: celebration }));
