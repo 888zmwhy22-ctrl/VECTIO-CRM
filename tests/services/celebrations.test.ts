@@ -15,7 +15,7 @@ import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { ecouterLesAnnonces, type AnnonceDiffusee } from "@/lib/annonces";
 import * as positionnements from "@/lib/services/positionnements";
-import { lireAnnonceRPlus } from "@/lib/services/annonces-rplus";
+import { lireAnnonceRPlus, rPlusDepuisLe } from "@/lib/services/annonces-rplus";
 import { deposerSon, lireMediaSon, lireSonsActifs, listerSons, retirerSon } from "@/lib/services/animations";
 import { enregistrerMesPreferences, lireMonProfil } from "@/lib/services/utilisateurs";
 import {
@@ -129,6 +129,52 @@ describe("ce que dit l'annonce, selon qui la reçoit", () => {
     const second = await unRt();
     attendreReussite(await enRPlus(second));
     expect(attendreReussite(await lireAnnonceRPlus(second.rt.id, second.contexte)).rPlusDuMois).toBe(avant + 1);
+  });
+});
+
+describe("le rattrapage du R+ après une veille (curseur « t: »)", () => {
+  const idsDe = (rejoues: { annonce: { positionnementId: string } }[]) => rejoues.map((r) => r.annonce.positionnementId);
+
+  it("rejoue un R+ passé APRÈS le curseur, et pas un R+ d'avant", async () => {
+    const avant = await unRt();
+    attendreReussite(await enRPlus(avant));
+    const curseur = new Date();
+    const apres = await unRt();
+    attendreReussite(await enRPlus(apres));
+    const rejoues = idsDe(await rPlusDepuisLe(curseur, apres.contexte, 500));
+    expect(rejoues).toContain(apres.rt.id);
+    expect(rejoues).not.toContain(avant.rt.id);
+  });
+
+  it("ne rejoue pas un R+ d'une autre société", async () => {
+    const curseur = new Date(Date.now() - 1000);
+    const scene = await unRt("mistral");
+    attendreReussite(await enRPlus(scene));
+    const ailleurs = await creerUtilisateur("MANAGER");
+    const rejoues = await rPlusDepuisLe(curseur, contexteDUn(ailleurs, { societes: societesDe("consulting") }), 500);
+    expect(idsDe(rejoues)).not.toContain(scene.rt.id);
+  });
+
+  it("ne rejoue ni un positionnement archivé, ni un supprimé", async () => {
+    const curseur = new Date(Date.now() - 1000);
+    const archive = await unRt();
+    attendreReussite(await enRPlus(archive));
+    await db.positionnement.update({ where: { id: archive.rt.id }, data: { archiveLe: new Date() } });
+    const supprime = await unRt();
+    attendreReussite(await enRPlus(supprime));
+    await db.positionnement.update({ where: { id: supprime.rt.id }, data: { supprimeLe: new Date() } });
+    const rejoues = idsDe(await rPlusDepuisLe(curseur, supprime.contexte, 500));
+    expect(rejoues).not.toContain(archive.rt.id);
+    expect(rejoues).not.toContain(supprime.rt.id);
+  });
+
+  it("ne rejoue rien quand les animations sont éteintes", async () => {
+    const curseur = new Date(Date.now() - 1000);
+    const scene = await unRt();
+    attendreReussite(await enRPlus(scene));
+    await enProduction(async () => {
+      expect(idsDe(await rPlusDepuisLe(curseur, scene.contexte, 500))).not.toContain(scene.rt.id);
+    });
   });
 });
 

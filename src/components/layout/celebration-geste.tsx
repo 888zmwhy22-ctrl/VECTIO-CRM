@@ -12,78 +12,46 @@
  *  - LE R+ N'EST PLUS ICI (lot K) : il a sa célébration à lui, diffusée à
  *    toute l'équipe (`AnnonceRPlus`). Un `celebrer` R+ est ignoré.
  *  - LE RT EST SOBRE : une carte en bas à droite, au-dessus de la bulle
- *    d'actions, quatre secondes.
- *  - LE D+ EST PLUS VISIBLE : un voile léger au centre, cinq secondes — sauf
+ *    d'actions.
+ *  - LE D+ EST PLUS VISIBLE : un voile léger au centre — sauf
  *    si l'on est en train de taper, auquel cas il se pose dans le coin, comme
  *    un R+. Il ne couvre jamais une saisie.
  *  - UN CLIC OU ÉCHAP FERME, aucun focus volé (`aria-live="polite"`), aucune
  *    navigation ni `router.refresh()` : rien de ce qui est à l'écran ne bouge.
  *  - « Réduire les animations » masque ce qui bouge (`animation-media-anime`,
  *    `globals.css`) ; une image fixe reste.
- *  - LA FERMETURE suit une heure de fin fixée à l'arrivée (`useFileCelebrations`,
- *    lot K) : rien ne la repousse, et un délai suspendu se rattrape au retour
- *    sur l'onglet. Rien qui se réveille.
+ *  - ELLE RESTE JUSQU'AU CLIC (décision de Louis du 08/12/2026). La file,
+ *    l'ordre et le « 1 / 3 » sont dans `Celebrations` : ce fichier ne fait
+ *    qu'afficher.
  * =============================================================================
  */
 
-import { useEffect } from "react";
 import { X } from "lucide-react";
 import { MediaAnimation } from "@/components/layout/media-animation";
-import { saisieEnCours, useSonCelebration } from "@/components/layout/decor-marche";
-import { useFileCelebrations } from "@/components/layout/use-file-celebrations";
-import {
-  adresseAnimation,
-  EVENEMENT_CELEBRATION,
-  PRESENTATION_CELEBRATION,
-  type AnimationsActives,
-  type Celebration,
-  type SonsActifs,
-} from "@/lib/animations";
+import { RangFile } from "@/components/layout/decor-marche";
+import { adresseAnimation, type AnimationActive, type Celebration } from "@/lib/animations";
 
-type Affichee = Celebration & { enCoin: boolean };
-
-let compteur = 0;
-
-export function CelebrationGeste({
-  actif,
-  animations,
-  sons = {},
-  sonActif = false,
+export function CarteGeste({
+  celebration,
+  animation,
+  enCoin,
+  fermer,
+  position,
 }: {
-  actif: boolean;
-  animations: AnimationsActives;
-  sons?: SonsActifs;
-  sonActif?: boolean;
+  celebration: Celebration;
+  animation: AnimationActive;
+  enCoin: boolean;
+  fermer: () => void;
+  position: { rang: number; total: number } | null;
 }) {
-  const { tete, recevoir, fermer } = useFileCelebrations<Affichee>();
-
-  useEffect(() => {
-    if (!actif) return;
-    const ecouter = (evenement: Event) => {
-      const recue = (evenement as CustomEvent<Celebration>).detail;
-      if (!recue || recue.evenement === "R_PLUS" || !animations[recue.evenement]) return;
-      const presentation = PRESENTATION_CELEBRATION[recue.evenement];
-      compteur += 1;
-      recevoir(`geste:${compteur}`, { ...recue, enCoin: presentation.enCoin || saisieEnCours() }, presentation.dureeMs);
-    };
-    window.addEventListener(EVENEMENT_CELEBRATION, ecouter);
-    return () => window.removeEventListener(EVENEMENT_CELEBRATION, ecouter);
-  }, [actif, animations, recevoir]);
-
-  useSonCelebration(tete ? sons[tete.contenu.evenement]?.id : undefined, sonActif, tete?.id ?? null);
-
-  if (!tete) return null;
-  const courante = tete.contenu;
-  const animation = animations[courante.evenement];
-  if (!animation) return null;
-
   const carte = (
     <div
       role="status"
-      data-celebration={courante.evenement}
+      data-celebration={celebration.evenement}
       onClick={fermer}
       className="annonce-carte pointer-events-auto relative w-full max-w-xs cursor-pointer overflow-hidden rounded-2xl border border-marque/40 bg-surface-haute p-4 text-center shadow-2xl"
     >
+      <RangFile position={position} className="absolute top-2 left-2 z-10 border border-bordure bg-surface-haute/80 text-texte-doux" />
       <button
         type="button"
         onClick={fermer}
@@ -97,23 +65,18 @@ export function CelebrationGeste({
         typeMime={animation.typeMime}
         className="max-h-48 w-full rounded-xl"
       />
-      <p className="mt-3 text-sm font-semibold text-succes">{courante.titre}</p>
-      {courante.detail ? <p className="text-sm break-words text-texte">{courante.detail}</p> : null}
-      <span
-        aria-hidden
-        className="annonce-duree absolute bottom-0 left-0 h-1 bg-succes"
-        style={{ animationDuration: `${PRESENTATION_CELEBRATION[courante.evenement].dureeMs}ms` }}
-      />
+      <p className="mt-3 text-sm font-semibold text-succes">{celebration.titre}</p>
+      {celebration.detail ? <p className="text-sm break-words text-texte">{celebration.detail}</p> : null}
+      <p className="mt-2 text-xs text-texte-faible">Un clic ou Échap pour fermer</p>
     </div>
   );
 
-  return courante.enCoin ? (
-    <div key={tete.id} aria-live="polite" className="pointer-events-none fixed right-4 bottom-20 z-[100]">
+  return enCoin ? (
+    <div aria-live="polite" className="pointer-events-none fixed right-4 bottom-20 z-[100]">
       {carte}
     </div>
   ) : (
     <div
-      key={tete.id}
       aria-live="polite"
       onClick={fermer}
       className="annonce-voile fixed inset-0 z-[100] flex items-center justify-center bg-fond/50 px-4"

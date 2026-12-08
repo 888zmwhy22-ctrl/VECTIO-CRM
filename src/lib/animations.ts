@@ -108,8 +108,9 @@ export const adresseAnimation = (id: string) => `/animations/${id}`;
 export const adresseSon = (id: string) => `/animations/son/${id}`;
 
 /**
- * Lot K : combien de temps durent les deux grandes célébrations. Le R+ cinq
- * secondes ; l'ouverture de compte, le sommet, huit.
+ * Combien de temps jouent les EFFETS des deux grandes célébrations (pluie,
+ * feux d'artifice) : le R+ cinq secondes, l'ouverture de compte huit. La
+ * carte, elle, reste jusqu'au clic (décision de Louis du 08/12/2026).
  */
 export const DUREE_RPLUS_MS = 5000;
 export const DUREE_OUVERTURE_MS = 8000;
@@ -121,17 +122,17 @@ export const EVENEMENT_CELEBRATION = "vectio:celebration";
 export type EvenementCelebre = "R_PLUS" | "D_PLUS" | "RT" | "RH_PLUS" | "PALIER_CONSULTANTS";
 
 /**
- * Où et combien de temps : les petits gestes dans le coin, les grands au
- * centre. Le R+ n'est plus ici depuis le lot K : il a sa propre annonce,
- * diffusée à toute l'équipe (`AnnonceRPlus`) ; ses valeurs restent pour un
- * `celebrer` qui le demanderait encore, et qui ne montrerait rien.
+ * Où : les petits gestes dans le coin, les grands au centre. Aucune durée :
+ * une célébration reste jusqu'au clic (décision de Louis du 08/12/2026). Le
+ * R+ n'est plus ici depuis le lot K : il a sa propre annonce, diffusée à
+ * toute l'équipe ; un `celebrer` R+ ne montre rien.
  */
-export const PRESENTATION_CELEBRATION: Record<EvenementCelebre, { enCoin: boolean; dureeMs: number }> = {
-  RT: { enCoin: true, dureeMs: 4000 },
-  R_PLUS: { enCoin: false, dureeMs: DUREE_RPLUS_MS },
-  D_PLUS: { enCoin: false, dureeMs: 5000 },
-  RH_PLUS: { enCoin: false, dureeMs: 5000 },
-  PALIER_CONSULTANTS: { enCoin: false, dureeMs: 6000 },
+export const PRESENTATION_CELEBRATION: Record<EvenementCelebre, { enCoin: boolean }> = {
+  RT: { enCoin: true },
+  R_PLUS: { enCoin: false },
+  D_PLUS: { enCoin: false },
+  RH_PLUS: { enCoin: false },
+  PALIER_CONSULTANTS: { enCoin: false },
 };
 
 /**

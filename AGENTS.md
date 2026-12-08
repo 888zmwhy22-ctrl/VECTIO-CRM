@@ -1230,10 +1230,10 @@ décision, pas paraphraser le *quoi* du code.
       navigation, aucun rendu de la page au-dessous. Elle est montée une fois
       dans `layout.tsx`, donc elle ne remonte jamais. Elle ne vole pas le
       focus (`aria-live="polite"`). Depuis les corrections terrain V1 elle
-      est PLEIN ÉCRAN (confettis aux couleurs de la charte, 6 secondes,
-      fermée d'un clic ou par Échap) — SAUF si une saisie est en cours : elle
-      se pose alors en bandeau, en haut. « Réduire les animations » retire
-      confettis et barre de durée.
+      est PLEIN ÉCRAN (confettis aux couleurs de la charte), et depuis le
+      08/12/2026 elle RESTE JUSQU'AU CLIC ou à Échap (règle 69) — SAUF si une
+      saisie est en cours : elle se pose alors en bandeau, en haut, que seul
+      un clic ferme. « Réduire les animations » retire les confettis.
     - **L'AUTEUR LA REÇOIT SANS LE FLUX** : le panneau du D+ reçoit l'annonce
       dans la réponse de son propre geste (`lireOuvertureDeLaMission`) et la
       remet à l'écran par un événement de fenêtre
@@ -2841,17 +2841,26 @@ décision, pas paraphraser le *quoi* du code.
       `lireAnnonceRPlus` (`services/annonces-rplus.ts`) pour chaque écran —
       même règle de destinataires que l'ouverture (`recoitLOuverture`), le
       candidat seulement à qui voit le besoin, le TJM à qui voit les chiffres
-      de la mission (règles 17, 19, 55). Un R+ n'est PAS rejoué à la
-      reconnexion (événement `rplus` sans `id:`). Un seul flux par écran
+      de la mission (règles 17, 19, 55). Un seul flux par écran
       (`FluxAnnonces`), qui relaie en événements de fenêtre. Les compteurs
       « R+ du mois » et « comptes ouverts cette année » viennent
       d'`indicateurs.ts` (règle 21), sur toute la société.
-    - **UNE CÉLÉBRATION SE FERME SEULE, À UNE ÉCHÉANCE QUI NE RECULE PAS**
-      (`src/lib/file-celebrations.ts`, pur, et `useFileCelebrations`) :
-      l'échéance est une heure absolue posée à l'affichage ; la même annonce
-      reçue deux fois (action PUIS flux) ne la repousse pas, et le retour sur
-      l'onglet rattrape un délai suspendu. Les trois composants passent par
-      ce crochet et ne posent aucun délai à eux (`tests/file-celebrations.test.ts`).
+    - **UNE CÉLÉBRATION RESTE JUSQU'AU CLIC, ET ELLES PASSENT UNE PAR UNE**
+      (décision de Louis du 08/12/2026, qui remplace la fermeture seule) :
+      R+, ouverture et célébrations d'un geste passent par UNE file
+      (`Celebrations`, `celebrations.tsx` ; règles pures dans
+      `src/lib/file-celebrations.ts`), dans l'ordre d'arrivée, avec « 1 / 3 »
+      sur la carte (`RangFile`). Un clic (croix ou n'importe où) ou Échap
+      ferme CELLE qui est affichée (`fermer(etat, id)` : le clic sur la croix
+      remonte au voile), la suivante paraît avec ses effets. Les effets
+      jouent puis s'arrêtent ; la carte reste ; aucune barre de durée, aucun
+      délai. Bandeau pendant une saisie, jugé à l'AFFICHAGE : Échap ne le
+      ferme pas, rien ne prend le focus. Onglet caché : la file attend
+      (`teteAAfficher`). Après une veille, `/api/annonces` rejoue ouvertures
+      ET R+ depuis le curseur « t:<ms> » (`Last-Event-ID`, posé par un
+      événement `curseur` à chaque connexion ; `ouverturesDepuisLe`,
+      `rPlusDepuisLe`) ; la file écarte ce qui est déjà venu.
+      `tests/file-celebrations.test.ts`, `npm run test:ecrans` (contrôle 51).
     - **LE DÉCOR « SALLE DE MARCHÉ »** (`decor-marche.tsx`) : billets, pièces,
       confettis en CSS, feux d'artifice en canvas, jetons `nuit`, `or`,
       `billet`… dans `globals.css`. « Réduire les animations » retire pluie,

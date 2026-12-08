@@ -18,7 +18,10 @@
  *    disparaissent en CSS (`marche-pluie`, `marche-feux`) ; le canvas ne
  *    démarre même pas, et le compteur affiche directement son nombre.
  *  - RIEN QUI SE RÉVEILLE (règles 16 et 20) : `requestAnimationFrame` le
- *    temps de la célébration, arrêté quand elle se ferme.
+ *    temps des effets, arrêté quand ils ont joué ou quand la carte se ferme.
+ *  - LES EFFETS JOUENT À L'ARRIVÉE PUIS S'ARRÊTENT (décision de Louis du
+ *    08/12/2026) : chaque animation CSS a un nombre de tours fini, les feux
+ *    s'éteignent ; la carte, elle, reste jusqu'au clic.
  * =============================================================================
  */
 
@@ -214,7 +217,10 @@ export function FeuxArtifice({ dureeMs }: { dureeMs: number }) {
         contexte.arc(e.x, e.y, 2.1 * echelle, 0, Math.PI * 2);
         contexte.fill();
       }
-      if (ecoule < dureeMs) image = requestAnimationFrame(peindre);
+      // Les effets jouent à l'arrivée, PUIS S'ARRÊTENT : le ciel se vide,
+      // la carte reste.
+      if (ecoule < dureeMs || etincelles.length > 0) image = requestAnimationFrame(peindre);
+      else contexte.clearRect(0, 0, canvas.width, canvas.height);
     };
     image = requestAnimationFrame(peindre);
     window.addEventListener("resize", ajuster);
@@ -272,4 +278,18 @@ export function useSonCelebration(sonId: string | undefined, sonActif: boolean, 
     void audio.play().catch(() => undefined);
     return () => audio.pause();
   }, [cle, sonId, sonActif]);
+}
+
+/** « 1 / 3 » : la place de cette célébration dans la série qui attend (décision de Louis du 08/12/2026). */
+export function RangFile({ position, className }: { position: { rang: number; total: number } | null; className?: string }) {
+  if (!position) return null;
+  return (
+    <span
+      data-rang-celebration={`${position.rang}/${position.total}`}
+      aria-label={`Célébration ${position.rang} sur ${position.total}`}
+      className={cn("rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums", className)}
+    >
+      {position.rang} / {position.total}
+    </span>
+  );
 }

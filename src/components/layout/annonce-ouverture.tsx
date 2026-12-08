@@ -6,7 +6,7 @@
  * =============================================================================
  *  Lot 9b, refaite aux corrections terrain V1 (maquette validée par Louis le
  *  26/11/2026), puis au lot K (décision du 08/12/2026) : LE SOMMET des
- *  célébrations, au-dessus du R+. Plein écran, huit secondes : pluie de
+ *  célébrations, au-dessus du R+. Plein écran : pluie de
  *  billets dense, pluie d'or, confettis dorés, feux d'artifice derrière la
  *  carte, double tremblement, « NOUVEAU CLIENT ! » en très grand, le nom du
  *  compte qui s'écrit lettre par lettre, le BM, le consultant, la date de
@@ -23,24 +23,23 @@
  *  2. ELLE NE VOLE PAS LE FOCUS. Aucun `autoFocus`, aucun piège de
  *     tabulation. `aria-live="polite"` la fait lire à la fin de ce que le
  *     lecteur d'écran annonce, pas en travers.
- *  3. ELLE SE FERME D'UN CLIC, n'importe où sur le voile, ou par Échap — et
- *     d'elle-même au bout de quelques secondes.
+ *  3. ELLE SE FERME D'UN CLIC, n'importe où sur le voile, ou par Échap — ET
+ *     SEULEMENT AINSI (décision de Louis du 08/12/2026) : un BM qui avait la
+ *     tête tournée la voit en revenant. Les effets jouent puis s'arrêtent.
  *  4. ELLE RESPECTE « RÉDUIRE LES ANIMATIONS » (système ou « Mon profil ») :
- *     ni pluie, ni confettis, ni feux, ni tremblement, ni barre qui s'écoule
- *     (`globals.css`) — la carte reste.
+ *     ni pluie, ni confettis, ni feux, ni tremblement (`globals.css`) — la
+ *     carte reste.
  *
  *  DEUX ARRIVÉES, UNE SEULE ANNONCE. Les autres écrans la reçoivent par le
  *  flux en direct (`FluxAnnonces`, qui la relaie en événement de fenêtre) ;
  *  l'AUTEUR du D+ la reçoit de son propre panneau (`EVENEMENT_ANNONCE_LOCALE`),
  *  sans dépendre du flux. Une annonce déjà montrée ne revient pas.
  *
- *  LE DÉLAI D'EFFACEMENT EST UNE HEURE DE FIN (`useFileCelebrations`), pas un
- *  `setInterval` : il ne se répète pas, ne réveille aucun traitement et
- *  n'écrit rien (règles 16 et 20).
+ *  LA FILE (l'ordre d'arrivée, le « 1 / 3 », l'attente d'un onglet caché)
+ *  est dans `Celebrations` : ce fichier ne fait qu'afficher.
  * =============================================================================
  */
 
-import { useEffect } from "react";
 import Link from "next/link";
 import { PartyPopper, X } from "lucide-react";
 import { MediaAnimation } from "@/components/layout/media-animation";
@@ -51,51 +50,31 @@ import {
   LettreParLettre,
   PiecesOr,
   PluieBillets,
-  saisieEnCours,
-  useSonCelebration,
+  RangFile,
 } from "@/components/layout/decor-marche";
-import { useFileCelebrations } from "@/components/layout/use-file-celebrations";
 import { adresseAnimation, DUREE_OUVERTURE_MS, type AnimationActive } from "@/lib/animations";
-import { EVENEMENT_ANNONCE_LOCALE, estUneAnnonce, type AnnonceOuverture as Annonce } from "@/lib/annonce-ouverture";
+import type { AnnonceOuverture as Annonce } from "@/lib/annonce-ouverture";
 import { formaterDate } from "@/lib/utils";
 
-type Affichee = Annonce & { enBandeau: boolean };
+type Position = { rang: number; total: number } | null;
 
-const echapFerme = (annonce: Affichee) => !annonce.enBandeau;
-
-export function AnnonceOuverture({
-  actif,
+export function CarteOuverture({
+  annonce,
+  enBandeau,
+  fermer,
   animation,
-  sonId,
-  sonActif = false,
+  position,
 }: {
-  actif: boolean;
+  annonce: Annonce;
+  enBandeau: boolean;
+  fermer: () => void;
   animation?: AnimationActive;
-  sonId?: string;
-  sonActif?: boolean;
+  position: Position;
 }) {
-  // Une annonce à la fois ; les suivantes attendent leur tour.
-  const { tete, recevoir, fermer } = useFileCelebrations<Affichee>({ echapFerme });
-
-  // L'annonce remise par le panneau du D+, ou relayée du flux par `FluxAnnonces`.
-  useEffect(() => {
-    if (!actif) return;
-    const ecouter = (evenement: Event) => {
-      const recue = (evenement as CustomEvent<unknown>).detail;
-      if (!estUneAnnonce(recue)) return;
-      recevoir(recue.id, { ...recue, enBandeau: saisieEnCours() }, DUREE_OUVERTURE_MS);
-    };
-    window.addEventListener(EVENEMENT_ANNONCE_LOCALE, ecouter);
-    return () => window.removeEventListener(EVENEMENT_ANNONCE_LOCALE, ecouter);
-  }, [actif, recevoir]);
-
-  useSonCelebration(sonId, sonActif, tete?.id ?? null);
-
-  if (!tete) return null;
-  return tete.contenu.enBandeau ? (
-    <Bandeau key={tete.id} annonce={tete.contenu} fermer={fermer} />
+  return enBandeau ? (
+    <Bandeau annonce={annonce} fermer={fermer} position={position} />
   ) : (
-    <PleinEcran key={tete.id} annonce={tete.contenu} fermer={fermer} animation={animation} />
+    <PleinEcran annonce={annonce} fermer={fermer} animation={animation} position={position} />
   );
 }
 
@@ -120,11 +99,13 @@ function PleinEcran({
   annonce,
   fermer,
   animation,
+  position,
 }: {
   annonce: Annonce;
   fermer: () => void;
   /** Lot G : l'image, le GIF ou la vidéo choisis dans Administration › Animations. */
   animation?: AnimationActive;
+  position: Position;
 }) {
   const dureeS = DUREE_OUVERTURE_MS / 1000;
   return (
@@ -146,6 +127,7 @@ function PleinEcran({
           role="status"
           className="annonce-carte relative w-full max-w-2xl overflow-hidden rounded-3xl border-2 border-or/70 bg-nuit-carte/95 px-8 py-9 text-center shadow-2xl"
         >
+          <RangFile position={position} className="absolute top-3 left-3 border border-or/40 text-or" />
           <button
             type="button"
             onClick={fermer}
@@ -186,11 +168,6 @@ function PleinEcran({
             </p>
           ) : null}
           <p className="mt-4 text-xs text-sur-nuit-doux">Un clic ou Échap pour fermer</p>
-          <span
-            aria-hidden
-            className="annonce-duree absolute bottom-0 left-0 h-1.5 bg-or"
-            style={{ animationDuration: `${DUREE_OUVERTURE_MS}ms` }}
-          />
         </div>
       </div>
     </div>
@@ -198,7 +175,7 @@ function PleinEcran({
 }
 
 /** Pendant une saisie : un bandeau doré en haut, qui ne recouvre pas ce qu'on remplit. */
-function Bandeau({ annonce, fermer }: { annonce: Annonce; fermer: () => void }) {
+function Bandeau({ annonce, fermer, position }: { annonce: Annonce; fermer: () => void; position: Position }) {
   const qui = annonce.porteur ?? annonce.parQui;
   return (
     <div aria-live="polite" className="pointer-events-none fixed inset-x-0 top-4 z-[100] flex justify-center px-4">
@@ -220,6 +197,7 @@ function Bandeau({ annonce, fermer }: { annonce: Annonce; fermer: () => void }) 
             {annonce.comptesOuvertsAnnee !== null ? ` · comptes ouverts cette année : ${annonce.comptesOuvertsAnnee}` : ""}
           </span>
         </p>
+        <RangFile position={position} className="shrink-0 border border-nuit/30" />
         <button type="button" onClick={fermer} aria-label="Fermer l'annonce" className="shrink-0 rounded p-1">
           <X className="size-4" />
         </button>

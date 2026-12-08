@@ -1,62 +1,140 @@
 /**
- * Lot K — la carte qui restait ouverte. Une célébration se ferme SEULE à son
- * échéance, posée UNE fois quand elle s'affiche : ni la même annonce reçue une
- * seconde fois (réponse de l'action PUIS flux), ni un nouveau rendu ne la
- * repoussent. Et un délai suspendu (onglet en arrière-plan, portable en
- * veille) est rattrapé au retour.
+ * Les célébrations restent jusqu'au clic et passent une par une (décision de
+ * Louis du 08/12/2026). Chaque règle est éprouvée dans les deux sens : ce qui
+ * doit arriver arrive, ce qui ne doit pas arriver n'arrive pas.
  */
 
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { echeance, fermer, fileVide, recevoir } from "@/lib/file-celebrations";
+import {
+  curseurDuFlux,
+  fermer,
+  fileVide,
+  lireCurseurDuFlux,
+  MARGE_RATTRAPAGE_MS,
+  position,
+  recevoir,
+  teteAAfficher,
+} from "@/lib/file-celebrations";
 
-const T0 = 1_000_000;
+const trois = () => recevoir(recevoir(recevoir(fileVide<string>(), "a", "R+"), "b", "D+"), "c", "RT");
 
-describe("l'échéance d'une célébration", () => {
-  it("se ferme seule à la fin de sa durée, pas avant", () => {
-    const etat = recevoir(fileVide<string>(), "a", "R+", 5000, T0);
-    expect(etat.file[0].finLe).toBe(T0 + 5000);
-    expect(echeance(etat, T0 + 4999).file).toHaveLength(1);
-    expect(echeance(etat, T0 + 5000).file).toHaveLength(0);
+describe("une célébration reste jusqu'au clic", () => {
+  it("rien d'autre qu'un clic ne la retire : recevoir d'autres ne touche pas la tête", () => {
+    let etat = recevoir(fileVide<string>(), "a", "R+");
+    for (let i = 0; i < 50; i += 1) etat = recevoir(etat, `x${i}`, "autre");
+    expect(etat.file[0]?.id).toBe("a");
   });
 
-  it("la même annonce reçue une seconde fois ne repousse PAS l'échéance (la cause de la carte restée ouverte)", () => {
-    const premiere = recevoir(fileVide<string>(), "a", "R+", 5000, T0);
-    const seconde = recevoir(premiere, "a", "R+", 5000, T0 + 3000);
-    expect(seconde).toBe(premiere);
-    expect(echeance(seconde, T0 + 5000).file).toHaveLength(0);
+  it("le clic la retire, et la suivante paraît aussitôt", () => {
+    const apres = fermer(trois());
+    expect(apres.file[0]?.id).toBe("b");
+    expect(fermer(fermer(apres)).file).toHaveLength(0);
   });
 
-  it("dans l'autre sens : une annonce DIFFÉRENTE attend son tour et compte son propre temps", () => {
-    let etat = recevoir(fileVide<string>(), "a", "R+", 5000, T0);
-    etat = recevoir(etat, "b", "ouverture", 8000, T0 + 1000);
-    expect(etat.file.map((a) => a.finLe)).toEqual([T0 + 5000, null]);
-    etat = echeance(etat, T0 + 5000);
-    expect(etat.file.map((a) => [a.id, a.finLe])).toEqual([["b", T0 + 13000]]);
+  it("un clic sur la croix qui remonte au voile ne ferme qu'UNE célébration", () => {
+    const apres = fermer(fermer(trois(), "a"), "a");
+    expect(apres.file.map((e) => e.id)).toEqual(["b", "c"]);
+    expect(position(apres)).toEqual({ rang: 2, total: 3 });
   });
 
-  it("rattrape un délai suspendu : au retour, tout ce qui est échu se ferme d'un coup", () => {
-    let etat = recevoir(fileVide<string>(), "a", "R+", 5000, T0);
-    etat = recevoir(etat, "b", "R+", 5000, T0);
-    // La seconde démarre au moment du rattrapage : on la voit en entier.
-    etat = echeance(etat, T0 + 60_000);
-    expect(etat.file.map((a) => [a.id, a.finLe])).toEqual([["b", T0 + 65_000]]);
-  });
-
-  it("un clic ferme ; la fermée ne revient pas si elle est reçue de nouveau", () => {
-    let etat = recevoir(fileVide<string>(), "a", "R+", 5000, T0);
-    etat = fermer(etat, T0 + 10);
-    expect(etat.file).toHaveLength(0);
-    expect(recevoir(etat, "a", "R+", 5000, T0 + 20).file).toHaveLength(0);
+  it("l'état ne porte plus aucune heure de fin", () => {
+    const etat = trois();
+    expect(Object.keys(etat.file[0] ?? {}).sort()).toEqual(["contenu", "id"]);
   });
 });
 
-describe("les trois célébrations passent par la même file", () => {
-  it("chaque composant utilise le crochet commun, aucun ne pose son propre délai", () => {
-    for (const fichier of ["celebration-geste.tsx", "annonce-rplus.tsx", "annonce-ouverture.tsx"]) {
+describe("la file : dans l'ordre d'arrivée, « 1 / 3 »", () => {
+  it("garde l'ordre d'arrivée", () => {
+    expect(trois().file.map((e) => e.id)).toEqual(["a", "b", "c"]);
+  });
+
+  it("compte 1 / 3, puis 2 / 3, puis 3 / 3, et repart à zéro", () => {
+    let etat = trois();
+    expect(position(etat)).toEqual({ rang: 1, total: 3 });
+    etat = fermer(etat);
+    expect(position(etat)).toEqual({ rang: 2, total: 3 });
+    etat = fermer(etat);
+    expect(position(etat)).toEqual({ rang: 3, total: 3 });
+    etat = fermer(etat);
+    expect(position(etat)).toBeNull();
+    etat = recevoir(etat, "d", "R+");
+    expect(position(etat)).toBeNull();
+    expect(etat.fermeesDansLaSerie).toBe(0);
+  });
+
+  it("une arrivée pendant la série allonge le total", () => {
+    const etat = recevoir(fermer(trois()), "d", "R+");
+    expect(position(etat)).toEqual({ rang: 2, total: 4 });
+  });
+
+  it("une célébration seule n'affiche pas de « 1 / 1 »", () => {
+    expect(position(recevoir(fileVide<string>(), "a", "R+"))).toBeNull();
+  });
+
+  it("la même annonce reçue deux fois (réponse du geste PUIS flux) ne passe qu'une fois", () => {
+    const une = recevoir(fileVide<string>(), "a", "R+");
+    expect(recevoir(une, "a", "R+")).toBe(une);
+    // … même après avoir été fermée.
+    expect(recevoir(fermer(une), "a", "R+").file).toHaveLength(0);
+  });
+});
+
+describe("onglet caché : la file attend", () => {
+  it("rien ne s'affiche tant que la page est cachée", () => {
+    expect(teteAAfficher(trois(), false, null)).toBeNull();
+  });
+
+  it("au retour, la tête s'affiche", () => {
+    expect(teteAAfficher(trois(), true, null)?.id).toBe("a");
+  });
+
+  it("une carte déjà montrée reste quand l'onglet se cache", () => {
+    expect(teteAAfficher(trois(), false, "a")?.id).toBe("a");
+    expect(teteAAfficher(fermer(trois()), false, "a")).toBeNull();
+  });
+});
+
+describe("le curseur du flux (veille, coupure)", () => {
+  const maintenant = new Date("2026-12-08T10:00:00Z");
+
+  it("rejoue depuis l'instant du repère, marge déduite", () => {
+    const instant = new Date("2026-12-08T09:00:00Z");
+    expect(lireCurseurDuFlux(curseurDuFlux(instant), maintenant)?.getTime()).toBe(
+      instant.getTime() - MARGE_RATTRAPAGE_MS,
+    );
+  });
+
+  it("refuse un repère d'une autre forme, vide ou dans le futur", () => {
+    expect(lireCurseurDuFlux(null, maintenant)).toBeNull();
+    expect(lireCurseurDuFlux("ckxyz123", maintenant)).toBeNull();
+    expect(lireCurseurDuFlux("t:abc", maintenant)).toBeNull();
+    expect(lireCurseurDuFlux("t:-5", maintenant)).toBeNull();
+    expect(lireCurseurDuFlux(curseurDuFlux(new Date("2026-12-09T00:00:00Z")), maintenant)).toBeNull();
+  });
+});
+
+describe("les trois cartes passent par la même file, sans minuteur ni barre", () => {
+  const fichiers = ["celebrations.tsx", "celebration-geste.tsx", "annonce-rplus.tsx", "annonce-ouverture.tsx"];
+
+  it("aucune ne se ferme d'elle-même", () => {
+    for (const fichier of fichiers) {
       const code = readFileSync(`src/components/layout/${fichier}`, "utf8");
-      expect(code, fichier).toContain("useFileCelebrations");
       expect(code, fichier).not.toContain("setTimeout");
+      expect(code, fichier).not.toContain("annonce-duree");
+    }
+    expect(readFileSync("src/app/globals.css", "utf8")).not.toContain("annonce-duree");
+  });
+
+  it("le gabarit monte la file commune, plus les trois composants séparés", () => {
+    const gabarit = readFileSync("src/app/layout.tsx", "utf8");
+    expect(gabarit).toContain("<Celebrations");
+    expect(gabarit).not.toMatch(/<AnnonceOuverture|<AnnonceRPlus|<CelebrationGeste/);
+  });
+
+  it("les cartes affichent le rang dans la série", () => {
+    for (const fichier of ["celebration-geste.tsx", "annonce-rplus.tsx", "annonce-ouverture.tsx"]) {
+      expect(readFileSync(`src/components/layout/${fichier}`, "utf8"), fichier).toContain("<RangFile");
     }
   });
 });

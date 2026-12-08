@@ -3814,6 +3814,65 @@ async function lesCelebrations(utilisateurs: Personne[]) {
   verifier("un son inconnu est introuvable", inconnu.statut === 404, `Statut ${inconnu.statut}.`);
 }
 
+/** Lit le flux des annonces jusqu'à son événement « curseur » (ou cinq secondes), puis le ferme. */
+async function lireLeFluxDesAnnonces(personne: Personne, dernierVu?: string): Promise<{ statut: number; texte: string }> {
+  const arret = new AbortController();
+  const delai = setTimeout(() => arret.abort(), 5000);
+  let texte = "";
+  let statut = 0;
+  try {
+    const reponse = await fetch(`${BASE}/api/annonces`, {
+      headers: { ...enTetesDe(personne, "mistral"), ...(dernierVu ? { "last-event-id": dernierVu } : {}) },
+      signal: arret.signal,
+    });
+    statut = reponse.status;
+    const lecteur = reponse.body?.getReader();
+    const decodeur = new TextDecoder();
+    while (lecteur && !texte.includes("event: curseur")) {
+      const { value, done } = await lecteur.read();
+      if (done) break;
+      texte += decodeur.decode(value, { stream: true });
+    }
+  } catch {
+    // Fermé par le délai : on garde ce qui a été lu.
+  } finally {
+    clearTimeout(delai);
+    arret.abort();
+  }
+  return { statut, texte };
+}
+
+async function lesCelebrationsJusquAuClic(utilisateurs: Personne[]) {
+  titre("51. Célébrations jusqu'au clic : le flux pose un curseur « t: » et rejoue le R+ manqué pendant une veille");
+  const fondateur = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  if (!fondateur) return verifier("un COSMIC FOUNDER existe dans le jeu de démonstration", false);
+
+  const neuf = await lireLeFluxDesAnnonces(fondateur);
+  const curseur = neuf.texte.match(/id: (t:\d+)\nevent: curseur/)?.[1];
+  verifier("le flux s'ouvre et pose un curseur « t: » à la connexion", neuf.statut === 200 && Boolean(curseur), neuf.texte.slice(0, 200));
+  verifier("sans repère, rien n'est rejoué (le direct commence à la connexion)", !neuf.texte.includes("event: rplus") && !neuf.texte.includes("event: ouverture"));
+
+  const dernier = await db.positionnement.findFirst({
+    where: { etape: "R_PLUS", archiveLe: null, supprimeLe: null, etapeLe: { not: null } },
+    orderBy: [{ etapeLe: "desc" }, { id: "desc" }],
+    select: { id: true, etapeLe: true },
+  });
+  if (!dernier?.etapeLe) return verifier("le jeu de démonstration a au moins un R+", false);
+  const instant = dernier.etapeLe.getTime();
+
+  const avant = await lireLeFluxDesAnnonces(fondateur, `t:${instant - 1}`);
+  const posRPlus = avant.texte.indexOf(`"positionnementId":"${dernier.id}"`);
+  verifier(
+    "un curseur d'avant le dernier R+ le rejoue, avant le nouveau curseur",
+    posRPlus >= 0 && posRPlus < avant.texte.indexOf("event: curseur"),
+    avant.texte.slice(0, 300),
+  );
+  if (instant + 20_000 <= Date.now()) {
+    const apres = await lireLeFluxDesAnnonces(fondateur, `t:${instant + 20_000}`);
+    verifier("un curseur d'après ne le rejoue pas", apres.statut === 200 && !apres.texte.includes(`"positionnementId":"${dernier.id}"`), apres.texte.slice(0, 300));
+  }
+}
+
 async function laSuppressionDefinitive(utilisateurs: Personne[]) {
   titre("49. Suppression définitive : le bouton, les blocages, « Voir les archivés », puis plus rien (lot J)");
   const fondateur = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
@@ -4046,6 +4105,7 @@ async function main() {
     await lesAlertesMenentALAction(utilisateurs);
     await laFicheBesoinLisible(utilisateurs);
     await lesCelebrations(utilisateurs);
+    await lesCelebrationsJusquAuClic(utilisateurs);
     await laSuppressionDefinitive(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);

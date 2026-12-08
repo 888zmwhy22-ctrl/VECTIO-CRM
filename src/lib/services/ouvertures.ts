@@ -199,6 +199,24 @@ export async function ouverturesDepuis(id: string | null, contexte: Contexte, ma
 }
 
 /**
+ * Ce qui a été ouvert DEPUIS un instant — le rattrapage d'un écran sorti de
+ * veille, d'après le repère « t:… » du flux (`lireCurseurDuFlux`). Même
+ * filtre de destinataires que le direct ; les plus récentes si elles sont
+ * plus nombreuses que `maximum`, rendues dans l'ordre où elles sont arrivées.
+ */
+export async function ouverturesDepuisLe(instant: Date, contexte: Contexte, maximum = 20) {
+  const recues = clauseOuverturesRecues(contexte, await annoncerAuGroupe());
+  const lignes = await db.ouvertureDeCompte.findMany({
+    where: { AND: [recues, { ouvertLe: { gt: instant } }] },
+    orderBy: [{ ouvertLe: "desc" }, { id: "desc" }],
+    take: maximum,
+    select: CHAMPS,
+  });
+  const perimetre = await perimetreDe(contexte);
+  return Promise.all(lignes.reverse().map((ligne) => avecCompteur(presenter(ligne, perimetre), ligne.compte.entite)));
+}
+
+/**
  * L'historique des ouvertures, du plus récent au plus ancien.
  *
  * Le même filtre que l'annonce : on ne retrouve dans l'historique que les
