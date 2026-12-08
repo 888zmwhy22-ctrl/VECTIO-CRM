@@ -35,6 +35,8 @@
  * =============================================================================
  */
 
+import { MediaAnimation } from "@/components/layout/media-animation";
+import { adresseAnimation, type AnimationActive } from "@/lib/animations";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { PartyPopper, X } from "lucide-react";
@@ -69,7 +71,7 @@ function saisieEnCours(): boolean {
   return !["button", "submit", "reset", "checkbox", "radio", "file", "hidden"].includes(actif.type);
 }
 
-export function AnnonceOuverture({ actif }: { actif: boolean }) {
+export function AnnonceOuverture({ actif, animation }: { actif: boolean; animation?: AnimationActive }) {
   // Une annonce à la fois ; les suivantes attendent leur tour.
   const [file, setFile] = useState<Affichee[]>([]);
   const vues = useRef(new Set<string>());
@@ -128,7 +130,7 @@ export function AnnonceOuverture({ actif }: { actif: boolean }) {
   return courante.enBandeau ? (
     <Bandeau key={courante.id} annonce={courante} fermer={fermer} />
   ) : (
-    <PleinEcran key={courante.id} annonce={courante} fermer={fermer} />
+    <PleinEcran key={courante.id} annonce={courante} fermer={fermer} animation={animation} />
   );
 }
 
@@ -149,7 +151,16 @@ function Details({ annonce }: { annonce: Annonce }) {
   );
 }
 
-function PleinEcran({ annonce, fermer }: { annonce: Annonce; fermer: () => void }) {
+function PleinEcran({
+  annonce,
+  fermer,
+  animation,
+}: {
+  annonce: Annonce;
+  fermer: () => void;
+  /** Lot G : l'image, le GIF ou la vidéo choisis dans Administration › Animations. */
+  animation?: AnimationActive;
+}) {
   return (
     // LE VOILE ENTIER FERME : « fermable d'un clic », n'importe où. Le lien
     // vers le compte, lui, s'ouvre sans être pris pour une simple fermeture.
@@ -180,9 +191,17 @@ function PleinEcran({ annonce, fermer }: { annonce: Annonce; fermer: () => void 
         >
           <X className="size-4" />
         </button>
-        <span className="mx-auto flex size-14 items-center justify-center rounded-full bg-marque-doux text-marque-texte">
-          <PartyPopper className="size-7" />
-        </span>
+        {animation ? (
+          <MediaAnimation
+            src={adresseAnimation(animation.id)}
+            typeMime={animation.typeMime}
+            className="mx-auto max-h-64 w-full rounded-xl object-contain"
+          />
+        ) : (
+          <span className="mx-auto flex size-14 items-center justify-center rounded-full bg-marque-doux text-marque-texte">
+            <PartyPopper className="size-7" />
+          </span>
+        )}
         <p className="mt-3 text-sm font-semibold text-succes">Nouveau client !</p>
         <Link
           href={`/comptes/${annonce.compteId}`}

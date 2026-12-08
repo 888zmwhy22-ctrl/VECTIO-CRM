@@ -15,6 +15,7 @@
  * =============================================================================
  */
 
+import { celebrer } from "@/lib/animations";
 import { EVENEMENT_ANNONCE_LOCALE } from "@/lib/annonce-ouverture";
 import { PropositionPropal } from "@/components/recrutement/proposition-propal";
 import { useCallback, useEffect, useRef, useState, useTransition, type ReactNode } from "react";
@@ -164,6 +165,11 @@ export function PanneauDemarrage({
       // suite, sans attendre le flux en direct (corrections terrain V1).
       if (resultat.annonce) {
         window.dispatchEvent(new CustomEvent(EVENEMENT_ANNONCE_LOCALE, { detail: resultat.annonce }));
+      } else {
+        // Lot G : un D+ chez un client déjà ouvert a sa propre animation, à
+        // l'auteur seulement. Quand le D+ ouvre le compte, c'est l'annonce
+        // d'ouverture qui se montre, et pas les deux.
+        celebrer({ evenement: "D_PLUS", titre: "D+ !", detail: etat ? `${etat.candidat} chez ${etat.compte}` : null });
       }
       router.refresh();
       if (surReussite) surReussite();

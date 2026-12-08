@@ -18,6 +18,7 @@
  * =============================================================================
  */
 
+import { celebrer } from "@/lib/animations";
 import { useFonctionActive } from "@/components/fonctions/fonctions-actives";
 import Link from "next/link";
 import { useEffect, useState, useTransition } from "react";
@@ -465,6 +466,10 @@ function CartePositionnement({
       setManques([]);
       setEtapeVisee("");
       setSaisie(null);
+      // Lot G : l'animation du R+, à l'auteur seulement (rien si aucune n'est réglée).
+      if (etape === "R_PLUS") {
+        celebrer({ evenement: "R_PLUS", titre: "R+ !", detail: nomComplet(positionnement.candidat.prenom, positionnement.candidat.nom) });
+      }
       router.refresh();
     });
   }

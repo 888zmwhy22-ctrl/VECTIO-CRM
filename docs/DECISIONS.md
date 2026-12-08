@@ -384,6 +384,36 @@ Claude (`claudeReunionsActif`) et à `MENU_COURT` pour ses liens.
 - le reste de Claude (dossier, profils, actualités) et `Calendars.Read`
   (rendez-vous passés) ne dépendaient pas de l'analyse.
 
+### Lot G — Animations (08/12/2026)
+
+Administration › Animations : une image, un GIF ou une courte vidéo par
+événement (R+, D+, ouverture de compte). Choix faits sans attendre Louis :
+
+- **Qui dépose** : permission `GERER_ANIMATIONS`, les deux Founders
+  (migration `20261231110000_animations`).
+- **Où** : en base (table `animations`), pas dans SharePoint ni le stockage
+  des documents — c'est un réglage de l'outil, pas une pièce d'une fiche.
+  Contrôle propre (`verifierMediaAnimation`) : 5 Mo, PNG / JPG / GIF / WebP /
+  MP4, signature du contenu, programme déguisé refusé.
+- **Une seule active par événement** : déposer retire la précédente ; un
+  bouton « Retirer » rend l'affichage ordinaire. L'historique reste listé.
+- **Qui la voit** : R+ et D+ seulement à l'AUTEUR du geste (rien n'est
+  diffusé) ; l'ouverture de compte, comme avant, à tous ceux qui reçoivent
+  l'annonce. Un D+ qui ouvre le compte ne montre que l'ouverture.
+- **Sobre / spectaculaire** : R+ = carte dans le coin, 4 s ; D+ = carte au
+  centre sur voile léger, 5 s (dans le coin pendant une saisie) ; ouverture =
+  plein écran, confettis, média, compte, BM, consultant, 6 s. En bandeau
+  (saisie en cours), l'ouverture ne montre pas le média.
+- **Sans média réglé, rien** pour R+ et D+ (pas de carte vide).
+- **Réduire les animations** masque GIF, WebP et vidéo ; une image fixe
+  reste. Vidéo muette, en boucle.
+- **Interrupteur `ANIMATIONS`** : allumé en recette, éteint en production.
+- **Politique de sécurité du navigateur** (`src/proxy.ts`) : `blob:` ajouté à
+  `img-src` et `media-src`, pour l'aperçu avant dépôt — une adresse que la
+  page fabrique depuis un fichier local, jamais un domaine tiers. Sans cela,
+  l'aperçu restait vide (vu à l'écran).
+- Aucune table ni colonne retirée.
+
 ### Lot F — frais de la Moulinette (08/12/2026)
 
 Choix faits sans attendre :

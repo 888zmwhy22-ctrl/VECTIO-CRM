@@ -71,8 +71,12 @@ function politiqueSecurite(nonce: string, enDeveloppement: boolean): string {
     // calculés, et leur interdire casserait l'affichage. Le risque est sans
     // commune mesure avec celui d'un script.
     "style-src 'self' 'unsafe-inline'",
-    // `data:` sert aux images intégrées des avatars et du logo.
-    "img-src 'self' data:",
+    // `data:` sert aux images intégrées des avatars et du logo. `blob:` sert
+    // à l'aperçu d'une animation avant son dépôt (lot G) : une adresse que la
+    // page fabrique elle-même depuis un fichier local, jamais un domaine tiers.
+    "img-src 'self' data: blob:",
+    // Les vidéos d'animation (lot G) : servies par nous, ou aperçues avant dépôt.
+    "media-src 'self' blob:",
     // Les polices sont servies par notre domaine : `next/font` les télécharge
     // au moment du build. Aucun domaine externe à autoriser.
     "font-src 'self'",

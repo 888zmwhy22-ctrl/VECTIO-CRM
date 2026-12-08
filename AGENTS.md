@@ -2689,7 +2689,7 @@ décision, pas paraphraser le *quoi* du code.
 
 65. **L'administration se range, elle ne perd rien** (décision de Louis du
     08/12/2026, maquette : artifact privé « VECTIO CRM — Administration avant
-    / après »). Les 28 tuiles restent dans `TUILES_ADMINISTRATION`, mêmes
+    / après »). Les 29 tuiles (28, plus Animations au lot G) restent dans `TUILES_ADMINISTRATION`, mêmes
     adresses, mêmes conditions — ⌘K et le menu les lisent toujours à plat.
     Chacune porte une `section` (cinq, `SECTIONS_ADMINISTRATION`), et au
     besoin `avancee` (« Réglages avancés », replié) ou `dans` (lien
@@ -2706,9 +2706,9 @@ décision, pas paraphraser le *quoi* du code.
     « Appels à l'IA » ne se propose qu'avec `GERER_UTILISATEURS`, la
     condition de `listerAppelsIa` : proposée à tous, elle menait un Founder
     à « introuvable ».
-    `tests/administration-regroupement.test.ts` fige les 28 adresses et les
+    `tests/administration-regroupement.test.ts` fige les 29 adresses et les
     tuiles de chaque habilitation ; `npm run test:ecrans` (contrôle 46) ouvre
-    chacune des 28 pages pour qui y a droit.
+    chacune des 29 pages pour qui y a droit.
 
 66. **L'onglet « Alertes » rassemble ce qui attend un geste, et ne recalcule
     rien** (lot D, décisions de Louis du 08/12/2026). `lireAlertesDuTableau`
@@ -2757,6 +2757,28 @@ décision, pas paraphraser le *quoi* du code.
     PROPOSE doit passer sa propre validation** : un brouillon (lecture du CV
     ou Claude) est ramené aux limites AVANT l'écran (`ajusterAuxLimites`,
     `LIMITES_DOSSIER`), chaque coupe dite dans « À vérifier ».
+
+69. **Une animation se choisit dans l'administration, se montre à qui a fait
+    le geste, et ne gêne jamais une saisie** (lot G, interrupteur
+    `ANIMATIONS`, décision de Louis du 08/12/2026). Administration ›
+    Animations (`GERER_ANIMATIONS`, les deux Founders) : une image, un GIF ou
+    une courte vidéo MP4 (5 Mo au plus, poids affiché, aperçu avant
+    d'enregistrer) par événement — R+, D+, ouverture de compte
+    (`EVENEMENTS_ANIMATION`). Le média est en base (`animations`), contrôlé
+    par `verifierMediaAnimation` (`src/lib/animations.ts` : taille,
+    extension, signature, programme déguisé) ; en déposer un RETIRE le
+    précédent (`retireLe`), au journal (objet `ANIMATION`), rien ne se
+    supprime. `lireAnimationsActives` (sans contenu) alimente le gabarit ;
+    `/animations/[id]` sert le média à qui est connecté (un retiré, à qui
+    gère seulement).
+    - **R+ ET D+ À L'AUTEUR SEUL** (`celebrer`, `CelebrationGeste`) : R+ sobre
+      dans le coin, D+ au centre sur un voile léger, dans le coin si une
+      saisie est en cours. Un D+ qui ouvre le compte ne montre que l'annonce
+      d'ouverture, qui reçoit le média en plein écran (pas dans le bandeau).
+      Sans média réglé, rien ne s'affiche.
+    - Un clic ou Échap ferme ; aucun focus volé ni rafraîchissement ;
+      « réduire les animations » masque ce qui bouge (`animation-media-anime`) ;
+      une vidéo est muette.
 
 ## Avant de livrer
 

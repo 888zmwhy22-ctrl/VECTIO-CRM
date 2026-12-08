@@ -451,6 +451,18 @@ export const TUILES_ADMINISTRATION: readonly Tuile[] = [
     condition: fonction("AIDE_APPEL", permission("GERER_MODELES_ACCROCHE")),
     ouvreLAdministration: true,
   },
+  // Lot G (décision de Louis du 08/12/2026) : l'animation de chaque événement.
+  {
+    cle: "animations",
+    section: "commercial",
+    // Réglée une fois, puis rarement : dans « Réglages avancés ».
+    avancee: true,
+    libelle: "Animations",
+    description: "L'image, le GIF ou la courte vidéo montrés à un R+, à un D+ et à l'ouverture d'un compte.",
+    href: "/administration/animations",
+    condition: fonction("ANIMATIONS", permission("GERER_ANIMATIONS")),
+    ouvreLAdministration: true,
+  },
   {
     cle: "modeles-documents",
     section: "documents",
@@ -889,6 +901,8 @@ export const ROUTES: Record<string, readonly PointAcces[]> = {
   "/direction/charges": [lien("src/app/direction/page.tsx"), tuile("charges-mensuelles")],
   "/administration/aide-appel": [tuile("aide-appel")],
   "/administration/modeles-documents": [tuile("modeles-documents")],
+  "/administration/animations": [tuile("animations")],
+  "/animations/[id]": [technique("Le média d'une animation, lu par l'annonce d'un R+, d'un D+ ou d'une ouverture.")],
   "/administration/plan-classement": [tuile("plan-classement")],
   "/bibliotheque": [ALLER, lien("src/app/tableau-de-bord/onglets/qualite.tsx")],
   "/bibliotheque/fichier/[id]": [technique("Téléchargement d'un modèle de la bibliothèque, depuis sa page.")],

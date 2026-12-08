@@ -407,6 +407,18 @@ html[data-animations="reduites"] .annonce-duree {
   display: none;
 }
 
+/* Lot G : un média qui BOUGE (GIF, WebP, vidéo) disparaît aussi en version
+   sobre ; une image fixe reste. */
+@media (prefers-reduced-motion: reduce) {
+  .animation-media-anime {
+    display: none;
+  }
+}
+
+html[data-animations="reduites"] .animation-media-anime {
+  display: none;
+}
+
 /* =============================================================================
    Moins d'animation, quand on le demande
    =============================================================================
