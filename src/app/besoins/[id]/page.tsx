@@ -12,6 +12,7 @@ import {
   EnTeteCarte,
   Avatar,
   BoutonLien,
+  ActionPrincipale,
   LigneInfo,
   Vide,
 } from "@/components/ui/primitives";
@@ -146,9 +147,15 @@ export default async function FicheBesoin({
         actions={
           // Une fiche archivée est en lecture seule : aucune action d'écriture.
           besoin.archiveLe ? undefined : (
-            <BoutonLien href={`/besoins/${besoin.id}/modifier`} variante="principal">
-              Modifier
-            </BoutonLien>
+            <>
+              <BoutonLien href={`/besoins/${besoin.id}/modifier`}>Modifier</BoutonLien>
+              {/* BOUTONS QUI SAUTENT AUX YEUX (08/12/2026) : sur un besoin
+                  qu'on staffe encore, le geste attendu est d'y positionner
+                  quelqu'un — la carte des profils qui correspondent. */}
+              {STATUTS_BESOIN_ACTIFS.includes(besoin.statut) && suggestions.succes && suggestions.donnees.total !== null ? (
+                <ActionPrincipale href="#profils">Positionner un candidat</ActionPrincipale>
+              ) : null}
+            </>
           )
         }
       />

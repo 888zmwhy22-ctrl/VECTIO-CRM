@@ -177,6 +177,31 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
   texte de 12 px pour tenir sans défilement dès 1 280 px.
 - Rien à allumer en production.
 
+**Point 5 — Boutons qui sautent aux yeux** (maquettes : artifact privé
+« VECTIO CRM — Boutons qui sautent aux yeux (maquettes avant / après) »)
+
+- Une seule action principale par écran, bleue, plus haute (44 px), en gras,
+  la DERNIÈRE à droite des actions de l'en-tête. « Modifier » n'est plus
+  jamais l'action principale.
+- Fiche candidat : la prochaine étape (« Passer en EC2 », « Faire la Propal »,
+  « Démarrer (D+) ») mène au panneau du processus, qui fait le passage ;
+  recrutement abouti : « Trouver un besoin » ouvre la liste des besoins (le
+  positionnement se fait depuis le besoin).
+- Fiche compte : « Nouveau besoin » chez un client, « Noter un appel » chez un
+  prospect (client = déjà client avant le CRM ou statut client).
+- Fiche contact : « Appeler » compose le numéro (lien `tel:`), et non le Mode
+  appel, qui écarte les clients et les contacts suivis par un collègue et
+  s'ouvrirait vide. Pas de bouton sans numéro ni pour un opposé.
+- Fiche besoin actif : « Positionner un candidat », vers les profils qui
+  correspondent.
+- États vides : premier lot sur les EC d'un candidat (« Enregistrer un EC »)
+  et le numéro manquant du Mode appel (« Compléter la fiche »). Les autres
+  états vides suivront par petits lots (78 au total, 6 avec un bouton avant).
+- Le Mode appel gardait déjà son grand bouton « Enregistrer et contact
+  suivant » : inchangé.
+- Rien à allumer en production : c'est de la présentation, sans
+  interrupteur.
+
 ---
 
 ## 6 · Livré, pas encore vu à l'écran

@@ -74,7 +74,7 @@ export function EnTeteCarte({
 // -----------------------------------------------------------------------------
 
 type VarianteBouton = "principal" | "secondaire" | "fantome" | "danger";
-type TailleBouton = "sm" | "md";
+type TailleBouton = "sm" | "md" | "lg";
 
 const VARIANTES_BOUTON: Record<VarianteBouton, string> = {
   // Le bleu VECTIO plein, réservé à l'action principale d'un écran.
@@ -98,6 +98,11 @@ const VARIANTES_BOUTON: Record<VarianteBouton, string> = {
 const TAILLES_BOUTON: Record<TailleBouton, string> = {
   sm: "h-8 pointer-coarse:h-10 px-3 text-xs gap-1.5",
   md: "h-9 pointer-coarse:h-11 px-4 text-sm gap-2",
+  // L'ACTION PRINCIPALE D'UN ÉCRAN (décision de Louis du 08/12/2026) : une
+  // seule par écran, en bleu plein, en haut à droite, la dernière de sa
+  // rangée — `ActionPrincipale` la pose. Plus haute et en gras pour sauter
+  // aux yeux ; la taille du texte reste celle du jeton (règle 34).
+  lg: "h-11 pointer-coarse:h-12 px-5 text-sm font-bold gap-2",
 };
 
 const BASE_BOUTON =
@@ -147,6 +152,16 @@ export function BoutonLien({
       {...reste}
     />
   );
+}
+
+/**
+ * L'action principale d'un écran (« Boutons qui sautent aux yeux »,
+ * 08/12/2026) : un lien en bleu plein, grand, dont le libellé COMMENCE PAR UN
+ * VERBE. Une seule par écran, posée la DERNIÈRE dans les `actions` de
+ * l'en-tête, pour qu'elle tombe toujours à la même place : en haut à droite.
+ */
+export function ActionPrincipale(props: Omit<ComponentProps<typeof BoutonLien>, "variante" | "taille">) {
+  return <BoutonLien {...props} variante="principal" taille="lg" data-action-principale="" />;
 }
 
 // -----------------------------------------------------------------------------

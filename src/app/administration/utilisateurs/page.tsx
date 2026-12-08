@@ -28,7 +28,7 @@ import { aLaPermission } from "@/lib/services/droits";
 import { fonctionActive } from "@/lib/interrupteurs";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { BarreFiltres } from "@/components/ui/barre-filtres";
-import { BoutonLien, Carte } from "@/components/ui/primitives";
+import { ActionPrincipale, Carte } from "@/components/ui/primitives";
 import {
   CorpsTableau,
   EnTeteTableau,
@@ -138,10 +138,10 @@ export default async function PageUtilisateurs({
         }
         sousTitre={`${nbActifs} actif(s) sur ${tout.length}. L'accès se donne sur invitation : sans fiche active et sans habilitation, la réponse est « Accès non autorisé ».`}
         actions={
-          <BoutonLien href="/administration/utilisateurs/nouveau" variante="principal">
+          <ActionPrincipale href="/administration/utilisateurs/nouveau">
             <UserPlus className="size-4" />
             Nouvel utilisateur
-          </BoutonLien>
+          </ActionPrincipale>
         }
       />
 

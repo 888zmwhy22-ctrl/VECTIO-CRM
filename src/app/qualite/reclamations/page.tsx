@@ -14,7 +14,7 @@ import { notFound } from "next/navigation";
 import { Plus } from "lucide-react";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { ListeReclamations } from "@/components/qualite/liste-reclamations";
-import { BoutonLien, Carte, EnTeteCarte } from "@/components/ui/primitives";
+import { ActionPrincipale, Carte, EnTeteCarte } from "@/components/ui/primitives";
 import { listerReclamations } from "@/lib/services/reclamations";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 
@@ -48,10 +48,10 @@ export default async function PageRegistre({ searchParams }: { searchParams: Pro
         sousTitre="Réclamations des clients et des consultants, non-conformités, écarts d'audit et pistes d'amélioration — avec leurs actions et la vérification de leur efficacité."
         actions={
           peutDeclarer ? (
-            <BoutonLien href="/qualite/reclamations/nouvelle" variante="principal">
+            <ActionPrincipale href="/qualite/reclamations/nouvelle">
               <Plus className="size-4" />
-              Déclarer
-            </BoutonLien>
+              Déclarer une réclamation
+            </ActionPrincipale>
           ) : undefined
         }
       />

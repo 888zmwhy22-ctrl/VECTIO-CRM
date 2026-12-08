@@ -19,7 +19,7 @@ import type { Metadata } from "next";
 import { Globe, Lock, Trophy } from "lucide-react";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { Badge } from "@/components/ui/badge";
-import { BoutonLien, Carte, EtatVide } from "@/components/ui/primitives";
+import { ActionPrincipale, Carte, EtatVide } from "@/components/ui/primitives";
 import { VISIBILITES_CHALLENGE } from "@/lib/referentiels";
 import { dateDeCle } from "@/lib/periodes";
 import { challengeTermine, lireChallengesVisibles } from "@/lib/services/challenges";
@@ -52,9 +52,9 @@ export default async function PageChallenges() {
         sousTitre="Les challenges en cours, puis l'historique des challenges terminés."
         actions={
           peutGerer ? (
-            <BoutonLien href="/challenges/nouveau" variante="principal">
+            <ActionPrincipale href="/challenges/nouveau">
               Créer un challenge
-            </BoutonLien>
+            </ActionPrincipale>
           ) : null
         }
       />

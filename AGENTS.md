@@ -2598,6 +2598,22 @@ décision, pas paraphraser le *quoi* du code.
     - `tests/services/a-completer.test.ts` ; chaque ancien test de blocage
       tourne en « règle éteinte » (`enProduction`, `tests/outils.ts`).
 
+64. **Une action principale par écran, en haut à droite, avec un verbe**
+    (« Boutons qui sautent aux yeux », décision de Louis du 08/12/2026,
+    maquettes : artifact privé « VECTIO CRM — Boutons qui sautent aux
+    yeux »). `ActionPrincipale` (`primitives.tsx`) : bleu plein, taille `lg`,
+    posée la DERNIÈRE dans les `actions` de `EnTetePage`. Le libellé commence
+    par un verbe et dit le geste ATTENDU, jamais « Modifier », qui reste un
+    bouton secondaire : prochaine étape d'un candidat (`#processus`, ou
+    « Trouver un besoin » après le RH+), « Nouveau besoin » chez un client et
+    « Noter un appel » chez un prospect, « Positionner un candidat » sur un
+    besoin actif (`#profils`), « Appeler » sur un contact (son numéro ; ni
+    opposé, ni sans numéro). Les actions d'une fiche se voient, jamais dans un
+    menu « … ». Un état vide dit quoi faire ET offre le bouton
+    (`data-etat-vide-action`). Rien du menu de gauche n'a changé (règle 34).
+    `npm run test:ecrans` (contrôle 45) : au plus une action principale par
+    écran, jamais « Modifier ».
+
 ## Avant de livrer
 
 ```bash
