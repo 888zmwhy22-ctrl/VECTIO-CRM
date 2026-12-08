@@ -100,7 +100,9 @@ export function GrilleObjectifs({ donnees }: { donnees: ObjectifsDeLaPeriode }) 
       <EnTeteCarte
         titre={`Objectifs — ${donnees.libelle}`}
         sousTitre={
-          donnees.periodicite === "MOIS"
+          donnees.periodicite === "SEMAINE"
+            ? "Un nombre entier pour la semaine, indépendant du mois. Sans saisie, la case propose l'objectif du mois ÷ ses semaines, arrondi au-dessus : tapez une autre valeur pour la remplacer. Le mois ne change pas."
+            : donnees.periodicite === "MOIS"
             ? "Un nombre entier par mois. Le trimestre et l'année en sont la somme. Qui a des n-1 porte l'objectif de tout son périmètre et garde le reste : sa part. Une case vidée retire l'objectif ; tout se lit au journal."
             : "La somme des mois de la période. Les objectifs se tapent sur la vue « Mois » ; seul un niveau (ETP en mission) se fixe ici, le même pour chaque mois."
         }
@@ -116,7 +118,7 @@ export function GrilleObjectifs({ donnees }: { donnees: ObjectifsDeLaPeriode }) 
 
       {donnees.close ? (
         <p role="status" className="border-b border-bordure px-5 py-2.5 text-xs text-texte-doux">
-          {donnees.close} Ouvrez le mois en cours ou un mois à venir pour changer un objectif.
+          {donnees.close} Ouvrez la période en cours ou une période à venir pour changer un objectif.
         </p>
       ) : null}
 
@@ -296,6 +298,7 @@ function CaseObjectif({
           className={cn(
             "h-8 w-20 rounded-md border bg-surface-haute px-2 text-right text-sm tabular-nums text-texte outline-none focus:border-marque",
             negative || erreur ? "border-danger" : "border-bordure",
+            objectif?.proposee && valeur === initiale ? "italic text-texte-doux" : null,
           )}
         />
       ) : (
@@ -327,6 +330,13 @@ function CaseObjectif({
         <span className={cn("block text-xs whitespace-nowrap tabular-nums", negative ? "text-danger" : "text-texte-doux")}>
           réparti {lisible(indicateur, objectif.reparti)} · part {lisible(indicateur, objectif.part)}
           {objectif.nonComparables > 0 ? ` (${objectif.nonComparables} non comparable${objectif.nonComparables > 1 ? "s" : ""})` : ""}
+        </span>
+      ) : null}
+
+      {/* Lot C : une semaine sans objectif saisi montre une proposition, modifiable. */}
+      {objectif?.proposee ? (
+        <span className="block text-xs whitespace-nowrap text-texte-faible" data-objectif-propose>
+          proposé : mois ÷ semaines
         </span>
       ) : null}
 

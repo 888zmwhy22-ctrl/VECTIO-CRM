@@ -83,8 +83,12 @@ export type ObjectifDeLaSemaine = {
   cible: number;
   /** Ce que j'ai fait ce mois-ci, jusqu'à aujourd'hui. */
   realise: number;
-  /** Ce que j'ai fait cette semaine (lot 16 : une semaine n'a pas d'objectif). */
+  /** Ce que j'ai fait cette semaine. */
   realiseSemaine: number;
+  /** Lot C : ma part de l'objectif de la semaine ; `null` sans objectif. */
+  cibleSemaine: number | null;
+  /** Vrai si cet objectif de semaine n'est qu'une proposition (mois ÷ semaines). */
+  semaineProposee: boolean;
   /** Vrai si j'ai réparti une partie de mon objectif. */
   reparti: number;
 };
@@ -140,7 +144,7 @@ async function construireMaJournee(contexte: Contexte, moi: string, maintenant: 
   const semaines = [semaine, periodeSuivante(semaine, "SEMAINE")];
   semaines.push(periodeSuivante(semaines[1], "SEMAINE"));
   const finTroisSemaines = bornesPeriode(semaines[2], "SEMAINE").fin;
-  // Lot 16 : les objectifs sont mensuels — ceux du mois en cours.
+  // Lot 16 : les objectifs du mois en cours ; lot C : et ceux de la semaine.
   const mois = clePeriode(maintenant, "MOIS");
   const { debut: debutMois, fin: finMois } = bornesPeriode(mois, "MOIS");
   // Chantier « Simplification », lot S2 (docs/PLAN-SIMPLIFICATION.md).
@@ -209,7 +213,7 @@ async function construireMaJournee(contexte: Contexte, moi: string, maintenant: 
       personneId: moi,
       planifie: true,
     }),
-    lireObjectifsDuMois(moi, mois),
+    lireObjectifsDuMois(moi, mois, semaine),
     lireEvenementsActivite(moiSeul, { debut: lundi, fin: dimanche }),
     lireEvenementsActivite(moiSeul, { debut: debutMois, fin: finMois }),
     // Lot S2 : Ma journée essentielle ne montre plus les D+ de la semaine —
@@ -377,7 +381,7 @@ function urgenceDUnBesoin(
  * fixés. Les personnes ne sont pas cloisonnées (règle 17) : lire l'objectif
  * de ses propres n-1 ne demande rien.
  */
-async function lireObjectifsDuMois(moi: string, mois: string) {
+async function lireObjectifsDuMois(moi: string, mois: string, semaine: string) {
   const n1 = await db.utilisateur.findMany({
     where: { responsableId: moi, actif: true },
     select: { id: true },
@@ -391,8 +395,17 @@ async function lireObjectifsDuMois(moi: string, mois: string) {
     fin: cleJour(bornesPeriode(mois, "MOIS").fin),
     indicateurs: ACTIVITE_DE_LA_SEMAINE,
   });
-  const reparts = repartirObjectifs(objectifs, new Map([[moi, n1.map((personne) => personne.id)]]));
+  const equipe = new Map([[moi, n1.map((personne) => personne.id)]]);
+  const reparts = repartirObjectifs(objectifs, equipe);
   const miens = reparts.filter((objectif) => objectif.utilisateurId === moi);
+  // LOT C : l'objectif de la SEMAINE, saisi ou proposé (mois ÷ semaines).
+  const objectifsSemaine = await lireObjectifsSurPeriode({
+    utilisateurIds: ids,
+    debut: semaine,
+    fin: cleJour(bornesPeriode(semaine, "SEMAINE").fin),
+    indicateurs: ACTIVITE_DE_LA_SEMAINE,
+  });
+  const partsSemaine = repartirObjectifs(objectifsSemaine, equipe).filter((objectif) => objectif.utilisateurId === moi);
   const ordre = (indicateur: string) => {
     const rang = (INDICATEURS_DE_LA_SEMAINE as readonly string[]).indexOf(indicateur);
     return rang === -1 ? 99 : rang;
@@ -410,6 +423,9 @@ async function lireObjectifsDuMois(moi: string, mois: string) {
         prospectsSeulement: objectif.prospectsSeulement,
         cible: objectif.part,
         reparti: objectif.reparti,
+        cibleSemaine: partsSemaine.find((s) => s.indicateur === objectif.indicateur)?.part ?? null,
+        semaineProposee:
+          objectifsSemaine.find((s) => s.utilisateurId === moi && s.indicateur === objectif.indicateur)?.proposee ?? false,
       })),
   };
 }

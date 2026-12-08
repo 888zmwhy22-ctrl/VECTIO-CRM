@@ -1532,6 +1532,8 @@ export const OBJETS_JOURNALISES = [
   { valeur: "OBJECTIF_ANNUEL", libelle: "Objectif annuel", ton: "accent" },
   { valeur: "OBJECTIF_RYTHME", libelle: "Rythme d'objectif", ton: "accent" },
   { valeur: "OBJECTIF_MENSUEL", libelle: "Objectif du mois", ton: "accent" },
+  // Lot C : l'objectif d'une semaine.
+  { valeur: "OBJECTIF_HEBDO", libelle: "Objectif de la semaine", ton: "accent" },
   // Lot 17 : les saisies de l'espace Finance.
   { valeur: "CRA_SAISI", libelle: "CRA saisi", ton: "info" },
   { valeur: "FACTURE_SAISIE", libelle: "Facture saisie", ton: "info" },
@@ -2184,16 +2186,19 @@ export const INDICATEURS_OBJECTIF = [
   { valeur: "RT", libelle: "RT", ton: "premium", unite: "NOMBRE", nature: "FLUX", periodicites: TOUTES_ECHELLES },
   { valeur: "R_PLUS", libelle: "R+", ton: "succes", unite: "NOMBRE", nature: "FLUX", periodicites: TOUTES_ECHELLES },
   { valeur: "D_PLUS", libelle: "D+", ton: "succes", unite: "NOMBRE", nature: "FLUX", periodicites: TOUTES_ECHELLES },
-  { valeur: "CA", libelle: "Chiffre d'affaires", ton: "succes", unite: "CENTIMES", nature: "FLUX", periodicites: ["MOIS", "TRIMESTRE", "ANNEE"] },
+  // Lot C (décision de Louis du 08/12/2026) : PLUS D'OBJECTIF DE CA NI DE
+  // MARGE. Les deux entrées restent — leurs valeurs passées se relisent, au
+  // journal comme dans le variable validé — mais n'ont plus aucune échelle :
+  // elles ne se saisissent ni ne s'affichent plus.
+  { valeur: "CA", libelle: "Chiffre d'affaires", ton: "succes", unite: "CENTIMES", nature: "FLUX", periodicites: [] },
   {
     valeur: "MARGE_REELLE",
     libelle: "Marge réelle du périmètre",
     ton: "succes",
     unite: "CENTIMES",
     nature: "FLUX",
-    // Lot 16 : un objectif se fixe par mois, le trimestre et l'année en sont
-    // la somme — la marge réelle comme les autres.
-    periodicites: ["MOIS", "TRIMESTRE", "ANNEE"],
+    // Lot C : plus d'objectif de marge (voir le CA ci-dessus).
+    periodicites: [],
     aide: "CA facturé moins le coût réel des consultants, intercontrat compris (imputé au porteur de la dernière mission). Arrêtée au dernier mois clos.",
   },
   {

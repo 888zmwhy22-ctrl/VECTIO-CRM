@@ -106,7 +106,7 @@ export async function lireAFaireAdministration(
       libelle: `Charges de ${libelleMois(moisClos)} non confirmées`,
       detail: charges.join(", "),
       bouton: "Saisir",
-      href: "/finance/charges",
+      href: "/direction/charges",
     });
   }
   if (parametres) {

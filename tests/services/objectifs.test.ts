@@ -275,11 +275,11 @@ describe("qui attribue quels objectifs", () => {
 });
 
 describe("la forme d'un objectif (lot 16 : par mois, en entiers)", () => {
-  it("un flux se fixe au mois ; ni à la semaine, ni au trimestre, ni à l'année", async () => {
+  it("un flux se fixe au mois ou à la semaine (lot C) ; ni au trimestre, ni à l'année", async () => {
     const { founder, directeur } = await pyramide();
     const ctx = contexteDUn(founder);
+    attendreReussite(await fixer(ctx, objectif(directeur.id, { periodicite: "SEMAINE", debutPeriode: "2026-11-09" })));
     for (const [periodicite, debutPeriode] of [
-      ["SEMAINE", "2026-11-09"],
       ["TRIMESTRE", "2026-10-01"],
       ["ANNEE", "2026-01-01"],
     ]) {
@@ -288,23 +288,17 @@ describe("la forme d'un objectif (lot 16 : par mois, en entiers)", () => {
     }
   });
 
-  it("refuse une décimale, sauf pour le CA qui se tape en euros entiers et se garde en centimes", async () => {
+  it("refuse une décimale", async () => {
     const { founder, directeur } = await pyramide();
     const ctx = contexteDUn(founder);
     attendreEchec(await fixer(ctx, objectif(directeur.id, { indicateur: "D_PLUS", cible: "0,2" })));
-    attendreEchec(await fixer(ctx, objectif(directeur.id, { indicateur: "CA", cible: "80 000,50" })));
-    attendreReussite(await fixer(ctx, objectif(directeur.id, { indicateur: "CA", cible: "80 000" })));
-    expect(await valeur(directeur.id, "CA", "2026-01-01", "2026-01-31")).toBe(8_000_000);
-    const ligne = await db.objectifMensuel.findFirstOrThrow({ where: { objectif: { utilisateurId: directeur.id } } });
-    expect([ligne.mois, ligne.valeur, ligne.origine]).toEqual([1, BigInt(8_000_000), "SAISIE"]);
   });
 
-  it("la marge réelle se fixe au mois, comme le reste", async () => {
+  it("lot C : plus d'objectif de CA ni de marge (décision de Louis du 08/12/2026)", async () => {
     const { founder, directeur } = await pyramide();
-    attendreReussite(
-      await fixer(contexteDUn(founder), objectif(directeur.id, { indicateur: "MARGE_REELLE", debutPeriode: "2026-10-01", cible: "20000" })),
-    );
-    expect(await valeur(directeur.id, "MARGE_REELLE", "2026-10-01", "2026-12-31")).toBe(2_000_000);
+    const ctx = contexteDUn(founder);
+    attendreEchec(await fixer(ctx, objectif(directeur.id, { indicateur: "CA", cible: "80 000" })));
+    attendreEchec(await fixer(ctx, objectif(directeur.id, { indicateur: "MARGE_REELLE", debutPeriode: "2026-10-01", cible: "20000" })));
   });
 
   it("les ETP sont un niveau entier : fixé au trimestre, chaque mois le porte, l'année lit le dernier", async () => {
@@ -326,10 +320,12 @@ describe("la forme d'un objectif (lot 16 : par mois, en entiers)", () => {
     attendreReussite(await fixer(ctx, objectif(directeur.id, { prospectsSeulement: true })));
   });
 
-  it("une semaine n'a pas d'objectif : sa lecture est vide", async () => {
+  it("lot C : une semaine sans saisie propose le mois ÷ ses semaines ; un morceau de mois n'a rien", async () => {
     const { founder, directeur } = await pyramide();
     attendreReussite(await fixer(contexteDUn(founder), objectif(directeur.id, { debutPeriode: "2026-11-01", cible: "8" })));
-    expect(await valeur(directeur.id, "P_PLUS", "2026-11-09", "2026-11-15")).toBeNull();
+    // Novembre 2026 compte quatre semaines (celle du 30 appartient à décembre, par son jeudi).
+    expect(await valeur(directeur.id, "P_PLUS", "2026-11-09", "2026-11-15")).toBe(2);
+    expect(await valeur(directeur.id, "P_PLUS", "2026-11-10", "2026-11-20")).toBeNull();
     expect(await valeur(directeur.id, "P_PLUS", "2026-11-01", "2026-11-30")).toBe(8);
   });
 });

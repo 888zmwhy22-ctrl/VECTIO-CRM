@@ -72,6 +72,7 @@ import {
   valeurSurMois,
   type Mois,
 } from "@/lib/objectifs-mensuels";
+import { estUneSemaine, moisDeLaSemaine, propositionDeLaSemaine, semainesDuMois } from "@/lib/objectifs-hebdo";
 import {
   ECHELLES_SAISIE_OBJECTIF,
   indicateurAPeriodicite,
@@ -187,7 +188,12 @@ const fractionOuNull = (n: bigint | null, d: bigint | null): Fraction | null =>
  * lu pour les mois sans ligne) et ses lignes mensuelles (lot 16).
  */
 type LigneMensuelle = { id: string; valeur: bigint | null; prospectsSeulement: boolean; fixePar: string | null };
-type ObjectifCharge = ObjectifCalcul<VersionStockee> & { id: string; mensuels: Map<number, LigneMensuelle> };
+type ObjectifCharge = ObjectifCalcul<VersionStockee> & {
+  id: string;
+  mensuels: Map<number, LigneMensuelle>;
+  /** Lot C : les semaines saisies, par lundi « AAAA-MM-JJ ». */
+  hebdomadaires: Map<string, LigneMensuelle>;
+};
 
 /**
  * Les objectifs annuels de ces personnes sur ces années, rangés par
@@ -205,7 +211,9 @@ async function chargerObjectifs(
         include: { fixePar: { select: { prenom: true, nom: true } } },
       },
       mensuels: { include: { fixePar: { select: { prenom: true, nom: true } } } },
+      hebdomadaires: { include: { fixePar: { select: { prenom: true, nom: true } } } },
     },
+    orderBy: { id: "asc" },
   });
   const parCle = new Map<string, ObjectifCharge[]>();
   for (const ligne of lignes) {
@@ -232,6 +240,17 @@ async function chargerObjectifs(
             valeur: mensuel.valeur,
             prospectsSeulement: mensuel.prospectsSeulement,
             fixePar: mensuel.fixePar ? nomComplet(mensuel.fixePar.prenom, mensuel.fixePar.nom) : null,
+          },
+        ]),
+      ),
+      hebdomadaires: new Map(
+        ligne.hebdomadaires.map((semaine) => [
+          semaine.semaine,
+          {
+            id: semaine.id,
+            valeur: semaine.valeur,
+            prospectsSeulement: semaine.prospectsSeulement,
+            fixePar: semaine.fixePar ? nomComplet(semaine.fixePar.prenom, semaine.fixePar.nom) : null,
           },
         ]),
       ),
@@ -280,6 +299,11 @@ export type ObjectifDePeriode = {
   /** Ce qui a été tapé, à quelle échelle — plus renseigné depuis le lot 16 (les mois sont tapés tels quels). */
   saisie: { valeur: number; echelle: string } | null;
   fixePar: string | null;
+  /**
+   * Lot C : une semaine sans objectif saisi PROPOSE l'objectif du mois ÷ ses
+   * semaines, arrondi au-dessus. Vrai : la cible est cette proposition.
+   */
+  proposee?: boolean;
 };
 
 /**
@@ -302,14 +326,18 @@ export async function lireObjectifsSurPeriodes(p: {
 }): Promise<ObjectifDePeriode[][]> {
   if (p.periodes.length === 0) return [];
   const decoupes = p.periodes.map(({ debut, fin }) => moisEntiersDe(debut, fin));
-  if (decoupes.every((mois) => mois === null)) return p.periodes.map(() => []);
+  // Lot C : une SEMAINE (lundi → dimanche) a de nouveau un objectif.
+  const semaines = p.periodes.map(({ debut, fin }) => (estUneSemaine(debut, fin) ? debut : null));
+  if (decoupes.every((mois) => mois === null) && semaines.every((lundi) => lundi === null)) return p.periodes.map(() => []);
   const cal = p.calendrier ?? (await lireCalendrier());
   const premier = p.periodes.reduce((min, periode) => (periode.debut < min ? periode.debut : min), p.periodes[0].debut);
   const dernier = p.periodes.reduce((max, periode) => (periode.fin > max ? periode.fin : max), p.periodes[0].fin);
   const parCle = await chargerObjectifs(p.utilisateurIds, anneesEntre(premier, dernier));
 
-  return decoupes.map((mois) => {
+  return decoupes.map((mois, rang) => {
     const resultat: ObjectifDePeriode[] = [];
+    const lundi = semaines[rang];
+    if (mois === null && lundi !== null) return objectifsDeLaSemaine(parCle, lundi, p.indicateurs, cal);
     if (mois === null) return resultat;
     for (const [cle, objectifs] of parCle) {
       const [utilisateurId, indicateur] = cle.split("|");
@@ -339,6 +367,54 @@ export async function lireObjectifsSurPeriodes(p: {
     }
     return resultat;
   });
+}
+
+/**
+ * LES OBJECTIFS D'UNE SEMAINE (lot C) : la valeur saisie pour cette semaine
+ * — vide = retirée —, sinon la PROPOSITION tirée du mois (`proposee`). Un
+ * flux seulement : un niveau (ETP, qualité) n'a pas d'objectif de semaine.
+ */
+function objectifsDeLaSemaine(
+  parCle: Map<string, ObjectifCharge[]>,
+  lundi: string,
+  indicateurs: readonly string[] | undefined,
+  cal: Calendrier,
+): ObjectifDePeriode[] {
+  const mois = moisDeLaSemaine(lundi);
+  const nombreDeSemaines = semainesDuMois(mois).length;
+  const resultat: ObjectifDePeriode[] = [];
+  for (const [cle, objectifs] of parCle) {
+    const [utilisateurId, indicateur] = cle.split("|");
+    if (indicateurs && !indicateurs.includes(indicateur)) continue;
+    if (!indicateurAPeriodicite(indicateur, "SEMAINE") || natureObjectif(indicateur) === "STOCK") continue;
+    const objectif = objectifs.find((o) => o.annee === mois.annee);
+    if (!objectif) continue;
+    const saisie = objectif.hebdomadaires.get(lundi);
+    if (saisie) {
+      if (saisie.valeur === null) continue;
+      resultat.push({
+        utilisateurId,
+        indicateur,
+        prospectsSeulement: saisie.prospectsSeulement,
+        cible: enFraction(saisie.valeur),
+        saisie: { valeur: Number(saisie.valeur), echelle: "SEMAINE" },
+        fixePar: saisie.fixePar,
+      });
+      continue;
+    }
+    const duMois = objectifDuMois(objectif, indicateur, mois.mois, cal);
+    if (!duMois) continue;
+    resultat.push({
+      utilisateurId,
+      indicateur,
+      prospectsSeulement: duMois.prospectsSeulement,
+      cible: enFraction(propositionDeLaSemaine(duMois.valeur, nombreDeSemaines)),
+      saisie: null,
+      fixePar: duMois.fixePar,
+      proposee: true,
+    });
+  }
+  return resultat;
 }
 
 /** La même lecture, pour une seule période. */
@@ -469,6 +545,22 @@ export async function fixerObjectif(
   // aussi sur un trimestre ou une année : le même niveau pour chacun de ses
   // mois. Une semaine n'a pas d'objectif.
   const nature = natureObjectif(indicateur);
+
+  // LOT C : UNE SEMAINE SE FIXE À PART, en nombre entier, sans toucher au
+  // mois — le mois ne se recalcule jamais à partir de ses semaines.
+  if (periodicite === "SEMAINE") {
+    if (nature === "STOCK") return echec("Un niveau (ETP, qualité) ne se fixe pas à la semaine.");
+    const dimanche = cleJour(bornesPeriode(debutPeriode, "SEMAINE").fin);
+    if (dimanche < cleJour(maintenant)) return echec("Cette semaine est passée : son objectif ne change plus.");
+    const id = await ecrireSemaine(
+      { utilisateurId, lundi: debutPeriode, indicateur, valeur: valeur?.n ?? null, prospectsSeulement },
+      contexte,
+    );
+    if (id === null) return reussite(null);
+    signalerActivite();
+    return reussite({ id });
+  }
+
   const premierMois = moisDuJour(debutPeriode);
   let vises: Mois[];
   if (periodicite === "MOIS") {
@@ -569,6 +661,45 @@ async function ecrireMois(
       }
     }
     return id;
+  });
+}
+
+/**
+ * ÉCRIT L'OBJECTIF D'UNE SEMAINE (lot C), journalisé, dans l'objectif annuel
+ * de l'année du MOIS de la semaine (celui de son jeudi), qui naît s'il
+ * n'existe pas. Une ligne inchangée n'est pas réécrite ; vidée, elle garde sa
+ * place, valeur vide. Rend l'identifiant de la ligne, ou `null`.
+ */
+async function ecrireSemaine(
+  p: { utilisateurId: string; lundi: string; indicateur: string; valeur: bigint | null; prospectsSeulement: boolean },
+  contexte: Contexte,
+): Promise<string | null> {
+  const { annee } = moisDeLaSemaine(p.lundi);
+  const charges = await chargerObjectifs([p.utilisateurId], [annee]);
+  const existant = charges.get(`${p.utilisateurId}|${p.indicateur}`)?.find((o) => o.annee === annee) ?? null;
+  const ligne = existant?.hebdomadaires.get(p.lundi);
+  if (ligne && ligne.valeur === p.valeur && ligne.prospectsSeulement === p.prospectsSeulement) return ligne.id;
+  if (!ligne && p.valeur === null) return null;
+
+  return db.$transaction(async (transaction) => {
+    let objectifId = existant?.id;
+    if (!objectifId) {
+      const cree = await transaction.objectifAnnuel.create({
+        data: { utilisateurId: p.utilisateurId, annee, indicateur: p.indicateur },
+      });
+      await journaliserCreation(transaction, "OBJECTIF_ANNUEL", cree.id, contexte);
+      objectifId = cree.id;
+    }
+    const donnees = { valeur: p.valeur, prospectsSeulement: p.prospectsSeulement, fixeParId: contexte.utilisateurId };
+    if (ligne) {
+      const avant = await transaction.objectifHebdomadaire.findUniqueOrThrow({ where: { id: ligne.id } });
+      const apres = await transaction.objectifHebdomadaire.update({ where: { id: ligne.id }, data: donnees });
+      await journaliserModification(transaction, "OBJECTIF_HEBDO", ligne.id, avant, apres, contexte);
+      return ligne.id;
+    }
+    const creee = await transaction.objectifHebdomadaire.create({ data: { objectifId, semaine: p.lundi, ...donnees } });
+    await journaliserCreation(transaction, "OBJECTIF_HEBDO", creee.id, contexte);
+    return creee.id;
   });
 }
 
@@ -899,16 +1030,24 @@ export async function lireObjectifs(entree: unknown, contexte: Contexte, mainten
   // stock (ETP en mission, niveau qualité) s'y fixe, le même pour chaque mois.
   const annee = Number(debutPeriode.slice(0, 4));
   const moisCourant = moisDuJour(cleJour(maintenant));
+  // LOT C : une semaine a de nouveau son objectif, un flux en nombre entier ;
+  // passée (dimanche avant aujourd'hui), elle ne change plus.
   const close =
     periodicite === "SEMAINE"
-      ? "Une semaine n'a pas d'objectif : ils se fixent par mois."
+      ? finPeriode < cleJour(maintenant)
+        ? "Semaine passée : son objectif ne change plus."
+        : null
       : rangDuMois(moisDuJour(finPeriode)) < rangDuMois(moisCourant)
         ? "Période passée : son objectif ne change plus."
         : null;
   const saisissables =
     close !== null
       ? []
-      : indicateurs.filter((indicateur) => periodicite === "MOIS" || natureObjectif(indicateur) === "STOCK");
+      : indicateurs.filter((indicateur) =>
+          periodicite === "SEMAINE"
+            ? natureObjectif(indicateur) !== "STOCK"
+            : periodicite === "MOIS" || natureObjectif(indicateur) === "STOCK",
+        );
 
   const cal = await lireCalendrier();
   const vide = {
@@ -1024,6 +1163,10 @@ export async function lireObjectifs(entree: unknown, contexte: Contexte, mainten
         aDesN1: (n1Directs.get(objectif.utilisateurId) ?? []).length > 0,
         fixePar: lu.fixePar,
         saisie: lu.saisie,
+        proposee: lu.proposee ?? false,
+        // Une PROPOSITION (lot C) n'est la décision de personne : l'arrondi
+        // au-dessus de chaque n-1 la ferait « dépasser » sans raison.
+        depasse: objectif.depasse && !lu.proposee,
         explication: explicationObjectif({
           indicateur: objectif.indicateur,
           cible: objectif.cible,
@@ -1036,7 +1179,11 @@ export async function lireObjectifs(entree: unknown, contexte: Contexte, mainten
         manquesMarge: manquesDe(realises.get(`${objectif.utilisateurId}:${objectif.indicateur}`)!),
       };
     }),
-    alertes: reparts.filter((objectif) => objectif.depasse),
+    alertes: reparts.filter(
+      (objectif) =>
+        objectif.depasse &&
+        !objectifs.find((o) => o.utilisateurId === objectif.utilisateurId && o.indicateur === objectif.indicateur)?.proposee,
+    ),
   });
 }
 

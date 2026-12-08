@@ -162,6 +162,7 @@ export const REFERENCES_A_UN_UTILISATEUR: readonly Reference[] = [
   { modele: "PosteCharge", colonne: "creeParId", libelle: "poste(s) de charges créé(s)", compter: (id) => db.posteCharge.count({ where: { creeParId: id } }) },
   { modele: "MontantCharge", colonne: "saisiParId", libelle: "montant(s) de charges saisi(s)", compter: (id) => db.montantCharge.count({ where: { saisiParId: id } }) },
   { modele: "ObjectifMensuel", colonne: "fixeParId", libelle: "objectif(s) mensuel(s) fixé(s)", compter: (id) => db.objectifMensuel.count({ where: { fixeParId: id } }) },
+  { modele: "ObjectifHebdomadaire", colonne: "fixeParId", libelle: "objectif(s) de semaine fixé(s)", compter: (id) => db.objectifHebdomadaire.count({ where: { fixeParId: id } }) },
   { modele: "CalendrierAnnee", colonne: "modifieParId", libelle: "réglage(s) du calendrier modifié(s)", compter: (id) => db.calendrierAnnee.count({ where: { modifieParId: id } }) },
   { modele: "ParametresPilotage", colonne: "modifieParId", libelle: "réglage(s) du pilotage modifié(s)", compter: (id) => db.parametresPilotage.count({ where: { modifieParId: id } }) },
   { modele: "ModeleInformationRgpd", colonne: "modifieParId", libelle: "modèle d'email RGPD modifié", compter: (id) => db.modeleInformationRgpd.count({ where: { modifieParId: id } }) },

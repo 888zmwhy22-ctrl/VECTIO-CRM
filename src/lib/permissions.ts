@@ -164,6 +164,12 @@ export const PERMISSIONS = [
     aide: "L'onglet Finance du tableau de bord, l'espace Finance, l'explorateur, le rapprochement, les alertes financières et les exports financiers. Sans cette case, rien de tout cela n'apparaît — ni onglet, ni bouton, ni adresse tapée à la main.",
   },
   {
+    valeur: "VOIR_DIRECTION",
+    domaine: "FINANCE",
+    libelle: "Voir la Direction",
+    aide: "L'écran Direction : CA, marge brute, occupation, EBITDA, EBIT estimés et charges détaillées, avec leurs courbes. Sans cette case, ni entrée de menu, ni adresse tapée à la main, ni API.",
+  },
+  {
     valeur: "SAISIR_FINANCE",
     domaine: "FINANCE",
     libelle: "Saisir CRA, factures et charges",

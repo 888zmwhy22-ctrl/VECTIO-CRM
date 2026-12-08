@@ -35,7 +35,7 @@ import {
   LibellePoste,
   MontantPoste,
   RecopierJusquEnDecembre,
-} from "@/app/finance/charges/charges-client";
+} from "@/app/direction/charges/charges-client";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Charges" };
@@ -70,19 +70,19 @@ export default async function PageCharges({ searchParams }: { searchParams: Prom
       mois: changements.mois ?? mois,
     });
     if (changements.annee ?? vueAnnee) p.set("vue", "annee");
-    return `/finance/charges?${p.toString()}`;
+    return `/direction/charges?${p.toString()}`;
   };
   const pas = vueAnnee ? 12 : 1;
 
   return (
     <>
       <EnTetePage
-        filAriane={[{ libelle: "Finance", href: "/finance" }, { libelle: "Charges" }]}
+        filAriane={[{ libelle: "Direction", href: "/direction" }, { libelle: "Charges" }]}
         titre="Charges"
         sousTitre="Poste par poste et par société : l'exploitation fait l'EBITDA (marge − charges d'exploitation), l'amortissement ne fait que l'EBIT."
         actions={
           <>
-            <BoutonLien href="/finance" taille="sm">
+            <BoutonLien href="/direction" taille="sm">
               Espace Finance
             </BoutonLien>
             {lectureSeule || vueAnnee ? null : <ActionPrincipale href="#ajouter-poste">Ajouter un poste</ActionPrincipale>}
@@ -303,7 +303,7 @@ async function VueAnnee({ entite, nomSociete, annee }: { entite: string; nomSoci
         <EtatVide
           titre="Aucun poste de charges cette année"
           description="Les postes s'ajoutent depuis la vue « Mois »."
-          action={<ActionEtatVide href={`/finance/charges?societe=${encodeURIComponent(entite)}&mois=${annee}-01`}>Ouvrir la vue « Mois »</ActionEtatVide>}
+          action={<ActionEtatVide href={`/direction/charges?societe=${encodeURIComponent(entite)}&mois=${annee}-01`}>Ouvrir la vue « Mois »</ActionEtatVide>}
         />
       ) : (
         <table className="w-full table-fixed text-sm tabular-nums" data-charges-annee="">
@@ -321,7 +321,7 @@ async function VueAnnee({ entite, nomSociete, annee }: { entite: string; nomSoci
               </th>
               {lu.mois.map((m, i) => (
                 <th key={m} scope="col" className={cn("px-2 py-2 text-right font-semibold", lu.proposes[i] ? "italic" : "")}>
-                  <Link href={`/finance/charges?societe=${encodeURIComponent(entite)}&mois=${m}`} className="hover:text-texte hover:underline">
+                  <Link href={`/direction/charges?societe=${encodeURIComponent(entite)}&mois=${m}`} className="hover:text-texte hover:underline">
                     {NOMS_MOIS_COURTS[i]}
                   </Link>
                 </th>

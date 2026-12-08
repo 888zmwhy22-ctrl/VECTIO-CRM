@@ -25,7 +25,7 @@ import { db } from "@/lib/db";
 import { chargesDeLaSociete } from "@/lib/services/charges";
 import { ACTIF } from "@/lib/archivage";
 import { construireEntonnoir, MARCHES_ENTONNOIR, SELECTION_TARIF_BESOIN } from "@/lib/business";
-import { filtreBesoinsParPortee, filtreTachesParPortee, type Portee } from "@/lib/entite";
+import { PORTEE_GROUPE, filtreBesoinsParPortee, filtreTachesParPortee, type Portee } from "@/lib/entite";
 import {
   caFacture,
   calculerMarges,
@@ -88,7 +88,7 @@ import { nomComplet } from "@/lib/utils";
 import { echecIntrouvable, reussite, type Contexte, type ResultatService } from "@/lib/services/contexte";
 import { refusFonctionEteinte } from "@/lib/interrupteurs";
 import { societesPorteusesDe } from "@/lib/services/societes";
-import { peutVoirCouts, refusSansFinance, voitLaFinance } from "@/lib/services/droits";
+import { peutVoirCouts, refusSansDirection, refusSansFinance, voitLaFinance } from "@/lib/services/droits";
 import { perimetreDe } from "@/lib/services/perimetre";
 import {
   decompterActivite,
@@ -1562,9 +1562,26 @@ async function missionsDuPrevu(
   maintenant: Date,
 ) {
   if (!voitLaFinance(contexte)) return null;
+  const missions = await missionsDuPerimetreSurFenetre(filtres, contexte);
+  const coutsCalcules = await coutsCalculesVisibles(
+    missions.filter((mission) => mission.coutJournalier === null).map((mission) => mission.candidatId),
+    contexte,
+    maintenant,
+  );
+  return avecCoutCalcule(missions, coutsCalcules);
+}
+
+/**
+ * Les missions du périmètre (sans accès partagés : règle 32) qui produisent
+ * entre `du` et `au`. Ne décide PAS qui lit : ses deux appelants le font.
+ */
+async function missionsDuPerimetreSurFenetre(
+  filtres: { du: Date; au: Date } & Pick<FiltresPilotage, "portee" | "agenceId" | "proprietaireId">,
+  contexte: Contexte,
+) {
   const perimetreComplet = await perimetreDe(contexte, { partages: false });
   const perimetre = perimetreRestreint(perimetreComplet, filtres.proprietaireId);
-  const missions = await db.mission.findMany({
+  return db.mission.findMany({
     where: {
       ...ACTIF,
       ...filtreBesoinsParPortee(filtres.portee),
@@ -1582,13 +1599,49 @@ async function missionsDuPrevu(
       ],
     },
     select: { ...CHAMPS_MISSION, candidatId: true },
+    orderBy: { id: "asc" },
   });
-  const coutsCalcules = await coutsCalculesVisibles(
-    missions.filter((mission) => mission.coutJournalier === null).map((mission) => mission.candidatId),
+}
+
+// -----------------------------------------------------------------------------
+//  LA FINANCE DE CHACUN (lot C, décision de Louis du 08/12/2026)
+// -----------------------------------------------------------------------------
+//
+//  Ouverte à TOUS : le chiffre d'affaires ESTIMÉ de son périmètre — missions,
+//  TJM vendu, jours ouvrés, HNO facturées —, mois par mois et sur l'année.
+//  AUCUNE marge, AUCUN coût : ils restent à la Direction (Founders). Le calcul
+//  est celui du prévisionnel (`previsionMensuelle`, règle 21) ; on n'en rend
+//  que le CA.
+// -----------------------------------------------------------------------------
+
+export type CaEstime = {
+  annee: number;
+  mois: { mois: number; caCentimes: number }[];
+  caCentimes: number;
+  missions: number;
+  missionsSansFin: number;
+};
+
+export async function lireCaEstime(
+  entree: { annee?: number | null },
+  contexte: Contexte,
+  maintenant = new Date(),
+): Promise<ResultatService<CaEstime>> {
+  if (!contexte.utilisateurId) return echecIntrouvable("Connectez-vous pour voir votre chiffre d'affaires.");
+  const annee = entree.annee && entree.annee >= 2000 && entree.annee <= 2100 ? entree.annee : maintenant.getFullYear();
+  const missions = await missionsDuPerimetreSurFenetre(
+    // Tout son périmètre, toutes ses sociétés : le périmètre borne déjà.
+    { du: new Date(annee, 0, 1), au: new Date(annee, 11, 31, 23, 59, 59, 999), portee: PORTEE_GROUPE },
     contexte,
-    maintenant,
   );
-  return avecCoutCalcule(missions, coutsCalcules);
+  const prevision = previsionMensuelle(missions, annee);
+  return reussite({
+    annee,
+    mois: prevision.mois.map(({ mois, caCentimes }) => ({ mois, caCentimes })),
+    caCentimes: prevision.caCentimes,
+    missions: prevision.missions,
+    missionsSansFin: prevision.missionsSansFin,
+  });
 }
 
 // -----------------------------------------------------------------------------
@@ -2008,7 +2061,8 @@ export async function lireEspaceFinance(
   contexte: Contexte,
   maintenant = new Date(),
 ): Promise<ResultatService<EspaceFinance>> {
-  const refus = refusFonctionEteinte("ESPACE_FINANCE") ?? refusSansFinance(contexte);
+  // Lot C : l'espace devient l'écran Direction, aux Founders (`VOIR_DIRECTION`).
+  const refus = refusFonctionEteinte("ESPACE_FINANCE") ?? refusSansDirection(contexte);
   if (refus) return refus;
 
   const choix = await choisirSocieteFinance(demande.societe, contexte);

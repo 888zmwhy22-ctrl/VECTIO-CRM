@@ -82,6 +82,7 @@ export function CourbeFinance({
   unite,
   titre,
   indicative = false,
+  seulPrevu,
 }: {
   points: PointCourbe[];
   unite: "centimes" | "pourcent";
@@ -89,6 +90,11 @@ export function CourbeFinance({
   indicative?: boolean;
   /** Le nom accessible du graphique, lu par les lecteurs d'écran. */
   titre: string;
+  /**
+   * Lot C : la Finance de chacun n'a qu'une courbe, le CA estimé. Renseigné,
+   * c'est son nom, et ni « Réel » ni « À date » ne s'affichent.
+   */
+  seulPrevu?: string;
 }) {
   const unSeulPoint = points.length === 1;
   return (
@@ -130,7 +136,7 @@ export function CourbeFinance({
             formatter={(valeur: string) => <span className="text-xs text-texte">{valeur}</span>}
           />
           <Line
-            name="Prévu"
+            name={seulPrevu ?? "Prévu"}
             type="monotone"
             dataKey="prevu"
             stroke={COULEUR_PREVU}
@@ -141,7 +147,7 @@ export function CourbeFinance({
             isAnimationActive={false}
             connectNulls={false}
           />
-          {indicative ? null : <Line
+          {indicative || seulPrevu ? null : <Line
             name="Réel"
             type="monotone"
             dataKey="reel"
@@ -152,7 +158,7 @@ export function CourbeFinance({
             isAnimationActive={false}
             connectNulls={false}
           />}
-          <Line
+          {seulPrevu ? null : <Line
             name="À date (estimé)"
             type="monotone"
             dataKey="estime"
@@ -163,7 +169,7 @@ export function CourbeFinance({
             activeDot={{ r: 4, stroke: "var(--color-surface)", strokeWidth: 2 }}
             isAnimationActive={false}
             connectNulls={false}
-          />
+          />}
         </LineChart>
       </ResponsiveContainer>
     </div>

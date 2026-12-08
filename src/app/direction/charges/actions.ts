@@ -18,8 +18,8 @@ import type { ResultatAction } from "@/lib/validations";
 
 /** Les écrans qui lisent les charges : celui-ci, et l'EBITDA de l'espace Finance. */
 function rafraichir() {
-  revalidatePath("/finance/charges");
-  revalidatePath("/finance");
+  revalidatePath("/direction/charges");
+  revalidatePath("/direction");
 }
 
 async function agir<T>(

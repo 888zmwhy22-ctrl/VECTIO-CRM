@@ -48,7 +48,7 @@ const ADRESSES: Record<string, string> = {
   "parametres-financiers": "/administration/parametres-financiers",
   // Lot « Charges détaillées » : la page est Finance › Charges, l'ancienne
   // adresse y redirige. Une seule page, deux portes (Finance et ici).
-  "charges-mensuelles": "/finance/charges",
+  "charges-mensuelles": "/direction/charges",
   "aide-appel": "/administration/aide-appel",
   "modeles-documents": "/administration/modeles-documents",
   "plan-classement": "/administration/plan-classement",
@@ -145,7 +145,7 @@ describe("administration regroupée — aucune page, adresse ni permission ne ch
   });
 
   it("Charges : une seule page, l'ancienne adresse redirige vers elle", () => {
-    expect(REDIRECTIONS).toContainEqual({ source: "/administration/charges-mensuelles", destination: "/finance/charges" });
+    expect(REDIRECTIONS).toContainEqual({ source: "/administration/charges-mensuelles", destination: "/direction/charges" });
     expect(TUILES_ADMINISTRATION.filter((tuile) => tuile.href.includes("charges"))).toHaveLength(1);
   });
 

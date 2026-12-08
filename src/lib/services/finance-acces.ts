@@ -13,7 +13,7 @@
 
 import { refusFonctionEteinte } from "@/lib/interrupteurs";
 import type { Contexte } from "@/lib/services/contexte";
-import { aLaPermission, refusSansFinance } from "@/lib/services/droits";
+import { aLaPermission, refusSansDirection } from "@/lib/services/droits";
 
 /**
  * LIRE N'EST PAS SAISIR (correction du 07/12/2026) : lire les charges demande
@@ -21,7 +21,8 @@ import { aLaPermission, refusSansFinance } from "@/lib/services/droits";
  * comme » un Founder, la page reste lisible.
  */
 export function refusLecture(contexte: Contexte) {
-  return refusFonctionEteinte("ESPACE_FINANCE") ?? refusSansFinance(contexte);
+  // Lot C : les charges détaillées sont à la Direction.
+  return refusFonctionEteinte("ESPACE_FINANCE") ?? refusSansDirection(contexte);
 }
 
 /**

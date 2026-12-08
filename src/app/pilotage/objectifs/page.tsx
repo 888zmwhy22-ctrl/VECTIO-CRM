@@ -34,10 +34,8 @@ export default async function PageObjectifs({
   searchParams: Promise<{ periodicite?: string; debut?: string }>;
 }) {
   const parametres = await searchParams;
-  // Lot 16 : une semaine n'a pas d'objectif — la vue « Semaine » ramène au mois.
-  const periodicite: PeriodiciteObjectif = PERIODICITES_OBJECTIF.some(
-    (entree) => entree.valeur === parametres.periodicite && entree.valeur !== "SEMAINE",
-  )
+  // Lot C : la semaine a de nouveau ses objectifs, indépendants du mois.
+  const periodicite: PeriodiciteObjectif = PERIODICITES_OBJECTIF.some((entree) => entree.valeur === parametres.periodicite)
     ? (parametres.periodicite as PeriodiciteObjectif)
     : "MOIS";
   // Une date quelconque se ramène au début de SA période : un lien vers le
@@ -72,8 +70,8 @@ export default async function PageObjectifs({
             <BoutonLien href={lien(periodicite, periodeSuivante(donnees.debutPeriode, periodicite))} taille="sm">
               Suivant →
             </BoutonLien>
-            {/* Le mois pour saisir ; le trimestre et l'année pour lire leur somme. */}
-            {PERIODICITES_OBJECTIF.filter((entree) => entree.valeur !== periodicite && entree.valeur !== "SEMAINE").map((entree) => (
+            {/* La semaine et le mois pour saisir ; le trimestre et l'année pour lire la somme des mois. */}
+            {PERIODICITES_OBJECTIF.filter((entree) => entree.valeur !== periodicite).map((entree) => (
               <BoutonLien
                 key={entree.valeur}
                 href={lien(entree.valeur, clePeriode(new Date(), entree.valeur))}

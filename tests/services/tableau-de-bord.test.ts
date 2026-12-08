@@ -226,7 +226,7 @@ describe("les chiffres de la grille", () => {
     expect(ligne(tableau, manager.id, "RDV")?.cases[courante - 1].tauxTransformation).toBeNull();
   });
 
-  it("une semaine n'a pas d'objectif (lot 16) : la case montre le réalisé, sans couleur", async () => {
+  it("lot C : la semaine propose le mois ÷ ses semaines, et la case se juge dessus", async () => {
     const { directeur, manager } = await pyramide();
     const compte = await creerCompte();
     await objectifEnBase(manager.id, directeur.id, "COLD_CALL", 10);
@@ -235,8 +235,10 @@ describe("les chiffres de la grille", () => {
     const tableau = await lire(directeur);
     expect(ligne(tableau, manager.id, "COLD_CALL")?.cases[indexSemaine(tableau, SEMAINE)]).toMatchObject({
       valeur: 4,
-      objectif: null,
-      etat: "NEUTRE",
+      // 10 en novembre, quatre semaines : 3 proposés, « dérivé ».
+      objectif: 3,
+      objectifDerive: true,
+      etat: "ATTEINT",
     });
   });
 

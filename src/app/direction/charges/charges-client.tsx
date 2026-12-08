@@ -20,7 +20,7 @@ import {
   modifierPosteAction,
   recopierAction,
   retirerPosteAction,
-} from "@/app/finance/charges/actions";
+} from "@/app/direction/charges/actions";
 import type { ResultatAction } from "@/lib/validations";
 
 const versSaisie = (centimes: number | null) => (centimes === null ? "" : String(centimes / 100).replace(".", ","));

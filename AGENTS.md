@@ -1427,8 +1427,10 @@ décision, pas paraphraser le *quoi* du code.
     ACCORD EXPLICITE** (décision du 08/12/2026, qui remplace le menu court du
     lot S1). Exactement, dans cet ordre : Tableau de bord, Mode appel,
     Besoins & RT, Comptes & contacts, Candidats, Objectifs, Challenge,
-    Missions, Consultants, Finance (`VOIR_FINANCE`, les Founders), Moulinette
-    (tous), et Administration en dernier pour qui y a droit. Rien d'autre.
+    Missions, Consultants, Finance (tous : le CA estimé de son périmètre),
+    Direction (`VOIR_DIRECTION`, les Founders — ajoutée au lot C à la demande
+    de Louis), Moulinette (tous), et Administration en dernier pour qui y a
+    droit. Rien d'autre.
     Ajouter, retirer, renommer ou déplacer une entrée — même « provisoirement »,
     même derrière un interrupteur — demande son accord écrit dans la
     conversation ; `tests/plan-du-site.test.ts` (`MENU_DE_LOUIS`) le tient.
@@ -1508,9 +1510,14 @@ décision, pas paraphraser le *quoi* du code.
     référence par personne, indicateur et année (`objectifs_annuels`), une
     ligne par mois (`objectifs_mensuels`, journalisée, objet
     `OBJECTIF_MENSUEL`). Le trimestre et l'année sont la SOMME des mois ; un
-    STOCK (ETP) vaut le niveau du dernier mois. Une SEMAINE ou un morceau de
-    mois n'a PAS d'objectif : jauges, grille, Ma journée et point hebdo
-    montrent le réalisé et « reste à faire ce mois : N ». Toute valeur se lit
+    STOCK (ETP) vaut le niveau du dernier mois. Un morceau de mois n'a PAS
+    d'objectif. **DEPUIS LE LOT C (08/12/2026), UNE SEMAINE EN A UN**, entier,
+    indépendant du mois (`objectifs_hebdomadaires`, objet `OBJECTIF_HEBDO`,
+    flux seulement) : la saisie, sinon la PROPOSITION « mois ÷ semaines du
+    mois », arrondie au-dessus (`src/lib/objectifs-hebdo.ts` ; une semaine
+    appartient au mois de son jeudi). Le mois ne se recalcule JAMAIS depuis
+    ses semaines. Grille, point hebdo et Ma journée la lisent. Le CA et la
+    marge n'ont plus d'objectif (indicateurs gardés, sans périodicité). Toute valeur se lit
     par `lireObjectifsSurPeriodes` (`services/objectifs.ts`), calculée dans
     `src/lib/objectifs-mensuels.ts`. Un mois sans ligne relit l'ancien rythme
     (`objectifs_rythmes`, `src/lib/rythmes-objectifs.ts`) ARRONDI à l'entier,
@@ -2256,8 +2263,12 @@ décision, pas paraphraser le *quoi* du code.
       qu'on ne voit pas** : `modifierCandidat` garde une prétention masquée.
     - **LE VARIABLE** : soi et toute sa descendance ; `VOIR_VARIABLES_DE_TOUS`
       ouvre tout le monde.
-    - **LA FINANCE** : `VOIR_FINANCE` (`voitLaFinance`, `refusSansFinance`)
-      ferme l'onglet Finance, l'explorateur, le rapprochement, la
+    - **LA FINANCE** : depuis le lot C, la page Finance (`/finance`) est à
+      TOUS et ne montre que le CA estimé de son périmètre (`lireCaEstime`) ;
+      la DIRECTION (`/direction`, l'espace de la règle 57) exige
+      `VOIR_DIRECTION` (`voitLaDirection`, `refusSansDirection`, charges
+      comprises). `VOIR_FINANCE` (`voitLaFinance`, `refusSansFinance`)
+      ferme l'explorateur, le rapprochement, la
       synchronisation, les alertes financières, les exports financiers et
       `consulterChiffresFinanciers` (la porte de l'API). `lireChiffresFinanciers`
       reste le CALCUL que relisent objectifs, variable et challenges.
@@ -2306,7 +2317,8 @@ décision, pas paraphraser le *quoi* du code.
       tableau de tous les indicateurs, à l'euro, reste DESSOUS, replié — il
       est celui que lisent les contrôles 37, 40 et 41. Aucun défilement
       horizontal à partir de 1 280 px. `npm run test:ecrans` (contrôle 44).
-    - **UN ÉCRAN** (`/finance`, entrée « Finance » du menu, `VOIR_FINANCE`) :
+    - **UN ÉCRAN** (`/direction` depuis le lot C, entrée « Direction » du
+      menu, `VOIR_DIRECTION` ; les charges sont `/direction/charges`) :
       en haut la société, les créances échues et non échues, la VUE (jour,
       semaine, mois, trimestre, semestre, année — `src/lib/periodes-finance.ts`,
       pur), ← → d'une plage entière et l'indicateur ; puis une COURBE

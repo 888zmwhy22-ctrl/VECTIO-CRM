@@ -388,6 +388,7 @@ model Utilisateur {
   objectifsAnnuels         ObjectifAnnuel[]        @relation("ObjectifAnnuelDe")
   rythmesFixes             RythmeObjectif[]        @relation("RythmeFixePar")
   objectifsMensuelsFixes   ObjectifMensuel[]       @relation("ObjectifMensuelFixePar")
+  objectifsHebdoFixes      ObjectifHebdomadaire[]  @relation("ObjectifHebdomadaireFixePar")
   chargesMensuellesSaisies ChargesMensuelles[]     @relation("ChargesMensuellesSaisiesPar")
   postesChargesCrees       PosteCharge[]           @relation("PosteChargeCreePar")
   montantsChargesSaisis    MontantCharge[]         @relation("MontantChargeSaisiPar")
@@ -3099,8 +3100,9 @@ model ObjectifAnnuel {
   creeLe    DateTime @default(now())
   modifieLe DateTime @updatedAt
 
-  rythmes  RythmeObjectif[]
-  mensuels ObjectifMensuel[]
+  rythmes       RythmeObjectif[]
+  mensuels      ObjectifMensuel[]
+  hebdomadaires ObjectifHebdomadaire[]
 
   @@unique([utilisateurId, annee, indicateur])
   @@index([annee])
@@ -3191,6 +3193,36 @@ model ObjectifMensuel {
 
   @@unique([objectifId, mois])
   @@map("objectifs_mensuels")
+}
+
+/// LOT C (décision de Louis du 08/12/2026) : L'OBJECTIF D'UNE SEMAINE, un
+/// nombre entier, indépendant du mois — le mois ne se recalcule jamais à
+/// partir de ses semaines. Rattaché à l'objectif annuel de l'année du MOIS de
+/// la semaine (celui de son jeudi, `src/lib/objectifs-hebdo.ts`). Sans ligne,
+/// l'écran PROPOSE l'objectif du mois ÷ ses semaines, arrondi au-dessus. Une
+/// ligne vidée garde sa place, valeur vide (règle 8).
+model ObjectifHebdomadaire {
+  id String @id @default(cuid())
+
+  objectifId String
+  objectif   ObjectifAnnuel @relation(fields: [objectifId], references: [id], onDelete: Restrict)
+
+  /// Le lundi, « AAAA-MM-JJ » (un texte : voir `Objectif.debutPeriode`).
+  semaine String
+
+  valeur BigInt?
+
+  /// Pour P+ et RDV : la cible ne porte que sur les PROSPECTS.
+  prospectsSeulement Boolean @default(false)
+
+  fixeParId String?
+  fixePar   Utilisateur? @relation("ObjectifHebdomadaireFixePar", fields: [fixeParId], references: [id], onDelete: SetNull)
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  @@unique([objectifId, semaine])
+  @@map("objectifs_hebdomadaires")
 }
 
 /// LE LUNDI DE PENTECÔTE, ANNÉE PAR ANNÉE : beaucoup d'entreprises en font

@@ -623,6 +623,14 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     origine: referentiel("Origine", ORIGINES_OBJECTIF_MENSUEL),
     fixeParId: lien("Fixé par", "utilisateur"),
   },
+  // Lot C : l'objectif d'une semaine, un nombre entier.
+  OBJECTIF_HEBDO: {
+    objectifId: texte("Objectif annuel"),
+    semaine: texte("Semaine du"),
+    valeur: texte("Valeur"),
+    prospectsSeulement: { libelle: "Prospects seulement", genre: "booleen" },
+    fixeParId: lien("Fixé par", "utilisateur"),
+  },
   // Lot 17 : ce que les Founders saisissent dans l'espace Finance. Les
   // lignes venues de Payfit ou de Qonto restent hors du journal (règle 26).
   CRA_SAISI: {
