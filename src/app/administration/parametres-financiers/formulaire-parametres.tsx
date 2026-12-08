@@ -7,9 +7,11 @@
  * nouvelle version ne se tape pas de zéro.
  */
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { useFormStatus } from "react-dom";
-import { Loader2 } from "lucide-react";
+import { Loader2, Plus, Trash2 } from "lucide-react";
+import { PERIODICITES_FRAIS, type PeriodiciteFrais } from "@/lib/referentiels";
+import { cn } from "@/lib/utils";
 import { Bouton, Champ } from "@/components/ui/primitives";
 import { ChampFormulaire } from "@/components/ui/champ-formulaire";
 import { enregistrerParametres } from "@/app/administration/parametres-financiers/actions";
@@ -26,7 +28,86 @@ export type ValeursParametres = {
   heuresParJour: string;
   objectifMargeSalarie: string;
   objectifMargeFreelance: string;
+  /** Lot F : les frais ajoutés, montant en euros tel qu'on le tape. */
+  frais: FraisSaisi[];
 };
+
+export type FraisSaisi = { libelle: string; montant: string; periodicite: PeriodiciteFrais };
+
+/**
+ * Lot F (décision de Louis du 08/12/2026) : les frais que Louis ajoute et
+ * retire lui-même — « logiciel 27 € par mois », « visite médicale 120 € par
+ * an » —, chacun avec sa périodicité. La liste part en UN champ caché ; le
+ * service la revalide (règle 3) et la journalise. Retirer une ligne ici ne
+ * supprime rien en base : la version suivante, ou la correction d'une
+ * version à venir, ne la porte plus.
+ */
+function FraisAjoutes({ initiaux, erreurs }: { initiaux: FraisSaisi[]; erreurs?: string[] }) {
+  const [frais, setFrais] = useState<FraisSaisi[]>(initiaux);
+  const changer = (rang: number, champ: Partial<FraisSaisi>) =>
+    setFrais((liste) => liste.map((ligne, i) => (i === rang ? { ...ligne, ...champ } : ligne)));
+
+  return (
+    <fieldset className="space-y-2 sm:col-span-2" data-frais-ajoutes>
+      <legend className="text-sm font-medium text-texte">Frais ajoutés</legend>
+      <p className="text-xs text-texte-doux">
+        Par personne : un frais par jour s&apos;ajoute au coût journalier, un frais par mois ou par an est réparti sur les jours facturables.
+      </p>
+      <input type="hidden" name="frais" value={JSON.stringify(frais)} />
+      {frais.length === 0 ? <p className="text-xs text-texte-faible">Aucun frais ajouté.</p> : null}
+      <ul className="space-y-2">
+        {frais.map((ligne, rang) => (
+          <li key={rang} className="grid grid-cols-[1fr_8rem_auto_auto] items-center gap-2" data-frais-ajoute>
+            <Champ aria-label={`Frais ${rang + 1} : nom`} placeholder="Logiciel" value={ligne.libelle} onChange={(e) => changer(rang, { libelle: e.target.value })} />
+            <span className="flex items-center gap-1.5">
+              <Champ aria-label={`Frais ${rang + 1} : montant en euros`} inputMode="decimal" placeholder="27" value={ligne.montant} onChange={(e) => changer(rang, { montant: e.target.value })} />
+              <span className="text-xs text-texte-doux">€</span>
+            </span>
+            <span role="radiogroup" aria-label={`Frais ${rang + 1} : périodicité`} className="flex overflow-hidden rounded-md border border-bordure">
+              {PERIODICITES_FRAIS.map((choix) => (
+                <button
+                  key={choix.valeur}
+                  type="button"
+                  role="radio"
+                  aria-checked={ligne.periodicite === choix.valeur}
+                  onClick={() => changer(rang, { periodicite: choix.valeur })}
+                  className={cn(
+                    "h-9 px-2.5 text-xs font-semibold pointer-coarse:h-11",
+                    ligne.periodicite === choix.valeur ? "bg-marque text-sur-marque" : "bg-surface text-texte-doux",
+                  )}
+                >
+                  {choix.libelle}
+                </button>
+              ))}
+            </span>
+            <Bouton type="button" variante="fantome" taille="sm" aria-label={`Retirer le frais ${rang + 1}`} onClick={() => setFrais((liste) => liste.filter((_, i) => i !== rang))}>
+              <Trash2 className="size-4" />
+            </Bouton>
+          </li>
+        ))}
+      </ul>
+      <Bouton type="button" taille="sm" onClick={() => setFrais((liste) => [...liste, { libelle: "", montant: "", periodicite: "MOIS" }])}>
+        <Plus className="size-3.5" /> Ajouter un frais
+      </Bouton>
+      {erreurs?.length ? (
+        <p role="alert" className="text-xs text-danger">
+          {erreurs.join(" ")}
+        </p>
+      ) : null}
+    </fieldset>
+  );
+}
+
+/** Les frais tels qu'ils reviennent d'un refus (texte JSON), sinon `null`. */
+function fraisRenvoyes(texte: string | undefined): FraisSaisi[] | null {
+  if (!texte) return null;
+  try {
+    const lus = JSON.parse(texte);
+    return Array.isArray(lus) ? lus : null;
+  } catch {
+    return null;
+  }
+}
 
 function Envoyer() {
   const { pending } = useFormStatus();
@@ -41,7 +122,8 @@ function Envoyer() {
 export function FormulaireParametres({ aujourdhui, initiales }: { aujourdhui: string; initiales: ValeursParametres }) {
   const [etat, envoyer] = useActionState(enregistrerParametres, null);
   const erreurs = etat && !etat.succes ? etat.erreurs : undefined;
-  const v = (nom: keyof ValeursParametres) => (etat && !etat.succes ? etat.valeurs?.[nom] : undefined) ?? initiales[nom];
+  const v = (nom: Exclude<keyof ValeursParametres, "frais">) => (etat && !etat.succes ? etat.valeurs?.[nom] : undefined) ?? initiales[nom];
+  const erreursFrais = erreurs ? Object.entries(erreurs).filter(([cle]) => cle.startsWith("frais")).flatMap(([, messages]) => messages) : undefined;
 
   return (
     <form action={envoyer} className="grid gap-4 p-5 sm:grid-cols-2">
@@ -87,6 +169,12 @@ export function FormulaireParametres({ aujourdhui, initiales }: { aujourdhui: st
       <ChampFormulaire id="objectifMargeFreelance" libelle="Objectif de marge freelance (% du prix de vente)" aide="Freelance et portage." erreurs={erreurs?.objectifMargeFreelance}>
         <Champ id="objectifMargeFreelance" name="objectifMargeFreelance" inputMode="decimal" placeholder="25" defaultValue={v("objectifMargeFreelance")} />
       </ChampFormulaire>
+      <FraisAjoutes
+        // Un refus renvoie la liste saisie : on la garde, comme les autres champs.
+        key={etat && !etat.succes ? "refus" : "initial"}
+        initiaux={fraisRenvoyes(etat && !etat.succes ? etat.valeurs?.frais : undefined) ?? initiales.frais}
+        erreurs={erreursFrais}
+      />
       <div className="flex items-center gap-3 sm:col-span-2">
         <Envoyer />
         {etat ? (

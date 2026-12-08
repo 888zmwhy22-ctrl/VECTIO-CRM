@@ -39,6 +39,7 @@ import {
 } from "@/lib/services/visibilite";
 import { perimetreDe } from "@/lib/services/perimetre";
 import { tracerConsultationSalaire } from "@/lib/services/journal";
+import { SELECTION_FRAIS_AJOUTES, versFraisAjoutes } from "@/lib/services/parametres-financiers";
 
 const CHAMPS_MOULINETTE = {
   dateEffet: true,
@@ -71,7 +72,9 @@ export async function lireParametresMoulinette(
 ): Promise<ResultatService<ParametresMoulinette | null>> {
   const refus = refusCommun(contexte);
   if (refus) return refus;
-  const versions = await db.parametresFinanciers.findMany({ select: CHAMPS_MOULINETTE });
+  const lues = await db.parametresFinanciers.findMany({ select: { ...CHAMPS_MOULINETTE, frais: SELECTION_FRAIS_AJOUTES } });
+  // Lot F : les frais ajoutés par Louis entrent dans le coût de la moulinette.
+  const versions = lues.map(({ frais, ...version }) => ({ ...version, fraisAjoutes: versFraisAjoutes(frais) }));
   return reussite(parametresEnVigueur(versions, cleJour(maintenant)));
 }
 

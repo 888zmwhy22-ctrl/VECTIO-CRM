@@ -154,6 +154,7 @@ beforeEach(async () => {
     db.baremePalier.deleteMany(),
     db.baremeComposante.deleteMany(),
     db.bareme.deleteMany(),
+    db.fraisParametresFinanciers.deleteMany(),
     db.parametresFinanciers.deleteMany(),
     db.lettreObjectifs.deleteMany(),
     db.poste.deleteMany({ where: { code: { notIn: POSTES_INITIAUX.map((poste) => poste.code) } } }),

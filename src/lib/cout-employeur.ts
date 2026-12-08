@@ -12,9 +12,14 @@
  *    jours facturables = SAISIS dans les paramètres (plus déduits des jours
  *                        ouvrés et des congés depuis le 03/12/2026)
  *    coût journalier   = (coût complet + transport mensuel × 12
- *                         + frais annuels de la moulinette) ÷ jours facturables
- *                        + frais par jour (tickets restaurant, transport, mutuelle)
- *                        + frais de mission par jour (moulinette)
+ *                         + frais ajoutés par mois × 12 et par an
+ *                         + frais de la moulinette par mois × 12 et par an)
+ *                        ÷ jours facturables
+ *                        + frais par jour (tickets restaurant, transport,
+ *                          mutuelle, frais ajoutés par jour)
+ *                        + frais de la moulinette par jour
+ *    (lot F, 08/12/2026 : chaque frais porte sa périodicité — jour, mois, an —
+ *    et se ramène au jour ICI, nulle part ailleurs.)
  *  FREELANCE, PORTAGE : le coût journalier EST le TJM d'achat.
  *
  *  ENTIERS SEULEMENT (règle 27) : montants en centimes, taux en centièmes de
@@ -28,7 +33,7 @@
  * =============================================================================
  */
 
-import { remunerationDe } from "@/lib/referentiels";
+import { remunerationDe, type PeriodiciteFrais } from "@/lib/referentiels";
 
 /** Une version des paramètres, telle qu'elle est en base. */
 export type ParametresCout = {
@@ -41,19 +46,64 @@ export type ParametresCout = {
   mutuelleCentimesParJour: number;
   /** Lot « Moulinette TJM » : le pass de transport, payé au MOIS. */
   transportCentimesParMois: number;
+  /**
+   * Lot F : les frais que Louis ajoute à la version (logiciel, visite
+   * médicale…). Facultatif : une version sans frais ajoutés n'en a pas.
+   */
+  fraisAjoutes?: readonly FraisPeriodique[];
 };
+
+/** Un montant et la période qu'il couvre (lot F). */
+export type MontantPeriodique = { centimes: number; periodicite: PeriodiciteFrais };
+
+/** Un frais ajouté aux paramètres financiers, avec son nom. */
+export type FraisPeriodique = MontantPeriodique & { libelle: string };
+
+/**
+ * Un ensemble de frais, séparé en ce qui se paie PAR JOUR travaillé et ce qui
+ * se paie sur l'ANNÉE (mois × 12, an). Les deux ne se mélangent pas : les
+ * frais annuels se divisent une seule fois par les jours facturables.
+ */
+export function ventilerFrais(montants: readonly (MontantPeriodique | undefined)[]): { parJour: number; parAn: number } {
+  let parJour = 0;
+  let parAn = 0;
+  for (const montant of montants) {
+    if (!montant) continue;
+    if (montant.periodicite === "JOUR") parJour += montant.centimes;
+    else if (montant.periodicite === "MOIS") parAn += montant.centimes * 12;
+    else parAn += montant.centimes;
+  }
+  return { parJour, parAn };
+}
+
+/**
+ * Un montant ramené à UN JOUR, pour un freelance (qui n'a pas de coût annuel
+ * à diviser) : par mois × 12 ÷ jours facturables, par an ÷ jours facturables.
+ * `null` sans jours facturables valables — on ne devine pas.
+ */
+export function montantParJour(montant: MontantPeriodique, joursFacturables: number | null): number | null {
+  if (montant.periodicite === "JOUR") return montant.centimes;
+  if (!joursFacturables || joursFacturables <= 0) return null;
+  const annuel = montant.periodicite === "MOIS" ? montant.centimes * 12 : montant.centimes;
+  return Math.round(annuel / joursFacturables);
+}
 
 /**
  * Ce que la moulinette ajoute au cas qu'on simule (Louis : « ils entrent dans
- * le coût »). Annuels SANS coefficient : une formation ou une prime
- * d'expérience versée n'est pas un salaire brut, elle ne porte ni les charges
- * ni la structure — choix signalé à Louis, réversible ici seulement.
+ * le coût »). SANS coefficient : une formation ou une prime d'expérience
+ * versée n'est pas un salaire brut, elle ne porte ni les charges ni la
+ * structure — choix signalé à Louis, réversible ici seulement. Depuis le
+ * lot F, chacun a sa périodicité (jour, mois ou an), au choix de l'écran.
  */
 export type FraisSupplementaires = {
-  formationCentimesParAn?: number;
-  primeExperienceCentimesParAn?: number;
-  fraisMissionCentimesParJour?: number;
+  formation?: MontantPeriodique;
+  primeExperience?: MontantPeriodique;
+  fraisMission?: MontantPeriodique;
 };
+
+function montantsSupplementaires(frais: FraisSupplementaires): (MontantPeriodique | undefined)[] {
+  return [frais.formation, frais.primeExperience, frais.fraisMission];
+}
 
 export type DetailCout = {
   /** Le brut annuel de départ, en centimes. */
@@ -64,7 +114,7 @@ export type DetailCout = {
   coutCompletCentimes: number;
   joursFacturables: number;
   fraisParJourCentimes: number;
-  /** Transport mensuel × 12 + formation + prime d'expérience, en centimes. */
+  /** Transport mensuel × 12, frais ajoutés et frais de la moulinette sur l'année, en centimes. */
   fraisAnnuelsCentimes: number;
   /** La version des paramètres appliquée. */
   dateEffetParametres: string;
@@ -82,21 +132,31 @@ function diviserArrondi(numerateur: bigint, denominateur: bigint): bigint {
   return (numerateur * BigInt(2) + denominateur) / (denominateur * BigInt(2));
 }
 
-/** Les frais d'un jour travaillé, en centimes. */
-export function fraisParJour(parametres: ParametresCout): number {
+/**
+ * Les frais d'un jour travaillé, en centimes : tickets restaurant, transport,
+ * mutuelle, frais ajoutés « par jour » (lot F) et, pour la moulinette, ceux
+ * de ses frais qu'on a dits « par jour ».
+ */
+export function fraisParJour(parametres: ParametresCout, frais: FraisSupplementaires = {}): number {
   return (
-    parametres.ticketsRestaurantCentimesParJour + parametres.transportCentimesParJour + parametres.mutuelleCentimesParJour
+    parametres.ticketsRestaurantCentimesParJour +
+    parametres.transportCentimesParJour +
+    parametres.mutuelleCentimesParJour +
+    ventilerFrais(parametres.fraisAjoutes ?? []).parJour +
+    ventilerFrais(montantsSupplementaires(frais)).parJour
   );
 }
 
 /**
  * Les frais d'une ANNÉE qui ne dépendent pas des jours : transport mensuel,
- * formation, prime d'expérience. Ajoutés AVANT la division, pour un seul
- * arrondi (règle 27).
+ * frais ajoutés « par mois » et « par an » (lot F), et ceux de la moulinette.
+ * Ajoutés AVANT la division, pour un seul arrondi (règle 27).
  */
 export function fraisAnnuels(parametres: ParametresCout, frais: FraisSupplementaires = {}): number {
   return (
-    parametres.transportCentimesParMois * 12 + (frais.formationCentimesParAn ?? 0) + (frais.primeExperienceCentimesParAn ?? 0)
+    parametres.transportCentimesParMois * 12 +
+    ventilerFrais(parametres.fraisAjoutes ?? []).parAn +
+    ventilerFrais(montantsSupplementaires(frais)).parAn
   );
 }
 
@@ -123,7 +183,7 @@ export function coutJournalierSalarie(
     brut * charges * structure + BigInt(annuels) * echelle,
     echelle * BigInt(joursFacturables),
   );
-  const frais = fraisParJour(parametres) + (supplementaires.fraisMissionCentimesParJour ?? 0);
+  const frais = fraisParJour(parametres, supplementaires);
 
   return {
     connu: true,

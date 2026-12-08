@@ -4810,10 +4810,43 @@ model ParametresFinanciers {
   modifieParId String?
   modifiePar   Utilisateur? @relation("ParametresFinanciersModifiesPar", fields: [modifieParId], references: [id], onDelete: SetNull)
 
+  /// Lot F (08/12/2026) : les frais que Louis ajoute lui-même (logiciel,
+  /// visite médicale…), propres à CETTE version.
+  frais FraisParametresFinanciers[]
+
   creeLe    DateTime @default(now())
   modifieLe DateTime @updatedAt
 
   @@map("parametres_financiers")
+}
+
+/// Lot F (décision de Louis du 08/12/2026) : un frais AJOUTÉ à une version
+/// des paramètres financiers — « logiciel 27 € par mois et par personne »,
+/// « visite médicale 120 € par an ». Le montant est en centimes, sa
+/// PÉRIODICITÉ (`JOUR`, `MOIS`, `AN`, `PERIODICITES_FRAIS`) dit comment il se
+/// ramène au jour : un frais par jour s'ajoute tel quel, un frais par mois ou
+/// par an entre dans les frais annuels, divisés UNE fois par les jours
+/// facturables (règle 27, un seul arrondi).
+///
+/// Rien ne se supprime (règle 8) : retirer un frais d'une version à venir
+/// pose `retireLe`, et la liste se relit sans lui. Le journal de la version
+/// garde la liste avant / après (champ « Frais ajoutés »).
+model FraisParametresFinanciers {
+  id String @id @default(cuid())
+
+  parametresId String
+  parametres   ParametresFinanciers @relation(fields: [parametresId], references: [id], onDelete: Restrict)
+
+  libelle         String
+  montantCentimes Int
+  periodicite     String
+  ordre           Int    @default(0)
+
+  retireLe DateTime?
+  creeLe   DateTime  @default(now())
+
+  @@index([parametresId])
+  @@map("frais_parametres_financiers")
 }
 
 /// Lot « Documents de mission » (02/12/2026) : un modèle Word par type de

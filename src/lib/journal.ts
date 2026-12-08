@@ -842,6 +842,9 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     heuresParJourCentiemes: nombre("Heures par jour (centièmes)"),
     objectifMargeSalarieCentiemes: nombre("Objectif de marge salarié (centièmes de %)"),
     objectifMargeFreelanceCentiemes: nombre("Objectif de marge freelance (centièmes de %)"),
+    // Lot F : la liste des frais ajoutés, décrite en clair (« Logiciel :
+    // 27,00 € par mois ; … ») — elle vit dans sa propre table.
+    fraisAjoutes: texte("Frais ajoutés"),
   },
   COUT_SAISI: {
     candidatId: lien("Consultant", "candidat"),

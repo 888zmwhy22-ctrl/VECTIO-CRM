@@ -64,6 +64,7 @@ import {
   MOTIFS_ABANDON_BESOIN,
   ISSUES_RENDEZ_VOUS,
   PERIODICITES_OBJECTIF,
+  PERIODICITES_FRAIS,
   INDICATEURS_OBJECTIF,
   OBJETS_FINANCIERS,
   SOURCES_FINANCIERES,
@@ -3134,6 +3135,33 @@ export const schemaParametresFinanciers = z
     heuresParJour: luParDefaut(lireTauxCentiemes, "Le nombre d'heures par jour", 700),
     objectifMargeSalarie: luParDefaut(lireTauxCentiemes, "L'objectif de marge salarié", 4000),
     objectifMargeFreelance: luParDefaut(lireTauxCentiemes, "L'objectif de marge freelance", 2500),
+    // Lot F : les frais ajoutés par Louis. Le formulaire les envoie en UN champ
+    // caché (texte JSON) ; l'API, en liste. Absent = aucun frais.
+    frais: z.preprocess(
+      (valeur) => {
+        if (valeur === undefined || valeur === null || valeur === "") return [];
+        if (typeof valeur !== "string") return valeur;
+        try {
+          return JSON.parse(valeur);
+        } catch {
+          return valeur;
+        }
+      },
+      z
+        .array(
+          z.object({
+            libelle: z.string().trim().min(1, "Donnez un nom au frais.").max(80, "80 caractères au plus."),
+            montant: lu(lireMontantCentimes, "Le montant", true),
+            periodicite: parmiReferentiel(PERIODICITES_FRAIS),
+          }),
+          { message: "La liste des frais ajoutés est illisible." },
+        )
+        .max(30, "30 frais ajoutés au plus.")
+        .refine(
+          (frais) => new Set(frais.map((f) => f.libelle.toLowerCase())).size === frais.length,
+          "Deux frais portent le même nom.",
+        ),
+    ),
   })
   .refine((parametres) => parametres.joursFacturablesParAn > 0, {
     message: "Le nombre de jours facturables doit être positif.",

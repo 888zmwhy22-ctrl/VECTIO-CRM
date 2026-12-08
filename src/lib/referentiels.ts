@@ -2196,6 +2196,23 @@ export const STATUTS_ACCORD_DEMARRAGE = [
 export type StatutAccordDemarrage = (typeof STATUTS_ACCORD_DEMARRAGE)[number]["valeur"];
 
 // -----------------------------------------------------------------------------
+//  Lot F — la périodicité d'un frais (paramètres financiers, moulinette)
+// -----------------------------------------------------------------------------
+
+/**
+ * Comment un frais se ramène au jour (`src/lib/cout-employeur.ts`) : par jour
+ * travaillé, tel quel ; par mois, × 12 ; par an, tel quel — ces deux derniers
+ * divisés UNE fois par les jours facturables.
+ */
+export const PERIODICITES_FRAIS = [
+  { valeur: "JOUR", libelle: "par jour", ton: "neutre" },
+  { valeur: "MOIS", libelle: "par mois", ton: "neutre" },
+  { valeur: "AN", libelle: "par an", ton: "neutre" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type PeriodiciteFrais = (typeof PERIODICITES_FRAIS)[number]["valeur"];
+
+// -----------------------------------------------------------------------------
 //  Objectifs en cascade (lot 10a)
 // -----------------------------------------------------------------------------
 

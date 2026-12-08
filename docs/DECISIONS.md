@@ -384,6 +384,30 @@ Claude (`claudeReunionsActif`) et à `MENU_COURT` pour ses liens.
 - le reste de Claude (dossier, profils, actualités) et `Calendars.Read`
   (rendez-vous passés) ne dépendaient pas de l'analyse.
 
+### Lot F — frais de la Moulinette (08/12/2026)
+
+Choix faits sans attendre :
+- **Les frais ajoutés appartiennent à une VERSION des paramètres financiers**,
+  comme les autres réglages : une nouvelle version les reprend (pré-remplis),
+  une version à venir se corrige. Ils ne changent donc jamais un mois passé
+  (règle 44), ni un variable déjà calculé.
+- **Ils comptent dans TOUT le CRM**, pas seulement dans la moulinette : fiche
+  mission, tableaux de bord, variable (« un seul calcul du coût journalier »,
+  ta demande). Ils ne valent que pour un SALARIÉ — un freelance coûte son TJM
+  d'achat, comme les tickets restaurant et la mutuelle.
+- **Sans coefficient** : un frais ajouté ne porte ni charges ni structure,
+  comme le transport et la formation.
+- **Retirer un frais** de la liste ne supprime aucune ligne : `retireLe` est
+  posé (règle 8), le journal garde avant / après.
+- **Moulinette** : formation et prime d'expérience « par an » par défaut,
+  frais de mission « par jour », comme avant ; chacun se bascule en jour,
+  mois ou an. Pour un freelance, un frais au mois ou à l'an est ramené au jour
+  par les jours facturables des paramètres, et l'écran affiche ce montant.
+- Rien n'est supprimé ; une table ajoutée (`frais_parametres_financiers`,
+  migration additive).
+- La base de DÉMO porte une version du 08/12 avec « Logiciel 27 €/mois » et
+  « Visite médicale 120 €/an », saisie pendant le contrôle à l'écran.
+
 ## Décisions de la nuit du 08/12 à relire
 
 > Prises seul, sans attendre, selon la consigne : « l'option la plus simple et

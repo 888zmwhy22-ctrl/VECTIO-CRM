@@ -39,7 +39,8 @@ import {
   type ObjectifMarge,
   type ParametresMoulinette,
 } from "@/lib/moulinette";
-import { RAISONS_COUT_INCONNU } from "@/lib/cout-employeur";
+import { fraisParJour, montantParJour, RAISONS_COUT_INCONNU, type MontantPeriodique } from "@/lib/cout-employeur";
+import { PERIODICITES_FRAIS, type PeriodiciteFrais } from "@/lib/referentiels";
 import { formaterDate, cn } from "@/lib/utils";
 
 /** L'événement que la bulle d'actions émet pour ouvrir la fenêtre. */
@@ -115,6 +116,55 @@ function Bloc({ titre, sousTitre, children }: { titre: string; sousTitre: string
       {children}
     </section>
   );
+}
+
+const SUFFIXE_PERIODE: Record<PeriodiciteFrais, string> = { JOUR: "/ j", MOIS: "/ mois", AN: "/ an" };
+
+/**
+ * Un frais de la moulinette, avec sa périodicité (lot F) : par jour, par
+ * mois ou par an. Le calcul le ramène au jour (`src/lib/cout-employeur.ts`).
+ */
+function SaisiePeriodique({
+  libelle,
+  valeur,
+  periode,
+  surChangement,
+  surPeriode,
+}: {
+  libelle: string;
+  valeur: string;
+  periode: PeriodiciteFrais;
+  surChangement: (valeur: string) => void;
+  surPeriode: (periode: PeriodiciteFrais) => void;
+}) {
+  return (
+    <div className="grid grid-cols-[1fr_auto] items-end gap-2">
+      <Saisie libelle={libelle} suffixe="€" valeur={valeur} surChangement={surChangement} />
+      <span role="radiogroup" aria-label={`Période : ${libelle}`} className="flex overflow-hidden rounded-md border border-bordure">
+        {PERIODICITES_FRAIS.map(({ valeur: choix }) => (
+          <button
+            key={choix}
+            type="button"
+            role="radio"
+            aria-checked={periode === choix}
+            onClick={() => surPeriode(choix)}
+            className={cn("h-9 px-2.5 text-xs font-semibold pointer-coarse:h-11", periode === choix ? "bg-marque text-sur-marque" : "bg-surface text-texte-doux")}
+          >
+            {SUFFIXE_PERIODE[choix]}
+          </button>
+        ))}
+      </span>
+    </div>
+  );
+}
+
+/** Un frais saisi, avec sa période ; vide → rien. */
+function useFraisPeriodique(periodeInitiale: PeriodiciteFrais) {
+  const [valeur, setValeur] = useState("");
+  const [periode, setPeriode] = useState<PeriodiciteFrais>(periodeInitiale);
+  const centimes = montant(valeur);
+  const lu: MontantPeriodique | undefined = centimes === null ? undefined : { centimes, periodicite: periode };
+  return { valeur, setValeur, periode, setPeriode, lu };
 }
 
 /** L'objectif de marge : en % du prix de vente, ou en € par jour. */
@@ -195,19 +245,21 @@ function TarifEtMarge({ cout, objectif, prixVente }: { cout: number; objectif: O
 
 /** Les frais que la moulinette ajoute au coût, communs au salarié et à l'inverse. */
 function useFrais() {
-  const [formation, setFormation] = useState("");
-  const [prime, setPrime] = useState("");
-  const [mission, setMission] = useState("");
-  const frais = {
-    formationCentimesParAn: montant(formation) ?? 0,
-    primeExperienceCentimesParAn: montant(prime) ?? 0,
-    fraisMissionCentimesParJour: montant(mission) ?? 0,
-  };
+  const formation = useFraisPeriodique("AN");
+  const prime = useFraisPeriodique("AN");
+  const mission = useFraisPeriodique("JOUR");
+  const frais = { formation: formation.lu, primeExperience: prime.lu, fraisMission: mission.lu };
   const champs = (
-    <div className="grid grid-cols-3 gap-2">
-      <Saisie libelle="Formation" suffixe="€ / an" valeur={formation} surChangement={setFormation} />
-      <Saisie libelle="Prime d'expérience" suffixe="€ / an" valeur={prime} surChangement={setPrime} />
-      <Saisie libelle="Frais de mission" suffixe="€ / j" valeur={mission} surChangement={setMission} />
+    <div className="space-y-2">
+      {(
+        [
+          ["Formation", formation],
+          ["Prime d'expérience", prime],
+          ["Frais de mission", mission],
+        ] as const
+      ).map(([libelle, f]) => (
+        <SaisiePeriodique key={libelle} libelle={libelle} valeur={f.valeur} periode={f.periode} surChangement={f.setValeur} surPeriode={f.setPeriode} />
+      ))}
     </div>
   );
   return { frais, champs };
@@ -273,25 +325,28 @@ function BlocSalarie({ parametres }: { parametres: ParametresMoulinette }) {
 
 function BlocFreelance({ parametres }: { parametres: ParametresMoulinette }) {
   const [tjm, setTjm] = useState("");
-  const [mission, setMission] = useState("");
+  const mission = useFraisPeriodique("JOUR");
   const [modeObjectif, setModeObjectif] = useState<ObjectifMarge["mode"]>("POURCENT");
   const [objectif, setObjectif] = useState(versSaisie(parametres.objectifMargeFreelanceCentiemes));
   const [prix, setPrix] = useState("");
-  const cout = coutFreelance(montant(tjm), montant(mission) ?? 0);
+  // Un frais au mois ou à l'an se ramène au jour par les jours facturables.
+  const missionParJour = mission.lu ? montantParJour(mission.lu, parametres.joursFacturablesParAn) : 0;
+  const cout = coutFreelance(montant(tjm), missionParJour ?? 0);
 
   return (
     <Bloc titre="Freelance, portage" sousTitre="Le coût est le TJM d'achat : ni charges, ni structure.">
       <div className="space-y-3">
-        <div className="grid grid-cols-2 gap-2">
-          <Saisie libelle="TJM d'achat" suffixe="€ / j" valeur={tjm} surChangement={setTjm} />
-          <Saisie libelle="Frais de mission" suffixe="€ / j" valeur={mission} surChangement={setMission} />
-        </div>
+        <Saisie libelle="TJM d'achat" suffixe="€ / j" valeur={tjm} surChangement={setTjm} />
+        <SaisiePeriodique libelle="Frais de mission" valeur={mission.valeur} periode={mission.periode} surChangement={mission.setValeur} surPeriode={mission.setPeriode} />
         <div className="grid grid-cols-2 gap-2">
           <SaisieObjectif mode={modeObjectif} valeur={objectif} surMode={setModeObjectif} surValeur={setObjectif} />
           <Saisie libelle="Prix de vente" suffixe="€ / j" valeur={prix} surChangement={setPrix} />
         </div>
       </div>
       <div className="mt-3 divide-y divide-bordure border-t border-bordure">
+        {mission.lu && mission.periode !== "JOUR" && missionParJour !== null ? (
+          <Resultat libelle="Frais de mission ramenés au jour">{euros(missionParJour)} / j</Resultat>
+        ) : null}
         {cout.connu ? (
           <>
             <Resultat libelle="Coût journalier" fort>
@@ -378,13 +433,15 @@ function BlocInverse({ parametres }: { parametres: ParametresMoulinette }) {
 
 /** La ligne qui dit avec quels paramètres on calcule — l'Excel les montrait en tête. */
 export function LigneParametres({ parametres }: { parametres: ParametresMoulinette }) {
-  const fraisJour =
-    parametres.ticketsRestaurantCentimesParJour + parametres.transportCentimesParJour + parametres.mutuelleCentimesParJour;
+  // Tickets, transport, mutuelle et frais ajoutés « par jour » (lot F).
+  const fraisJour = fraisParJour(parametres);
+  const ajoutes = (parametres.fraisAjoutes ?? []).filter((frais) => frais.periodicite !== "JOUR");
   return (
     <p className="text-xs leading-relaxed text-texte-doux">
       Taux de charge {((10_000 + parametres.tauxChargesCentiemes) / 10_000).toLocaleString("fr-FR", { maximumFractionDigits: 4 })} · structure +{pourcent(parametres.tauxStructureCentiemes)} du coût
       chargé (coefficient {coefficientGlobal(parametres).toLocaleString("fr-FR", { maximumFractionDigits: 4 })}) · {parametres.joursFacturablesParAn} jours facturables · frais {euros(fraisJour)} / j
-      {parametres.transportCentimesParMois > 0 ? ` · transport ${euros(parametres.transportCentimesParMois)} / mois` : ""} · paramètres
+      {parametres.transportCentimesParMois > 0 ? ` · transport ${euros(parametres.transportCentimesParMois)} / mois` : ""}
+      {ajoutes.map((frais) => ` · ${frais.libelle.toLowerCase()} ${euros(frais.centimes)} ${SUFFIXE_PERIODE[frais.periodicite]}`).join("")} · paramètres
       du {formaterDate(parametres.dateEffet)}.
     </p>
   );

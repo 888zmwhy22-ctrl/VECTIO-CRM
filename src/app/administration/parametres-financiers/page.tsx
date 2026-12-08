@@ -23,6 +23,8 @@ import { listerParametresFinanciers } from "@/lib/services/parametres-financiers
 import { coutJournalierSalarie, fraisParJour } from "@/lib/cout-employeur";
 import { euros, pourcent } from "@/lib/baremes";
 import { formaterDate, nomComplet } from "@/lib/utils";
+import { libelle, PERIODICITES_FRAIS } from "@/lib/referentiels";
+import type { FraisPeriodique } from "@/lib/cout-employeur";
 import { FormulaireParametres, type ValeursParametres } from "@/app/administration/parametres-financiers/formulaire-parametres";
 
 export const metadata: Metadata = { title: "Paramètres financiers" };
@@ -34,6 +36,8 @@ const BRUT_EXEMPLE_CENTIMES = 4_500_000;
 /** Centièmes → texte de saisie : 4500 → « 45 », 1250 → « 12,5 ». */
 const versTaux = (centiemes: number) => String(centiemes / 100).replace(".", ",");
 const versEuros = (centimes: number) => (centimes === 0 ? "" : String(centimes / 100).replace(".", ","));
+/** « Logiciel : 27,00 € par mois ». */
+const decrire = (frais: FraisPeriodique) => `${euros(frais.centimes)} ${libelle(PERIODICITES_FRAIS, frais.periodicite)}`;
 
 export default async function PageParametresFinanciers() {
   const resultat = await listerParametresFinanciers(await contexteLecture());
@@ -53,6 +57,7 @@ export default async function PageParametresFinanciers() {
         heuresParJour: versTaux(enVigueur.heuresParJourCentiemes),
         objectifMargeSalarie: versTaux(enVigueur.objectifMargeSalarieCentiemes),
         objectifMargeFreelance: versTaux(enVigueur.objectifMargeFreelanceCentiemes),
+        frais: enVigueur.fraisAjoutes.map((f) => ({ libelle: f.libelle, montant: String(f.centimes / 100).replace(".", ","), periodicite: f.periodicite })),
       }
     : {
         tauxCharges: "",
@@ -66,6 +71,7 @@ export default async function PageParametresFinanciers() {
         heuresParJour: "7",
         objectifMargeSalarie: "40",
         objectifMargeFreelance: "25",
+        frais: [],
       };
 
   const exemple = enVigueur ? coutJournalierSalarie(BRUT_EXEMPLE_CENTIMES, enVigueur) : null;
@@ -91,6 +97,11 @@ export default async function PageParametresFinanciers() {
                 <LigneInfo libelle="Jours facturables">{enVigueur.joursFacturablesParAn} par an</LigneInfo>
                 <LigneInfo libelle="Frais par jour travaillé">{euros(fraisParJour(enVigueur))}</LigneInfo>
                 <LigneInfo libelle="Transport par mois">{euros(enVigueur.transportCentimesParMois)}</LigneInfo>
+                {enVigueur.fraisAjoutes.map((frais) => (
+                  <LigneInfo key={frais.libelle} libelle={frais.libelle}>
+                    {decrire(frais)}
+                  </LigneInfo>
+                ))}
                 <LigneInfo libelle="Mois de salaire par an">{versTaux(enVigueur.moisDeSalaireCentiemes)}</LigneInfo>
                 <LigneInfo libelle="Objectifs de marge (moulinette)">
                   {pourcent(enVigueur.objectifMargeSalarieCentiemes)} salarié · {pourcent(enVigueur.objectifMargeFreelanceCentiemes)} freelance
@@ -133,6 +144,7 @@ export default async function PageParametresFinanciers() {
                   <Th>Structure</Th>
                   <Th>Jours facturables</Th>
                   <Th>Frais / jour</Th>
+                  <Th>Frais ajoutés</Th>
                   <Th>Saisie par</Th>
                 </LigneTableau>
               </EnTeteTableau>
@@ -155,6 +167,9 @@ export default async function PageParametresFinanciers() {
                     <Td libelle="Structure">{pourcent(version.tauxStructureCentiemes)}</Td>
                     <Td libelle="Jours facturables">{version.joursFacturablesParAn}</Td>
                     <Td libelle="Frais / jour">{euros(fraisParJour(version))}</Td>
+                    <Td libelle="Frais ajoutés" className="text-texte-doux">
+                      {version.fraisAjoutes.length === 0 ? "—" : version.fraisAjoutes.map((f) => `${f.libelle} ${decrire(f)}`).join(" · ")}
+                    </Td>
                     <Td libelle="Saisie par" className="text-texte-doux">
                       {version.modifiePar ? nomComplet(version.modifiePar.prenom, version.modifiePar.nom) : "—"}
                     </Td>
