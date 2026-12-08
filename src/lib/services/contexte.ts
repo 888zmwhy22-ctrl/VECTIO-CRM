@@ -41,6 +41,7 @@ import type { OrigineEcriture } from "@/lib/referentiels";
 import { TOUTES_LES_PERMISSIONS, type Permission, type Portee } from "@/lib/permissions";
 import type { ManqueAffiche } from "@/lib/manques";
 import { erreursParChamp } from "@/lib/validations";
+import { libelleDuChamp } from "@/lib/libelles-champs";
 
 /** Qui agit, avec quels droits, pour quelle entité, et par quel canal. */
 /**
@@ -206,12 +207,30 @@ export function echec(
 
 /** Traduit un refus de Zod en échec lisible, champ par champ. */
 export function echecValidation(erreur: z.ZodError): EchecService {
+  const erreurs = erreursParChamp(erreur);
   return {
     succes: false,
     code: "VALIDATION",
-    message: "Certains champs sont invalides.",
-    erreurs: erreursParChamp(erreur),
+    message: messageDeValidation(erreurs),
+    erreurs,
   };
+}
+
+/**
+ * LE MESSAGE NOMME LES CHAMPS (correctif du 08/12/2026, « plus jamais de
+ * message sans détail ») : « Certains champs sont invalides : Formation 2 ›
+ * Année (40 caractères au plus.). » Un écran qui n'affiche que le message —
+ * l'éditeur du dossier de compétences le faisait — et l'API disent ainsi
+ * quoi corriger ; le bandeau d'un formulaire détaille en plus chaque champ.
+ */
+export function messageDeValidation(erreurs: Record<string, string[]>): string {
+  const champs = Object.entries(erreurs).filter(([champ]) => champ !== "_global");
+  const globaux = erreurs._global ?? [];
+  if (champs.length === 0) return globaux.length > 0 ? globaux.join(" ") : "Certains champs sont invalides.";
+  const MONTRES = 4;
+  const liste = champs.slice(0, MONTRES).map(([champ, messages]) => `${libelleDuChamp(champ)} (${messages[0].replace(/\.$/, "")})`);
+  const reste = champs.length > MONTRES ? ` et ${champs.length - MONTRES} autre(s)` : "";
+  return `Certains champs sont invalides : ${liste.join(" ; ")}${reste}.`;
 }
 
 /** La fiche demandée n'existe pas, ou plus. */

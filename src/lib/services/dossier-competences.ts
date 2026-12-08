@@ -31,10 +31,12 @@ import { ModeleIllisible } from "@/lib/documents/docx";
 import { construireDossier } from "@/lib/documents/dossier-docx";
 import { trigramme } from "@/lib/documents-mission";
 import {
+  ajusterAuxLimites,
   brouillonDuDossier,
   canevasPitch,
   CE_QUE_LE_CRM_NE_FAIT_PAS,
   fuitesDIdentite,
+  LIMITES_DOSSIER,
   nomFichierDossier,
   orienterVersBesoin,
   pointsAVerifier,
@@ -240,8 +242,10 @@ export async function preparerDossierCompetences(
   const { candidat, besoins, besoin } = sources.donnees;
   const cv = { texte: sources.donnees.texteCv, nomFichier: sources.donnees.nomFichierCv };
 
-  let dossier = brouillonDuDossier(cv.texte, candidat, maintenant);
-  if (besoin) dossier = orienterVersBesoin(dossier, texteDuBesoin(besoin));
+  let brouillon = brouillonDuDossier(cv.texte, candidat, maintenant);
+  if (besoin) brouillon = orienterVersBesoin(brouillon, texteDuBesoin(besoin));
+  // Ce que l'écran propose passe TOUJOURS la génération (correctif du 08/12/2026).
+  const { dossier, coupes } = ajusterAuxLimites(brouillon);
 
   const fuites = fuitesDIdentite(dossier, candidat);
   const [societes, moi] = await Promise.all([
@@ -254,10 +258,11 @@ export async function preparerDossierCompetences(
     aVerifier: [
       ...fuites.map((ou) => `Le nom ou les coordonnées du candidat apparaissent dans ${ou} : à retirer, sinon le dossier est refusé.`),
       ...pointsAVerifier(dossier),
+      ...coupes,
     ],
     ceQueLeCrmNeFaitPas: CE_QUE_LE_CRM_NE_FAIT_PAS,
     pitch: canevasPitch(dossier),
-    intitule: besoin?.titre ?? dossier.poste,
+    intitule: (besoin?.titre ?? dossier.poste).slice(0, LIMITES_DOSSIER.intitule),
     cv: cv.nomFichier!,
     besoins: besoins.map((b) => ({
       id: b.id,
@@ -276,38 +281,53 @@ export async function preparerDossierCompetences(
 //  Générer
 // -----------------------------------------------------------------------------
 
-const texte = (max: number) => z.string().trim().max(max);
+// Les limites sont celles de `LIMITES_DOSSIER`, auxquelles le brouillon a été
+// ramené avant l'écran : un refus ne peut plus venir que d'une saisie du BM,
+// et son message dit la limite (le champ est nommé par l'écran).
+const L = LIMITES_DOSSIER;
+const auPlus = (max: number) => `${max} caractères au plus.`;
+const texte = (max: number) => z.string().trim().max(max, auPlus(max));
 const facultatif = (max: number) =>
   z
     .string()
     .trim()
-    .max(max)
+    .max(max, auPlus(max))
     .nullish()
     .transform((valeur) => valeur || null);
 const lignes = (max: number) =>
   z
     .array(texte(max))
-    .max(200)
+    .max(L.lignes, `${L.lignes} lignes au plus.`)
     .transform((liste) => liste.filter(Boolean));
 
 const schemaDossier = z.object({
-  poste: texte(150),
-  anneesExperience: facultatif(60),
-  competences: lignes(600),
-  langues: z.array(z.object({ langue: texte(60).min(1), niveau: facultatif(80) })).max(20),
-  formations: z.array(z.object({ annee: facultatif(10), diplome: texte(300).min(1), etablissement: facultatif(300) })).max(30),
+  poste: texte(L.poste),
+  anneesExperience: facultatif(L.anneesExperience),
+  competences: lignes(L.ligneCompetences),
+  langues: z
+    .array(z.object({ langue: texte(L.langue).min(1, "La langue est vide."), niveau: facultatif(L.niveau) }))
+    .max(L.langues, `${L.langues} langues au plus.`),
+  formations: z
+    .array(
+      z.object({
+        annee: facultatif(L.annee),
+        diplome: texte(L.diplome).min(1, "Le diplôme est vide."),
+        etablissement: facultatif(L.etablissement),
+      }),
+    )
+    .max(L.formations, `${L.formations} formations au plus.`),
   experiences: z
     .array(
       z.object({
-        periode: texte(80),
-        entreprise: texte(150),
-        titre: texte(200),
-        contexte: facultatif(1000),
-        missions: lignes(1000),
-        environnement: facultatif(1000),
+        periode: texte(L.periode),
+        entreprise: texte(L.entreprise),
+        titre: texte(L.titre),
+        contexte: facultatif(L.contexte),
+        missions: lignes(L.mission),
+        environnement: facultatif(L.environnement),
       }),
     )
-    .max(60),
+    .max(L.experiences, `${L.experiences} expériences au plus.`),
 });
 
 const schemaGeneration = z.object({
@@ -318,7 +338,7 @@ const schemaGeneration = z.object({
     .optional()
     .transform((valeur) => valeur || null),
   entite: z.string().trim().min(1, "Choisissez le modèle de la société."),
-  intitule: texte(80).min(1, "Donnez un intitulé au dossier : il nomme le fichier."),
+  intitule: texte(L.intitule).min(1, "Donnez un intitulé au dossier : il nomme le fichier."),
   dossier: schemaDossier,
 });
 

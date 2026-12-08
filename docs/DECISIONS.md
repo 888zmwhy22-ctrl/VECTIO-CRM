@@ -330,6 +330,26 @@ coche sur une facture saisie AVANT le lot 0 (`cocherFactureSaisie`).
     `TABLEAU_RECRUTEMENT` (écrites dans les traces d'accès passées).
   - Aucune table ni colonne touchée.
 
+### Correctif — « Certains champs sont invalides » sans dire lesquels (08/12/2026)
+
+- **Cause** (dossier de compétences rédigé par Claude) : les limites de la
+  génération étaient plus courtes que ce que Claude — ou la lecture du CV —
+  produit : une année de formation « 2015 - 2018 » (11 caractères pour 10),
+  un contexte de plus de 1 000 caractères, un intitulé de plus de 80. Et
+  l'éditeur n'affichait que le message général, sans le détail par champ.
+  Les journaux de la recette n'ont pas été lus (aucun accès depuis le poste) :
+  la cause est déduite du code et reproduite à l'écran.
+- **Corrigé** : limites élargies et écrites une fois (`LIMITES_DOSSIER`) ;
+  tout brouillon y est ramené avant l'écran (`ajusterAuxLimites`), chaque
+  coupe dite dans « À vérifier » — ce que l'écran propose passe toujours.
+- **Partout** (règle 68) : le message de validation nomme les champs ;
+  `ChampFormulaire` entoure de rouge et la page défile jusqu'au premier champ
+  en erreur ; l'éditeur du dossier ramène chaque refus à sa zone.
+- Contrôlé à l'écran sur la démo, avec le modèle Mistral du dépôt et un CV de
+  test complet (fictif) : refus nommé, rouge et défilement ; « 2015 - 2018 »
+  généré ; formulaire « Nouveau compte » refusé en bas de page → remonte au
+  champ.
+
 ## Décisions de la nuit du 08/12 à relire
 
 > Prises seul, sans attendre, selon la consigne : « l'option la plus simple et

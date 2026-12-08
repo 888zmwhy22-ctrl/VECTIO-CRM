@@ -22,6 +22,7 @@ import {
   orienterVersBesoin,
   recollerLignes,
   type Dossier,
+  ajusterAuxLimites,
 } from "@/lib/dossier-competences";
 import { analyserModeleDossier, construireDossier } from "@/lib/documents/dossier-docx";
 import { texteDuDocx } from "@/lib/documents/docx";
@@ -267,6 +268,31 @@ describe("le service", () => {
     expect(document.nomFichier).toBe("Vectio dossier Data Engineer C_FE.docx");
     expect(document.modeleVersionId).not.toBeNull();
     expect(document.candidatId).toBe(candidat.id);
+  });
+
+  it("correctif du 08/12 : ce qu'un brouillon contient passe la génération ; un refus nomme son champ", async () => {
+    const { code, fondateur, bm, candidat } = await scene();
+    attendreReussite(
+      await deposerVersionModele({ type: "DOSSIER_COMPETENCES", entite: code }, { nom: "m.docx", tailleOctets: modele("mistral").byteLength, contenu: modele("mistral") }, contexteDUn(fondateur)),
+    );
+    const preparation = attendreReussite(await preparerDossierCompetences({ candidatId: candidat.id }, contexteDUn(bm), MAINTENANT));
+    // Ce que Claude rend couramment : une année en période, une langue sans
+    // niveau, un long contexte — tout ramené aux limites, puis généré.
+    const brouillon = {
+      ...preparation.dossier,
+      langues: [{ langue: "Anglais", niveau: null }],
+      formations: [{ annee: "2015 - 2018", diplome: "Master Big Data", etablissement: "Université de Lyon" }],
+      experiences: [{ ...preparation.dossier.experiences[0], periode: "2022 - Présent", contexte: "Contexte. ".repeat(500) }],
+    };
+    const { dossier, coupes } = ajusterAuxLimites(brouillon);
+    expect(coupes).toEqual(["Expérience 1, contexte : raccourci à 3000 caractères."]);
+    attendreReussite(await genererDossierCompetences({ candidatId: candidat.id, entite: code, intitule: "Data Engineer", dossier }, contexteDUn(bm)));
+
+    // Une saisie trop longue du BM est refusée, et le message NOMME le champ.
+    const trop = { ...dossier, formations: [{ annee: "x".repeat(41), diplome: "Master", etablissement: null }] };
+    const refus = attendreEchec(await genererDossierCompetences({ candidatId: candidat.id, entite: code, intitule: "Data", dossier: trop }, contexteDUn(bm)));
+    expect(refus.erreurs).toHaveProperty(["dossier.formations.0.annee"]);
+    expect(refus.message).toBe("Certains champs sont invalides : Formation 1 › Année (40 caractères au plus).");
   });
 
   it("refuse un nom resté dans le texte, et un CV absent se dit", async () => {
