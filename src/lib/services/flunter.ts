@@ -35,7 +35,16 @@ import { blocagesDeDemarchage } from "@/lib/services/reservations";
 import { cleTelephone } from "@/lib/dedoublonnage";
 import { refusFonctionEteinte } from "@/lib/interrupteurs";
 import { secretDeLEnvironnement } from "@/lib/finance/source";
-import { lireAppels, telephonesDuContact, utilisateurFlunter, type AppelFlunter, type LecteurFlunter } from "@/lib/flunter/appels";
+import {
+  lireAppels,
+  lireContactFlunter,
+  lireIssuesFlunter,
+  utilisateurFlunter,
+  type AppelFlunter,
+  type ContactLuFlunter,
+  type LecteurFlunter,
+} from "@/lib/flunter/appels";
+import { issueDeLAppel } from "@/lib/flunter/issues";
 import { creerActivite } from "@/lib/services/activites";
 import { echec, echecDroit, echecValidation, reussite, type Contexte, type ResultatService } from "@/lib/services/contexte";
 import { exigerDroit } from "@/lib/services/droits";
@@ -58,8 +67,6 @@ export type BilanFlunter = {
 
 /** Statuts Flunter d'un appel encore en cours : 0 créé, 1 lancé, 2 sonne. */
 const EN_COURS = new Set([0, 1, 2]);
-/** Statuts où personne n'a décroché : 4 sans réponse, 5 occupé, 6 annulé, 8 échec. */
-const SANS_REPONSE = new Set([4, 5, 6, 8]);
 
 const schemaImport = z.object({
   jours: z.coerce.number().int().min(1).max(90).default(7),
@@ -106,11 +113,58 @@ function duree(secondes: number): string {
   return minutes > 0 ? `${minutes} min ${String(secondes % 60).padStart(2, "0")} s` : `${secondes} s`;
 }
 
-/** L'issue que le CRM peut affirmer — rien de plus : un décroché n'a pas d'issue supposée. */
-function issueDe(appel: AppelFlunter): "REPONDEUR" | "NRP" | null {
-  if (appel.messagerie) return "REPONDEUR";
-  if (SANS_REPONSE.has(appel.statut)) return "NRP";
-  return null;
+/**
+ * Les correspondances d'issues : celles RÉGLÉES dans Administration, et les
+ * libellés de Flunter pour déduire les autres — lus une fois par import, et
+ * seulement si un appel porte une issue qui n'est pas réglée. Une panne de
+ * cette lecture n'arrête rien : l'issue reste alors vide, jamais inventée.
+ */
+async function correspondancesIssues(appels: readonly AppelFlunter[], lire: LecteurFlunter, cle: string) {
+  const reglees = new Map((await db.issueFlunter.findMany()).map((ligne) => [ligne.valeurFlunter, ligne.issueAppel]));
+  const libelles = new Map<number, string>();
+  if (appels.some((appel) => appel.issue !== null && !reglees.has(appel.issue))) {
+    const lues = await lireIssuesFlunter(lire, cle);
+    if (lues.succes) for (const issue of lues.donnees) libelles.set(issue.valeur, issue.libelle);
+  }
+  return { reglees, libelles };
+}
+
+/**
+ * Un appel vers un contact inconnu : gardé pour qu'on décide (« Créer le
+ * contact » ou « Ignorer », Mes connexions). Une fois par appel, garanti par
+ * la base (`appelUuid` unique) ; le contact Flunter n'est lu que pour un
+ * appel encore jamais gardé.
+ */
+async function garderAppelInconnu(
+  appel: AppelFlunter,
+  issue: string | null,
+  utilisateurId: string,
+  lire: LecteurFlunter,
+  cle: string,
+  dejaGardes: ReadonlySet<string>,
+): Promise<void> {
+  if (dejaGardes.has(appel.uuid)) return;
+  const lu: ContactLuFlunter | null = appel.contactUuid ? await lireContactFlunter(lire, cle, appel.contactUuid) : null;
+  const [prenomAppel, ...resteAppel] = (appel.contactNom ?? "").split(/\s+/).filter(Boolean);
+  await db.appelFlunterInconnu.createMany({
+    data: [
+      {
+        appelUuid: appel.uuid,
+        utilisateurId,
+        le: appel.le,
+        dureeSecondes: appel.dureeSecondes,
+        issueAppel: issue,
+        flunterContactUuid: appel.contactUuid,
+        prenom: lu?.prenom ?? (resteAppel.length > 0 ? prenomAppel : null),
+        nom: lu?.nom ?? (resteAppel.length > 0 ? resteAppel.join(" ") : (prenomAppel ?? null)),
+        email: lu?.email ?? appel.contactEmail,
+        telephone: appel.numero ?? lu?.telephones[0] ?? null,
+        entreprise: lu?.entreprise ?? null,
+        poste: lu?.poste ?? null,
+      },
+    ],
+    skipDuplicates: true,
+  });
 }
 
 export async function importerAppelsFlunter(
@@ -157,6 +211,16 @@ export async function importerAppelsFlunter(
     ).map((a) => a.sourceExterneId),
   );
   const { parEmail, parNumero } = await annuaire();
+  const { reglees, libelles } = await correspondancesIssues(sortants, lire, cle);
+  const issueDe = (appel: AppelFlunter) => issueDeLAppel(appel, reglees, libelles);
+  const dejaGardes = new Set(
+    (
+      await db.appelFlunterInconnu.findMany({
+        where: { appelUuid: { in: sortants.map((a) => a.uuid) } },
+        select: { appelUuid: true },
+      })
+    ).map((a) => a.appelUuid),
+  );
   const aConsigner: { appel: AppelFlunter; repere: string; contact: ContactAppele }[] = [];
 
   for (const appel of sortants) {
@@ -175,7 +239,7 @@ export async function importerAppelsFlunter(
       const numeros = appel.numero
         ? [appel.numero]
         : appel.contactUuid
-          ? await telephonesDuContact(lire, cle, appel.contactUuid)
+          ? ((await lireContactFlunter(lire, cle, appel.contactUuid))?.telephones ?? [])
           : [];
       for (const numero of numeros) {
         const cleNumero = cleTelephone(numero);
@@ -191,7 +255,8 @@ export async function importerAppelsFlunter(
       continue;
     }
     if (!contact) {
-      bilan.ecartes.push({ repere, motif: "Contact inconnu du CRM (ni son email ni le numéro appelé)." });
+      await garderAppelInconnu(appel, issueDe(appel), contexte.utilisateurId, lire, cle, dejaGardes);
+      bilan.ecartes.push({ repere, motif: "Contact inconnu du CRM : à créer ou ignorer dans « Appels vers des contacts inconnus »." });
       continue;
     }
     if (contact.optOut) {

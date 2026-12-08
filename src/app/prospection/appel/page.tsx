@@ -31,6 +31,7 @@ import { PourAccrocher } from "@/components/prospection/pour-accrocher";
 import { fonctionActive } from "@/lib/interrupteurs";
 import { lireAideAppel } from "@/lib/services/aide-appel";
 import { relireAvantAffichage } from "@/lib/services/flunter-envoi";
+import { listerAppelsInconnus } from "@/lib/services/flunter-inconnus";
 import { Badge } from "@/components/ui/badge";
 import { BoutonLien, Carte, EtatVide } from "@/components/ui/primitives";
 import { lireFiltresBase, resoudreMoi, versRequete, type FiltresBase } from "@/lib/filtres-prospection";
@@ -97,7 +98,7 @@ export default async function ModeAppelPage({ searchParams }: { searchParams: Pr
   await relireAvantAffichage(contexte, new Date());
 
   const modeAppelSeul = fonctionActive("MODE_APPEL_SEUL");
-  const [session, options, enregistres, listes, aPrendre] = await Promise.all([
+  const [session, options, enregistres, listes, aPrendre, inconnus] = await Promise.all([
     lireSessionAppel(filtres, { debut: depuis, contactId: contactDemande }, contexte),
     modeAppelSeul ? lireOptionsFiltresProspection(contexte) : Promise.resolve(null),
     modeAppelSeul ? listerFiltresProspection(contexte) : Promise.resolve([]),
@@ -106,6 +107,8 @@ export default async function ModeAppelPage({ searchParams }: { searchParams: Pr
       : Promise.resolve([]),
     // Audit Business first : les comptes que personne ne suit, à prendre.
     listerComptesAPrendre(contexte),
+    // Lot « Flunter » : les appels passés à des inconnus, à transformer en fiches.
+    listerAppelsInconnus(contexte),
   ]);
 
   const adresseSession = (() => {
@@ -250,6 +253,15 @@ export default async function ModeAppelPage({ searchParams }: { searchParams: Pr
             )}
           </Carte>
           {aPrendre.total > 0 ? <ComptesAPrendre comptes={aPrendre.comptes} total={aPrendre.total} /> : null}
+          {inconnus.succes && inconnus.donnees.total > 0 ? (
+            <Link
+              href="/utilisateur/connexions#appels-inconnus"
+              data-lien-appels-inconnus=""
+              className="block rounded-lg border border-bordure bg-surface px-4 py-3 text-sm font-semibold text-marque-texte hover:text-marque-texte-fort"
+            >
+              {inconnus.donnees.total} appel(s) Flunter vers des contacts inconnus : créer les fiches
+            </Link>
+          ) : null}
         </section>
 
         {courant ? (

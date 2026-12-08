@@ -261,6 +261,19 @@ export async function lireFichierPourContact(
     entreprise: profil?.posteActuel?.entreprise ?? null,
   };
 
+  return reussite({ issue, origine: profil?.origine ?? null, champs, ...(await analyserChampsContact(champs, contexte)) });
+}
+
+/**
+ * Ce que des champs lus disent AVANT la création : le compte proposé, un
+ * doublon, une opposition. Écrit une fois — le fichier LinkedIn et l'appel
+ * Flunter vers un inconnu (`flunter-inconnus.ts`) le lisent tous les deux.
+ * Rien n'est décidé ici : la création ordinaire revérifie tout.
+ */
+export async function analyserChampsContact(
+  champs: ChampsContactLus,
+  contexte: Contexte,
+): Promise<Pick<LectureContact, "compte" | "doublon" | "opposition">> {
   const [comptes, perimetre] = await Promise.all([comptesActifs(), perimetreDe(contexte)]);
   const compte = await proposerCompte(champs.entreprise, comptes, perimetre);
 
@@ -279,14 +292,11 @@ export async function lireFichierPourContact(
     contexte,
   );
 
-  return reussite({
-    issue,
-    origine: profil?.origine ?? null,
-    champs,
+  return {
     compte,
     doublon: doublon?.message ?? null,
     opposition: "refus" in opposition ? opposition.refus.message : null,
-  });
+  };
 }
 
 /**

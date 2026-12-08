@@ -892,7 +892,8 @@ décision, pas paraphraser le *quoi* du code.
       — donc des cold calls comptés comme une saisie. `sourceExterneId`
       « flunter:<uuid> » unique ; contact reconnu par email puis par numéro
       (`cleTelephone`, un numéro partagé n'est pas une clé) ; un contact
-      inconnu ou opposé n'est PAS consigné, il est nommé. Ni transcription,
+      opposé n'est PAS consigné, il est nommé ; un inconnu est gardé
+      (ci-dessous). Ni transcription,
       ni résumé, ni enregistrement.
       **DEPUIS LE 08/12/2026, LE CRM ÉCRIT CHEZ FLUNTER** (décisions de
       Louis, `services/flunter-envoi.ts`, `src/lib/flunter/ecriture.ts`,
@@ -910,6 +911,22 @@ décision, pas paraphraser le *quoi* du code.
       rattrapage lit l'ÉTAT (`optOut` et `nePasAppelerLe` vide), pas les
       portes qui posent une opposition : il tourne avant chaque envoi et à
       chaque relecture. Rien d'autre ne s'écrit chez Flunter.
+      **L'ISSUE D'UN APPEL** (08/12/2026, `src/lib/flunter/issues.ts`, pur) :
+      messagerie → répondeur, sans réponse → NRP, sinon la correspondance
+      réglée dans Administration › Aide à l'appel (`issues_flunter`,
+      `services/flunter-issues.ts`, `GERER_MODELES_ACCROCHE`, journalisée,
+      objet `ISSUE_FLUNTER`), sinon une déduction du libellé. Une issue ne
+      vaut que répondeur, NRP, pas intéressé ou à rappeler : un RDV ou un
+      besoin se saisissent dans le mode appel, jamais déduits.
+      **UN APPEL VERS UN INCONNU EST GARDÉ** (`appels_flunter_inconnus`,
+      `services/flunter-inconnus.ts`), à son seul auteur, dans Mes
+      connexions : « Créer le contact » ouvre « Nouveau contact »
+      pré-rempli de ce que Flunter sait (mêmes contrôles : compte proposé,
+      email ET numéro dédoublonnés, opposition), puis consigne l'appel sur
+      la fiche ; « Ignorer » l'écarte. Une fois traité, l'IDENTITÉ gardée
+      est EFFACÉE — seule reste la ligne d'idempotence. Donnée personnelle
+      de l'utilisateur (règle 31). Un appel vers un contact OPPOSÉ n'est
+      pas gardé ; une empreinte d'opposition (règle 4) refuse la création.
     - **Données minimales** : le sujet, la date, le sens et les participants
       connus d'un email — jamais son corps. Ce qu'on ne reçoit pas ne peut ni
       traîner dans un journal, ni partir par erreur vers un service d'IA.

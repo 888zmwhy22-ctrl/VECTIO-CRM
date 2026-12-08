@@ -42,6 +42,8 @@ export type AppelFlunter = {
   contactNom: string | null;
   /** Le numéro appelé (E.164). */
   numero: string | null;
+  /** L'issue choisie par l'appelant dans Flunter (`callOutcome`), un numéro. */
+  issue: number | null;
 };
 
 export type EchecFlunter = { succes: false; statut: number | null; message: string };
@@ -103,6 +105,7 @@ function lireAppel(brut: unknown): AppelFlunter | null {
     contactEmail: texte(contact?.email),
     contactNom: texte(contact?.name),
     numero: texte(appel.to),
+    issue: entier(appel.callOutcome),
   };
 }
 
@@ -145,10 +148,60 @@ export async function lireAppels(
   return { succes: true, donnees: { appels, illisibles } };
 }
 
+export type ContactLuFlunter = {
+  prenom: string | null;
+  nom: string | null;
+  email: string | null;
+  telephones: string[];
+  entreprise: string | null;
+  poste: string | null;
+};
+
+/** Un contact Flunter : de quoi le reconnaître, ou pré-remplir sa fiche. `null` si illisible. */
+export async function lireContactFlunter(lire: LecteurFlunter, cle: string, uuid: string): Promise<ContactLuFlunter | null> {
+  const lu = await lireJson(lire, cle, `/contacts/${encodeURIComponent(uuid)}`);
+  if (!lu.succes) return null;
+  const contact = objet(lu.donnees.data);
+  if (!contact) return null;
+  let prenom = texte(contact.firstName);
+  let nom = texte(contact.lastName);
+  // Seul le nom complet est parfois rempli : le premier mot fait le prénom.
+  if (!prenom && !nom && texte(contact.name)) {
+    const [premier, ...reste] = (texte(contact.name) ?? "").split(/\s+/);
+    prenom = reste.length > 0 ? premier : null;
+    nom = reste.length > 0 ? reste.join(" ") : premier;
+  }
+  return {
+    prenom,
+    nom,
+    email: texte(contact.email),
+    telephones: [contact.phone, contact.phone2, contact.phone3].map(texte).filter((t): t is string => t !== null),
+    entreprise: texte(contact.company),
+    poste: texte(contact.jobTitle),
+  };
+}
+
 /** Le téléphone d'un contact Flunter, quand l'appel ne porte pas d'email connu. */
 export async function telephonesDuContact(lire: LecteurFlunter, cle: string, uuid: string): Promise<string[]> {
-  const lu = await lireJson(lire, cle, `/contacts/${encodeURIComponent(uuid)}`);
-  if (!lu.succes) return [];
-  const contact = objet(lu.donnees.data);
-  return [contact?.phone, contact?.phone2, contact?.phone3].map(texte).filter((t): t is string => t !== null);
+  return (await lireContactFlunter(lire, cle, uuid))?.telephones ?? [];
+}
+
+/**
+ * Les issues d'appel de l'organisation (`GET /organization/preferences/outcomes`),
+ * actives ou non : un appel ancien peut porter une issue désactivée depuis.
+ */
+export async function lireIssuesFlunter(
+  lire: LecteurFlunter,
+  cle: string,
+): Promise<Lu<{ valeur: number; libelle: string; active: boolean }[]>> {
+  const lu = await lireJson(lire, cle, "/organization/preferences/outcomes");
+  if (!lu.succes) return lu;
+  const data = objet(lu.donnees.data);
+  if (!data) return { succes: false, statut: null, message: "Réponse de Flunter illisible (issues d'appel)." };
+  const issues = Object.values(data)
+    .map(objet)
+    .map((issue) => ({ valeur: entier(issue?.value), libelle: texte(issue?.label), active: issue?.enabled !== false }))
+    .filter((issue): issue is { valeur: number; libelle: string; active: boolean } => issue.valeur !== null && issue.libelle !== null)
+    .sort((a, b) => a.valeur - b.valeur);
+  return { succes: true, donnees: issues };
 }

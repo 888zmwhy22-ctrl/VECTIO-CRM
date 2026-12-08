@@ -82,6 +82,28 @@ export async function creerContact(
   return { succes: true, id: contact.id };
 }
 
+/**
+ * Lot « Flunter » : le même formulaire, parti d'un appel vers un inconnu. Le
+ * service crée par la voie ordinaire, puis consigne l'appel sur la fiche.
+ * Liée à sa ligne par `.bind(null, appelId)` (pièges connus d'AGENTS.md).
+ */
+export async function creerContactDepuisAppelFlunter(
+  appelId: string,
+  _etatPrecedent: ResultatAction | null,
+  donnees: FormData,
+): Promise<ResultatAction> {
+  const { creerContactDepuisAppel } = await import("@/lib/services/flunter-inconnus");
+  const resultat = await appelerService(
+    async () => creerContactDepuisAppel(appelId, lireFormulaireContact(donnees), lireNouveauCompte(donnees), await contexteCourant()),
+    "Le contact n'a pas pu être enregistré. Réessayez.",
+  );
+  if (!resultat.succes) return echecFormulaire(resultat, donnees);
+  revalidatePath("/comptes");
+  revalidatePath("/utilisateur/connexions");
+  if (resultat.donnees.compteId) revalidatePath(`/comptes/${resultat.donnees.compteId}`);
+  return { succes: true, id: resultat.donnees.id };
+}
+
 export async function modifierContact(
   id: string,
   _etatPrecedent: ResultatAction | null,

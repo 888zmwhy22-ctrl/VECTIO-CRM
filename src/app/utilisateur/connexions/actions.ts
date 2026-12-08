@@ -42,3 +42,15 @@ export async function importerMesAppelsFlunter(jours: number) {
   revalidatePath("/tableau-de-bord");
   return { succes: true as const, bilan: resultat.donnees };
 }
+
+/** Lot « Flunter » : un appel vers un inconnu qu'on ne veut pas transformer en contact. */
+export async function ignorerAppelFlunter(id: string): Promise<ResultatAction> {
+  const { ignorerAppelInconnu } = await import("@/lib/services/flunter-inconnus");
+  const resultat = await appelerService(
+    async () => ignorerAppelInconnu(id, await contexteCourant()),
+    "L'appel n'a pas pu être retiré de la liste.",
+  );
+  if (!resultat.succes) return { succes: false, message: resultat.message };
+  revalidatePath("/utilisateur/connexions");
+  return { succes: true };
+}

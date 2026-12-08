@@ -108,6 +108,8 @@ async function main() {
   await db.campagneFlunter.deleteMany();
   await db.contactFlunter.deleteMany();
   await db.lectureFlunter.deleteMany();
+  await db.appelFlunterInconnu.deleteMany();
+  await db.issueFlunter.deleteMany();
   await db.rapprochementFinancier.deleteMany();
   await db.paiement.deleteMany();
   await db.ligneFactureClient.deleteMany();

@@ -15,13 +15,18 @@ import { Carte, EnTeteCarte } from "@/components/ui/primitives";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 import { lireReglageAccroche } from "@/lib/services/aide-appel";
 import { FormulairePhrases } from "@/app/administration/aide-appel/formulaire-phrases";
+import { IssuesFlunter } from "@/app/administration/aide-appel/issues-flunter";
+import { lireReglageIssuesFlunter } from "@/lib/services/flunter-issues";
 
 export const metadata: Metadata = { title: "Aide à l'appel" };
 export const dynamic = "force-dynamic";
 
 export default async function PageAideAppel() {
-  const resultat = await lireReglageAccroche(await contexteLecture());
+  const contexte = await contexteLecture();
+  const resultat = await lireReglageAccroche(contexte);
   if (!resultat.succes) notFound();
+  // Lot « Flunter » : absent si la connexion Flunter est éteinte.
+  const issues = await lireReglageIssuesFlunter(contexte);
   return (
     <>
       <EnTetePage
@@ -33,6 +38,15 @@ export default async function PageAideAppel() {
           <EnTeteCarte titre="Phrases d'accroche" sousTitre="Une phrase n'est proposée que si son appui existe ; trois au plus, de la plus forte à la plus faible." />
           <FormulairePhrases modeles={resultat.donnees} />
         </Carte>
+        {issues.succes ? (
+          <Carte>
+            <EnTeteCarte
+              titre="Issues d'appel Flunter"
+              sousTitre="L'issue choisie dans Flunter devient celle de l'appel importé. Un rendez-vous ou un besoin se saisissent dans le mode appel : une issue ne les crée pas."
+            />
+            <IssuesFlunter reglage={issues.donnees} />
+          </Carte>
+        ) : null}
       </div>
     </>
   );

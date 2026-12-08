@@ -41,6 +41,42 @@ import { lireFichierContact } from "@/app/contacts/actions";
 import type { LectureContact } from "@/lib/services/pre-remplissage";
 
 /** Un mobile français : on le range dans « Mobile », le reste dans « Téléphone fixe ». */
+/**
+ * Les champs lus qui remplissent les champs VIDES — jamais une saisie (règle 5
+ * dans l'esprit). Une source est posée si celle du formulaire est encore
+ * celle par défaut.
+ */
+function fusionnerLecture(
+  lu: LectureContact,
+  actuelles: Record<string, string>,
+  source: string | null,
+): { fusion: Record<string, string>; nouveaux: string[] } {
+  const { champs } = lu;
+  const proposees: Record<string, string> = {
+    prenom: champs.prenom ?? "",
+    nom: champs.nom ?? "",
+    intitulePoste: champs.intitulePoste ?? "",
+    localisation: champs.localisation ?? "",
+    linkedinUrl: champs.linkedinUrl ?? "",
+    email: champs.email ?? "",
+    ...(champs.telephone ? { [estUnMobile(champs.telephone) ? "mobile" : "telephone"]: champs.telephone } : {}),
+    compteId: lu.compte.genre === "RETENU" ? lu.compte.compteId : "",
+  };
+  const fusion = { ...actuelles };
+  const nouveaux: string[] = [];
+  for (const [champ, valeur] of Object.entries(proposees)) {
+    if (valeur && !(actuelles[champ] ?? "").trim()) {
+      fusion[champ] = valeur;
+      nouveaux.push(champ);
+    }
+  }
+  if (source && (actuelles.source ?? SOURCE_CONTACT_PAR_DEFAUT) === SOURCE_CONTACT_PAR_DEFAUT) {
+    fusion.source = source;
+    nouveaux.push("source");
+  }
+  return { fusion, nouveaux };
+}
+
 function estUnMobile(numero: string): boolean {
   const chiffres = numero.replace(/\D/g, "");
   return /^0[67]/.test(chiffres) || /^33[67]/.test(chiffres);
@@ -93,6 +129,7 @@ export function FormulaireContact({
   /** Pré-sélection quand on crée un contact depuis la fiche d'un compte. */
   compteParDefaut,
   preRemplissage = false,
+  depuisAppel,
 }: {
   action: (
     etatPrecedent: ResultatAction | null,
@@ -105,7 +142,14 @@ export function FormulaireContact({
   compteParDefaut?: string;
   /** Lot « Pré-remplissage » : un export LinkedIn déposé remplit les champs vides (interrupteur). */
   preRemplissage?: boolean;
+  /**
+   * Lot « Flunter » : la fiche part d'un appel passé à quelqu'un d'inconnu.
+   * Même lecture qu'un export LinkedIn (compte proposé, doublon, opposition),
+   * même création ordinaire, qui revérifie tout.
+   */
+  depuisAppel?: { lecture: LectureContact; resume: string };
 }) {
+  const debut = depuisAppel ? fusionnerLecture(depuisAppel.lecture, {}, "APPEL_FLUNTER") : null;
   const router = useRouter();
   const [etat, envoyer] = useActionState(action, null);
   const formulaire = useRef<HTMLFormElement>(null);
@@ -113,14 +157,14 @@ export function FormulaireContact({
   // LOT « PRÉ-REMPLISSAGE » : même principe que le formulaire candidat — le
   // fichier ne remplit que les champs vides, puis les sections sont remontées.
   // Le fichier n'est PAS gardé : un contact n'a pas de dossier de documents.
-  const [prerempli, setPrerempli] = useState<Record<string, string> | null>(null);
+  const [prerempli, setPrerempli] = useState<Record<string, string> | null>(debut?.fusion ?? null);
   const [cle, setCle] = useState(0);
   const [lectureEnCours, setLectureEnCours] = useState(false);
-  const [lecture, setLecture] = useState<LectureContact | null>(null);
+  const [lecture, setLecture] = useState<LectureContact | null>(depuisAppel?.lecture ?? null);
   const [messageLecture, setMessageLecture] = useState<string | null>(null);
-  const [remplis, setRemplis] = useState<string[]>([]);
+  const [remplis, setRemplis] = useState<string[]>(debut?.nouveaux ?? []);
   const [creerCompte, setCreerCompte] = useState(false);
-  const [nomCompte, setNomCompte] = useState("");
+  const [nomCompte, setNomCompte] = useState(depuisAppel?.lecture.champs.entreprise ?? "");
 
   const enModification = Boolean(contact);
   const erreurs = etat?.succes === false ? etat.erreurs : undefined;
@@ -162,28 +206,7 @@ export function FormulaireContact({
     for (const [champ, valeur] of donnees.entries()) {
       if (typeof valeur === "string") actuelles[champ] = valeur;
     }
-    const proposees: Record<string, string> = {
-      prenom: champs.prenom ?? "",
-      nom: champs.nom ?? "",
-      intitulePoste: champs.intitulePoste ?? "",
-      localisation: champs.localisation ?? "",
-      linkedinUrl: champs.linkedinUrl ?? "",
-      email: champs.email ?? "",
-      ...(champs.telephone ? { [estUnMobile(champs.telephone) ? "mobile" : "telephone"]: champs.telephone } : {}),
-      compteId: lu.compte.genre === "RETENU" ? lu.compte.compteId : "",
-    };
-    const fusion = { ...actuelles };
-    const nouveaux: string[] = [];
-    for (const [champ, valeur] of Object.entries(proposees)) {
-      if (valeur && !(actuelles[champ] ?? "").trim()) {
-        fusion[champ] = valeur;
-        nouveaux.push(champ);
-      }
-    }
-    if (lu.origine === "LINKEDIN" && (actuelles.source ?? SOURCE_CONTACT_PAR_DEFAUT) === SOURCE_CONTACT_PAR_DEFAUT) {
-      fusion.source = "LINKEDIN";
-      nouveaux.push("source");
-    }
+    const { fusion, nouveaux } = fusionnerLecture(lu, actuelles, lu.origine === "LINKEDIN" ? "LINKEDIN" : null);
     fusion.optOut = donnees.get("optOut") === "on" ? "on" : "";
 
     setPrerempli(fusion);
@@ -218,7 +241,7 @@ export function FormulaireContact({
           <ChoixRessemblance ressemblances={etat.ressemblances} />
         ) : null}
 
-        {preRemplissage && !contact ? (
+        {preRemplissage && !contact && !depuisAppel ? (
           <SectionFormulaire
             titre="Partir d'un export LinkedIn"
             description="Déposez l'export PDF du profil (ou un CV) : les champs vides se remplissent, à vérifier avant d'enregistrer. Le fichier n'est pas gardé."
@@ -231,6 +254,16 @@ export function FormulaireContact({
               className="sm:col-span-2"
             />
             <EtatDeLecture enCours={lectureEnCours} lecture={lecture} message={messageLecture} remplis={remplis} />
+          </SectionFormulaire>
+        ) : null}
+
+        {depuisAppel ? (
+          <SectionFormulaire
+            titre="Depuis un appel Flunter"
+            description="Les champs vides sont remplis avec ce que Flunter sait de la personne : vérifiez avant d'enregistrer."
+          >
+            <p className="text-sm text-texte-doux sm:col-span-2">{depuisAppel.resume}</p>
+            <EtatDeLecture enCours={false} lecture={lecture} message={null} remplis={remplis} libelle="Appel Flunter lu. " />
           </SectionFormulaire>
         ) : null}
 
@@ -712,11 +745,14 @@ function EtatDeLecture({
   lecture,
   message,
   remplis,
+  libelle,
 }: {
   enCours: boolean;
   lecture: LectureContact | null;
   message: string | null;
   remplis: string[];
+  /** Ce qui a été lu, quand ce n'est ni un export LinkedIn ni un CV. */
+  libelle?: string;
 }) {
   if (enCours) {
     return (
@@ -739,7 +775,7 @@ function EtatDeLecture({
         <p className="flex items-start gap-2 text-sm text-texte">
           <Sparkles className="mt-0.5 size-4 shrink-0 text-marque-texte" />
           <span>
-            {lecture.origine === "LINKEDIN" ? "Export LinkedIn lu. " : "CV lu. "}
+            {libelle ?? (lecture.origine === "LINKEDIN" ? "Export LinkedIn lu. " : "CV lu. ")}
             {remplis.length > 0
               ? `Rempli : ${remplis.map((champ) => LIBELLES_CHAMPS[champ] ?? champ).join(", ")} — vérifiez avant d'enregistrer.`
               : "Aucun champ vide à remplir : ce que vous aviez saisi est gardé."}
