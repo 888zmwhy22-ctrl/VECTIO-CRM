@@ -2340,7 +2340,8 @@ décision, pas paraphraser le *quoi* du code.
       EN PLUS des chiffres de la mission. `masquerChiffres` rend
       `financeMasquee` ; en « voir comme », c'est la personne regardée qui
       décide. Le Business Manager garde le TJM vendu de ses missions, et son
-      salaire par une mission en cours (ci-dessus). Un avenant corrigé sans
+      salaire par une mission en cours (ci-dessus, confirmé par Louis le
+      08/12/2026). Un avenant corrigé sans
       la finance GARDE son coût (`modifierRenouvellement`). Le simulateur
       (moulinette) reste ouvert à tous, sur sa base (règle 44).
       Rien sur les autres consultants. Le masque vaut pour la fiche, la

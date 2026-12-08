@@ -395,7 +395,7 @@ Choix pris sans attendre :
   saisissables pour un BM ; un avenant qu'il corrige garde son coût ;
 - la fiche CONSULTANT ne montre plus le coût journalier calculé à un BM ; le
   SALAIRE, lui, reste visible par une mission en cours ou à démarrer de son
-  périmètre (règle 55, non touchée) — à trancher si Louis veut le retirer ;
+  périmètre (règle 55, non touchée ; confirmé par Louis le 08/12/2026) ;
 - la fiche COMPTE garde « CA du mois » (du chiffre d'affaires, pas une
   marge) et retire « marge X % » pour un BM ;
 - la MOULINETTE (simulateur ouvert à tous, règle 44) n'est pas touchée ;
