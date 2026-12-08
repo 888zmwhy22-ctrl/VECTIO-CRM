@@ -64,6 +64,7 @@ export async function lireAnnonceRPlus(positionnementId: string, contexte: Conte
         rPlusLe: true,
         tjmVendu: true,
         archiveLe: true,
+        supprimeLe: true,
         etapePar: { select: { prenom: true, nom: true } },
         candidat: { select: { prenom: true, nom: true } },
         besoin: {
@@ -79,7 +80,7 @@ export async function lireAnnonceRPlus(positionnementId: string, contexte: Conte
     }),
     lireParametresPilotage(),
   ]);
-  if (!ligne || ligne.etape !== "R_PLUS" || ligne.archiveLe) return introuvable;
+  if (!ligne || ligne.etape !== "R_PLUS" || ligne.archiveLe || ligne.supprimeLe) return introuvable;
   if (!recoitLOuverture(contexte, ligne.besoin.entite, parametres.annoncerOuverturesAuGroupe)) return introuvable;
 
   const perimetre = await perimetreDe(contexte);
@@ -96,4 +97,30 @@ export async function lireAnnonceRPlus(positionnementId: string, contexte: Conte
     tjm: chiffresDeMissionVisibles(contexte, perimetre, besoin) ? ligne.tjmVendu : null,
     rPlusDuMois: await compterRPlusDeLaSociete(besoin.entite, bornesDuMoisDe(instant)),
   });
+}
+
+/**
+ * Les R+ faits DEPUIS un instant, tels que ce lecteur doit les voir — le
+ * rattrapage d'un écran sorti de veille (repère « t:… » du flux). Chacun
+ * passe par `lireAnnonceRPlus` : mêmes destinataires, même masque que le
+ * direct. Les plus récents si plus de `maximum`, dans l'ordre d'arrivée.
+ */
+export async function rPlusDepuisLe(
+  instant: Date,
+  contexte: Contexte,
+  maximum = 20,
+): Promise<{ instant: Date; annonce: AnnonceRPlus }[]> {
+  if (!fonctionActive("ANIMATIONS") || !contexte.utilisateurId) return [];
+  const lignes = await db.positionnement.findMany({
+    where: { etape: "R_PLUS", archiveLe: null, supprimeLe: null, etapeLe: { gt: instant } },
+    orderBy: [{ etapeLe: "desc" }, { id: "desc" }],
+    take: maximum,
+    select: { id: true, etapeLe: true },
+  });
+  const rendues: { instant: Date; annonce: AnnonceRPlus }[] = [];
+  for (const ligne of lignes.reverse()) {
+    const lue = await lireAnnonceRPlus(ligne.id, contexte);
+    if (lue.succes && ligne.etapeLe) rendues.push({ instant: ligne.etapeLe, annonce: lue.donnees });
+  }
+  return rendues;
 }

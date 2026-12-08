@@ -20,6 +20,7 @@ import {
   lireOuvertureDeLaMission,
   listerOuvertures,
   ouverturesDepuis,
+  ouverturesDepuisLe,
   recoitLOuverture,
 } from "@/lib/services/ouvertures";
 import {
@@ -225,6 +226,21 @@ describe("le rattrapage d'une reconnexion", () => {
     // Azure coupe un flux silencieux, `EventSource` se reconnecte, et c'est
     // ceci qui évite de perdre l'ouverture tombée dans l'intervalle.
     expect(manquees.map((ouverture) => ouverture.compteNom)).toEqual([second.compte.nom]);
+  });
+
+  it("au curseur « t: » (sortie de veille), rejoue ce qui est venu après, pas avant", async () => {
+    const avant = await pretPourLeDPlus("Inès");
+    attendreReussite(
+      await missions.demarrerMission(avant.mission.id, { demarrageReelLe: "2026-12-07" }, avant.contexte),
+    );
+    const curseur = new Date();
+    const apres = await pretPourLeDPlus("Hugo");
+    attendreReussite(
+      await missions.demarrerMission(apres.mission.id, { demarrageReelLe: "2026-12-08" }, apres.contexte),
+    );
+    const noms = (await ouverturesDepuisLe(curseur, contexteDe(null), 500)).map((o) => o.compteNom);
+    expect(noms).toContain(apres.compte.nom);
+    expect(noms).not.toContain(avant.compte.nom);
   });
 
   it("ne rejoue RIEN à qui arrive sans repère", async () => {

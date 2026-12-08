@@ -384,6 +384,36 @@ Claude (`claudeReunionsActif`) et à `MENU_COURT` pour ses liens.
 - le reste de Claude (dossier, profils, actualités) et `Calendars.Read`
   (rendez-vous passés) ne dépendaient pas de l'analyse.
 
+### Célébrations jusqu'au clic, une par une (08/12/2026)
+
+Règle 69 (remplace « une célébration se ferme seule »). Interrupteur
+`ANIMATIONS`. `npm run test:ecrans` (contrôle 51).
+
+Choix pris sans attendre :
+- le bandeau ou la carte se décide au moment où la célébration S'AFFICHE
+  (pas à son arrivée) : celle qui attendait derrière une autre ne se pose en
+  bandeau que si l'on tape à ce moment-là ;
+- Échap ne ferme pas le bandeau (Échap appartient au champ en cours) ; un
+  clic, si ;
+- « 1 / 3 » compte la série depuis que la file était vide : une arrivée
+  pendant la série allonge le total ; une célébration seule n'a pas de
+  numéro ;
+- après une veille, le flux rejoue les R+ et ouvertures des 15 dernières
+  secondes avant la coupure et tout ce qui a suivi (20 au plus de chaque) ;
+  la file écarte ce qui est déjà venu.
+
+- [ ] Recette : un R+ reste à l'écran plus d'une minute, jusqu'au clic
+      (croix ou n'importe où) ou à Échap ; aucune barre ne s'écoule ; pluie et
+      tremblement jouent à l'arrivée puis s'arrêtent
+- [ ] Recette, deux navigateurs : deux R+ coup sur coup — « 1 / 2 » ; on
+      ferme, le second apparaît aussitôt, avec ses effets, « 2 / 2 »
+- [ ] Recette : en tapant dans un champ, le bandeau doré reste jusqu'au
+      clic ; le curseur reste dans le champ ; Échap ne le ferme pas
+- [ ] Recette : onglet en arrière-plan pendant un R+ d'un collègue — rien ne
+      s'affiche ailleurs ; au retour sur l'onglet, la carte apparaît
+- [ ] Recette : portable fermé (veille) pendant un R+ d'un collègue — à la
+      réouverture, la célébration s'affiche
+
 ### Lot J — suppression définitive, poste = habilitation (08/12/2026)
 
 **Suppression définitive** (règle 70). Une MASQUE, jamais un `DELETE` : la
@@ -753,15 +783,16 @@ Choix pris sans attendre :
   ne repousse, revérifiée au retour sur l'onglet (`file-celebrations.ts`) ;
 - le candidat et le TJM ne s'affichent dans l'annonce du R+ qu'à qui peut les
   voir ; les autres lisent le BM et le client ;
-- un R+ manqué pendant une coupure n'est pas rejoué (l'ouverture l'est) ;
+- un R+ manqué pendant une coupure EST rejoué depuis le 08/12/2026 (curseur
+  « t: » du flux, voir ci-dessous) ;
 - « son coupé par défaut » = la case de Mon profil est décochée par défaut ;
   sans son déposé, rien ne joue même case cochée.
 
 - [ ] Recette, deux navigateurs (deux personnes de la même société) : un R+
-      s'affiche chez les deux au centre, 5 s, et se ferme SEUL ; l'autre ne
+      s'affiche chez les deux au centre et RESTE jusqu'au clic ; l'autre ne
       voit le TJM que s'il voit les chiffres de la mission
-- [ ] Recette : le D+ qui ouvre un compte — plein écran 8 s, feux d'artifice,
-      nom du compte lettre par lettre, compteur de l'année ; se ferme seul
+- [ ] Recette : le D+ qui ouvre un compte — plein écran, feux d'artifice,
+      nom du compte lettre par lettre, compteur de l'année ; reste jusqu'au clic
 - [ ] Recette : en tapant dans un champ, bandeau doré en haut au lieu de la
       carte ; rien de la saisie n'est perdu
 - [ ] Recette : Mon profil › « Réduire les animations » — ni pluie, ni

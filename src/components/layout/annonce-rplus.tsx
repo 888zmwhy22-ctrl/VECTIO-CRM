@@ -4,7 +4,7 @@
  * =============================================================================
  *  « R+ ! » — la célébration salle de marché (lot K, décision de Louis du 08/12/2026)
  * =============================================================================
- *  Au centre de l'écran, sur un voile sombre, cinq secondes : une pluie de
+ *  Au centre de l'écran, sur un voile sombre : une pluie de
  *  billets en euros, des pièces d'or qui rebondissent, un léger tremblement à
  *  l'arrivée, un grand « R+ ! » doré qui tombe comme un tampon, le BM, le
  *  candidat, le client, le TJM, et « R+ du mois : n » qui défile.
@@ -19,55 +19,38 @@
  *    page : aucune saisie perdue (règle 30).
  *  - « RÉDUIRE LES ANIMATIONS » : ni pluie, ni pièces, ni tremblement — la
  *    carte reste (`globals.css`).
- *  - LA FERMETURE AUTOMATIQUE suit `useFileCelebrations` : une heure de fin,
- *    jamais repoussée (le correctif de la carte qui restait affichée).
+ *  - ELLE RESTE JUSQU'AU CLIC (décision de Louis du 08/12/2026) : les
+ *    effets jouent à l'arrivée puis s'arrêtent, la carte attend. La file,
+ *    l'ordre et le « 1 / 3 » sont dans `Celebrations` ; ce fichier ne fait
+ *    qu'afficher.
  * =============================================================================
  */
 
-import { useEffect } from "react";
 import { X } from "lucide-react";
 import { MediaAnimation } from "@/components/layout/media-animation";
-import { Compteur, PiecesOr, PluieBillets, saisieEnCours, useSonCelebration } from "@/components/layout/decor-marche";
-import { useFileCelebrations } from "@/components/layout/use-file-celebrations";
+import { Compteur, PiecesOr, PluieBillets, RangFile } from "@/components/layout/decor-marche";
 import { adresseAnimation, DUREE_RPLUS_MS, type AnimationActive } from "@/lib/animations";
-import { EVENEMENT_ANNONCE_RPLUS, estUneAnnonceRPlus, type AnnonceRPlus as Annonce } from "@/lib/annonce-rplus";
+import type { AnnonceRPlus as Annonce } from "@/lib/annonce-rplus";
 
-type Affichee = Annonce & { enBandeau: boolean };
+type Position = { rang: number; total: number } | null;
 
-const echapFerme = (annonce: Affichee) => !annonce.enBandeau;
-
-export function AnnonceRPlus({
-  actif,
+export function CarteRPlus({
+  annonce,
+  enBandeau,
+  fermer,
   animation,
-  sonId,
-  sonActif,
+  position,
 }: {
-  actif: boolean;
+  annonce: Annonce;
+  enBandeau: boolean;
+  fermer: () => void;
   animation?: AnimationActive;
-  sonId?: string;
-  sonActif: boolean;
+  position: Position;
 }) {
-  const { tete, recevoir, fermer } = useFileCelebrations<Affichee>({ echapFerme });
-
-  useEffect(() => {
-    if (!actif) return;
-    const ecouter = (evenement: Event) => {
-      const recue = (evenement as CustomEvent<unknown>).detail;
-      if (!estUneAnnonceRPlus(recue)) return;
-      recevoir(recue.id, { ...recue, enBandeau: saisieEnCours() }, DUREE_RPLUS_MS);
-    };
-    window.addEventListener(EVENEMENT_ANNONCE_RPLUS, ecouter);
-    return () => window.removeEventListener(EVENEMENT_ANNONCE_RPLUS, ecouter);
-  }, [actif, recevoir]);
-
-  useSonCelebration(sonId, sonActif, tete?.id ?? null);
-
-  if (!tete) return null;
-  const annonce = tete.contenu;
-  return annonce.enBandeau ? (
-    <Bandeau key={tete.id} annonce={annonce} fermer={fermer} />
+  return enBandeau ? (
+    <Bandeau annonce={annonce} fermer={fermer} position={position} />
   ) : (
-    <Voile key={tete.id} annonce={annonce} fermer={fermer} animation={animation} />
+    <Voile annonce={annonce} fermer={fermer} animation={animation} position={position} />
   );
 }
 
@@ -80,7 +63,17 @@ function Qui({ annonce }: { annonce: Annonce }) {
   );
 }
 
-function Voile({ annonce, fermer, animation }: { annonce: Annonce; fermer: () => void; animation?: AnimationActive }) {
+function Voile({
+  annonce,
+  fermer,
+  animation,
+  position,
+}: {
+  annonce: Annonce;
+  fermer: () => void;
+  animation?: AnimationActive;
+  position: Position;
+}) {
   const dureeS = DUREE_RPLUS_MS / 1000;
   return (
     <div
@@ -97,6 +90,7 @@ function Voile({ annonce, fermer, animation }: { annonce: Annonce; fermer: () =>
           role="status"
           className="annonce-carte relative w-full max-w-md overflow-hidden rounded-2xl border-2 border-or/60 bg-nuit-carte px-8 py-7 text-center shadow-2xl"
         >
+          <RangFile position={position} className="absolute top-3 left-3 border border-or/40 text-or" />
           <button
             type="button"
             onClick={fermer}
@@ -135,11 +129,6 @@ function Voile({ annonce, fermer, animation }: { annonce: Annonce; fermer: () =>
             </span>
           </p>
           <p className="mt-4 text-xs text-sur-nuit-doux">Un clic ou Échap pour fermer</p>
-          <span
-            aria-hidden
-            className="annonce-duree absolute bottom-0 left-0 h-1 bg-or"
-            style={{ animationDuration: `${DUREE_RPLUS_MS}ms` }}
-          />
         </div>
       </div>
     </div>
@@ -147,7 +136,7 @@ function Voile({ annonce, fermer, animation }: { annonce: Annonce; fermer: () =>
 }
 
 /** Pendant une saisie : un bandeau doré en haut, qui ne recouvre rien de ce qu'on remplit. */
-function Bandeau({ annonce, fermer }: { annonce: Annonce; fermer: () => void }) {
+function Bandeau({ annonce, fermer, position }: { annonce: Annonce; fermer: () => void; position: Position }) {
   return (
     <div aria-live="polite" className="pointer-events-none fixed inset-x-0 top-4 z-[100] flex justify-center px-4">
       <div
@@ -162,6 +151,7 @@ function Bandeau({ annonce, fermer }: { annonce: Annonce; fermer: () => void }) 
           {annonce.tjm !== null ? ` · ${annonce.tjm.toLocaleString("fr-FR")} € / jour` : ""}
           <span className="block text-xs">R+ du mois : {annonce.rPlusDuMois}</span>
         </p>
+        <RangFile position={position} className="shrink-0 border border-nuit/30" />
         <button type="button" onClick={fermer} aria-label="Fermer l'annonce" className="shrink-0 rounded p-1">
           <X className="size-4" />
         </button>

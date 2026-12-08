@@ -11,9 +11,7 @@
 import { FonctionsActives } from "@/components/fonctions/fonctions-actives";
 import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
-import { AnnonceOuverture } from "@/components/layout/annonce-ouverture";
-import { CelebrationGeste } from "@/components/layout/celebration-geste";
-import { AnnonceRPlus } from "@/components/layout/annonce-rplus";
+import { Celebrations } from "@/components/layout/celebrations";
 import { FluxAnnonces } from "@/components/layout/flux-annonces";
 import { lireAnimationsActives, lireSonsActifs } from "@/lib/services/animations";
 import { BandeauVoirComme } from "@/components/layout/bandeau-voir-comme";
@@ -232,22 +230,11 @@ export default async function GabaritRacine({
             rendu du contenu au-dessous — un formulaire à moitié rempli le
             reste. Hors du conteneur de défilement : elle est posée sur la
             fenêtre, pas dans la page. */}
-        {/* Lot K : UN flux par écran, relayé aux deux annonces ; le son ne
-            joue que chez qui l'a allumé dans Mon profil (coupé par défaut). */}
+        {/* Lot K : UN flux par écran, relayé à UNE file de célébrations, qui
+            restent jusqu'au clic ; le son ne joue que chez qui l'a allumé
+            dans Mon profil (coupé par défaut). */}
         <FluxAnnonces actif={Boolean(utilisateur)} />
-        <AnnonceOuverture
-          actif={Boolean(utilisateur)}
-          animation={animations.OUVERTURE_COMPTE}
-          sonId={sons.OUVERTURE_COMPTE?.id}
-          sonActif={Boolean(moi?.preferences.sonAnimations)}
-        />
-        <AnnonceRPlus
-          actif={Boolean(utilisateur)}
-          animation={animations.R_PLUS}
-          sonId={sons.R_PLUS?.id}
-          sonActif={Boolean(moi?.preferences.sonAnimations)}
-        />
-        <CelebrationGeste
+        <Celebrations
           actif={Boolean(utilisateur)}
           animations={animations}
           sons={sons}
