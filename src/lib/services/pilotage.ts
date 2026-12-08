@@ -90,7 +90,7 @@ import { remunerationDe, STATUTS_BESOIN_ACTIFS, type FiltreNature } from "@/lib/
 import { decalerMois, moisDe, type Mois } from "@/lib/finance/valeurs";
 import { nomComplet } from "@/lib/utils";
 import { echecIntrouvable, reussite, type Contexte, type ResultatService } from "@/lib/services/contexte";
-import { refusFonctionEteinte } from "@/lib/interrupteurs";
+import { fonctionActive, refusFonctionEteinte } from "@/lib/interrupteurs";
 import { societesPorteusesDe } from "@/lib/services/societes";
 import { peutVoirCouts, refusSansFinance, voitLaFinance } from "@/lib/services/droits";
 import { perimetreDe } from "@/lib/services/perimetre";
@@ -1711,6 +1711,12 @@ export type EspaceFinance = {
   missionsSansFin: number;
   voitLesCouts: boolean;
   creancesTotal: { echuCentimes: number; nonEchuCentimes: number };
+  /**
+   * FINANCE INDICATIVE (08/12/2026) : la saisie financière est mise de côté.
+   * Aucun CRA, aucune facture, aucune créance : « Prévu » et « À date » (le
+   * CRA théorique jusqu'à aujourd'hui) se calculent depuis le CRM seul.
+   */
+  indicative: boolean;
   /** La carte « Aujourd'hui » ; `null` sans aucune société lisible. */
   aujourdhui: AujourdhuiFinance | null;
 };
@@ -1862,7 +1868,10 @@ async function productionDeLaSociete(
   if (!missions) return null;
   const ids = new Set(missions.map((mission) => mission.id));
   const candidats = [...new Set(missions.map((mission) => mission.candidatId))];
-  const lignes = await db.craMensuel.findMany({
+  // FINANCE INDICATIVE (08/12/2026) : tant que la saisie financière est mise
+  // de côté, « à date » est le CRA THÉORIQUE seul — aucun CRA lu, saisi ou
+  // remonté. Les chiffres ne viennent que du CRM.
+  const lignes = !fonctionActive("FINANCE_SAISIE") ? [] : await db.craMensuel.findMany({
     where: {
       mois: { in: moisEntre(du, au) },
       unite: "JOURS",
@@ -2124,7 +2133,11 @@ export async function lireEspaceFinance(
   const premierePeriodeReelle = briquesDuGroupe.findIndex(aDuReel);
   const dernierePeriodeReelle = briquesDuGroupe.findLastIndex((b) => b.commence);
 
-  const creances = await lireCreancesClients(codes, societe === SOCIETE_GROUPE, contexte, maintenant);
+  // Finance indicative : sans factures, pas de créances à montrer.
+  const indicative = !fonctionActive("FINANCE_SAISIE");
+  const creances = indicative
+    ? { total: { echuCentimes: 0, nonEchuCentimes: 0 } }
+    : await lireCreancesClients(codes, societe === SOCIETE_GROUPE, contexte, maintenant);
   const jours = parSociete
     .map((s, k) => (s.aujourdhui ? { nom: nomDe(codes[k]), ...s.aujourdhui } : null))
     .filter((b): b is BriquesDuJour & { nom: string } => b !== null);
@@ -2143,6 +2156,7 @@ export async function lireEspaceFinance(
     missionsSansFin: parSociete.reduce((n, s) => n + s.missionsSansFin, 0),
     voitLesCouts,
     creancesTotal: creances.total,
+    indicative,
     aujourdhui: carteAujourdhui(jours, cal.estOuvre(cleJour(maintenant)), voitLesCouts),
   });
 }
@@ -2157,7 +2171,8 @@ export async function lireSaisieFinance(
   contexte: Contexte,
   maintenant = new Date(),
 ): Promise<ResultatService<SaisieFinance>> {
-  const refus = refusFonctionEteinte("ESPACE_FINANCE") ?? refusSansFinance(contexte);
+  // Finance indicative (08/12/2026) : la page « Saisie » est mise de côté.
+  const refus = refusFonctionEteinte("ESPACE_FINANCE") ?? refusFonctionEteinte("FINANCE_SAISIE") ?? refusSansFinance(contexte);
   if (refus) return refus;
   const choix = await choisirSocieteFinance(demande.societe, contexte);
   if (!choix.succes) return choix;

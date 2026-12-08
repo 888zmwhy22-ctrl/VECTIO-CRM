@@ -30,7 +30,12 @@ import {
   creerCompte,
   creerMissionEnBase,
   creerUtilisateur,
+  rallumerPendantCeFichier,
 } from "../outils";
+
+// La saisie financière est MISE DE CÔTÉ le 08/12/2026 (Finance indicative) :
+// son code reste, ses tests aussi, pour le jour où Payfit et Qonto reviennent.
+rallumerPendantCeFichier("FINANCE_SAISIE", "FIN_DE_MOIS_RAPIDE");
 
 let numero = 0;
 const unique = () => `${Date.now()}-${++numero}`;

@@ -377,9 +377,25 @@ export const INTERRUPTEURS = {
   },
   FIN_DE_MOIS_RAPIDE: {
     libelle: "Fin de mois en cinq minutes : valider les CRA, facturer, régler et reprendre les charges en quelques gestes",
-    chantier: "Audit « Business first », fin de mois",
-    recette: true,
-    production: true,
+    chantier: "Audit « Business first », fin de mois — mis de côté le 08/12/2026 (Finance indicative)",
+    recette: false,
+    production: false,
+    misDeCote: true,
+  },
+  /**
+   * FINANCE INDICATIVE (décision de Louis du 08/12/2026) : la finance ne se
+   * saisit plus dans le CRM. Mis de côté, cet interrupteur ferme la page
+   * « Saisie » (CRA, factures, règlements), les créances et toute création de
+   * facture, et l'espace Finance ne lit plus que le CRM — missions, TJM,
+   * coûts, CRA théorique, astreintes planifiées, charges mensuelles. Le code
+   * reste : le jour où Payfit et Qonto rempliront ces tables, on le rallume.
+   */
+  FINANCE_SAISIE: {
+    libelle: "Saisie financière : CRA, factures, règlements et créances (Finance › Saisie)",
+    chantier: "Lot 17 « Espace Finance » — mis de côté le 08/12/2026 (Finance indicative)",
+    recette: false,
+    production: false,
+    misDeCote: true,
   },
 } satisfies Record<string, Interrupteur>;
 

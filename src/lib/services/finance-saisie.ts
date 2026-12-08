@@ -45,6 +45,16 @@ function refusSaisie(contexte: Contexte) {
 }
 
 /**
+ * Un CRA ou une facture à la main : en plus, la saisie financière doit être
+ * ouverte. FINANCE INDICATIVE (08/12/2026) : elle est mise de côté, et plus
+ * rien ne crée de facture. Les CHARGES, elles, se saisissent toujours : elles
+ * font l'EBITDA.
+ */
+function refusSaisieFinanciere(contexte: Contexte) {
+  return refusFonctionEteinte("FINANCE_SAISIE") ?? refusSaisie(contexte);
+}
+
+/**
  * LIRE N'EST PAS SAISIR (correction du 07/12/2026). Les charges se LISAIENT
  * derrière `refusSaisie`, donc derrière `exigerEcriture` : en « voir comme »
  * un Founder, la page des charges tombait en 404 alors que le bouton de
@@ -143,7 +153,7 @@ export async function enregistrerCra(
   contexte: Contexte,
   maintenant = new Date(),
 ): Promise<ResultatService<{ id: string }>> {
-  const refus = refusSaisie(contexte);
+  const refus = refusSaisieFinanciere(contexte);
   if (refus) return refus;
   const analyse = schemaCraSaisi.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
@@ -257,7 +267,7 @@ export async function enregistrerFacture(
   contexte: Contexte,
   maintenant = new Date(),
 ): Promise<ResultatService<{ id: string }>> {
-  const refus = refusSaisie(contexte);
+  const refus = refusSaisieFinanciere(contexte);
   if (refus) return refus;
   const analyse = schemaFactureSaisie.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);

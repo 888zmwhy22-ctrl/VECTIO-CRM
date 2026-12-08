@@ -49,7 +49,12 @@ import {
   creerMissionEnBase,
   creerUtilisateur,
   societesDe,
+  rallumerPendantCeFichier,
 } from "../outils";
+
+// La saisie financière est MISE DE CÔTÉ le 08/12/2026 (Finance indicative) :
+// son code reste, ses tests aussi, pour le jour où Payfit et Qonto reviennent.
+rallumerPendantCeFichier("FINANCE_SAISIE", "FIN_DE_MOIS_RAPIDE");
 
 const fondateur = async () => {
   const moi = await creerUtilisateur("COSMIC_FOUNDER");
