@@ -1344,6 +1344,8 @@ export function imputerCoutsReels(p: {
 export type ChargesDuMois = {
   chargesExploitationCentimes: number | null;
   amortissementsCentimes: number | null;
+  /** Le mois n'est pas saisi : ce sont les montants du dernier mois saisi (lot « Charges détaillées »). */
+  proposees?: boolean;
 };
 
 /**
@@ -1420,6 +1422,7 @@ export function chargesAuProrata(
       ligne = precedent ? saisies.get(precedent) : undefined;
       if (ligne) proposees = true;
     }
+    if (ligne?.proposees) proposees = true;
     const { debut, fin } = bornesDuMois(mois);
     const joursDuMois = joursOuvresEntre(debut, fin, cal);
     const couverts = joursOuvresEntre(du > debut ? du : debut, au < fin ? au : fin, cal);

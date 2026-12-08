@@ -79,8 +79,8 @@ export default async function PageSaisieFinance({ searchParams }: { searchParams
         titre="Saisie"
         sousTitre="CRA et factures du mois, créances par client. Tout se saisit ici, sans Qonto ni Payfit ; ce qui vient d'eux se lit sans se modifier."
         actions={
-          <BoutonLien href="/administration/charges-mensuelles" taille="sm">
-            Charges mensuelles
+          <BoutonLien href={`/finance/charges?societe=${encodeURIComponent(saisie.societe)}`} taille="sm">
+            Charges
           </BoutonLien>
         }
       />

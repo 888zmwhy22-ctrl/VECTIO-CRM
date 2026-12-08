@@ -385,9 +385,9 @@ export const TUILES_ADMINISTRATION: readonly Tuile[] = [
   },
   {
     cle: "charges-mensuelles",
-    libelle: "Charges mensuelles",
-    description: "Charges d'exploitation et amortissements, par société et par mois : ce qui fait l'EBITDA et l'EBIT.",
-    href: "/administration/charges-mensuelles",
+    libelle: "Charges",
+    description: "Les postes de charges de chaque société, mois par mois : l'exploitation fait l'EBITDA, l'amortissement l'EBIT.",
+    href: "/finance/charges",
     condition: fonction("ESPACE_FINANCE", finance("SAISIR_FINANCE")),
     ouvreLAdministration: true,
   },
@@ -653,6 +653,8 @@ export const REDIRECTIONS = [
   { source: "/comptes/ouvertures", destination: "/comptes?filtre=ouverts" },
   { source: "/candidats/pipeline", destination: "/candidats?affichage=colonnes" },
   { source: "/positionnements", destination: "/besoins?affichage=mes-rt" },
+  // Lot « Charges détaillées » : les charges quittent l'administration pour Finance › Charges.
+  { source: "/administration/charges-mensuelles", destination: "/finance/charges" },
 ] as const;
 
 // -----------------------------------------------------------------------------
@@ -769,9 +771,9 @@ export const ROUTES: Record<string, readonly PointAcces[]> = {
   "/administration/variables/bareme/[posteId]": [lien("src/app/administration/variables/page.tsx")],
   "/administration/variables/validation": [tuile("validation-variable")],
   "/administration/parametres-financiers": [tuile("parametres-financiers")],
-  "/administration/charges-mensuelles": [tuile("charges-mensuelles"), lien("src/app/finance/saisie/page.tsx")],
   "/finance": [menu("finance")],
   "/finance/saisie": [lien("src/app/finance/page.tsx")],
+  "/finance/charges": [lien("src/app/finance/page.tsx"), tuile("charges-mensuelles"), lien("src/app/finance/saisie/page.tsx")],
   "/administration/aide-appel": [tuile("aide-appel")],
   "/administration/modeles-documents": [tuile("modeles-documents")],
   "/administration/plan-classement": [tuile("plan-classement")],

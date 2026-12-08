@@ -24,9 +24,9 @@
 import { db } from "@/lib/db";
 import { refusFonctionEteinte } from "@/lib/interrupteurs";
 import { SOURCE_SAISIE, TYPES_HNO } from "@/lib/referentiels";
-import { decalerMois, type Mois } from "@/lib/finance/valeurs";
-import { bornesDuMois, type ChargesDuMois } from "@/lib/finance";
-import { schemaChargesMensuelles, schemaCraSaisi, schemaFactureSaisie } from "@/lib/validations";
+import type { Mois } from "@/lib/finance/valeurs";
+import { bornesDuMois } from "@/lib/finance";
+import { schemaCraSaisi, schemaFactureSaisie } from "@/lib/validations";
 import { nomComplet } from "@/lib/utils";
 import {
   echecEtat,
@@ -61,7 +61,7 @@ function refusSaisieFinanciere(contexte: Contexte) {
  * l'espace Finance l'annonçait. Les lire demande ce que demande l'espace
  * Finance qui les affiche (`VOIR_FINANCE`) ; les écrire reste `refusSaisie`.
  */
-function refusLecture(contexte: Contexte) {
+export function refusLecture(contexte: Contexte) {
   return refusFonctionEteinte("ESPACE_FINANCE") ?? refusSansFinance(contexte);
 }
 
@@ -357,91 +357,6 @@ export async function enregistrerFacture(
 }
 
 // -----------------------------------------------------------------------------
-//  Les charges d'un mois, par société
+//  Les charges d'un mois : depuis le lot « Charges détaillées », des postes
+//  par société — `services/charges.ts`.
 // -----------------------------------------------------------------------------
-
-export async function enregistrerCharges(
-  entree: unknown,
-  contexte: Contexte,
-): Promise<ResultatService<{ mois: string }>> {
-  const refus = refusSaisie(contexte);
-  if (refus) return refus;
-  const analyse = schemaChargesMensuelles.safeParse(entree);
-  if (!analyse.success) return echecValidation(analyse.error);
-  const { entite, mois } = analyse.data;
-  const chargesExploitationCentimes = analyse.data.chargesExploitation ?? null;
-  const amortissementsCentimes = analyse.data.amortissements ?? null;
-
-  const societe = await db.societe.findUnique({ where: { code: entite }, select: { couvreLeGroupe: true } });
-  if (!societe) return echecIntrouvable("Cette société n'existe pas.");
-  // Le Groupe n'a pas de charges à lui : il est la SOMME de ses sociétés.
-  if (societe.couvreLeGroupe) return echecEtat("Les charges se saisissent par société : le Groupe en est la somme.");
-
-  const existante = await db.chargesMensuelles.findUnique({ where: { entite_mois: { entite, mois } } });
-  if (
-    existante &&
-    existante.chargesExploitationCentimes === chargesExploitationCentimes &&
-    existante.amortissementsCentimes === amortissementsCentimes
-  ) {
-    return reussite({ mois });
-  }
-
-  await db.$transaction(async (transaction) => {
-    if (existante) {
-      const apres = await transaction.chargesMensuelles.update({
-        where: { id: existante.id },
-        data: { chargesExploitationCentimes, amortissementsCentimes, saisiParId: contexte.utilisateurId },
-      });
-      await journaliserModification(transaction, "CHARGES_MENSUELLES", existante.id, existante, apres, contexte);
-      return;
-    }
-    const creee = await transaction.chargesMensuelles.create({
-      data: { entite, mois, chargesExploitationCentimes, amortissementsCentimes, saisiParId: contexte.utilisateurId },
-    });
-    await journaliserCreation(transaction, "CHARGES_MENSUELLES", creee.id, contexte);
-    await journaliserModification(transaction, "CHARGES_MENSUELLES", creee.id, {}, creee, contexte);
-  });
-  return reussite({ mois });
-}
-
-export type LigneCharges = ChargesDuMois & {
-  mois: Mois;
-  /** Rien n'est saisi pour ce mois : les valeurs montrées sont celles du mois précédent, à confirmer. */
-  reprise: boolean;
-};
-
-/**
- * Les douze mois d'une société, pour l'écran de saisie. UN MOIS VIDE PROPOSE
- * LE PRÉCÉDENT (décision de Louis) — proposé seulement : rien n'est écrit tant
- * qu'on n'a pas enregistré, et les chiffres ne comptent que ce qui l'est.
- */
-export async function lireChargesDeLAnnee(
-  { entite, annee }: { entite: string; annee: number },
-  contexte: Contexte,
-): Promise<ResultatService<LigneCharges[]>> {
-  const refus = refusLecture(contexte);
-  if (refus) return refus;
-  const premier: Mois = `${annee}-01`;
-  const lignes = await db.chargesMensuelles.findMany({
-    where: { entite, mois: { gte: decalerMois(premier, -1), lte: `${annee}-12` } },
-  });
-  const parMois = new Map(lignes.map((ligne) => [ligne.mois, ligne]));
-  const resultat: LigneCharges[] = [];
-  let precedente: ChargesDuMois | null = parMois.get(decalerMois(premier, -1)) ?? null;
-  for (let numero = 1; numero <= 12; numero += 1) {
-    const mois: Mois = `${annee}-${String(numero).padStart(2, "0")}`;
-    const ligne = parMois.get(mois);
-    if (ligne) {
-      resultat.push({ mois, chargesExploitationCentimes: ligne.chargesExploitationCentimes, amortissementsCentimes: ligne.amortissementsCentimes, reprise: false });
-      precedente = ligne;
-    } else {
-      resultat.push({
-        mois,
-        chargesExploitationCentimes: precedente?.chargesExploitationCentimes ?? null,
-        amortissementsCentimes: precedente?.amortissementsCentimes ?? null,
-        reprise: true,
-      });
-    }
-  }
-  return reussite(resultat);
-}

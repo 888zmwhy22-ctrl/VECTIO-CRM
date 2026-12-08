@@ -158,6 +158,9 @@ export const REFERENCES_A_UN_UTILISATEUR: readonly Reference[] = [
   { modele: "ObjectifAnnuel", colonne: "utilisateurId", libelle: "objectif(s) annuel(s) reçu(s)", compter: (id) => db.objectifAnnuel.count({ where: { utilisateurId: id } }) },
   { modele: "RythmeObjectif", colonne: "fixeParId", libelle: "rythme(s) d'objectif fixé(s)", compter: (id) => db.rythmeObjectif.count({ where: { fixeParId: id } }) },
   { modele: "ChargesMensuelles", colonne: "saisiParId", libelle: "charge(s) mensuelle(s) saisie(s)", compter: (id) => db.chargesMensuelles.count({ where: { saisiParId: id } }) },
+  // Lot « Charges détaillées » : un poste créé, un montant saisi.
+  { modele: "PosteCharge", colonne: "creeParId", libelle: "poste(s) de charges créé(s)", compter: (id) => db.posteCharge.count({ where: { creeParId: id } }) },
+  { modele: "MontantCharge", colonne: "saisiParId", libelle: "montant(s) de charges saisi(s)", compter: (id) => db.montantCharge.count({ where: { saisiParId: id } }) },
   { modele: "ObjectifMensuel", colonne: "fixeParId", libelle: "objectif(s) mensuel(s) fixé(s)", compter: (id) => db.objectifMensuel.count({ where: { fixeParId: id } }) },
   { modele: "CalendrierAnnee", colonne: "modifieParId", libelle: "réglage(s) du calendrier modifié(s)", compter: (id) => db.calendrierAnnee.count({ where: { modifieParId: id } }) },
   { modele: "ParametresPilotage", colonne: "modifieParId", libelle: "réglage(s) du pilotage modifié(s)", compter: (id) => db.parametresPilotage.count({ where: { modifieParId: id } }) },

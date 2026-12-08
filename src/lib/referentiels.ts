@@ -1536,6 +1536,10 @@ export const OBJETS_JOURNALISES = [
   { valeur: "CRA_SAISI", libelle: "CRA saisi", ton: "info" },
   { valeur: "FACTURE_SAISIE", libelle: "Facture saisie", ton: "info" },
   { valeur: "CHARGES_MENSUELLES", libelle: "Charges du mois", ton: "neutre" },
+  // Lot « Charges détaillées » : les postes de charges d'une société, et le
+  // montant de chacun par mois.
+  { valeur: "POSTE_CHARGE", libelle: "Poste de charges", ton: "neutre" },
+  { valeur: "MONTANT_CHARGE", libelle: "Montant d'un poste de charges", ton: "neutre" },
   { valeur: "CALENDRIER", libelle: "Calendrier des jours ouvrés", ton: "neutre" },
   // Lot « Variable » : un poste et l'affectation datée d'une personne à un
   // poste décident de son barème — donc de ce qu'elle touche.
@@ -1850,6 +1854,17 @@ export type SourceFinanciere = (typeof SOURCES_FINANCIERES)[number]["valeur"];
 export const SOURCE_SAISIE = "SAISIE";
 
 /** Qui a dit « réglée » d'une facture (lot 17). */
+/**
+ * Le type d'un poste de charges (lot « Charges détaillées ») : il décide de
+ * la ligne qu'il touche. Une charge d'EXPLOITATION descend l'EBITDA ; un
+ * AMORTISSEMENT ne descend que l'EBIT.
+ */
+export const TYPES_POSTE_CHARGE = [
+  { valeur: "EXPLOITATION", libelle: "Exploitation", ton: "neutre" },
+  { valeur: "AMORTISSEMENT", libelle: "Amortissement", ton: "info" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+export type TypePosteCharge = (typeof TYPES_POSTE_CHARGE)[number]["valeur"];
+
 export const SOURCES_REGLEMENT = [
   { valeur: "SAISIE", libelle: "saisi", ton: "neutre" },
   { valeur: "QONTO", libelle: "Qonto", ton: "info" },

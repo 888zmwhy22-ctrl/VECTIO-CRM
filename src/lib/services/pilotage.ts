@@ -22,6 +22,7 @@
 
 import { eachWeekOfInterval, endOfDay, endOfWeek, startOfWeek, subWeeks } from "date-fns";
 import { db } from "@/lib/db";
+import { chargesDeLaSociete } from "@/lib/services/charges";
 import { ACTIF } from "@/lib/archivage";
 import { construireEntonnoir, MARCHES_ENTONNOIR, pipelinePondere, SELECTION_TARIF_BESOIN } from "@/lib/business";
 import { lirePonderations } from "@/lib/services/reglages-pilotage";
@@ -1907,15 +1908,13 @@ function additionnerBriques(liste: readonly BriquesDePeriode[]): BriquesDePeriod
   };
 }
 
-/** Les charges saisies d'une société, par mois : la base de `chargesAuProrata`. */
+/**
+ * Les charges d'une société, par mois : la base de `chargesAuProrata`. Depuis
+ * le lot « Charges détaillées », la somme de ses POSTES par type, mois
+ * proposés compris (`chargesDeLaSociete`, `services/charges.ts`).
+ */
 async function chargesSaisiesDe(societe: string, jusquAu: Mois): Promise<Map<Mois, ChargesDuMois>> {
-  const lignes = await db.chargesMensuelles.findMany({ where: { entite: societe, mois: { lte: jusquAu } } });
-  return new Map(
-    lignes.map((ligne) => [
-      ligne.mois as Mois,
-      { chargesExploitationCentimes: ligne.chargesExploitationCentimes, amortissementsCentimes: ligne.amortissementsCentimes },
-    ]),
-  );
+  return chargesDeLaSociete(societe, jusquAu);
 }
 
 /**

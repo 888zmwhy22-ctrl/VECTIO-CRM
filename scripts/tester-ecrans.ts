@@ -274,7 +274,8 @@ async function aucunEcranNeTombe(admin: Personne, ids: Record<string, string>) {
           "/finance?societe=GROUPE&vue=TRIMESTRE&indicateur=EBITDA",
           "/finance?societe=GROUPE&vue=ANNEE&plage=5",
           ...(SAISIE_FINANCE ? ["/finance/saisie", "/finance/saisie?societe=GROUPE&mois=1"] : []),
-          "/administration/charges-mensuelles",
+          "/finance/charges",
+          "/finance/charges?vue=annee",
         ]
       : ["/tableau-de-bord?onglet=finance"]),
     // Lot 10h.
@@ -3243,7 +3244,7 @@ async function chaqueLienDeLaFinanceSOuvre(utilisateurs: Personne[]) {
       })(),
     },
   ];
-  const DEPARTS = ["/finance", "/finance?vue=JOUR", "/finance?vue=SEMAINE", "/finance?vue=TRIMESTRE", "/finance?vue=ANNEE", ...(SAISIE_FINANCE ? ["/finance/saisie"] : []), "/administration/charges-mensuelles"];
+  const DEPARTS = ["/finance", "/finance?vue=JOUR", "/finance?vue=SEMAINE", "/finance?vue=TRIMESTRE", "/finance?vue=ANNEE", ...(SAISIE_FINANCE ? ["/finance/saisie"] : []), "/finance/charges", "/finance/charges?vue=annee"];
   for (const regard of regards) {
     const lire = (chemin: string) => fetch(`${BASE}${chemin}`, { headers: regard.enTetes, redirect: "manual" });
     const liens = new Set<string>();
@@ -3254,7 +3255,7 @@ async function chaqueLienDeLaFinanceSOuvre(utilisateurs: Personne[]) {
       const html = await reponse.text();
       // Le contenu de la page seulement : le menu a ses propres contrôles.
       const principal = html.slice(Math.max(0, html.indexOf("<main")));
-      for (const m of principal.matchAll(/href="(\/(?:finance|administration\/charges-mensuelles)[^"#]*)/g)) {
+      for (const m of principal.matchAll(/href="(\/finance[^"#]*)/g)) {
         liens.add(m[1].replace(/&amp;/g, "&"));
       }
     }

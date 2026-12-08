@@ -27,15 +27,15 @@ import {
 } from "@/lib/finance";
 import { finDecalee, libellePlage, lireDateFin, lirePlage, lireVue, periodesFinance } from "@/lib/periodes-finance";
 import {
-  enregistrerCharges,
   enregistrerCra,
   enregistrerFacture,
-  lireChargesDeLAnnee,
   numeroNormalise,
   peutSaisirFinance,
   tvaDe,
 } from "@/lib/services/finance-saisie";
 import { enregistrerConditionsHno } from "@/lib/services/missions";
+import { ajouterPosteCharge, lireChargesDuMois } from "@/lib/services/charges";
+import { saisirCharges } from "../charges-de-test";
 import { synchroniserFinance, type ExportFinancier } from "@/lib/services/finance-synchro";
 import { lireEspaceFinance, lireSaisieFinance, SOCIETE_GROUPE } from "@/lib/services/pilotage";
 import {
@@ -346,35 +346,19 @@ describe("les charges mensuelles", () => {
     const moi = await creerUtilisateur("COSMIC_FOUNDER");
     const founder = await creerUtilisateur("FOUNDER");
     const vu = contexteDe(founder.id, { observateur: { utilisateurId: moi.id, prenom: "L", nom: "D", depuisLe: new Date() } });
-    attendreReussite(await lireChargesDeLAnnee({ entite: "mistral", annee: 2026 }, vu));
+    attendreReussite(await lireChargesDuMois({ entite: "mistral", mois: "2026-02" }, vu));
     expect(peutSaisirFinance(vu)).toBe(false);
     expect(peutSaisirFinance(contexteDe(founder.id))).toBe(true);
-    attendreEchec(await enregistrerCharges({ entite: "mistral", mois: "2026-02", chargesExploitation: "1" }, vu));
-    expect(await db.chargesMensuelles.count()).toBe(0);
+    attendreEchec(await ajouterPosteCharge({ entite: "mistral", libelle: "Loyer", type: "EXPLOITATION" }, vu));
+    expect(await db.posteCharge.count()).toBe(0);
   });
 
   it("restent fermées à qui ne voit pas la finance", async () => {
     const manager = await creerUtilisateur("MANAGER");
     const refus = attendreEchec(
-      await lireChargesDeLAnnee({ entite: "mistral", annee: 2026 }, contexteDe(manager.id, { habilitation: { id: "x", nom: "x", permissions: new Set(), portee: "SOI" } })),
+      await lireChargesDuMois({ entite: "mistral", mois: "2026-02" }, contexteDe(manager.id, { habilitation: { id: "x", nom: "x", permissions: new Set(), portee: "SOI" } })),
     );
     expect(refus.code).toBe("INTROUVABLE");
-  });
-
-  it("se saisissent par société, jamais pour le Groupe, et un mois vide propose le précédent", async () => {
-    const contexte = await fondateur();
-    attendreReussite(
-      await enregistrerCharges({ entite: "mistral", mois: "2026-02", chargesExploitation: "30 000", amortissements: "2 000" }, contexte),
-    );
-    const refus = attendreEchec(await enregistrerCharges({ entite: "groupe", mois: "2026-02", chargesExploitation: "1" }, contexte));
-    expect(refus.code).toBe("ETAT");
-
-    const lignes = attendreReussite(await lireChargesDeLAnnee({ entite: "mistral", annee: 2026 }, contexte));
-    expect(lignes[0]).toMatchObject({ mois: "2026-01", chargesExploitationCentimes: null, reprise: true });
-    expect(lignes[1]).toMatchObject({ mois: "2026-02", chargesExploitationCentimes: 3_000_000, reprise: false });
-    expect(lignes[2]).toMatchObject({ mois: "2026-03", chargesExploitationCentimes: 3_000_000, reprise: true });
-    // Proposé seulement : rien n'est écrit pour mars.
-    expect(await db.chargesMensuelles.count()).toBe(1);
   });
 });
 
@@ -389,8 +373,8 @@ describe("l'espace Finance", () => {
     const contexte = { ...(await fondateur()), societes: societesDe("mistral", "consulting") };
     await missionDeTest({ entite: "mistral", tjmVendu: 600 });
     await missionDeTest({ entite: "consulting", tjmVendu: 800 });
-    attendreReussite(await enregistrerCharges({ entite: "mistral", mois: "2026-03", chargesExploitation: "1000", amortissements: "100" }, contexte));
-    attendreReussite(await enregistrerCharges({ entite: "consulting", mois: "2026-03", chargesExploitation: "2000", amortissements: "200" }, contexte));
+    attendreReussite(await saisirCharges({ entite: "mistral", mois: "2026-03", chargesExploitation: "1000", amortissements: "100" }, contexte));
+    attendreReussite(await saisirCharges({ entite: "consulting", mois: "2026-03", chargesExploitation: "2000", amortissements: "200" }, contexte));
 
     const lire = async (societe: string) =>
       attendreReussite(await lireEspaceFinance({ societe, ...ANNEE_2026 }, contexte, MARS_CLOS));
@@ -417,7 +401,7 @@ describe("l'espace Finance", () => {
   it("un coût inconnu n'est jamais compté zéro : marge prévue incomplète, pas d'EBITDA prévu", async () => {
     const contexte = await fondateur();
     await missionDeTest({ entite: "mistral", coutJournalier: null });
-    attendreReussite(await enregistrerCharges({ entite: "mistral", mois: "2026-03", chargesExploitation: "1000" }, contexte));
+    attendreReussite(await saisirCharges({ entite: "mistral", mois: "2026-03", chargesExploitation: "1000" }, contexte));
     const espace = attendreReussite(await lireEspaceFinance({ societe: "mistral", ...ANNEE_2026 }, contexte, MARS_CLOS));
     expect(espace.periodes[2].margePrevueComplete).toBe(false);
     expect(espace.periodes[2].ebitdaPrevuCentimes).toBeNull();
@@ -453,7 +437,7 @@ describe("l'espace Finance", () => {
     const contexte = await fondateur();
     await missionDeTest({ entite: "mistral" });
     for (const mois of ["2026-01", "2026-02", "2026-03", "2026-04", "2026-05"]) {
-      attendreReussite(await enregistrerCharges({ entite: "mistral", mois, chargesExploitation: "1000", amortissements: "100" }, contexte));
+      attendreReussite(await saisirCharges({ entite: "mistral", mois, chargesExploitation: "1000", amortissements: "100" }, contexte));
     }
     const [mois, trimestres] = await Promise.all([
       lireEspaceFinance({ societe: "mistral", ...ANNEE_2026 }, contexte, MARS_CLOS).then(attendreReussite),
@@ -476,7 +460,7 @@ describe("l'espace Finance", () => {
     const contexte = await fondateur();
     await missionDeTest({ entite: "mistral" });
     // Mars 2026 : 22 jours ouvrés, aucun férié.
-    attendreReussite(await enregistrerCharges({ entite: "mistral", mois: "2026-03", chargesExploitation: "2200" }, contexte));
+    attendreReussite(await saisirCharges({ entite: "mistral", mois: "2026-03", chargesExploitation: "2200" }, contexte));
     const espace = attendreReussite(
       await lireEspaceFinance({ societe: "mistral", vue: "SEMAINE", plage: "4", fin: "2026-03-20" }, contexte, MARS_CLOS),
     );
@@ -552,7 +536,7 @@ describe("l'espace Finance", () => {
   it("la carte « Aujourd'hui » : un jour ouvré produit, depuis le 1er du mois à date", async () => {
     const contexte = await fondateur();
     await missionDeTest({ entite: "mistral" });
-    attendreReussite(await enregistrerCharges({ entite: "mistral", mois: "2026-03", chargesExploitation: "2200" }, contexte));
+    attendreReussite(await saisirCharges({ entite: "mistral", mois: "2026-03", chargesExploitation: "2200" }, contexte));
     // Mardi 10 mars 2026 : 7 jours ouvrés depuis le 1er (2 → 10).
     const espace = attendreReussite(await lireEspaceFinance({ societe: "mistral" }, contexte, new Date("2026-03-10T12:00:00")));
     expect(espace.aujourdhui).toMatchObject({
@@ -616,7 +600,7 @@ describe("audit « Business first » (07/12/2026) — des chiffres qui ne menten
     const contexte = { ...(await fondateur()), societes: societesDe("mistral", "consulting") };
     await missionDeTest({ entite: "mistral", tjmVendu: 600 });
     await missionDeTest({ entite: "consulting", tjmVendu: 800 });
-    attendreReussite(await enregistrerCharges({ entite: "mistral", mois: "2026-03", chargesExploitation: "1000", amortissements: "100" }, contexte));
+    attendreReussite(await saisirCharges({ entite: "mistral", mois: "2026-03", chargesExploitation: "1000", amortissements: "100" }, contexte));
     const lire = async (societe: string) =>
       attendreReussite(await lireEspaceFinance({ societe, ...ANNEE_2026 }, contexte, AVRIL));
     const [groupe, mistral, consulting] = await Promise.all([lire(SOCIETE_GROUPE), lire("mistral"), lire("consulting")]);

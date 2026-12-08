@@ -193,6 +193,8 @@ async function main() {
   await db.challengeIndicateur.deleteMany();
   await db.challenge.deleteMany();
   await db.objectifMensuel.deleteMany();
+  await db.montantCharge.deleteMany();
+  await db.posteCharge.deleteMany();
   await db.chargesMensuelles.deleteMany();
   await db.rythmeObjectif.deleteMany();
   await db.objectifAnnuel.deleteMany();

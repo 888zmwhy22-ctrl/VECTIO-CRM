@@ -12,7 +12,8 @@
 import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { fonctionActive } from "@/lib/interrupteurs";
-import { enregistrerCharges, enregistrerCra, enregistrerFacture } from "@/lib/services/finance-saisie";
+import { enregistrerCra, enregistrerFacture } from "@/lib/services/finance-saisie";
+import { saisirCharges } from "../charges-de-test";
 import { facturerLesCraValides } from "@/lib/services/fin-de-mois";
 import { lireEspaceFinance, lireSaisieFinance } from "@/lib/services/pilotage";
 import {
@@ -73,7 +74,7 @@ describe("la finance indicative", () => {
   it("les charges se saisissent toujours : elles font l'EBITDA", async () => {
     const contexte = await fondateur();
     attendreReussite(
-      await enregistrerCharges({ entite: "mistral", mois: "2026-03", chargesExploitation: "1 000", amortissements: "100" }, contexte),
+      await saisirCharges({ entite: "mistral", mois: "2026-03", chargesExploitation: "1 000", amortissements: "100" }, contexte),
     );
   });
 

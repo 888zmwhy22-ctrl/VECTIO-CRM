@@ -3324,10 +3324,40 @@ export const schemaReglementsGroupes = z.object({
   payeeLe: dateObligatoire("La date de règlement est obligatoire."),
 });
 
-/** Les charges d'un mois d'une société. */
-export const schemaChargesMensuelles = z.object({
+
+// --- Lot « Charges détaillées » : des postes, par société --------------------
+
+const TYPE_POSTE_CHARGE = z.enum(["EXPLOITATION", "AMORTISSEMENT"], { error: () => "Choisissez le type du poste : exploitation ou amortissement." });
+
+/** Un nouveau poste de charges d'une société. */
+export const schemaPosteChargeNouveau = z.object({
+  entite: z.string().trim().min(1, "Société manquante."),
+  libelle: z.string().trim().min(1, "Le libellé du poste est obligatoire.").max(80, "80 caractères au plus."),
+  type: TYPE_POSTE_CHARGE,
+});
+
+/** Renommer un poste, ou changer son type. Un champ absent garde sa valeur. */
+export const schemaPosteChargeModifie = z.object({
+  posteId: z.string().trim().min(1),
+  libelle: z.string().trim().min(1, "Le libellé du poste est obligatoire.").max(80, "80 caractères au plus.").optional(),
+  type: TYPE_POSTE_CHARGE.optional(),
+});
+
+/** Retirer un poste À PARTIR d'un mois : les mois d'avant le gardent. */
+export const schemaPosteChargeRetire = z.object({
+  posteId: z.string().trim().min(1),
+  mois: MOIS_AAAA_MM,
+});
+
+/** Le montant d'un poste pour un mois ; vide = rien ce mois-ci. */
+export const schemaMontantCharge = z.object({
+  posteId: z.string().trim().min(1),
+  mois: MOIS_AAAA_MM,
+  montant: montantFacultatifCentimes.optional(),
+});
+
+/** Un mois d'une société : confirmer la proposition, ou la recopier jusqu'en décembre. */
+export const schemaMoisDeCharges = z.object({
   entite: z.string().trim().min(1, "Société manquante."),
   mois: MOIS_AAAA_MM,
-  chargesExploitation: montantFacultatifCentimes.optional(),
-  amortissements: montantFacultatifCentimes.optional(),
 });
