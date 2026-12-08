@@ -38,6 +38,8 @@ import {
 } from "@/app/direction/charges/charges-client";
 import { cn } from "@/lib/utils";
 
+import { SuppressionDeLaFiche } from "@/components/suppression/suppression-de-la-fiche";
+
 export const metadata: Metadata = { title: "Charges" };
 export const dynamic = "force-dynamic";
 
@@ -233,6 +235,20 @@ async function VueMois({ entite, nomSociete, mois, lectureSeule }: { entite: str
             {lu.postesRetires} poste{lu.postesRetires > 1 ? "s" : ""} retiré{lu.postesRetires > 1 ? "s" : ""} : ne compte
             {lu.postesRetires > 1 ? "nt" : ""} plus à partir de ce mois ; les mois d&apos;avant gardent leurs montants (vue « Année »).
           </p>
+        ) : null}
+        {lu.retiresSansMontant.length > 0 && !lectureSeule ? (
+          <ul className="divide-y divide-bordure border-t border-bordure" data-postes-retires-sans-montant>
+            {lu.retiresSansMontant.map((poste) => (
+              <li key={poste.id} className="flex flex-wrap items-center gap-3 px-5 py-2 text-xs text-texte-doux">
+                <span>
+                  « {poste.libelle} », retiré sans avoir jamais porté de montant
+                </span>
+                <span className="ml-auto">
+                  <SuppressionDeLaFiche objet="POSTE_CHARGE" id={poste.id} />
+                </span>
+              </li>
+            ))}
+          </ul>
         ) : null}
       </Carte>
 

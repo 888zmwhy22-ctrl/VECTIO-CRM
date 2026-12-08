@@ -1,6 +1,6 @@
 <!-- BEGIN:nextjs-agent-rules -->
 
-# This is NOT the Next.js you know
+## This is NOT the Next.js you know
 
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
 
@@ -154,6 +154,8 @@ décision, pas paraphraser le *quoi* du code.
    Une fiche archivée est en lecture seule, et rien de nouveau ne s'y
    rattache. Seul `npm run db:vider`, outil d'administration, supprime —
    avec une exception, un UTILISATEUR qui n'a laissé AUCUNE trace (règle 31).
+   La « suppression définitive » du lot J n'est PAS un `delete` : elle
+   MASQUE (`supprimeLe`, règle 70).
 
 9. **Toute écriture d'une donnée métier est journalisée**, dans la MÊME
    transaction (`db.$transaction`) que l'écriture elle-même, via
@@ -399,7 +401,8 @@ décision, pas paraphraser le *quoi* du code.
     `src/lib/services/rgpd-candidats.ts` ; c'est aussi le seul endroit qui
     efface un fichier de document (hors retrait d'un fichier orphelin quand
     son dépôt échoue — `retirerFichierOrphelin`, `documents.ts`, la seule
-    porte, que le sourcing éclair appelle aussi). Elle n'efface aucune ligne : elle vide l'identité, les
+    porte, que le sourcing éclair appelle aussi — et la suppression
+    définitive d'une fiche archivée, décidée d'un clic, règle 70). Elle n'efface aucune ligne : elle vide l'identité, les
     textes libres, les fichiers et les valeurs du journal, et garde le reste
     pour les statistiques. Jamais de colonne « nationalité » : seule compte
     l'autorisation de travailler en France. Depuis le départ des utilisateurs
@@ -1588,13 +1591,19 @@ décision, pas paraphraser le *quoi* du code.
       `LigneVariable.payableLe`, lu par la validation). Un barème sans
       `moisAcquisition` garde la règle des jours travaillés ci-dessous.
 
-    - **TOUT EST DONNÉE** : postes (`postes`, distincts des habilitations),
-      poste de chacun DATÉ (`postes_utilisateurs`, une ligne par changement),
+    - **TOUT EST DONNÉE** : postes (`postes`), poste de chacun DATÉ
+      (`postes_utilisateurs`, une ligne par changement),
       barèmes en VERSIONS à date d'effet (`baremes`, composantes et paliers en
       colonnes — règle 2). Aucune valeur n'est inventée : la base réelle n'a
       aucun barème tant que Louis n'en saisit pas. Permission
       `GERER_VARIABLES` ; personne ne fixe son propre poste, sauf le COSMIC
-      FOUNDER.
+      FOUNDER. **DEPUIS LE LOT J, LE POSTE SUIT L'HABILITATION** (décision de
+      Louis du 08/12/2026) : Business Manager → poste « Business Manager »,
+      Founder et COSMIC FOUNDER → aucun. `alignerPosteSurHabilitation`
+      (`services/poste-habilitation.ts`), dans la transaction
+      d'`inviterUtilisateur` et de `modifierUtilisateur`, pose une ligne
+      datée du JOUR (jamais dans le passé, au journal). Le réglage « Poste »
+      a quitté les écrans ; `fixerPosteUtilisateur` reste (tests), hors API.
     - **JAMAIS DE RÉTROACTIF** : une prime de D+ suit le barème du poste au
       jour du D+ ; une composante trimestrielle, celui du PREMIER jour du
       trimestre (`baremeDuTrimestre`, `src/lib/baremes.ts`). La page des
@@ -2825,6 +2834,41 @@ décision, pas paraphraser le *quoi* du code.
     - Un clic ou Échap ferme ; aucun focus volé ni rafraîchissement ;
       « réduire les animations » masque ce qui bouge (`animation-media-anime`) ;
       une vidéo est muette.
+
+70. **Supprimer définitivement, c'est cacher pour toujours, jamais
+    effacer une ligne** (lot J, décision de Louis du 08/12/2026,
+    `services/suppression.ts`). Permission `SUPPRIMER_DEFINITIVEMENT` (les
+    deux Founders, jamais le Business Manager — `tests/services/suppression.test.ts`),
+    plus le droit de modifier la fiche ; jamais en « voir comme » ; hors du
+    catalogue d'API.
+
+    - **SEULEMENT CE QUI EST ARCHIVÉ OU RETIRÉ**, et JAMAIS ce dont un
+      élément actif se sert : `apercuSuppression` rend ce qui part, ce qui
+      reste et ce qui bloque, chaque blocage avec son lien ; le bouton
+      (`SuppressionDeLaFiche`) vit dans le bandeau « Fiche archivée ».
+    - **LA LIGNE RESTE, CACHÉE** : `supprimeLe` (quinze tables).
+      `filtreArchives` l'écarte dans les TROIS vues, les lectures de fiche
+      rendent « introuvable », `changerArchivage` refuse de la restaurer, le
+      dédoublonnage l'ignore. `ACTIF` ne la regarde PAS : les indicateurs et
+      les chiffres passés ne bougent pas. Une nouvelle liste passe par
+      `filtreArchives` ; une nouvelle lecture de fiche ajoute `supprimeLe:
+      null`. Les objets qui ne se suppriment pas (habilitations) lisent
+      `filtreArchivesSansSuppression`.
+    - **CE QUI PART VRAIMENT** : les fichiers que le CRM a lus ou produits
+      (CV, dossier de compétences, profil LinkedIn, documents générés),
+      effacés AVANT la base ; l'identité d'un candidat du vivier et d'un
+      contact, par l'anonymisation ordinaire sous cette permission (règle
+      16) ; le média d'une animation. Un consultant n'est pas anonymisé. Les
+      pièces légales restent dans le stockage, cachées. Le SIREN, le SIRET
+      d'un compte, le type et le code d'un modèle sont libérés.
+    - Une ligne `SUPPRESSION` au journal (`journaliserSuppressionDefinitive`),
+      sans le nom d'une personne anonymisée. La liste de ce qui se supprime
+      et de ce qui ne se supprime pas, avec la raison, est dans
+      `docs/DECISIONS.md` (lot J).
+    - **LES LISTES NE MONTRENT QUE L'ACTIF** : le menu « Archives » des
+      barres de filtres est remplacé par `LienVoirArchives` (« Voir les
+      archivés (n) »), qui compte avec les mêmes critères.
+    - `npm run test:ecrans` (contrôle 49) l'éprouve dans les deux sens.
 
 ## Avant de livrer
 

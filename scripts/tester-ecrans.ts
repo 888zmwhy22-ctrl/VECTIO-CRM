@@ -3789,6 +3789,42 @@ async function laFicheBesoinLisible(utilisateurs: Personne[]) {
   }
 }
 
+async function laSuppressionDefinitive(utilisateurs: Personne[]) {
+  titre("49. Suppression définitive : le bouton, les blocages, « Voir les archivés », puis plus rien (lot J)");
+  const fondateur = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  const bm = utilisateurs.find((u) => u.habilitation === "MANAGER");
+  if (!fondateur || !bm) return verifier("un COSMIC FOUNDER et un Business Manager existent dans le jeu de démonstration", false);
+  const nom = `Compte à supprimer ${Date.now()}`;
+  const archiveLe = new Date();
+  // Un compte archivé SANS rien d'actif, et un autre qui porte encore un besoin ouvert.
+  const libre = await db.compte.create({ data: { nom, entite: "mistral", archiveLe } });
+  const bloque = await db.compte.create({ data: { nom: `${nom} (bloqué)`, entite: "mistral", archiveLe } });
+  await db.besoin.create({ data: { titre: "Besoin encore ouvert", compteId: bloque.id, entite: "mistral", statut: "OUVERT" } });
+
+  const ficheFondateur = await ouvrir(`/comptes/${libre.id}`, fondateur);
+  verifier("le COSMIC FOUNDER voit « Supprimer définitivement » sur un compte archivé", ficheFondateur.html.includes('data-supprimer-definitivement="COMPTE"'));
+  verifier("sans blocage, la fenêtre offre la confirmation", ficheFondateur.html.includes("data-confirmer-suppression") && !ficheFondateur.html.includes("data-blocages-suppression"));
+  const ficheBloquee = await ouvrir(`/comptes/${bloque.id}`, fondateur);
+  verifier(
+    "un compte qui porte un besoin actif dit ce qui bloque, avec son lien, sans confirmation possible",
+    ficheBloquee.html.includes("data-blocages-suppression") && ficheBloquee.texte.includes("Besoin encore ouvert") && !ficheBloquee.html.includes("data-confirmer-suppression"),
+  );
+  const ficheBm = await ouvrir(`/comptes/${libre.id}`, bm);
+  verifier("un Business Manager n'a pas le bouton", !ficheBm.html.includes("data-supprimer-definitivement"));
+
+  const liste = await ouvrir(`/comptes?q=${encodeURIComponent(nom)}`, fondateur);
+  verifier("la liste ne montre que les actifs, et offre « Voir les archivés (n) »", !liste.texte.includes(nom) && liste.html.includes('data-lien-archives="archives"'));
+  const archives = await ouvrir(`/comptes?archives=archives&q=${encodeURIComponent(nom)}`, fondateur);
+  verifier("« Voir les archivés » montre le compte archivé", archives.texte.includes(nom) && archives.html.includes('data-lien-archives="actifs"'));
+
+  // Ce que fait le service une fois confirmé (ses effets sont éprouvés par `tests/services/suppression.test.ts`).
+  await db.compte.update({ where: { id: libre.id }, data: { supprimeLe: new Date() } });
+  const apres = await ouvrir(`/comptes?archives=archives&q=${encodeURIComponent(nom)}`, fondateur);
+  verifier("une fois supprimé, il n'est plus dans les archives", !apres.texte.includes(`${nom}<`) && !apres.html.includes(libre.id));
+  const ficheApres = await ouvrir(`/comptes/${libre.id}`, fondateur);
+  verifier("et sa fiche n'existe plus", ficheApres.statut === 404, `Statut ${ficheApres.statut}.`);
+}
+
 async function lAdministrationRegroupee(utilisateurs: Personne[]) {
   titre("46. Administration regroupée : les 29 pages s'ouvrent toujours pour qui y avait droit");
   const parCode = new Map<string, Personne>();
@@ -3984,6 +4020,7 @@ async function main() {
     await lAdministrationRegroupee(utilisateurs);
     await lesAlertesMenentALAction(utilisateurs);
     await laFicheBesoinLisible(utilisateurs);
+    await laSuppressionDefinitive(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {

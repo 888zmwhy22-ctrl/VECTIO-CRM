@@ -23,6 +23,8 @@ import { adresseAnimation, formaterPoids } from "@/lib/animations";
 import { formaterDate, nomComplet } from "@/lib/utils";
 import { BoutonSupprimer, NouvelleAnimation } from "@/app/administration/animations/depot-animation";
 
+import { SuppressionDeLaFiche } from "@/components/suppression/suppression-de-la-fiche";
+
 export const metadata: Metadata = { title: "Animations" };
 export const dynamic = "force-dynamic";
 
@@ -84,7 +86,7 @@ export default async function PageAnimations() {
 
         {retirees.length > 0 ? (
           <Carte>
-            <EnTeteCarte titre="Animations supprimées" sousTitre="Une animation supprimée ne s'affiche plus nulle part ; elle reste listée ici, et au journal." />
+            <EnTeteCarte titre="Animations supprimées" sousTitre="Une animation supprimée ne s'affiche plus nulle part ; elle reste listée ici, et au journal. « Supprimer définitivement » efface son média et la retire de cette liste." />
             <ul className="divide-y divide-bordure border-t border-bordure">
               {retirees.map((animation) => (
                 <li key={animation.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-2.5 text-sm">
@@ -95,6 +97,9 @@ export default async function PageAnimations() {
                   <span className="text-xs text-texte-doux">
                     {formaterPoids(animation.tailleOctets)} · déposée le {formaterDate(animation.creeLe)}
                     {animation.retireLe ? `, supprimée le ${formaterDate(animation.retireLe)}` : ""}
+                  </span>
+                  <span className="ml-auto">
+                    <SuppressionDeLaFiche objet="ANIMATION" id={animation.id} />
                   </span>
                 </li>
               ))}

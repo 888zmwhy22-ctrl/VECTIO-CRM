@@ -202,7 +202,7 @@ export async function lireFicheCompte(
   // Échanges et tâches archivés : masqués, sauf demande explicite. Contacts,
   // besoins et filiales archivés restent masqués : on les retrouve dans leurs
   // listes respectives, filtre « Archives ».
-  const historique = archives ? {} : ACTIF;
+  const historique = filtreArchives(archives ? "tous" : "actifs");
   const ARCHIVES = { archiveLe: { not: null } } as const;
 
   // LE PÉRIMÈTRE SE CALCULE D'ABORD, et non plus en parallèle : depuis le
@@ -211,7 +211,7 @@ export async function lireFicheCompte(
   const contactsVisibles = { ...ACTIF, ...filtreContacts(perimetre) };
 
   const compte = await db.compte.findUnique({
-    where: { id },
+    where: { id, supprimeLe: null },
     include: {
       archivePar: { select: { prenom: true, nom: true } },
       _count: { select: { activites: { where: ARCHIVES }, taches: { where: ARCHIVES } } },
@@ -348,7 +348,7 @@ export type FicheCompte = Extract<
  */
 export async function lireCompteAModifier(id: string, contexte: Contexte) {
   const compte = await db.compte.findUnique({
-    where: { id },
+    where: { id, supprimeLe: null },
     include: {
       _count: {
         select: {
@@ -422,8 +422,10 @@ async function verifierCompteExistant(
 ): Promise<EchecService | null> {
   const cle = cleEntreprise(donnees.nom);
 
+  // Un compte supprimé définitivement (lot J) ne bloque plus une création :
+  // pour Louis, il n'existe plus.
   const candidats = await db.compte.findMany({
-    where: idExclu ? { id: { not: idExclu } } : {},
+    where: { supprimeLe: null, ...(idExclu ? { id: { not: idExclu } } : {}) },
     select: {
       id: true,
       nom: true,
@@ -1204,7 +1206,7 @@ export async function lireResumeCompte(id: string, contexte: Contexte, maintenan
     perimetreDe(contexte, { partages: false }),
   ]);
   const compte = await db.compte.findUnique({
-    where: { id },
+    where: { id, supprimeLe: null },
     select: {
       id: true,
       entite: true,

@@ -173,7 +173,7 @@ export async function lireBesoin(
   contexte: Contexte,
 ): Promise<ResultatService<{ id: string; titre: string; archiveLe: Date | null }>> {
   const besoin = await db.besoin.findUnique({
-    where: { id },
+    where: { id, supprimeLe: null },
     // La société et le compte : c'est par eux que la règle 32 décide.
     select: { id: true, titre: true, archiveLe: true, proprietaireId: true, entite: true, compteId: true },
   });
@@ -197,11 +197,11 @@ export async function lireFicheBesoin(
   { archives = false }: { archives?: boolean },
   contexte: Contexte,
 ) {
-  const historique = archives ? {} : ACTIF;
+  const historique = filtreArchives(archives ? "tous" : "actifs");
   const ARCHIVES = { archiveLe: { not: null } } as const;
 
   const besoin = await db.besoin.findUnique({
-    where: { id },
+    where: { id, supprimeLe: null },
     include: {
       archivePar: { select: { prenom: true, nom: true } },
       _count: { select: { activites: { where: ARCHIVES }, taches: { where: ARCHIVES } } },
@@ -275,7 +275,7 @@ export type FicheBesoin = Extract<
 /** Le besoin tel que l'écran de modification en a besoin. */
 export async function lireBesoinAModifier(id: string, contexte: Contexte) {
   const besoin = await db.besoin.findUnique({
-    where: { id },
+    where: { id, supprimeLe: null },
     include: {
       _count: { select: { activites: { where: ACTIF }, taches: { where: ACTIF } } },
     },

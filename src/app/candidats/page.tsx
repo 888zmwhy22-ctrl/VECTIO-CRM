@@ -43,7 +43,9 @@ import { lireMonProfil } from "@/lib/services/utilisateurs";
 import { ColonnesCandidats } from "@/app/candidats/colonnes";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 import { cn, formaterDate, initiales, nomComplet } from "@/lib/utils";
-import { FILTRE_ARCHIVES, lireVueArchives } from "@/lib/archivage";
+import type { ReactNode } from "react";
+import { lireVueArchives } from "@/lib/archivage";
+import { LienVoirArchives } from "@/components/archivage/lien-voir-archives";
 
 export const metadata: Metadata = { title: "Candidats" };
 export const dynamic = "force-dynamic";
@@ -113,7 +115,7 @@ export default async function PageCandidats({
     ? `Mon agence (${agences.find((agence) => agence.id === monAgenceId)?.nom ?? "—"})`
     : "Toutes les agences";
 
-  const entete = (sousTitre: string) => (
+  const entete = (sousTitre: string, lienArchives?: ReactNode) => (
     <EnTetePage
       titre="Candidats"
       sousTitre={sousTitre}
@@ -174,10 +176,10 @@ export default async function PageCandidats({
                 { parametre: "dispo", libelle: "Disponibilité", options: DISPONIBILITES },
                 { parametre: "source", libelle: "Source", options: SOURCES_CANDIDAT },
                 { parametre: "conservation", libelle: "RGPD", options: CONSERVATION },
-                FILTRE_ARCHIVES,
               ]),
         ]}
       />
+      {lienArchives ? <div className="mt-3">{lienArchives}</div> : null}
     </EnTetePage>
   );
 
@@ -193,6 +195,22 @@ export default async function PageCandidats({
 
   // La liste vient du SERVICE : c'est lui qui porte les filtres, le plafond de
   // pagination et le masque de la rémunération (règle 19).
+  const filtresListe = {
+    recherche: parametres.q,
+    etape: parametres.etape,
+    statut,
+    agenceId,
+    seniorite: parametres.seniorite,
+    typeContrat: parametres.typeContrat,
+    source: parametres.source,
+    disponibleSousJours: parametres.dispo === "30" || parametres.dispo === "90" ? Number(parametres.dispo) : null,
+    conservation:
+      parametres.conservation === "echue" || parametres.conservation === "bientot"
+        ? (parametres.conservation as "echue" | "bientot")
+        : null,
+  };
+  // Lot J : le nombre d'archivés, pour « Voir les archivés (n) ».
+  const { total: archives } = await listerCandidats({ vue: "archives", ...filtresListe, page: 1, parPage: 1 }, contexte, maintenant);
   const { lignes: candidats, total } = await listerCandidats(
     {
       vue,
@@ -220,7 +238,7 @@ export default async function PageCandidats({
 
   return (
     <>
-      {entete("Le vivier du groupe : chaque personne sourcée, et où elle en est.")}
+      {entete("Le vivier du groupe : chaque personne sourcée, et où elle en est.", <LienVoirArchives nombre={archives} />)}
 
       <div className="p-8">
         <Carte className="overflow-hidden">

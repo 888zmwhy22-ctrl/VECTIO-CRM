@@ -26,6 +26,7 @@ import { JournalActivite } from "@/components/activite/journal-activite";
 import { ListeTaches } from "@/components/activite/liste-taches";
 import { listerOptionsUtilisateurs } from "@/lib/options-formulaire";
 import { BandeauArchive } from "@/components/archivage/bandeau-archive";
+import { SuppressionDeLaFiche } from "@/components/suppression/suppression-de-la-fiche";
 import { LienArchives } from "@/components/archivage/lien-archives";
 import { restaurerBesoin } from "@/app/besoins/actions";
 import { infosEntite, lireEntite } from "@/lib/entite";
@@ -192,6 +193,7 @@ export default async function FicheBesoin({
             archiveLe={besoin.archiveLe}
             archivePar={besoin.archivePar}
             restaurer={restaurerBesoin.bind(null, besoin.id)}
+            suppression={<SuppressionDeLaFiche objet="BESOIN" id={besoin.id} redirectionApres="/besoins" />}
           />
         </div>
       ) : null}

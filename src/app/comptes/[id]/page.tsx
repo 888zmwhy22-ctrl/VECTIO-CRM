@@ -40,6 +40,7 @@ import { JournalActivite } from "@/components/activite/journal-activite";
 import { ListeTaches } from "@/components/activite/liste-taches";
 import { listerOptionsUtilisateurs } from "@/lib/options-formulaire";
 import { BandeauArchive } from "@/components/archivage/bandeau-archive";
+import { SuppressionDeLaFiche } from "@/components/suppression/suppression-de-la-fiche";
 import { LienArchives } from "@/components/archivage/lien-archives";
 import { modifierChampCompte, restaurerCompte } from "@/app/comptes/actions";
 import { JournalModifications } from "@/components/journal/journal-modifications";
@@ -682,6 +683,7 @@ export default async function FicheCompte({
             archiveLe={compte.archiveLe}
             archivePar={compte.archivePar}
             restaurer={restaurerCompte.bind(null, compte.id)}
+            suppression={<SuppressionDeLaFiche objet="COMPTE" id={compte.id} redirectionApres="/comptes" />}
           />
         </div>
       ) : null}

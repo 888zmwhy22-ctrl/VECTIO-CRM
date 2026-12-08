@@ -50,7 +50,7 @@ export default async function PageValidationVariable({
       <EnTetePage
         filAriane={[
           { libelle: "Administration" },
-          { libelle: "Postes et variables", href: "/administration/variables" },
+          { libelle: "Variables", href: "/administration/variables" },
           { libelle: "Variable à valider" },
         ]}
         titre="Variable à valider"

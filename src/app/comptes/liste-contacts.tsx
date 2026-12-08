@@ -35,7 +35,8 @@ import {
   lireReferentiel,
 } from "@/lib/referentiels";
 import { cn, initiales, nomComplet } from "@/lib/utils";
-import { FILTRE_ARCHIVES, lireVueArchives } from "@/lib/archivage";
+import { lireVueArchives } from "@/lib/archivage";
+import { LienVoirArchives } from "@/components/archivage/lien-voir-archives";
 import { listerContacts } from "@/lib/services/contacts";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 
@@ -68,6 +69,16 @@ export async function ListeContacts({
   // La liste vient du SERVICE, avec ses filtres et son plafond de pagination :
   // au lot 6, l'API et l'assistant IA demandent exactement la même.
   const contexte = await contexteLecture();
+  const filtresContacts = {
+    recherche: parametres.q,
+    statut: parametres.statut,
+    seniorite: parametres.seniorite,
+    source: parametres.source,
+    compteId: parametres.compte,
+    optOutSeulement: parametres.optOut === "1",
+  };
+  // Lot J : le nombre d'archivés, pour « Voir les archivés (n) ».
+  const { total: archives } = await listerContacts({ vue: "archives", ...filtresContacts, page: 1, parPage: 1 }, contexte);
   const {
     lignes: contacts,
     total,
@@ -124,9 +135,11 @@ export async function ListeContacts({
             { parametre: "statut", libelle: "Statut", options: STATUTS_CONTACT },
             { parametre: "seniorite", libelle: "Séniorité", options: SENIORITES },
             { parametre: "source", libelle: "Source", options: SOURCES_CONTACT },
-            FILTRE_ARCHIVES,
           ]}
         />
+        <div className="mt-3">
+          <LienVoirArchives nombre={archives} />
+        </div>
       </EnTetePage>
 
       <div className="p-8">

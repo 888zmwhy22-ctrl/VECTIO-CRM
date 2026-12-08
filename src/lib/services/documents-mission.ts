@@ -186,6 +186,7 @@ export async function listerModelesDocuments(contexte: Contexte): Promise<Result
   const [societes, modeles] = await Promise.all([
     db.societe.findMany({ where: { couvreLeGroupe: false }, orderBy: { ordre: "asc" }, select: { code: true, nom: true } }),
     db.modeleDocument.findMany({
+      where: { supprimeLe: null },
       include: {
         versions: {
           orderBy: { numero: "desc" },

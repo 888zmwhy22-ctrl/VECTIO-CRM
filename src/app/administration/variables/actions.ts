@@ -2,7 +2,7 @@
 
 /**
  * =============================================================================
- *  Actions serveur — Postes et variables (lot « Variable »)
+ *  Actions serveur — Variables (lot « Variable » ; le poste suit l'habilitation depuis le lot J)
  * =============================================================================
  *  Transport uniquement : les règles vivent dans `src/lib/services/postes.ts`
  *  et `src/lib/services/baremes.ts`.
@@ -10,7 +10,6 @@
  */
 
 import { revalidatePath } from "next/cache";
-import * as servicePostes from "@/lib/services/postes";
 import * as serviceBaremes from "@/lib/services/baremes";
 import * as servicePaie from "@/lib/services/paie-variable";
 import { COMPOSANTES_PROPOSEES } from "@/lib/baremes";
@@ -26,45 +25,8 @@ function rafraichir() {
   revalidatePath("/tableau-de-bord");
 }
 
-export async function creerPoste(donnees: FormData): Promise<ResultatAction> {
-  const resultat = await appelerService(
-    async () => servicePostes.creerPoste(lireFormulaire(donnees), await contexteCourant()),
-    "Le poste n'a pas pu être créé.",
-  );
-  if (!resultat.succes) return echecFormulaire(resultat, donnees);
-  rafraichir();
-  return { succes: true, id: resultat.donnees.id };
-}
-
-export async function modifierPoste(id: string, donnees: FormData): Promise<ResultatAction> {
-  const resultat = await appelerService(
-    async () => servicePostes.modifierPoste(id, lireFormulaire(donnees), await contexteCourant()),
-    "Le poste n'a pas pu être modifié.",
-  );
-  if (!resultat.succes) return resultat;
-  rafraichir();
-  return { succes: true, id };
-}
-
-export async function changerArchivagePoste(id: string, archiver: boolean): Promise<ResultatAction> {
-  const resultat = await appelerService(
-    async () => servicePostes.changerArchivagePoste(id, archiver, await contexteCourant()),
-    "Le poste n'a pas pu être archivé.",
-  );
-  if (!resultat.succes) return resultat;
-  rafraichir();
-  return { succes: true, id };
-}
-
-export async function fixerPoste(utilisateurId: string, donnees: FormData): Promise<ResultatAction> {
-  const resultat = await appelerService(
-    async () => servicePostes.fixerPosteUtilisateur(utilisateurId, lireFormulaire(donnees), await contexteCourant()),
-    "Le poste n'a pas pu être enregistré.",
-  );
-  if (!resultat.succes) return resultat;
-  rafraichir();
-  return { succes: true, id: utilisateurId, message: "Poste enregistré." };
-}
+// Lot J : le poste suit l'habilitation — plus aucune action de poste à
+// l'écran (`poste-habilitation.ts`).
 
 export async function fixerLettre(utilisateurId: string, donnees: FormData): Promise<ResultatAction> {
   const resultat = await appelerService(

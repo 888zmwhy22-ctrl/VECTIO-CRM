@@ -150,7 +150,7 @@ function texteDuBesoin(besoin: { titre: string; description: string | null; comp
 
 async function societesAvecModele() {
   const modeles = await db.modeleDocument.findMany({
-    where: { type: "DOSSIER_COMPETENCES", versions: { some: {} } },
+    where: { type: "DOSSIER_COMPETENCES", supprimeLe: null, versions: { some: {} } },
     select: { entite: true, societe: { select: { nom: true, ordre: true } } },
   });
   return modeles

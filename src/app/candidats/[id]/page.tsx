@@ -18,6 +18,7 @@ import { SelecteurRapide } from "@/components/ui/selecteur-rapide";
 import { JournalActivite } from "@/components/activite/journal-activite";
 import { ListeTaches } from "@/components/activite/liste-taches";
 import { BandeauArchive } from "@/components/archivage/bandeau-archive";
+import { SuppressionDeLaFiche } from "@/components/suppression/suppression-de-la-fiche";
 import { LienArchives } from "@/components/archivage/lien-archives";
 import { JournalModifications } from "@/components/journal/journal-modifications";
 import { changerStatutCandidat, changerStatutPersonne, restaurerCandidat } from "@/app/candidats/actions";
@@ -239,6 +240,9 @@ export default async function FicheCandidat({
               positionnements restent, sans rien de personnel, pour que les statistiques restent
               justes.
             </p>
+            <div className="ml-auto shrink-0">
+              <SuppressionDeLaFiche objet="CANDIDAT" id={candidat.id} redirectionApres="/candidats" />
+            </div>
           </div>
         </div>
       ) : candidat.archiveLe ? (
@@ -247,6 +251,7 @@ export default async function FicheCandidat({
             archiveLe={candidat.archiveLe}
             archivePar={candidat.archivePar}
             restaurer={restaurerCandidat.bind(null, candidat.id)}
+            suppression={<SuppressionDeLaFiche objet="CANDIDAT" id={candidat.id} redirectionApres="/candidats" />}
           />
         </div>
       ) : null}

@@ -32,7 +32,7 @@
  * =============================================================================
  */
 
-import { filtreArchives } from "@/lib/archivage";
+import { filtreArchivesSansSuppression } from "@/lib/archivage";
 import type { VueArchives } from "@/lib/referentiels";
 import { db } from "@/lib/db";
 import {
@@ -285,7 +285,7 @@ export async function listerHabilitations(
   if (refus) return refus;
 
   const habilitations = await db.habilitation.findMany({
-    where: filtreArchives(vue),
+    where: filtreArchivesSansSuppression(vue),
     select: CHAMPS,
     orderBy: { nom: "asc" },
   });

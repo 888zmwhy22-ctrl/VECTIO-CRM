@@ -133,7 +133,7 @@ export async function lireBibliotheque(contexte: Contexte, maintenant: Date = ne
 
   const [modeles, regles, processus, natures] = await Promise.all([
     db.modeleDocument.findMany({
-      where: peutGerer ? {} : { retireLe: null },
+      where: peutGerer ? { supprimeLe: null } : { retireLe: null, supprimeLe: null },
       orderBy: [{ entite: "asc" }, { code: "asc" }, { creeLe: "asc" }],
       include: {
         societe: { select: { code: true, nom: true } },
@@ -580,6 +580,7 @@ export async function rechercherDocuments(
   const reference = texte ? /^([cmebu])-?0*(\d{1,7})$/i.exec(texte.replace(/\s+/g, "")) : null;
   const where: Prisma.DocumentWhereInput = {
     ...ACTIF,
+    supprimeLe: null,
     fichierEffaceLe: null,
     ...(filtres.processus ? { processusCode: filtres.processus } : {}),
     ...(filtres.type ? { type: filtres.type } : {}),

@@ -29,7 +29,8 @@ import {
 } from "@/components/ui/tableau";
 import { STATUTS_COMPTE, TYPES_COMPTE, lireReferentiel } from "@/lib/referentiels";
 import { domaineLisible, formaterNombre } from "@/lib/utils";
-import { FILTRE_ARCHIVES, lireVueArchives } from "@/lib/archivage";
+import { lireVueArchives } from "@/lib/archivage";
+import { LienVoirArchives } from "@/components/archivage/lien-voir-archives";
 import { listerComptes } from "@/lib/services/comptes";
 import { DemanderAcces } from "@/components/acces/demander-acces";
 import { listerCollaborateursAQuiAttribuer } from "@/lib/services/perimetre";
@@ -92,7 +93,7 @@ export default async function PageComptes({
   const contexte = await contexteLecture();
   const peutAttribuer = peutReattribuer(contexte);
 
-  const [{ lignes: comptes, total, ailleurs }, collaborateurs] = await Promise.all([
+  const [{ lignes: comptes, total, ailleurs }, collaborateurs, { total: archives }] = await Promise.all([
     listerComptes(
       {
         vue,
@@ -106,6 +107,11 @@ export default async function PageComptes({
     ),
     // On n'interroge pas la base pour une liste qu'on n'affichera pas.
     peutAttribuer ? listerCollaborateursAQuiAttribuer(contexte) : Promise.resolve([]),
+    // Lot J : le nombre d'archivés, pour « Voir les archivés (n) ».
+    listerComptes(
+      { vue: "archives", recherche: parametres.q, statut: parametres.statut, typeCompte: parametres.type, page: 1, parPage: 1 },
+      contexte,
+    ),
   ]);
 
   /**
@@ -142,7 +148,6 @@ export default async function PageComptes({
           filtres={[
             { parametre: "statut", libelle: "Statut", options: STATUTS_COMPTE },
             { parametre: "type", libelle: "Type", options: TYPES_COMPTE },
-            FILTRE_ARCHIVES,
           ]}
         />
         <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
@@ -152,6 +157,7 @@ export default async function PageComptes({
           >
             <PartyPopper className="size-4" /> Ouverts récemment
           </Link>
+          <LienVoirArchives nombre={archives} />
         </div>
       </EnTetePage>
 

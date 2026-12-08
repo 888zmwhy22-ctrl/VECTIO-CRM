@@ -386,7 +386,7 @@ async function documentsDeContrat(fiche: FicheSource, types: readonly string[]):
 async function modelesProposables(entite: string | null) {
   if (!entite) return [];
   const modeles = await db.modeleDocument.findMany({
-    where: { entite, retireLe: null, etape: { not: null }, versions: { some: {} } },
+    where: { entite, retireLe: null, supprimeLe: null, etape: { not: null }, versions: { some: {} } },
     orderBy: [{ code: "asc" }, { creeLe: "asc" }],
     select: {
       id: true,
