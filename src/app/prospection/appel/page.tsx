@@ -34,7 +34,7 @@ import { relireAvantAffichage } from "@/lib/services/flunter-envoi";
 import { listerAppelsInconnus } from "@/lib/services/flunter-inconnus";
 import { Badge } from "@/components/ui/badge";
 import { BoutonLien, Carte, EtatVide } from "@/components/ui/primitives";
-import { lireFiltresBase, resoudreMoi, versRequete, type FiltresBase } from "@/lib/filtres-prospection";
+import { lireFiltresBase, PORTEUR_NON_ATTRIBUES, resoudreMoi, versRequete, type FiltresBase } from "@/lib/filtres-prospection";
 import {
   ISSUES_APPEL,
   libelle,
@@ -49,8 +49,6 @@ import { cn, formaterDate, initiales, nomComplet } from "@/lib/utils";
 import { enregistrerAppel } from "../actions";
 import { CarteAppel } from "./carte-appel";
 import { FiltresProspection } from "../filtres";
-import { ComptesAPrendre } from "./comptes-a-prendre";
-import { listerComptesAPrendre } from "@/lib/services/comptes";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Mode appel" };
@@ -64,7 +62,7 @@ function un(valeur: string | string[] | undefined): string | undefined {
 /** Ce que la session appelle, en une ligne : « Data & IA · Île-de-France · décideurs ». */
 function resumeDesCriteres(filtres: FiltresBase): string {
   const morceaux = [
-    filtres.porteurId ? "Mes contacts" : null,
+    filtres.porteurId === PORTEUR_NON_ATTRIBUES ? "Non attribués" : filtres.porteurId ? "Mes contacts" : null,
     ...filtres.metiers.map((m) => libelle(METIERS_PROSPECT, m)),
     ...filtres.secteurs,
     filtres.localisation,
@@ -98,15 +96,13 @@ export default async function ModeAppelPage({ searchParams }: { searchParams: Pr
   await relireAvantAffichage(contexte, new Date());
 
   const modeAppelSeul = fonctionActive("MODE_APPEL_SEUL");
-  const [session, options, enregistres, listes, aPrendre, inconnus] = await Promise.all([
+  const [session, options, enregistres, listes, inconnus] = await Promise.all([
     lireSessionAppel(filtres, { debut: depuis, contactId: contactDemande }, contexte),
     modeAppelSeul ? lireOptionsFiltresProspection(contexte) : Promise.resolve(null),
     modeAppelSeul ? listerFiltresProspection(contexte) : Promise.resolve([]),
     modeAppelSeul
       ? db.liste.findMany({ orderBy: { nom: "asc" }, select: { id: true, nom: true, couleur: true } })
       : Promise.resolve([]),
-    // Audit Business first : les comptes que personne ne suit, à prendre.
-    listerComptesAPrendre(contexte),
     // Lot « Flunter » : les appels passés à des inconnus, à transformer en fiches.
     listerAppelsInconnus(contexte),
   ]);
@@ -252,7 +248,6 @@ export default async function ModeAppelPage({ searchParams }: { searchParams: Pr
               </Link>
             )}
           </Carte>
-          {aPrendre.total > 0 ? <ComptesAPrendre comptes={aPrendre.comptes} total={aPrendre.total} /> : null}
           {inconnus.succes && inconnus.donnees.total > 0 ? (
             <Link
               href="/utilisateur/connexions#appels-inconnus"

@@ -19,6 +19,7 @@
  */
 
 import { db } from "@/lib/db";
+import { comptesLibres } from "@/lib/prospection";
 import {
   PERIMETRE_TOTAL,
   PERIMETRE_VIDE,
@@ -172,7 +173,24 @@ export async function exigerDroitSurFiche(
   objet: ObjetProtege,
   fiche?: FicheProtegee,
 ): Promise<EchecService | null> {
-  return exigerDroit(contexte, action, objet, fiche, await perimetreDe(contexte));
+  const refus = exigerDroit(contexte, action, objet, fiche, await perimetreDe(contexte));
+  // UN CONTACT LIBRE SE TRAVAILLE PAR TOUS (décision de Louis du 08/12/2026) :
+  // sans porteur, chez un compte libre, chacun y consigne son appel, son statut
+  // ou une opposition. Seul un refus de PÉRIMÈTRE cède — la permission et le
+  // mode « voir comme » ont déjà répondu. Changer son porteur reste aux
+  // Founders (`refusChangementDePorteur`).
+  if (
+    refus?.code === "PERIMETRE" &&
+    action === "modifier" &&
+    objet === "CONTACT" &&
+    fiche &&
+    !fiche.proprietaireId &&
+    fiche.compteId &&
+    (await comptesLibres(db, [fiche.compteId])).has(fiche.compteId)
+  ) {
+    return null;
+  }
+  return refus;
 }
 
 /** Refuse une LECTURE hors du périmètre, pour les objets cloisonnés. */

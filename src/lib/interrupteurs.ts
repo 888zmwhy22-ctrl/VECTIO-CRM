@@ -362,12 +362,6 @@ export const INTERRUPTEURS = {
     recette: true,
     production: true,
   },
-  COMPTES_A_PRENDRE: {
-    libelle: "Comptes à prendre : un BM prend d'un clic un compte de sa société que personne ne suit",
-    chantier: "Audit « Business first », décision 4",
-    recette: true,
-    production: true,
-  },
   FIN_DE_MOIS_RAPIDE: {
     libelle: "Fin de mois en cinq minutes : valider les CRA, facturer, régler et reprendre les charges en quelques gestes",
     chantier: "Audit « Business first », fin de mois",

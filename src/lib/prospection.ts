@@ -58,6 +58,39 @@ export const CLAUSE_COMPTE_CLIENT: Prisma.CompteWhereInput = {
   ],
 };
 
+/**
+ * LE COMPTE LIBRE (décision de Louis du 08/12/2026) : ni archivé, ni attribué,
+ * ni client. Tout le monde le voit et l'appelle, dans TOUT le groupe ; personne
+ * ne le prend pour soi — seuls les Founders attribuent (`attribuerComptes`).
+ * Appeler un de ses contacts ne lui donne pas de porteur.
+ *
+ * La négation de `CLAUSE_COMPTE_CLIENT` est sûre ici : elle ne porte que sur
+ * des colonnes NON NULLES et des relations, jamais sur une colonne vide qui
+ * ferait valoir NULL au `NOT` (règle 17).
+ */
+export const CLAUSE_COMPTE_LIBRE: Prisma.CompteWhereInput = {
+  archiveLe: null,
+  proprietaireId: null,
+  NOT: CLAUSE_COMPTE_CLIENT,
+};
+
+/** Le contact LIBRE : sans porteur, chez un compte libre. */
+export const CLAUSE_CONTACT_LIBRE: Prisma.ContactWhereInput = {
+  proprietaireId: null,
+  compte: { is: CLAUSE_COMPTE_LIBRE },
+};
+
+/** Parmi ces comptes, les LIBRES — en une requête, pour une liste comme pour une fiche. */
+export async function comptesLibres(client: ClientLecture, compteIds: readonly (string | null | undefined)[]): Promise<Set<string>> {
+  const utiles = [...new Set(compteIds.filter((id): id is string => !!id))];
+  if (utiles.length === 0) return new Set();
+  const libres = await client.compte.findMany({
+    where: { id: { in: utiles }, ...CLAUSE_COMPTE_LIBRE },
+    select: { id: true },
+  });
+  return new Set(libres.map((compte) => compte.id));
+}
+
 /** Client Prisma ou transaction : la question se pose dans les deux. */
 type ClientLecture = Pick<Prisma.TransactionClient, "compte">;
 

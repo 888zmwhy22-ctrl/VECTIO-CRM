@@ -33,6 +33,7 @@ import {
 import { exigerDroit } from "@/lib/services/droits";
 import { journaliserCreation, journaliserModification } from "@/lib/services/journal";
 import { perimetreDe } from "@/lib/services/perimetre";
+import { comptesLibres } from "@/lib/prospection";
 
 export type SocieteAffichee = {
   code: string;
@@ -200,6 +201,10 @@ export async function exigerAccesAuCompte(
   const dansSaSociete = compteVisible({ ...p, partages: [] }, compte);
   if (dansSaSociete) return null;
   if (comptesPartages(p, ecriture).includes(compte.id)) return null;
+  // Un compte LIBRE se travaille dans tout le groupe (08/12/2026) : on y
+  // consigne un appel, une relance, un besoin, un nouveau contact — sans qu'il
+  // change de porteur.
+  if ((await comptesLibres(db, [compte.id])).has(compte.id)) return null;
 
   const ailleurs = await decrireCompteAilleurs(compte.id);
   const lectureSeule = comptesPartages(p).includes(compte.id);
