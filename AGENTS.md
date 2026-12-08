@@ -2290,6 +2290,16 @@ décision, pas paraphraser le *quoi* du code.
     où Payfit et Qonto rempliront ces tables, on retire le drapeau. Ce qui suit
     décrit la saisie telle qu'elle reviendrait.
 
+    - **LISIBLE D'UN COUP D'ŒIL** (décision de Louis du 08/12/2026) : quatre
+      grandes cartes — CA, marge brute en € et en % (pas de % sur une marge
+      incomplète), occupation, EBITDA —, totaux de la plage, qui CHOISISSENT
+      l'indicateur ; la courbe ; un tableau COURT de cet indicateur seul,
+      Période | Prévu | À date | Écart, en k€, l'écart lu sur une période
+      CLOSE seulement, vert ou rouge par `sensDeLEcart`
+      (`periodes-finance.ts`, pur). Une carte vide dit pourquoi, en clair. Le
+      tableau de tous les indicateurs, à l'euro, reste DESSOUS, replié — il
+      est celui que lisent les contrôles 37, 40 et 41. Aucun défilement
+      horizontal à partir de 1 280 px. `npm run test:ecrans` (contrôle 44).
     - **UN ÉCRAN** (`/finance`, entrée « Finance » du menu, `VOIR_FINANCE`) :
       en haut la société, les créances échues et non échues, la VUE (jour,
       semaine, mois, trimestre, semestre, année — `src/lib/periodes-finance.ts`,
