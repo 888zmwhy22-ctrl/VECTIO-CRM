@@ -124,7 +124,8 @@ export default async function PageOrganigramme() {
             {agences.length === 0 ? (
               <EtatVide
                 titre="Aucune agence"
-                description="Créez-en une par entité pour commencer : les missions et les tableaux de bord s'y rattacheront."
+                description="Créez-en une par entité avec le formulaire de cette carte : les missions et les tableaux de bord s'y rattacheront."
+                rienAFaire
               />
             ) : (
               <Tableau>

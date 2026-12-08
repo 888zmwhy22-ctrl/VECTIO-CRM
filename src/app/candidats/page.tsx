@@ -13,7 +13,7 @@ import Link from "next/link";
 import { Columns3, List, ShieldOff, UserSearch } from "lucide-react";
 import type { Metadata } from "next";
 import { EnTetePage } from "@/components/layout/en-tete-page";
-import { ActionPrincipale, Carte, Avatar, EtatVide, BoutonLien } from "@/components/ui/primitives";
+import { ActionPrincipale, Carte, Avatar, EtatVide, BoutonLien, ActionEtatVide } from "@/components/ui/primitives";
 import { Badge } from "@/components/ui/badge";
 import { BarreFiltres } from "@/components/ui/barre-filtres";
 import { Pagination } from "@/components/ui/pagination";
@@ -239,9 +239,9 @@ export default async function PageCandidats({
                     : "Essayez d'élargir votre recherche ou de réinitialiser les filtres."
               }
               action={
-                <BoutonLien href="/candidats/nouveau" variante="principal" taille="sm">
+                <ActionEtatVide href="/candidats/nouveau">
                   Nouveau candidat
-                </BoutonLien>
+                </ActionEtatVide>
               }
             />
           ) : (

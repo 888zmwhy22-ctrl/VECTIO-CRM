@@ -367,6 +367,7 @@ export default async function PageExplorateur({
               icone={<TableProperties className="size-5" />}
               titre="Rien à montrer"
               description={resultat.message}
+              rienAFaire
             />
           </Carte>
         ) : (
@@ -457,6 +458,7 @@ export default async function PageExplorateur({
                 icone={<TableProperties className="size-5" />}
                 titre="Détail indisponible"
                 description={detail.message}
+                rienAFaire
               />
             ) : (
               <PanneauDetail detail={detail.donnees} />
@@ -474,7 +476,7 @@ function PanneauDetail({ detail }: { detail: DetailIndicateur }) {
 
   if (detail.famille === "FACTURES") {
     if (detail.factures.length === 0) {
-      return <EtatVide icone={<TableProperties className="size-5" />} titre="Aucune facture" description="Rien sur cette période." />;
+      return <EtatVide icone={<TableProperties className="size-5" />} titre="Aucune facture" description="Rien sur cette période." rienAFaire />;
     }
     return (
       <Tableau>
@@ -510,7 +512,7 @@ function PanneauDetail({ detail }: { detail: DetailIndicateur }) {
 
   if (detail.famille === "MISSIONS") {
     if (detail.missions.length === 0) {
-      return <EtatVide icone={<TableProperties className="size-5" />} titre="Aucune mission" description="Rien sur cette période." />;
+      return <EtatVide icone={<TableProperties className="size-5" />} titre="Aucune mission" description="Rien sur cette période." rienAFaire />;
     }
     return (
       <Tableau>
@@ -545,7 +547,7 @@ function PanneauDetail({ detail }: { detail: DetailIndicateur }) {
   }
 
   if (detail.cra.length === 0) {
-    return <EtatVide icone={<TableProperties className="size-5" />} titre="Aucun CRA" description="Rien sur cette période." />;
+    return <EtatVide icone={<TableProperties className="size-5" />} titre="Aucun CRA" description="Rien sur cette période." rienAFaire />;
   }
 
   return (

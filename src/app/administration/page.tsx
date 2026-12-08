@@ -76,6 +76,7 @@ export default async function PageAdministration() {
               icone={<ShieldCheck className="size-5" />}
               titre="Rien à administrer"
               description="Votre habilitation ne donne accès à aucun écran d'administration."
+              rienAFaire
             />
           </Carte>
         ) : (

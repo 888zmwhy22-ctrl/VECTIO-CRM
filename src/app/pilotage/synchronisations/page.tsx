@@ -162,6 +162,7 @@ export default async function PageSynchronisations() {
               icone={<Lock className="size-5" />}
               titre="Déposer un export est réservé"
               description={`Il faut la permission « ${libellePermission("FINANCE_SYNCHRONISER")} ». Une lecture réécrit les chiffres de tous les tableaux de bord : savoir quand ils datent est ouvert à tous, les rafraîchir ne l'est pas.`}
+              rienAFaire
             />
           </Carte>
         )}

@@ -75,7 +75,8 @@ export default async function PageTaches({
             <EtatVide
               icone={<CheckCircle2 className="size-5" />}
               titre="Aucune tâche"
-              description="Les relances programmées en consignant un échange apparaissent ici, et vous pouvez en poser une directement. C'est ce qui évite qu'une piste chaude refroidisse par oubli."
+              description="Posez une tâche avec « Nouvelle tâche » ci-dessus, ou programmez une relance en consignant un échange. C'est ce qui évite qu'une piste chaude refroidisse par oubli."
+              rienAFaire
             />
           </Carte>
         ) : null}

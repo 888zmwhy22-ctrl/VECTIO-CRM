@@ -20,7 +20,7 @@ import type { ReactNode } from "react";
 import { GitPullRequestArrow } from "lucide-react";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { SelecteurPortee } from "@/components/layout/selecteur-portee";
-import { Carte, EnTeteCarte, EtatVide, BoutonLien } from "@/components/ui/primitives";
+import { Carte, EnTeteCarte, EtatVide, ActionEtatVide } from "@/components/ui/primitives";
 import { Badge } from "@/components/ui/badge";
 import { BarreFiltres } from "@/components/ui/barre-filtres";
 import {
@@ -92,9 +92,9 @@ export async function MesRt({
               titre="Aucun RT en attente"
               description="Présentez un candidat depuis la fiche d'un besoin : la section « Candidats suggérés » propose ceux qui correspondent."
               action={
-                <BoutonLien href="/besoins" variante="principal" taille="sm">
+                <ActionEtatVide href="/besoins">
                   Voir les besoins
-                </BoutonLien>
+                </ActionEtatVide>
               }
             />
           </Carte>

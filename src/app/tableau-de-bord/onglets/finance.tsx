@@ -45,7 +45,7 @@ import { EnTetePage } from "@/components/layout/en-tete-page";
 import { SelecteurPortee } from "@/components/layout/selecteur-portee";
 import { BarreFiltres } from "@/components/ui/barre-filtres";
 import { Badge } from "@/components/ui/badge";
-import { BoutonLien, Carte, EnTeteCarte, EtatVide } from "@/components/ui/primitives";
+import { BoutonLien, Carte, EnTeteCarte, EtatVide, ActionEtatVide } from "@/components/ui/primitives";
 import {
   CorpsTableau,
   EnTeteTableau,
@@ -398,6 +398,7 @@ export async function OngletFinance({
               icone={<AlertTriangle className="size-5" />}
               titre="Rien à signaler"
               description="Les CRA sont rentrés, le travail est facturé, et aucune facture n'est en retard sur votre périmètre."
+              rienAFaire
             />
           ) : (
             <div className="divide-y divide-bordure">
@@ -545,6 +546,7 @@ export async function OngletFinance({
               icone={<FileWarning className="size-5" />}
               titre="Aucune facture rapprochée"
               description="Les factures synchronisées doivent être rattachées à une mission pour entrer dans ces chiffres. Voir « À rapprocher »."
+              action={<ActionEtatVide href="/pilotage/rapprochement">Rapprocher les factures</ActionEtatVide>}
             />
           ) : (
             <Tableau>
@@ -651,7 +653,7 @@ function TableauComparaison({
   vide?: string;
 }) {
   if (lignes.length === 0) {
-    return <EtatVide icone={<FileWarning className="size-5" />} titre="Rien à comparer" description={vide} />;
+    return <EtatVide icone={<FileWarning className="size-5" />} titre="Rien à comparer" description={vide} rienAFaire />;
   }
 
   return (
@@ -759,7 +761,7 @@ function CartePrevisionnel({
         }
       />
       {prevision.missions === 0 ? (
-        <EtatVide titre="Aucune mission sur cette année" description="Le prévisionnel se remplit avec les missions en cours, à démarrer ou terminées dans l'année." />
+        <EtatVide titre="Aucune mission sur cette année" description="Le prévisionnel se remplit avec les missions en cours, à démarrer ou terminées dans l'année." rienAFaire />
       ) : (
         <Tableau>
           <EnTeteTableau>

@@ -29,6 +29,7 @@ import {
   LigneInfo,
   Vide,
   EtatVide,
+  ActionEtatVide,
 } from "@/components/ui/primitives";
 import { Badge } from "@/components/ui/badge";
 import { IconeLinkedin } from "@/components/ui/icone-linkedin";
@@ -301,6 +302,7 @@ export default async function FicheContact({
                     icone={<UserRound className="size-5" />}
                     titre="Aucun lien hiérarchique renseigné"
                     description="Renseignez le champ « Reporte à » pour commencer à cartographier la ligne de décision chez ce client."
+                    action={!contact.archiveLe ? <ActionEtatVide href={`/contacts/${contact.id}/modifier`}>Renseigner « Reporte à »</ActionEtatVide> : undefined}
                   />
                 ) : (
                   <div className="space-y-1">
@@ -425,6 +427,7 @@ export default async function FicheContact({
                     icone={<Building2 className="size-5" />}
                     titre="Non rattaché"
                     description="Rattachez ce contact à une entreprise pour l'intégrer aux organigrammes."
+                    action={!contact.archiveLe ? <ActionEtatVide href={`/contacts/${contact.id}/modifier`}>Rattacher à une entreprise</ActionEtatVide> : undefined}
                   />
                 )}
               </div>

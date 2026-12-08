@@ -193,6 +193,7 @@ export default async function DetailImport({
                 icone={<Users className="size-5" />}
                 titre="Aucune fiche rattachée"
                 description="Cet import n'a créé aucune fiche : il a pu seulement compléter des fiches existantes."
+                rienAFaire
               />
             ) : (
               <ul className="divide-y divide-bordure">

@@ -38,7 +38,7 @@ import {
   Users,
 } from "lucide-react";
 import { EnTetePage } from "@/components/layout/en-tete-page";
-import { BoutonLien, Carte, EtatVide } from "@/components/ui/primitives";
+import { BoutonLien, Carte, EtatVide, ActionEtatVide } from "@/components/ui/primitives";
 import { Badge } from "@/components/ui/badge";
 import { RelanceRendezVous } from "@/components/activite/relance-rendez-vous";
 import { ChecklistDemarrage } from "@/components/journee/checklist-demarrage";
@@ -134,7 +134,7 @@ export async function MaJournee({
       <>
         <EnTetePage onglets={onglets} titre="Ma journée" sousTitre="Connectez-vous pour voir votre journée." />
         <div className="p-4 sm:p-8">
-          <EtatVide titre="Personne n'est connecté" description="Votre journée apparaît dès que vous êtes identifié." />
+          <EtatVide titre="Personne n'est connecté" description="Votre journée apparaît dès que vous êtes identifié." action={<ActionEtatVide href="/connexion">Se connecter</ActionEtatVide>} />
         </div>
       </>
     );

@@ -2619,10 +2619,15 @@ décision, pas paraphraser le *quoi* du code.
     « Noter un appel » chez un prospect, « Positionner un candidat » sur un
     besoin actif (`#profils`), « Appeler » sur un contact (son numéro ; ni
     opposé, ni sans numéro). Les actions d'une fiche se voient, jamais dans un
-    menu « … ». Un état vide dit quoi faire ET offre le bouton
-    (`data-etat-vide-action`). Rien du menu de gauche n'a changé (règle 34).
+    menu « … ». Un état vide dit quoi faire ET offre le gros bouton
+    (`ActionEtatVide`, marqué `data-etat-vide-action`, jamais compté comme
+    action principale). Quand il n'y a rien à faire — bonne nouvelle, écran
+    réservé, formulaire juste au-dessus —, `rienAFaire` le dit dans le code ;
+    `tests/architecture.test.ts` refuse un `<EtatVide>` sans l'un ni l'autre.
+    Rien du menu de gauche n'a changé (règle 34).
     `npm run test:ecrans` (contrôle 45) : au plus une action principale par
-    écran, jamais « Modifier ».
+    écran, jamais « Modifier », et le bouton d'un état vide ouvre un écran
+    qui existe.
 
 ## Avant de livrer
 
@@ -2633,7 +2638,7 @@ npm run typecheck && npm run lint && npm test && npm run test:import && npm run 
 Les tests ont besoin de la base locale : `npm run db:local` d'abord. `npm test`
 tourne sur la base `vectio_test` du conteneur, dont il recrée la structure,
 jamais sur la base de développement. `tests/architecture.test.ts` vérifie
-mécaniquement les règles 1, 7, 8, 9, 15, 16, 17, 21, 22, 23, 24, 25, 26, 27, 28, 31, 32, 34, 39, 41, 43, 46, 52 et 53 (et `tests/plan-du-site.test.ts`, les points d'accès de chaque page ; `tests/mise-en-ligne.test.ts` et `tests/interrupteurs.test.ts`, la règle 40) :
+mécaniquement les règles 1, 7, 8, 9, 15, 16, 17, 21, 22, 23, 24, 25, 26, 27, 28, 31, 32, 34, 39, 41, 43, 46, 52, 53 et 64 (et `tests/plan-du-site.test.ts`, les points d'accès de chaque page ; `tests/mise-en-ligne.test.ts` et `tests/interrupteurs.test.ts`, la règle 40) :
 s'il échoue, ce n'est pas le test qu'il faut corriger. Il lit le code SANS ses
 commentaires — un mot écrit dans un commentaire a déjà suffi à faire passer un
 test que le code ne respectait pas. Les entrées de test sont minimales, comme

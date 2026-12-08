@@ -141,7 +141,8 @@ export default async function PageHabilitations({
         {habilitations.length === 0 ? (
           <EtatVide
             titre="Aucune habilitation"
-            description="Sans habilitation, personne n'entre dans le CRM : composez-en une, ou restaurez-en une archivée."
+            description="Sans habilitation, personne n'entre dans le CRM : composez-en une dans « Nouvelle habilitation » ci-dessus, ou restaurez-en une archivée."
+            rienAFaire
           />
         ) : null}
 

@@ -16,7 +16,7 @@ import type { Metadata } from "next";
 import { Briefcase, Coins, TrendingUp } from "lucide-react";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { SelecteurPortee } from "@/components/layout/selecteur-portee";
-import { Carte, EnTeteCarte, EtatVide, BoutonLien } from "@/components/ui/primitives";
+import { Carte, EnTeteCarte, EtatVide, BoutonLien, ActionEtatVide } from "@/components/ui/primitives";
 import { Badge } from "@/components/ui/badge";
 import { BarreFiltres } from "@/components/ui/barre-filtres";
 import { Indicateur } from "@/components/ui/indicateur";
@@ -158,9 +158,9 @@ export default async function PageMissions({
               titre="Aucune mission"
               description="Une mission naît d'un R+ sur un besoin : présentez un candidat, puis enregistrez la réponse du client."
               action={
-                <BoutonLien href="/besoins" variante="principal" taille="sm">
+                <ActionEtatVide href="/besoins">
                   Voir les besoins
-                </BoutonLien>
+                </ActionEtatVide>
               }
             />
           ) : (

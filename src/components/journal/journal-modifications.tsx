@@ -77,6 +77,7 @@ export function JournalModifications({
           icone={<History className="size-5" />}
           titre="Aucune modification consignée"
           description="Les créations, modifications, archivages et restaurations apparaîtront ici. Les fiches antérieures à la mise en place du journal n'ont pas d'historique."
+          rienAFaire
         />
       ) : (
         <ol className="divide-y divide-bordure">

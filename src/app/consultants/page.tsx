@@ -16,7 +16,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { UserCheck, UserMinus } from "lucide-react";
 import { EnTetePage } from "@/components/layout/en-tete-page";
-import { Carte, EnTeteCarte, EtatVide, BoutonLien } from "@/components/ui/primitives";
+import { Carte, EnTeteCarte, EtatVide, ActionEtatVide } from "@/components/ui/primitives";
 import { Badge } from "@/components/ui/badge";
 import { BarreFiltres } from "@/components/ui/barre-filtres";
 import { Indicateur } from "@/components/ui/indicateur";
@@ -118,9 +118,9 @@ export default async function PageConsultants({
               titre="Aucun consultant"
               description="Un candidat devient consultant à son RH+ : contrat signé, salarié, freelance ou porté."
               action={
-                <BoutonLien href="/missions" variante="principal" taille="sm">
+                <ActionEtatVide href="/missions">
                   Voir les missions
-                </BoutonLien>
+                </ActionEtatVide>
               }
             />
           ) : (

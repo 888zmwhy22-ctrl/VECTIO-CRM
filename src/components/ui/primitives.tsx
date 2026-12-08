@@ -164,6 +164,17 @@ export function ActionPrincipale(props: Omit<ComponentProps<typeof BoutonLien>, 
   return <BoutonLien {...props} variante="principal" taille="lg" data-action-principale="" />;
 }
 
+/**
+ * Le bouton d'un ÉTAT VIDE (« Boutons qui sautent aux yeux », états vides,
+ * 08/12/2026) : aussi grand que l'action principale, mais marqué à part
+ * (`data-etat-vide-action`), parce qu'une liste vide sous un en-tête qui a
+ * déjà son action principale ferait deux actions principales sur l'écran.
+ * Le libellé commence par un verbe : c'est ce qu'il faut faire maintenant.
+ */
+export function ActionEtatVide(props: Omit<ComponentProps<typeof BoutonLien>, "variante" | "taille">) {
+  return <BoutonLien {...props} variante="principal" taille="lg" data-etat-vide-action="" />;
+}
+
 // -----------------------------------------------------------------------------
 //  Champs de formulaire
 // -----------------------------------------------------------------------------
@@ -269,6 +280,15 @@ export function Avatar({
  * POURQUOI c'est vide et propose l'action suivante — c'est souvent le premier
  * écran que voit un nouvel utilisateur.
  */
+/**
+ * Un écran ou une carte sans rien à montrer. La règle (08/12/2026) : il dit
+ * QUOI FAIRE, et offre le bouton qui le fait (`action`, un `ActionEtatVide`).
+ * Quand il n'y a vraiment rien à faire — une bonne nouvelle (« aucune
+ * conservation échue »), un écran réservé, une donnée qui viendra d'elle-même
+ * —, `rienAFaire` le DIT dans le code : `tests/architecture.test.ts` refuse un
+ * `<EtatVide>` qui n'a ni l'un ni l'autre, pour qu'un nouvel état vide ne
+ * laisse pas quelqu'un devant une page blanche sans le vouloir.
+ */
 export function EtatVide({
   icone,
   titre,
@@ -279,6 +299,8 @@ export function EtatVide({
   titre: string;
   description?: string;
   action?: ReactNode;
+  /** Rien à faire ici, et c'est voulu : voir le commentaire du composant. */
+  rienAFaire?: true;
 }) {
   return (
     <div className="flex flex-col items-center justify-center px-6 py-16 text-center">

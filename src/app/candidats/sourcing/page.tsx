@@ -15,7 +15,7 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { EnTetePage } from "@/components/layout/en-tete-page";
-import { Carte, EtatVide } from "@/components/ui/primitives";
+import { Carte, EtatVide, ActionEtatVide } from "@/components/ui/primitives";
 import { Badge } from "@/components/ui/badge";
 import { SourcingEclair } from "@/app/candidats/sourcing/sourcing-eclair";
 import { listerOptionsUtilisateurs } from "@/lib/options-formulaire";
@@ -36,7 +36,7 @@ export default async function PageSourcing() {
       <>
         <EnTetePage titre="Sourcing éclair" />
         <div className="p-4 sm:p-8">
-          <EtatVide titre="Personne n'est connecté" description="Le sourcing s'ouvre dès que vous êtes identifié." />
+          <EtatVide titre="Personne n'est connecté" description="Le sourcing s'ouvre dès que vous êtes identifié." action={<ActionEtatVide href="/connexion">Se connecter</ActionEtatVide>} />
         </div>
       </>
     );

@@ -27,7 +27,7 @@ import type { Metadata } from "next";
 import { Users, ShieldOff, EyeOff, MapPin } from "lucide-react";
 import { db } from "@/lib/db";
 import { EnTetePage } from "@/components/layout/en-tete-page";
-import { ActionPrincipale, Carte, Avatar, EtatVide, BoutonLien, Vide } from "@/components/ui/primitives";
+import { ActionPrincipale, Carte, Avatar, EtatVide, BoutonLien, Vide, ActionEtatVide } from "@/components/ui/primitives";
 import { BarreFiltres } from "@/components/ui/barre-filtres";
 import { Pagination } from "@/components/ui/pagination";
 import { SelecteurRapide } from "@/components/ui/selecteur-rapide";
@@ -245,9 +245,9 @@ export default async function DetailListe({
               }
               action={
                 parametres.q || liste.horsPerimetre > 0 ? undefined : (
-                  <BoutonLien href="/import" variante="principal" taille="sm">
+                  <ActionEtatVide href="/import">
                     Aller à l&apos;import
-                  </BoutonLien>
+                  </ActionEtatVide>
                 )
               }
             />

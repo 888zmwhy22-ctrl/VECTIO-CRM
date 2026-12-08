@@ -199,6 +199,20 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
   états vides suivront par petits lots (78 au total, 6 avec un bouton avant).
 - Le Mode appel gardait déjà son grand bouton « Enregistrer et contact
   suivant » : inchangé.
+- **États vides, suite (08/12, à la demande de Louis)** : les 78 états vides
+  sont passés en revue. 29 ont un gros bouton (`ActionEtatVide`) : les 13 qui
+  en avaient un, agrandis, et 16 nouveaux — se connecter, créer un besoin,
+  ajouter un contact, noter un échange, renseigner la maison-mère ou
+  « Reporte à », rattacher un contact, effacer les filtres des traces,
+  ouvrir le Mode appel, voir les besoins, rapprocher les factures, créer un
+  challenge. Les 49 autres sont marqués « rien à faire », et c'est un choix :
+  une bonne nouvelle (« aucune conservation échue », « rien à rapprocher »),
+  un écran réservé, un message d'erreur, une donnée qui viendra d'elle-même
+  (« aucun no go », « aucune ouverture »), ou un formulaire juste au-dessus
+  (habilitations, agences, imports, tâches, échanges : la phrase dit alors
+  où agir). Un bouton qui ne mènerait nulle part utile serait du bruit.
+  Le bouton d'un état vide n'est jamais compté comme l'action principale de
+  l'écran.
 - Rien à allumer en production : c'est de la présentation, sans
   interrupteur.
 

@@ -79,7 +79,8 @@ export default async function PageImport({
             <EtatVide
               icone={<FileSpreadsheet className="size-5" />}
               titre="Aucun import réalisé"
-              description="Vos imports passés apparaîtront ici, avec leur bilan détaillé."
+              description="Déposez votre premier fichier dans l'assistant ci-dessus : son bilan détaillé apparaîtra ici."
+              rienAFaire
             />
           ) : (
             <ul className="divide-y divide-bordure">

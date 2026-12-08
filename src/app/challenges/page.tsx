@@ -19,7 +19,7 @@ import type { Metadata } from "next";
 import { Globe, Lock, Trophy } from "lucide-react";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { Badge } from "@/components/ui/badge";
-import { ActionPrincipale, Carte, EtatVide } from "@/components/ui/primitives";
+import { ActionPrincipale, Carte, EtatVide, ActionEtatVide } from "@/components/ui/primitives";
 import { VISIBILITES_CHALLENGE } from "@/lib/referentiels";
 import { dateDeCle } from "@/lib/periodes";
 import { challengeTermine, lireChallengesVisibles } from "@/lib/services/challenges";
@@ -66,6 +66,7 @@ export default async function PageChallenges() {
               icone={<Trophy className="size-5" />}
               titre="Aucun challenge pour l'instant"
               description="Un challenge compare les P+, les RDV, les ouvertures de compte ou le CA d'une équipe sur une période. Créez le premier."
+              action={peutGerer ? <ActionEtatVide href="/challenges/nouveau">Créer un challenge</ActionEtatVide> : undefined}
             />
           </Carte>
         ) : null}

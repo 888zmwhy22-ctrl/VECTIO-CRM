@@ -71,6 +71,7 @@ export default async function PageErreursServeur({
                   ? "Vérifiez l'identifiant transmis : il s'affiche sous « Une erreur est survenue »."
                   : "Le serveur n'a rencontré aucune erreur qu'il n'ait su traiter."
               }
+              rienAFaire
             />
           ) : (
             <Tableau>

@@ -85,6 +85,7 @@ export function ReunionsAAnalyser({
           icone={<CalendarClock className="size-5" />}
           titre="Aucune réunion Teams récente"
           description="Organisez une réunion et activez la transcription pendant l'appel : elle apparaîtra ici."
+          rienAFaire
         />
       ) : (
         <ul className="divide-y divide-bordure">
