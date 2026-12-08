@@ -38,6 +38,7 @@ import { PARAMETRE_PORTEE, PORTEES, infosEntite, libellePortee, lirePortee } fro
 import { STATUTS_MISSION, lireReferentiel } from "@/lib/referentiels";
 import { formaterDate, formaterNombre, nomComplet } from "@/lib/utils";
 import { contexteLecture, entiteActive } from "@/lib/utilisateur-courant";
+import { voitLaFinanceDesMissions } from "@/lib/services/visibilite";
 
 export const metadata: Metadata = { title: "Missions" };
 export const dynamic = "force-dynamic";
@@ -78,7 +79,10 @@ export default async function PageMissions({
   // Les missions vues par un accès partagé n'entrent pas dans les totaux :
   // leurs chiffres appartiennent à leur société (règle 32), et les compter
   // « au coût non renseigné » ferait réclamer une saisie qui n'est pas la nôtre.
-  const cumul = cumulerMarges(enCours.filter((mission) => !mission.chiffresMasques));
+  const cumul = cumulerMarges(enCours.filter((mission) => !mission.financeMasquee));
+  // Le bandeau de CA et de marge est la finance des missions : aux Founders
+  // (08/12/2026). Le service masque déjà les montants ; l'écran retire les tuiles.
+  const financeVisible = voitLaFinanceDesMissions(contexte);
   // Les liens des tuiles gardent la portée choisie ici.
   const suffixePortee = parametres.portee ? `&${PARAMETRE_PORTEE}=${portee}` : "";
 
@@ -124,6 +128,8 @@ export default async function PageMissions({
             href={`/missions?statut=EN_COURS${suffixePortee}`}
             ton="succes"
           />
+          {financeVisible ? (
+            <>
           <Indicateur
             icone={TrendingUp}
             libelle="Chiffre d'affaires"
@@ -148,6 +154,8 @@ export default async function PageMissions({
             href={`/missions?statut=EN_COURS${suffixePortee}`}
             ton={cumul.sansCout > 0 ? "attention" : "premium"}
           />
+            </>
+          ) : null}
         </div>
 
         <BlocAlertes alertes={alertes} />
@@ -178,7 +186,7 @@ export default async function PageMissions({
                   <Th>Consultant</Th>
                   <Th>Client</Th>
                   <Th>Statut</Th>
-                  <Th>TJM / marge</Th>
+                  <Th>{financeVisible ? "TJM / marge" : "TJM vendu"}</Th>
                   <Th>Fin</Th>
                   <Th>Porteur</Th>
                 </LigneTableau>
@@ -232,17 +240,19 @@ export default async function PageMissions({
                           {statut.libelle}
                         </Badge>
                       </Td>
-                      <Td libelle="TJM / marge" className="whitespace-nowrap tabular-nums">
-                        {mission.tjmVendu === null || !mission.marge ? (
+                      <Td libelle={financeVisible ? "TJM / marge" : "TJM vendu"} className="whitespace-nowrap tabular-nums">
+                        {mission.tjmVendu === null ? (
                           <p className="text-xs text-texte-faible">réservé à sa société</p>
                         ) : (
                           <>
                             <span className="text-texte">{formaterNombre(mission.tjmVendu)} €</span>
-                            <p className="text-xs text-texte-doux">
-                              {mission.marge.coutInconnu
-                                ? "coût non renseigné"
-                                : `marge ${formaterNombre(mission.marge.parJour ?? 0)} € · ${mission.marge.pourcent}%`}
-                            </p>
+                            {mission.marge ? (
+                              <p className="text-xs text-texte-doux">
+                                {mission.marge.coutInconnu
+                                  ? "coût non renseigné"
+                                  : `marge ${formaterNombre(mission.marge.parJour ?? 0)} € · ${mission.marge.pourcent}%`}
+                              </p>
+                            ) : null}
                           </>
                         )}
                       </Td>

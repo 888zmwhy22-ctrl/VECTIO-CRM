@@ -166,8 +166,8 @@ describe("l'occupation est partagée, le détail commercial ne l'est pas", () =>
     expect(fiche.occupe).toBe(true);
   });
 
-  it("le porteur, lui, voit tout le détail", async () => {
-    const porteur = await creerUtilisateur("MANAGER");
+  it("le porteur, lui, voit tout le détail — la marge s'il est Founder", async () => {
+    const porteur = await creerUtilisateur("FOUNDER");
     const { candidat } = await consultantAvecMission(porteur, { finPrevueLe: LE("2027-12-31") });
 
     const fiche = attendreReussite(
@@ -177,6 +177,20 @@ describe("l'occupation est partagée, le détail commercial ne l'est pas", () =>
     expect(fiche.missions.enCours).toHaveLength(1);
     expect(fiche.missions.enCours[0].marge?.parJour).toBe(200);
     expect(fiche.missionsHorsPerimetre).toBe(0);
+  });
+
+  it("dans l'autre sens : un Business Manager porteur voit le TJM vendu, ni la marge ni le coût calculé", async () => {
+    const porteur = await creerUtilisateur("MANAGER");
+    const { candidat } = await consultantAvecMission(porteur, { finPrevueLe: LE("2027-12-31") });
+
+    const fiche = attendreReussite(
+      await consultants.lireFicheConsultant(candidat.id, contexteDUn(porteur), LE("2026-06-01")),
+    );
+
+    expect(fiche.missions.enCours[0].tjmVendu).not.toBeNull();
+    expect(fiche.missions.enCours[0].marge).toBeNull();
+    expect(fiche.coutJournalier).toBeNull();
+    expect(fiche.coutsSaisis).toEqual([]);
   });
 
   it("l'intercontrat tient compte des missions qu'on ne voit pas", async () => {

@@ -155,7 +155,9 @@ export default async function FicheMission({
               sousTitre={
                 mission.chiffresMasques
                   ? "Vous voyez cette mission par un accès partagé à son compte : ses chiffres restent à sa société."
-                  : "Ce qui est vendu, ce que cela coûte."
+                  : mission.financeMasquee
+                    ? "Ce qui est vendu. Le coût et la marge sont réservés aux Founders."
+                    : "Ce qui est vendu, ce que cela coûte."
               }
             />
             {/* Corrections terrain V1, point 7 : la mission se corrige. Le
@@ -193,6 +195,9 @@ export default async function FicheMission({
               {/* Corrections terrain V1, point 8 : le coût se CALCULE (salaire et
                   paramètres financiers, ou TJM d'achat) quand il n'est pas saisi,
                   et ne se montre qu'à qui voit le salaire (règle 19). */}
+              {/* Coût et marge : la finance de la mission, aux Founders (08/12/2026). */}
+              {mission.financeMasquee ? null : (
+                <>
               <LigneInfo libelle="Coût journalier">
                 {mission.chiffresMasques || !coutEtMarge ? (
                   <Reserve />
@@ -220,6 +225,8 @@ export default async function FicheMission({
                   `${euros(coutEtMarge.marge.parJourCentimes)} par jour · ${coutEtMarge.marge.pourcent ?? "—"} %`
                 )}
               </LigneInfo>
+                </>
+              )}
               <LigneInfo libelle="Démarrage prévu">
                 {formaterDate(mission.demarragePrevuLe)}
               </LigneInfo>
@@ -263,7 +270,7 @@ export default async function FicheMission({
           {/* Lot A : les HNO, deux montants par mois. Des chiffres de la
               mission, donc masqués comme eux (règle 55) ; sans aucune ligne,
               seul le bouton « + HNO » se voit. */}
-          {mission.chiffresMasques ? null : (
+          {mission.financeMasquee ? null : (
             <HnoMission
               missionId={mission.id}
               lignes={mission.hnoMensuels}
@@ -350,6 +357,7 @@ export default async function FicheMission({
               avenants={mission.renouvellements}
               archives={mission.renouvellementsArchives}
               modifiable={mission.archiveLe === null}
+              financeVisible={!mission.financeMasquee}
             />
           </Carte>
 

@@ -50,7 +50,7 @@ import {
 } from "@/lib/services/contexte";
 import { echecFicheArchivee } from "@/lib/services/archivage";
 import { aLaPermission } from "@/lib/services/droits";
-import { ficheFinanciereDe, visibiliteFinanciereDe } from "@/lib/services/visibilite";
+import { ficheFinanciereDe, visibiliteFinanciereDe, voitLaFinanceDesMissions } from "@/lib/services/visibilite";
 import { lireTableDesCouts } from "@/lib/services/couts-consultants";
 import { journaliserCreation, journaliserModification, tracerConsultationSalaire } from "@/lib/services/journal";
 import { exigerDroitSurFiche, perimetreDe } from "@/lib/services/perimetre";
@@ -374,12 +374,14 @@ export async function lireFicheConsultant(id: string, contexte: Contexte, mainte
      * Le COÛT JOURNALIER CALCULÉ (corrections terrain V1, point 4), sous le
      * même masque que le salaire : on ne déduit pas un salaire de son coût.
      * Les paramètres se règlent dans Administration, plus sur la fiche.
+     * Depuis le 08/12/2026, un coût est la finance des missions : aux
+     * Founders seuls (`voitLaFinanceDesMissions`), même pour qui voit le salaire.
      */
-    coutJournalier: salaireVisible
+    coutJournalier: salaireVisible && voitLaFinanceDesMissions(contexte)
       ? (await lireTableDesCouts([consultant.id], { personnes: [consultant] })).coutJournalier(consultant.id, { aujourdhui: maintenant })
       : null,
     /** Lot « Variable » : les coûts mensuels saisis à la main, sous le même masque que le salaire. */
-    coutsSaisis: salaireVisible
+    coutsSaisis: salaireVisible && voitLaFinanceDesMissions(contexte)
       ? await db.coutSaisi.findMany({
           where: { candidatId: id },
           orderBy: { mois: "desc" },

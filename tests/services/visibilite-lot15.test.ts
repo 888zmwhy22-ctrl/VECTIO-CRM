@@ -149,7 +149,7 @@ async function uneMissionDe(porteurId: string) {
 }
 
 describe("« Voir les rémunérations de mes missions »", () => {
-  it("ouvre le salaire, le TJM vendu et la marge d'une mission de son périmètre, et rien sans la case", async () => {
+  it("ouvre le salaire et le TJM vendu d'une mission de son périmètre (la marge aux Founders), et rien sans la case", async () => {
     const moi = await creerUtilisateur("MANAGER");
     const { consultant, mission } = await uneMissionDe(moi.id);
 
@@ -172,7 +172,13 @@ describe("« Voir les rémunérations de mes missions »", () => {
     });
     const ouverte = attendreReussite(await lireFicheMission(mission.id, avecCase));
     expect(ouverte.tjmVendu).toBe(650);
-    expect(ouverte.marge).not.toBeNull();
+    // Depuis le 08/12/2026, coût et marge sont aux Founders (`VOIR_DIRECTION`).
+    expect(ouverte.marge).toBeNull();
+    expect(ouverte.financeMasquee).toBe(true);
+    const enFounder = contexteDUn(moi, {
+      habilitation: { ...avecCase.habilitation, permissions: new Set([...avecCase.habilitation.permissions, "VOIR_DIRECTION"]) },
+    });
+    expect(attendreReussite(await lireFicheMission(mission.id, enFounder)).marge).not.toBeNull();
 
     // Le salaire du consultant en mission : ouvert avec la case, fermé sans.
     expect(attendreReussite(await candidats.lireFicheCandidat(consultant.id, {}, avecCase)).salaireAnnuelCentimes).toBe(5_200_000);

@@ -131,13 +131,23 @@ async function missionEnCours(
   });
 }
 
+/**
+ * La marge d'une mission est aux Founders (`VOIR_DIRECTION`, 08/12/2026) :
+ * ces tests éprouvent le CLOISONNEMENT, on ajoute donc la case. Le sens
+ * « sans la case, pas de marge » : `tests/services/finance-missions-founders.test.ts`.
+ */
+function avecLaFinance(utilisateur: { id: string; code: string }) {
+  const contexte = contexteDUn(utilisateur);
+  return { ...contexte, habilitation: { ...contexte.habilitation, permissions: new Set([...contexte.habilitation.permissions, "VOIR_DIRECTION" as const]) } };
+}
+
 describe("les chiffres sont cloisonnés par périmètre", () => {
   it("un ingénieur d'affaires ne voit que son CA", async () => {
     const { ia1, ia2, compte } = await organisation();
     await missionEnCours(ia1, compte, { tjm: 600, cout: 400 });
     await missionEnCours(ia2, compte, { tjm: 700, cout: 500 });
 
-    const chiffres = await pilotage.lireChiffres({ portee: "mistral" }, contexteDUn(ia1));
+    const chiffres = await pilotage.lireChiffres({ portee: "mistral" }, avecLaFinance(ia1));
 
     expect(chiffres.caParJour).toBe(600);
     expect(chiffres.margeParJour).toBe(200);
@@ -149,7 +159,7 @@ describe("les chiffres sont cloisonnés par périmètre", () => {
     await missionEnCours(ia1, compte, { tjm: 600, cout: 400 });
     await missionEnCours(ia2, compte, { tjm: 700, cout: 500 });
 
-    const chiffres = await pilotage.lireChiffres({ portee: "mistral" }, contexteDUn(responsable));
+    const chiffres = await pilotage.lireChiffres({ portee: "mistral" }, avecLaFinance(responsable));
 
     expect(chiffres.caParJour).toBe(1300);
     // 600 − 400, plus 700 − 500.
@@ -190,7 +200,7 @@ describe("les chiffres sont cloisonnés par périmètre", () => {
     await missionEnCours(ia1, compte, { tjm: 600, cout: 400 });
     await missionEnCours(ia1, compte, { tjm: 500, cout: null });
 
-    const chiffres = await pilotage.lireChiffres({ portee: "mistral" }, contexteDUn(ia1));
+    const chiffres = await pilotage.lireChiffres({ portee: "mistral" }, avecLaFinance(ia1));
 
     // Le CA compte les deux, la marge une seule, et l'écart est signalé.
     expect(chiffres.caParJour).toBe(1100);

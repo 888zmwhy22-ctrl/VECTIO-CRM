@@ -199,7 +199,8 @@ function clauseStatut(
           // LOT 14 : interrupteur allumé, un client ne s'appelle plus depuis
           // le mode appel ; son porteur le retrouve dans « Ma journée »
           // (`listerClientsSansNouvelles`).
-          ...(antiDoubleAppel
+          // Sauf si l'on a CHOISI « Clients seulement » (08/12/2026).
+          ...(antiDoubleAppel && filtres.comptes !== "CLIENTS"
             ? []
             : [
                 {
@@ -423,10 +424,12 @@ export async function selectionnerProspects(
 
   // LOT 14 : client, ou réservé à un collègue. Calculé sur les seuls
   // contacts visibles : ce sont les seuls qu'on montre ou qu'on appelle.
+  // Un contact client ne s'appelle que si l'on a choisi « Clients seulement ».
   const blocages = await blocagesDeDemarchage(
     visibles.map((ligne) => ligne.id),
     contexte,
     maintenant,
+    { clientsAppelables: filtres.comptes === "CLIENTS" },
   );
   const appelables = visibles.filter((ligne) => !blocages.has(ligne.id));
 

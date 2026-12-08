@@ -72,6 +72,7 @@ import { exigerDroit, exigerPermission, refusChangementDePorteur } from "@/lib/s
 import { bornesPage, liste } from "@/lib/services/liste";
 import { exigerDroitSurFiche, perimetreDe } from "@/lib/services/perimetre";
 import { choisirSocietePorteuse, decrireCompteAilleurs } from "@/lib/services/societes";
+import { voitLaFinanceDesMissions } from "@/lib/services/visibilite";
 import type { Compte, Prisma } from "@/generated/prisma/client";
 
 // -----------------------------------------------------------------------------
@@ -1306,7 +1307,11 @@ export async function lireResumeCompte(id: string, contexte: Contexte, maintenan
     }),
     rtEnCours,
     caDuMois: chiffres
-      ? { caRealiseCentimes: chiffres.caRealiseCentimes, margePourcent: chiffres.margeTheoriquePourcent }
+      ? {
+          caRealiseCentimes: chiffres.caRealiseCentimes,
+          // La marge est la finance des missions : aux Founders (08/12/2026).
+          margePourcent: voitLaFinanceDesMissions(contexte) ? chiffres.margeTheoriquePourcent : null,
+        }
       : null,
   };
 }

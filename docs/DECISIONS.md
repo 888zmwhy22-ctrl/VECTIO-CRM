@@ -384,6 +384,45 @@ Claude (`claudeReunionsActif`) et à `MENU_COURT` pour ses liens.
 - le reste de Claude (dossier, profils, actualités) et `Calendars.Read`
   (rendez-vous passés) ne dépendaient pas de l'analyse.
 
+### Missions : la finance aux Founders ; mode appel : tout savoir avant de composer (08/12/2026)
+
+Règles 54, 55 et 58. `npm run test:ecrans` (contrôles 52 et 53).
+
+Choix pris sans attendre :
+- « même permission que la page Direction » = `VOIR_DIRECTION`, ajoutée aux
+  chiffres de la mission (périmètre propre, case de rémunération) ;
+- le coût d'un AVENANT et les HNO sont de la finance : masqués et non
+  saisissables pour un BM ; un avenant qu'il corrige garde son coût ;
+- la fiche CONSULTANT ne montre plus le coût journalier calculé à un BM ; le
+  SALAIRE, lui, reste visible par une mission en cours ou à démarrer de son
+  périmètre (règle 55, non touchée) — à trancher si Louis veut le retirer ;
+- la fiche COMPTE garde « CA du mois » (du chiffre d'affaires, pas une
+  marge) et retire « marge X % » pour un BM ;
+- la MOULINETTE (simulateur ouvert à tous, règle 44) n'est pas touchée ;
+- « Avant d'appeler » nomme le collègue par son prénom (« avec Paul ») et
+  l'autre interlocuteur seulement si sa fiche se lit ;
+- ce qui MANQUAIT : avec « Clients seulement », les contacts clients étaient
+  écartés comme partout (lot 14) — la session était vide. Ils s'appellent
+  désormais quand on choisit ce filtre ; par défaut, toujours rien. La
+  réservation après un RDV existait déjà (90 jours réglables, règle 54).
+
+- [ ] Recette, en Business Manager : onglet Missions sans tuiles « Chiffre
+      d'affaires » ni « Marge », colonne « TJM vendu » sans marge
+- [ ] Recette : fiche d'une de ses missions — TJM vendu, ni « Coût
+      journalier », ni « Marge », ni bouton « + HNO » ; un avenant se
+      corrige sans champ coût, et le coût saisi par un Founder reste
+- [ ] Recette : fiche compte (« CA du mois » sans « marge ») et fiche
+      consultant (pas de « Coût journalier calculé »)
+- [ ] Recette, en Founder puis en « voir comme » un BM : tout réapparaît,
+      puis disparaît de nouveau
+- [ ] Recette, Mode appel : « N tentatives, dernière le JJ/MM », les trois
+      derniers échanges et « Chez <compte> : … », au-dessus du numéro ;
+      « Tout voir » ouvre l'historique de la fiche
+- [ ] Recette : un RDV pris par un BM — le contact disparaît du Mode appel
+      des autres BM, et revient après la durée réglée
+- [ ] Recette : un contact d'un compte client — absent par défaut, présent
+      avec « Comptes : Clients seulement »
+
 ### L'ouverture de compte se célèbre au R+ (08/12/2026)
 
 Règles 29, 30 et 69. Interrupteur `ANIMATIONS`. `npm run test:ecrans`

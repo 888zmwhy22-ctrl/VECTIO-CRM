@@ -41,6 +41,7 @@ import {
   ficheFinanciereDe,
   vueDuPointDeSuivi,
   chiffresDeMissionVisibles,
+  financeDeMissionVisible,
   CHAMPS_REMUNERATION_RECRUTEMENT,
   remunerationRecrutementVisible,
 } from "@/lib/services/visibilite";
@@ -663,7 +664,8 @@ export async function lireJournal(
       const masquer =
         (estChampSensible(ligne.champ) && !salaireVisible) ||
         (!recrutementVisible && (CHAMPS_REMUNERATION_RECRUTEMENT as readonly string[]).includes(ligne.champ)) ||
-        (visibilite.chiffresMasques && CHAMPS_CHIFFRES_D_AFFAIRE.includes(ligne.champ));
+        (visibilite.chiffresMasques && CHAMPS_CHIFFRES_D_AFFAIRE.includes(ligne.champ)) ||
+        (visibilite.financeMasquee === true && CHAMPS_FINANCE_D_AFFAIRE.includes(ligne.champ));
       evenement.changements.push({
         champ: ligne.champ,
         libelle: description.libelle,
@@ -765,12 +767,14 @@ async function resoudreNoms(
  */
 /** Les montants d'une affaire, qu'un accès partagé ne montre jamais (règle 32). */
 const CHAMPS_CHIFFRES_D_AFFAIRE = ["tjmVendu", "coutJournalier"];
+/** Coût et HNO : la finance d'une mission, aux Founders (08/12/2026). */
+const CHAMPS_FINANCE_D_AFFAIRE = ["coutJournalier", "hnoDuMois"];
 
 async function ficheDuJournalVisible(
   objet: ObjetJournalise,
   objetId: string,
   contexte: Contexte | undefined,
-): Promise<{ visible: boolean; chiffresMasques: boolean }> {
+): Promise<{ visible: boolean; chiffresMasques: boolean; financeMasquee?: boolean }> {
   const SELECTION = { id: true, proprietaireId: true, entite: true, compteId: true } as const;
   const lire = {
     COMPTE: () => db.compte.findUnique({ where: { id: objetId }, select: { id: true, proprietaireId: true, entite: true } }),
@@ -859,6 +863,7 @@ async function ficheDuJournalVisible(
   return {
     visible: ficheVisible(perimetre, affaire),
     chiffresMasques: !chiffresDeMissionVisibles(contexte, perimetre, affaire),
+    financeMasquee: !financeDeMissionVisible(contexte, perimetre, affaire),
   };
 }
 

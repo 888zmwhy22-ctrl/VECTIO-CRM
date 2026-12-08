@@ -63,12 +63,15 @@ export function AvenantsMission({
   avenants,
   archives,
   modifiable,
+  financeVisible,
 }: {
   missionId: string;
   avenants: AvenantAffiche[];
   archives: AvenantAffiche[];
   /** Une mission archivée est en lecture seule (règle 8). */
   modifiable: boolean;
+  /** Le coût d'un avenant est de la finance : aux Founders (08/12/2026). Le service garde sa valeur pour les autres. */
+  financeVisible: boolean;
 }) {
   const router = useRouter();
   const [enCours, demarrerTransition] = useTransition();
@@ -191,16 +194,18 @@ export function AvenantsMission({
                       defaultValue={avenant.tjmVendu ?? ""}
                     />
                   </div>
-                  <div>
-                    <Libelle htmlFor={`coutJournalier-${avenant.id}`}>Coût journalier</Libelle>
-                    <Champ
-                      id={`coutJournalier-${avenant.id}`}
-                      name="coutJournalier"
-                      type="number"
-                      min={0}
-                      defaultValue={avenant.coutJournalier ?? ""}
-                    />
-                  </div>
+                  {financeVisible ? (
+                    <div>
+                      <Libelle htmlFor={`coutJournalier-${avenant.id}`}>Coût journalier</Libelle>
+                      <Champ
+                        id={`coutJournalier-${avenant.id}`}
+                        name="coutJournalier"
+                        type="number"
+                        min={0}
+                        defaultValue={avenant.coutJournalier ?? ""}
+                      />
+                    </div>
+                  ) : null}
                   <div>
                     <Libelle htmlFor={`signeLe-${avenant.id}`}>Signé le</Libelle>
                     <Champ

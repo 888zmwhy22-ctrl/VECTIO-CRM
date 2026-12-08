@@ -2294,7 +2294,11 @@ décision, pas paraphraser le *quoi* du code.
       (une filiale cliente ne ferme pas sa maison-mère). `compteEstClient`
       (règle 33) garde sa définition figée. Un client n'est dans le mode
       appel de PERSONNE : son porteur le retrouve dans « Ma journée » après
-      30 jours de silence (`listerClientsSansNouvelles`).
+      30 jours de silence (`listerClientsSansNouvelles`). **SAUF SI L'ON
+      CHOISIT « CLIENTS SEULEMENT »** (décision de Louis du 08/12/2026) :
+      `blocagesDeDemarchage(…, { clientsAppelables })` ne l'écarte plus, et
+      `clauseStatut` le dit « à appeler » après 30 jours de silence ; la
+      réservation d'un collègue vaut toujours.
     - **LIBÉRER** (`libererReservation`) : qui suit, sa ligne (`ascendantsDe`),
       ou `LIBERER_RESERVATIONS` (COSMIC FOUNDER seul, vérifié par
       `tests/services/reservations.test.ts`). Jamais en « voir comme ». Une
@@ -2325,8 +2329,20 @@ décision, pas paraphraser le *quoi* du code.
         process, en veille), dans tout le groupe (`remunerationRecrutementVisible`) ;
       · `VOIR_REMUNERATIONS_MISSIONS` : salaire ou TJM d'achat d'une personne
         dont une mission EN COURS OU À DÉMARRER est dans son périmètre
-        (`visibiliteFinanciere`), et TJM vendu, coût et marge d'une mission
-        de son périmètre (`chiffresDeMissionVisibles`).
+        (`visibiliteFinanciere`), et le TJM vendu d'une mission de son
+        périmètre (`chiffresDeMissionVisibles`).
+      **LA FINANCE D'UNE MISSION EST AUX FOUNDERS** (décision de Louis du
+      08/12/2026) : coût journalier (mission et avenants), marge, HNO,
+      bandeau de CA et de marge de l'onglet Missions, marge de « CA du mois »
+      d'un compte et de `lireChiffres`, coût calculé de la fiche consultant —
+      `financeDeMissionVisible` / `voitLaFinanceDesMissions`
+      (`visibilite.ts`), la permission de la page Direction (`VOIR_DIRECTION`)
+      EN PLUS des chiffres de la mission. `masquerChiffres` rend
+      `financeMasquee` ; en « voir comme », c'est la personne regardée qui
+      décide. Le Business Manager garde le TJM vendu de ses missions, et son
+      salaire par une mission en cours (ci-dessus). Un avenant corrigé sans
+      la finance GARDE son coût (`modifierRenouvellement`). Le simulateur
+      (moulinette) reste ouvert à tous, sur sa base (règle 44).
       Rien sur les autres consultants. Le masque vaut pour la fiche, la
       liste, le formulaire, le journal, l'export RGPD, la moulinette, la
       suggestion de candidats, le panneau du D+ et l'API. **On n'efface pas ce
@@ -2514,6 +2530,16 @@ décision, pas paraphraser le *quoi* du code.
     contacts ouvre aussi les listes. Un contact réservé (règle 54) n'est plus
     affiché dans une base : sa fiche dit qui le suit. `npm run test:ecrans`
     (contrôle 13) l'éprouve dans les deux sens.
+    **AVANT LE NUMÉRO, TOUT CE QU'ON SAIT** (décision de Louis du 08/12/2026,
+    `lireAvantAppel`, `services/avant-appel.ts`, calculs purs dans
+    `src/lib/avant-appel.ts`) : les tentatives (les APPELS consignés), les
+    trois derniers échanges (date, prénom de qui, résultat, première ligne
+    du compte rendu ; « Tout voir » mène à `/contacts/[id]#echanges`) et le
+    dernier échange avec le COMPTE par un autre contact, quel que soit le
+    collègue. Rien à saisir, rien de stocké (règle 20) ; une NOTE n'est pas
+    un échange. Le contact se lit comme sa fiche ; l'auteur est toujours
+    nommé, l'autre interlocuteur seulement si sa fiche se lit, sinon « un
+    autre interlocuteur ». `npm run test:ecrans` (contrôle 53).
 
 59. **« X profils correspondent » : un calcul, l'intercontrat en tête à
     score proche** (lot 19, interrupteur `CORRESPONDANCE_BESOIN`, décisions

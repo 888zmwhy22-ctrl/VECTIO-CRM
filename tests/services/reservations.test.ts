@@ -108,6 +108,28 @@ describe("un contact appelé par A ne sort pas dans le mode appel de B, mais res
     }
   });
 
+  it("un RDV pris attribue le contact à son BM pendant la durée réglée : hors de la prospection des autres", async () => {
+    const { directeur, appelant } = await equipe();
+    const contact = await creerContact({ proprietaireId: appelant.id, nom: "Rdv" });
+    const rdv = await db.activite.create({
+      data: {
+        type: "RDV",
+        sujet: "RDV pris",
+        contactId: contact.id,
+        auteurId: appelant.id,
+        etapeBusiness: "P_PLUS",
+        etatRendezVous: "PRIS",
+        rendezVousPrisLe: ilYa(10),
+        dateActivite: ilYa(10),
+      },
+    });
+    expect(await ordreDe(appelant)).toContain(contact.id);
+    expect(await ordreDe(directeur)).not.toContain(contact.id);
+    // Passé la durée réglée (90 jours), il revient.
+    await db.activite.update({ where: { id: rdv.id }, data: { dateActivite: ilYa(100), rendezVousPrisLe: ilYa(100) } });
+    expect(await ordreDe(directeur)).toContain(contact.id);
+  });
+
   it("un BM désactivé libère ses réservations", async () => {
     const { directeur, appelant } = await equipe();
     const contact = await creerContact({ proprietaireId: appelant.id, nom: "Parti" });
@@ -155,6 +177,33 @@ describe("un contact client n'est dans le mode appel de personne (décision 4)",
     expect(selection.ordre).toEqual([ids.annulee]);
     const statut = selection.comptes.flatMap((c) => c.prospects).find((p) => p.id === ids.statut);
     expect(statut?.blocage).toBe("Client — contact géré par Aline Martin");
+  });
+
+  it("« Clients seulement » choisi : ses contacts clients s'appellent ; sans ce filtre, non (08/12/2026)", async () => {
+    const { appelant, voisin } = await equipe();
+    const client = await db.compte.create({ data: { nom: "Client choisi", dejaClientAvantCrm: true, proprietaireId: appelant.id } });
+    const prospect = await creerCompte("Prospect à côté");
+    const chezLeClient = await creerContact({ compteId: client.id, proprietaireId: appelant.id, nom: "Client" });
+    const reserveParUnCollegue = await creerContact({ compteId: client.id, proprietaireId: appelant.id, nom: "Reserve" });
+    const chezLeProspect = await creerContact({ compteId: prospect.id, proprietaireId: appelant.id, nom: "Prospect" });
+    await appel(reserveParUnCollegue.id, voisin.id, 5);
+
+    // Par défaut : le client sort du mode appel, le prospect y reste.
+    const parDefaut = await ordreDe(appelant);
+    expect(parDefaut).not.toContain(chezLeClient.id);
+    expect(parDefaut).toContain(chezLeProspect.id);
+
+    // « Clients seulement » : le client s'appelle ; la réservation d'un
+    // collègue, elle, vaut toujours.
+    const clients = await ordreDe(appelant, tous({ comptes: "CLIENTS" }));
+    expect(clients).toContain(chezLeClient.id);
+    expect(clients).not.toContain(reserveParUnCollegue.id);
+    expect(clients).not.toContain(chezLeProspect.id);
+
+    // Même avec le statut par défaut (« à appeler et à rappeler ») : un client
+    // jamais contacté depuis trente jours est « à appeler ».
+    const parStatut = await ordreDe(appelant, { ...FILTRES_PAR_DEFAUT, comptes: "CLIENTS" });
+    expect(parStatut).toContain(chezLeClient.id);
   });
 
   it("une filiale cliente ne rend pas client tout le groupe", async () => {

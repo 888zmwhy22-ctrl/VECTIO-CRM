@@ -142,7 +142,7 @@ export function JournalActivite({
   const nombreActifs = activites.filter((activite) => !activite.archiveLe).length;
 
   return (
-    <Carte>
+    <Carte id="echanges" className="scroll-mt-24">
       <EnTeteCarte
         titre={titre}
         sousTitre={
