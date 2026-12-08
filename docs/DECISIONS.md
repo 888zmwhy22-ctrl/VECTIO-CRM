@@ -683,6 +683,36 @@ Choix faits sans attendre :
 > Ce qui reste ci-dessous est ce qu'aucun contrôle automatique ne peut dire :
 > les parcours que l'on fait en cliquant.
 
+### Lot K — célébrations du R+ et de l'ouverture de compte (08/12/2026)
+
+Règle 69. Interrupteur `ANIMATIONS`, inchangé (allumé en recette).
+
+Choix pris sans attendre :
+- la carte qui ne se fermait pas en recette n'a PAS été reproduite sur le
+  poste (fiche besoin et tableau des besoins, serveur de développement et
+  version construite : fermée à 4 s chaque fois). Correction de robustesse :
+  l'échéance est une heure absolue qu'aucune seconde réception ni aucun rendu
+  ne repousse, revérifiée au retour sur l'onglet (`file-celebrations.ts`) ;
+- le candidat et le TJM ne s'affichent dans l'annonce du R+ qu'à qui peut les
+  voir ; les autres lisent le BM et le client ;
+- un R+ manqué pendant une coupure n'est pas rejoué (l'ouverture l'est) ;
+- « son coupé par défaut » = la case de Mon profil est décochée par défaut ;
+  sans son déposé, rien ne joue même case cochée.
+
+- [ ] Recette, deux navigateurs (deux personnes de la même société) : un R+
+      s'affiche chez les deux au centre, 5 s, et se ferme SEUL ; l'autre ne
+      voit le TJM que s'il voit les chiffres de la mission
+- [ ] Recette : le D+ qui ouvre un compte — plein écran 8 s, feux d'artifice,
+      nom du compte lettre par lettre, compteur de l'année ; se ferme seul
+- [ ] Recette : en tapant dans un champ, bandeau doré en haut au lieu de la
+      carte ; rien de la saisie n'est perdu
+- [ ] Recette : Mon profil › « Réduire les animations » — ni pluie, ni
+      tremblement, ni feux ; la carte reste
+- [ ] Recette : Administration › Animations › Sons — un MP3 de plus de 5 s est
+      refusé ; un court se dépose, s'écoute, se joue chez qui a coché « Jouer
+      le son des célébrations », jamais chez les autres
+- [ ] Recette : une image ou vidéo déposée pour le R+ apparaît dans la carte
+
 ### Administration regroupée (08/12/2026)
 
 Règle 65. Aucun interrupteur : c'est un rangement, pas une fonction.

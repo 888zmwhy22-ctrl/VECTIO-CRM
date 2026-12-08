@@ -30,8 +30,11 @@
  * =============================================================================
  */
 
-/** Ce qui circule : l'identifiant d'une ouverture, et rien d'autre. */
-export type AnnonceDiffusee = { ouvertureId: string };
+/**
+ * Ce qui circule : l'identifiant d'une ouverture — ou, depuis le lot K, celui
+ * du positionnement qui vient d'obtenir son R+ —, et rien d'autre.
+ */
+export type AnnonceDiffusee = { ouvertureId: string } | { positionnementId: string };
 
 type Auditeur = (annonce: AnnonceDiffusee) => void;
 
@@ -80,7 +83,8 @@ export function diffuserAnnonce(annonce: AnnonceDiffusee): void {
   // UNE LIGNE DANS LE JOURNAL DU SERVEUR (corrections terrain V1) : le jour
   // où une annonce n'arrive pas, le flux de journaux d'App Service dit si elle
   // est partie, et vers combien d'écrans. Un identifiant, jamais un nom.
-  console.info(`Annonces — ouverture ${annonce.ouvertureId} diffusée à ${auditeurs().size} écran(s) connecté(s)`);
+  const quoi = "ouvertureId" in annonce ? `ouverture ${annonce.ouvertureId}` : `R+ ${annonce.positionnementId}`;
+  console.info(`Annonces — ${quoi} diffusé(e) à ${auditeurs().size} écran(s) connecté(s)`);
   for (const auditeur of [...auditeurs()]) {
     try {
       auditeur(annonce);

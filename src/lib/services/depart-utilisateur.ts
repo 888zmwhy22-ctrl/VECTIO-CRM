@@ -101,6 +101,7 @@ export const REFERENCES_A_UN_UTILISATEUR: readonly Reference[] = [
   // une pièce RH à conserver — il interdit la suppression, comme une trace.
   { modele: "Document", colonne: "utilisateurId", libelle: "document(s) de son dossier", compter: (id) => db.document.count({ where: { utilisateurId: id } }) },
   { modele: "Animation", colonne: "deposeParId", libelle: "animation(s) déposée(s)", compter: (id) => db.animation.count({ where: { deposeParId: id } }) },
+  { modele: "SonAnimation", colonne: "deposeParId", libelle: "son(s) d'animation déposé(s)", compter: (id) => db.sonAnimation.count({ where: { deposeParId: id } }) },
   // Lot I : l'étape d'un candidat sur un besoin, et ce qu'on a demandé à Claude.
   { modele: "Positionnement", colonne: "etapeParId", libelle: "étape(s) de positionnement", compter: (id) => db.positionnement.count({ where: { etapeParId: id } }) },
   { modele: "RechercheProfilsIa", colonne: "faiteParId", libelle: "recherche(s) de profils par Claude", compter: (id) => db.rechercheProfilsIa.count({ where: { faiteParId: id } }) },

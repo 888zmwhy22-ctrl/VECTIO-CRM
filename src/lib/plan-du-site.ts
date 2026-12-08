@@ -903,6 +903,7 @@ export const ROUTES: Record<string, readonly PointAcces[]> = {
   "/administration/modeles-documents": [tuile("modeles-documents")],
   "/administration/animations": [tuile("animations")],
   "/animations/[id]": [technique("Le média d'une animation, lu par l'annonce d'un R+, d'un D+ ou d'une ouverture.")],
+  "/animations/son/[id]": [technique("Le son d'une célébration (lot K), joué chez qui l'a allumé dans Mon profil.")],
   "/administration/plan-classement": [tuile("plan-classement")],
   "/bibliotheque": [ALLER, lien("src/app/tableau-de-bord/onglets/qualite.tsx")],
   "/bibliotheque/fichier/[id]": [technique("Téléchargement d'un modèle de la bibliothèque, depuis sa page.")],

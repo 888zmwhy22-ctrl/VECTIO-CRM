@@ -8,8 +8,10 @@
  *  geste, juste après qu'il a réussi. Rien n'est diffusé aux autres écrans :
  *  seule l'ouverture de compte l'est (`AnnonceOuverture`, règle 30).
  *
- *  - SANS MÉDIA RÉGLÉ, RIEN : un R+ ne fait pas apparaître une carte vide.
- *  - LE R+ EST SOBRE : une carte en bas à droite, au-dessus de la bulle
+ *  - SANS MÉDIA RÉGLÉ, RIEN : un RT ne fait pas apparaître une carte vide.
+ *  - LE R+ N'EST PLUS ICI (lot K) : il a sa célébration à lui, diffusée à
+ *    toute l'équipe (`AnnonceRPlus`). Un `celebrer` R+ est ignoré.
+ *  - LE RT EST SOBRE : une carte en bas à droite, au-dessus de la bulle
  *    d'actions, quatre secondes.
  *  - LE D+ EST PLUS VISIBLE : un voile léger au centre, cinq secondes — sauf
  *    si l'on est en train de taper, auquel cas il se pose dans le coin, comme
@@ -18,60 +20,60 @@
  *    navigation ni `router.refresh()` : rien de ce qui est à l'écran ne bouge.
  *  - « Réduire les animations » masque ce qui bouge (`animation-media-anime`,
  *    `globals.css`) ; une image fixe reste.
- *  - Un seul délai par célébration (`setTimeout`), rien qui se réveille.
+ *  - LA FERMETURE suit une heure de fin fixée à l'arrivée (`useFileCelebrations`,
+ *    lot K) : rien ne la repousse, et un délai suspendu se rattrape au retour
+ *    sur l'onglet. Rien qui se réveille.
  * =============================================================================
  */
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect } from "react";
 import { X } from "lucide-react";
 import { MediaAnimation } from "@/components/layout/media-animation";
+import { saisieEnCours, useSonCelebration } from "@/components/layout/decor-marche";
+import { useFileCelebrations } from "@/components/layout/use-file-celebrations";
 import {
   adresseAnimation,
   EVENEMENT_CELEBRATION,
   PRESENTATION_CELEBRATION,
   type AnimationsActives,
   type Celebration,
+  type SonsActifs,
 } from "@/lib/animations";
 
-type Affichee = Celebration & { cle: number; enCoin: boolean };
+type Affichee = Celebration & { enCoin: boolean };
 
-function saisieEnCours(): boolean {
-  const actif = document.activeElement;
-  if (!(actif instanceof HTMLElement)) return false;
-  if (actif.isContentEditable || actif instanceof HTMLTextAreaElement) return true;
-  if (!(actif instanceof HTMLInputElement)) return false;
-  return !["button", "submit", "reset", "checkbox", "radio", "file", "hidden"].includes(actif.type);
-}
+let compteur = 0;
 
-export function CelebrationGeste({ actif, animations }: { actif: boolean; animations: AnimationsActives }) {
-  const [courante, setCourante] = useState<Affichee | null>(null);
-  const fermer = useCallback(() => setCourante(null), []);
+export function CelebrationGeste({
+  actif,
+  animations,
+  sons = {},
+  sonActif = false,
+}: {
+  actif: boolean;
+  animations: AnimationsActives;
+  sons?: SonsActifs;
+  sonActif?: boolean;
+}) {
+  const { tete, recevoir, fermer } = useFileCelebrations<Affichee>();
 
   useEffect(() => {
     if (!actif) return;
     const ecouter = (evenement: Event) => {
       const recue = (evenement as CustomEvent<Celebration>).detail;
-      if (!recue || !animations[recue.evenement]) return;
-      setCourante({ ...recue, cle: Date.now(), enCoin: PRESENTATION_CELEBRATION[recue.evenement].enCoin || saisieEnCours() });
+      if (!recue || recue.evenement === "R_PLUS" || !animations[recue.evenement]) return;
+      const presentation = PRESENTATION_CELEBRATION[recue.evenement];
+      compteur += 1;
+      recevoir(`geste:${compteur}`, { ...recue, enCoin: presentation.enCoin || saisieEnCours() }, presentation.dureeMs);
     };
     window.addEventListener(EVENEMENT_CELEBRATION, ecouter);
     return () => window.removeEventListener(EVENEMENT_CELEBRATION, ecouter);
-  }, [actif, animations]);
+  }, [actif, animations, recevoir]);
 
-  useEffect(() => {
-    if (!courante) return;
-    const delai = setTimeout(fermer, PRESENTATION_CELEBRATION[courante.evenement].dureeMs);
-    const surTouche = (evenement: KeyboardEvent) => {
-      if (evenement.key === "Escape") fermer();
-    };
-    document.addEventListener("keydown", surTouche);
-    return () => {
-      clearTimeout(delai);
-      document.removeEventListener("keydown", surTouche);
-    };
-  }, [courante, fermer]);
+  useSonCelebration(tete ? sons[tete.contenu.evenement]?.id : undefined, sonActif, tete?.id ?? null);
 
-  if (!courante) return null;
+  if (!tete) return null;
+  const courante = tete.contenu;
   const animation = animations[courante.evenement];
   if (!animation) return null;
 
@@ -106,12 +108,12 @@ export function CelebrationGeste({ actif, animations }: { actif: boolean; animat
   );
 
   return courante.enCoin ? (
-    <div key={courante.cle} aria-live="polite" className="pointer-events-none fixed right-4 bottom-20 z-[100]">
+    <div key={tete.id} aria-live="polite" className="pointer-events-none fixed right-4 bottom-20 z-[100]">
       {carte}
     </div>
   ) : (
     <div
-      key={courante.cle}
+      key={tete.id}
       aria-live="polite"
       onClick={fermer}
       className="annonce-voile fixed inset-0 z-[100] flex items-center justify-center bg-fond/50 px-4"

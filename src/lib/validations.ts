@@ -1254,6 +1254,14 @@ export const schemaPreferences = z.object({
       // « réduire les animations » ne l'aurait jamais désactivé.
       .default(false),
   ),
+  // Lot K : le son des célébrations. ABSENT VAUT « COUPÉ », comme par défaut.
+  sonAnimations: z.preprocess(
+    normaliserVide,
+    z
+      .union([z.boolean(), z.string()])
+      .transform((valeur) => (typeof valeur === "boolean" ? valeur : valeur === "on" || valeur === "true"))
+      .default(false),
+  ),
 });
 
 export type DonneesPreferences = z.infer<typeof schemaPreferences>;

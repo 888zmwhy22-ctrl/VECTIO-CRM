@@ -13,7 +13,9 @@ import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import { AnnonceOuverture } from "@/components/layout/annonce-ouverture";
 import { CelebrationGeste } from "@/components/layout/celebration-geste";
-import { lireAnimationsActives } from "@/lib/services/animations";
+import { AnnonceRPlus } from "@/components/layout/annonce-rplus";
+import { FluxAnnonces } from "@/components/layout/flux-annonces";
+import { lireAnimationsActives, lireSonsActifs } from "@/lib/services/animations";
 import { BandeauVoirComme } from "@/components/layout/bandeau-voir-comme";
 import { BanniereNouveautes } from "@/components/layout/banniere-nouveautes";
 import { lireNouveautesAAfficher } from "@/lib/services/nouveautes";
@@ -132,7 +134,7 @@ export default async function GabaritRacine({
   ]);
   // Lot G : les animations choisies dans l'administration, sans leur contenu
   // (une petite lecture), et seulement pour qui est connecté.
-  const animations = utilisateur ? await lireAnimationsActives() : {};
+  const [animations, sons] = utilisateur ? await Promise.all([lireAnimationsActives(), lireSonsActifs()]) : [{}, {}];
   const participeAUnChallengePublic = challenges.some((challenge) => challenge.visibilite === "PUBLIC");
 
   const moi = profil.succes ? profil.donnees : null;
@@ -230,8 +232,27 @@ export default async function GabaritRacine({
             rendu du contenu au-dessous — un formulaire à moitié rempli le
             reste. Hors du conteneur de défilement : elle est posée sur la
             fenêtre, pas dans la page. */}
-        <AnnonceOuverture actif={Boolean(utilisateur)} animation={animations.OUVERTURE_COMPTE} />
-        <CelebrationGeste actif={Boolean(utilisateur)} animations={animations} />
+        {/* Lot K : UN flux par écran, relayé aux deux annonces ; le son ne
+            joue que chez qui l'a allumé dans Mon profil (coupé par défaut). */}
+        <FluxAnnonces actif={Boolean(utilisateur)} />
+        <AnnonceOuverture
+          actif={Boolean(utilisateur)}
+          animation={animations.OUVERTURE_COMPTE}
+          sonId={sons.OUVERTURE_COMPTE?.id}
+          sonActif={Boolean(moi?.preferences.sonAnimations)}
+        />
+        <AnnonceRPlus
+          actif={Boolean(utilisateur)}
+          animation={animations.R_PLUS}
+          sonId={sons.R_PLUS?.id}
+          sonActif={Boolean(moi?.preferences.sonAnimations)}
+        />
+        <CelebrationGeste
+          actif={Boolean(utilisateur)}
+          animations={animations}
+          sons={sons}
+          sonActif={Boolean(moi?.preferences.sonAnimations)}
+        />
         {/* LA BULLE D'ACTIONS (lot 10c) : montée une fois, posée sur la
             fenêtre, le seul bouton flottant du CRM. */}
         <BulleActions

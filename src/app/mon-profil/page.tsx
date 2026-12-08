@@ -163,6 +163,7 @@ export default async function PageMonProfil() {
             accueil={moi.preferences.accueil}
             accueilDeLHabilitation={accueilDeLHabilitation}
             animationsReduites={moi.preferences.animationsReduites}
+            sonAnimations={moi.preferences.sonAnimations}
             tailleTexte={moi.preferences.tailleTexte}
             theme={moi.preferences.theme}
           />

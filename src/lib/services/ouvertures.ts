@@ -33,6 +33,7 @@ import { echecIntrouvable, reussite, type Contexte } from "@/lib/services/contex
 import { perimetreDe } from "@/lib/services/perimetre";
 import { ficheVisible, type Perimetre } from "@/lib/perimetre";
 import { nomComplet } from "@/lib/utils";
+import { compterOuverturesDeLaSociete } from "@/lib/services/indicateurs";
 
 /** Ce qu'une annonce affiche, et rien de plus. */
 export type Ouverture = {
@@ -57,6 +58,12 @@ export type Ouverture = {
   consultant: string | null;
   /** Le démarrage réel de la mission. */
   demarreLe: Date | null;
+  /**
+   * Lot K : les comptes ouverts par la société du compte depuis le 1er janvier
+   * de l'année de cette ouverture, elle comprise. `null` hors de l'annonce
+   * (l'historique n'en a pas besoin).
+   */
+  comptesOuvertsAnnee: number | null;
 };
 
 const CHAMPS = {
@@ -91,7 +98,15 @@ function presenter(ligne: LigneLue, perimetre: Perimetre): Ouverture {
     consultant:
       mission && ficheVisible(perimetre, mission) ? nomComplet(mission.candidat.prenom, mission.candidat.nom) : null,
     demarreLe: mission?.demarrageReelLe ?? null,
+    comptesOuvertsAnnee: null,
   };
+}
+
+/** Lot K : le compteur de l'annonce, par `indicateurs.ts` (règle 21). */
+async function avecCompteur(ouverture: Ouverture, entite: string): Promise<Ouverture> {
+  const annee = ouverture.ouvertLe.getFullYear();
+  const periode = { gte: new Date(annee, 0, 1), lte: ouverture.ouvertLe };
+  return { ...ouverture, comptesOuvertsAnnee: await compterOuverturesDeLaSociete(entite, periode) };
 }
 
 /**
@@ -131,7 +146,7 @@ export async function lireOuverture(id: string, contexte: Contexte) {
   if (!ligne || !recoitLOuverture(contexte, ligne.compte.entite, auGroupe)) {
     return echecIntrouvable("Cette ouverture n'existe plus.");
   }
-  return reussite(presenter(ligne, await perimetreDe(contexte)));
+  return reussite(await avecCompteur(presenter(ligne, await perimetreDe(contexte)), ligne.compte.entite));
 }
 
 /**
@@ -180,7 +195,7 @@ export async function ouverturesDepuis(id: string | null, contexte: Contexte, ma
   });
 
   const perimetre = await perimetreDe(contexte);
-  return lignes.map((ligne) => presenter(ligne, perimetre));
+  return Promise.all(lignes.map((ligne) => avecCompteur(presenter(ligne, perimetre), ligne.compte.entite)));
 }
 
 /**

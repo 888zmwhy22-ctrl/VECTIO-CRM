@@ -23,6 +23,7 @@ export function PreferencesProfil({
   accueil,
   accueilDeLHabilitation,
   animationsReduites,
+  sonAnimations,
   tailleTexte,
   theme,
 }: {
@@ -32,6 +33,8 @@ export function PreferencesProfil({
    *  de laisser deviner où l'on atterrira. */
   accueilDeLHabilitation: string;
   animationsReduites: boolean;
+  /** Lot K : le son des célébrations, coupé par défaut. */
+  sonAnimations: boolean;
   /** Lot 10h : « normale » ou « grande ». */
   tailleTexte: string;
   /** Lot 11a : « clair », « sombre » ou « systeme ». */
@@ -90,6 +93,23 @@ export function PreferencesProfil({
             Coupe les apparitions et les transitions dans toute l&apos;application. Si votre
             système demande déjà moins d&apos;animations, c&apos;est respecté sans rien cocher
             ici.
+          </span>
+        </span>
+      </label>
+
+      <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-bordure bg-surface-basse p-4 transition-colors hover:border-bordure-forte">
+        <input
+          type="checkbox"
+          name="sonAnimations"
+          data-preference-son
+          defaultChecked={sonAnimations}
+          className="mt-0.5 size-4 shrink-0 accent-marque"
+        />
+        <span className="min-w-0">
+          <span className="block text-sm font-medium text-texte">Jouer le son des célébrations</span>
+          <span className="mt-0.5 block text-xs leading-relaxed text-texte-doux">
+            Un R+, une ouverture de compte… peuvent avoir un son court, choisi dans l&apos;administration.
+            Coupé par défaut, pour l&apos;open space : cochez pour l&apos;entendre, décochez pour le couper.
           </span>
         </span>
       </label>

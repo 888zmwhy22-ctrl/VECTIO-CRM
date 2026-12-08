@@ -24,6 +24,8 @@ export type AnnonceOuverture = {
   consultant: string | null;
   /** Date ISO du démarrage réel. */
   demarreLe: string | null;
+  /** Lot K : « Comptes ouverts cette année : n » (société du compte). */
+  comptesOuvertsAnnee: number | null;
 };
 
 export function versAnnonce(ouverture: {
@@ -34,6 +36,7 @@ export function versAnnonce(ouverture: {
   porteur: string | null;
   consultant: string | null;
   demarreLe: Date | null;
+  comptesOuvertsAnnee?: number | null;
 }): AnnonceOuverture {
   return {
     id: ouverture.id,
@@ -43,6 +46,7 @@ export function versAnnonce(ouverture: {
     porteur: ouverture.porteur,
     consultant: ouverture.consultant,
     demarreLe: ouverture.demarreLe ? ouverture.demarreLe.toISOString() : null,
+    comptesOuvertsAnnee: ouverture.comptesOuvertsAnnee ?? null,
   };
 }
 
@@ -58,7 +62,10 @@ export function estUneAnnonce(valeur: unknown): valeur is AnnonceOuverture {
     texteOuVide(candidate.parQui) &&
     texteOuVide(candidate.porteur) &&
     texteOuVide(candidate.consultant) &&
-    texteOuVide(candidate.demarreLe)
+    texteOuVide(candidate.demarreLe) &&
+    (candidate.comptesOuvertsAnnee === undefined ||
+      candidate.comptesOuvertsAnnee === null ||
+      typeof candidate.comptesOuvertsAnnee === "number")
   );
 }
 

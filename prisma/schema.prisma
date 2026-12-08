@@ -268,6 +268,11 @@ model Utilisateur {
   /// ordinateur pour que notre application cesse de bouger.
   animationsReduites Boolean @default(false)
 
+  /// Lot K : le son des célébrations (R+, ouverture de compte…). COUPÉ PAR
+  /// DÉFAUT — un open space n'a pas à sonner à chaque R+ ; chacun l'allume
+  /// ou le recoupe dans « Mon profil ».
+  sonAnimations Boolean @default(false)
+
   /// LOT 10h — le dernier onglet ouvert du tableau de bord. Il ne sert QUE
   /// quand on ouvre `/tableau-de-bord` sans préciser l'onglet : un lien, le
   /// bouton retour ou une redirection disent toujours lequel. VIDE = l'onglet
@@ -336,6 +341,7 @@ model Utilisateur {
   documentsDeposes        Document[]              @relation("DepotDocument")
   versionsModelesDeposees ModeleDocumentVersion[] @relation("DepotModeleDocument")
   animationsDeposees      Animation[]             @relation("DepotAnimation")
+  sonsAnimationsDeposes   SonAnimation[]          @relation("DepotSonAnimation")
   candidatsAnonymises     Candidat[]              @relation("AnonymisationCandidat")
   contactsAnonymises      Contact[]               @relation("AnonymisationContact")
   parametresRgpdModifies  ParametresRgpd[]        @relation("ParametresRgpdModifiePar")
@@ -5288,6 +5294,35 @@ model Animation {
 
   @@index([evenement])
   @@map("animations")
+}
+
+/// Lot K (décision de Louis du 08/12/2026) : un son court par événement —
+/// MP3, cinq secondes au plus —, déposé dans Administration › Animations. Il
+/// ne joue que chez qui l'a allumé dans « Mon profil » (`sonAnimations`,
+/// coupé par défaut). Même vie qu'une animation : un par événement,
+/// « Supprimer » le RETIRE (`retireLe`), rien ne s'efface (règle 8), tout se
+/// journalise (objet `SON_ANIMATION`).
+model SonAnimation {
+  id String @id @default(cuid())
+
+  /// `EVENEMENTS_ANIMATION` (referentiels.ts).
+  evenement    String
+  titre        String?
+  nomFichier   String
+  typeMime     String
+  tailleOctets Int
+  /// Mesurée au dépôt, sur les trames du fichier (`dureeMp3Ms`, src/lib/sons.ts).
+  dureeMs      Int
+  contenu      Bytes
+
+  deposeParId String?
+  deposePar   Utilisateur? @relation("DepotSonAnimation", fields: [deposeParId], references: [id], onDelete: SetNull)
+
+  retireLe DateTime?
+  creeLe   DateTime  @default(now())
+
+  @@index([evenement])
+  @@map("sons_animations")
 }
 
 /// Lot I (décision de Louis du 08/12/2026) : la recherche de profils par

@@ -853,6 +853,14 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     tailleOctets: nombre("Poids (octets)"),
     retireLe: texte("Retirée le"),
   },
+  // Lot K : le son d'un événement, déposé puis retiré.
+  SON_ANIMATION: {
+    evenement: texte("Événement"),
+    nomFichier: texte("Fichier"),
+    tailleOctets: nombre("Poids (octets)"),
+    dureeMs: nombre("Durée (ms)"),
+    retireLe: texte("Retiré le"),
+  },
   COUT_SAISI: {
     candidatId: lien("Consultant", "candidat"),
     mois: texte("Mois"),

@@ -37,6 +37,7 @@ beforeEach(async () => {
   await db.$transaction([
     db.journalModification.deleteMany(),
     db.animation.deleteMany(),
+    db.sonAnimation.deleteMany(),
     db.membreCampagneFlunter.deleteMany(),
     db.campagneFlunter.deleteMany(),
     db.contactFlunter.deleteMany(),
