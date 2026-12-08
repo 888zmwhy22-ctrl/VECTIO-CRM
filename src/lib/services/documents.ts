@@ -28,6 +28,7 @@ import path from "node:path";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { refusDepotSansSharePoint, stockageDocuments } from "@/lib/documents/stockage";
+import { lireTexteCv } from "@/lib/cv/lecture";
 import { TYPES_DOCUMENT, valeursAutorisees, type TypeDocument } from "@/lib/referentiels";
 import { nomComplet } from "@/lib/utils";
 import {
@@ -150,8 +151,13 @@ export type Rangement = {
   utilisateurId?: string | null;
 };
 
-/** Un fichier rangé : sa clé de stockage, et le classement qu'il a reçu — à écrire sur le document. */
-export type FichierRange = { cle: string; classement: Classement };
+/**
+ * Un fichier rangé : sa clé de stockage, et le classement qu'il a reçu — à
+ * écrire sur le document. Pour un CV, son texte lu (lot « Recherche de
+ * profils par l'IA ») : lu ICI, avant la transaction, parce qu'un PDF se lit
+ * en quelques centaines de millisecondes qu'une transaction n'a pas à attendre.
+ */
+export type FichierRange = { cle: string; classement: Classement; texteCv?: string | null };
 
 const SANS_CLASSEMENT: Classement = { entite: null, processusCode: null, chemin: null };
 
@@ -258,8 +264,22 @@ export async function rangerFichierCandidat(
     typeMime: fichier.mime,
     contenu: fichier.contenu,
   });
-  return { cle, classement };
+  return { cle, classement, texteCv: rangement.type === "CV" ? await texteDuCv(fichier) : null };
 }
+
+/**
+ * Le texte d'un CV, pour la recherche de profils. Chaîne vide quand il ne se
+ * lit pas (scanné, format inconnu) : « lu, rien à en tirer », que la reprise
+ * des CV déjà déposés ne retentera pas. La lecture est celle du CRM
+ * (`src/lib/cv/`), sans IA ni réseau.
+ */
+export async function texteDuCv(fichier: { contenu: Uint8Array; extension: string }): Promise<string> {
+  const { issue, texte } = await lireTexteCv(fichier.contenu, fichier.extension);
+  return issue === "LU" ? texte.slice(0, TEXTE_CV_MAX) : "";
+}
+
+/** Au-delà, un CV n'apprend plus rien à la recherche : on garde le début. */
+export const TEXTE_CV_MAX = 40_000;
 
 /**
  * Lot 11b : range le fichier d'un document SANS candidat — un contrat client
@@ -348,6 +368,7 @@ export async function ecrireDocument(
       cheminClassement: donnees.range.classement.chemin,
       statut,
       signeLe: statut === "SIGNE" ? maintenant : null,
+      texteCv: donnees.range.texteCv ?? null,
     },
   });
   await journaliserCreation(transaction, "DOCUMENT", cree.id, contexte);

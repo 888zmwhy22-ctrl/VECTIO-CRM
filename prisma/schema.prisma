@@ -1433,6 +1433,15 @@ model Document {
   /// Document reste — l'historique dit qu'un CV a existé — sans son nom.
   fichierEffaceLe DateTime?
 
+  /// Lot « Recherche de profils par l'IA » : le texte LU dans un CV, pour que
+  /// la recherche de profils d'un besoin le parcoure sans rouvrir chaque
+  /// fichier. Lu au dépôt (`rangerFichierCandidat`), ou après coup depuis
+  /// Administration › IA (`lireLesCvDejaDeposes`). `null` = pas encore lu ;
+  /// chaîne vide = lu, rien à en tirer (CV scanné). Donnée TECHNIQUE, dérivée
+  /// du fichier : ni journalisée, ni saisie. VIDÉE à l'anonymisation, avec le
+  /// fichier (règle 16).
+  texteCv String?
+
   creeLe    DateTime @default(now())
   modifieLe DateTime @updatedAt
 

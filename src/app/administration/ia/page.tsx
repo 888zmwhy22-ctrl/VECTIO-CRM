@@ -35,6 +35,8 @@ import { dollarsEnClair } from "@/lib/ia/tarifs";
 import { aLaPermission } from "@/lib/services/droits";
 import { SECTION_CLE_ANTHROPIC, etatActivationClaude } from "@/lib/services/activation-claude";
 import { BasculesClaude } from "./bascules-claude";
+import { LectureCv } from "./lecture-cv";
+import { compterCvALire } from "@/lib/services/textes-cv";
 import Link from "next/link";
 import { modeleIa, typeIa } from "@/lib/ia/extraction";
 import { contexteLecture } from "@/lib/utilisateur-courant";
@@ -54,7 +56,7 @@ export default async function PageAppelsIa() {
 
   const autorisee = iaAutorisee();
   // Lot 20 : la barrière est passée (listerAppelsIa) ; l'état du mois se lit sans droit de plus.
-  const [mois, activation] = await Promise.all([lireEtatPlafondIa(), etatActivationClaude()]);
+  const [mois, activation, cvALire] = await Promise.all([lireEtatPlafondIa(), etatActivationClaude(), compterCvALire()]);
   const total = appels.reduce(
     (somme, appel) => ({
       entree: somme.entree + (appel.jetonsEntree ?? 0),
@@ -127,6 +129,14 @@ export default async function PageAppelsIa() {
             peutBasculer={aLaPermission(contexte, "ACTIVER_CLAUDE")}
             messageSansCle={activation.clePosee ? null : `Clé Anthropic absente : voir ${SECTION_CLE_ANTHROPIC}.`}
           />
+        </Carte>
+
+        <Carte>
+          <EnTeteCarte
+            titre="CV lus pour la recherche de profils"
+            sousTitre="La recherche de profils d'un besoin lit le texte des CV des candidats en process et des consultants en intercontrat, avec ou sans Claude."
+          />
+          <LectureCv restants={cvALire} peutLire={aLaPermission(contexte, "ACTIVER_CLAUDE")} />
         </Carte>
 
         <Carte data-consommation-ia={mois.etat}>

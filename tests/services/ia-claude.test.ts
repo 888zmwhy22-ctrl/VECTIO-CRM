@@ -30,6 +30,7 @@ import {
   contexteDUn,
   creerCandidatEnBase,
   creerCompte,
+  creerContact,
   creerUtilisateur,
   joindreDocument,
 } from "../outils";
@@ -333,6 +334,43 @@ describe("Claude reclasse les profils d'un besoin", () => {
     expect(reclasse.profils).toHaveLength(3);
     expect(reclasse.profils.map((p) => p.raison)).toEqual(["Raison 3", "Raison 2", "Raison 1"]);
     expect(await db.appelIa.findFirstOrThrow()).toMatchObject({ sujet: "Reclassement des profils d'un besoin", objetId: besoin.id, coutMicrodollars: 18_000 });
+  });
+
+  it("lot Recherche de profils : envoie CV et commentaires nettoyés, garde l'intercontrat en tête, rend le coût", async () => {
+    const marque = Math.random().toString(36).slice(2, 8);
+    const competence = `zorg${marque}`;
+    const compte = await creerCompte(`Nébula ${marque}`);
+    await creerContact({ prenom: "Gérard", nom: `Dumoulin${marque}`, compteId: compte.id });
+    const besoin = await db.besoin.create({
+      data: { titre: "Data Engineer", compteId: compte.id, competences: competence, entite: "mistral" },
+    });
+    const consultant = await creerCandidatEnBase({ prenom: "Léa", nom: `Garnier${marque}`, competences: "Java", statut: "CONSULTANT", typeContrat: "CDI" });
+    await db.candidat.update({
+      where: { id: consultant.id },
+      data: { consultantDepuisLe: new Date("2026-10-01T00:00:00"), notes: `Très bonne en ${competence}, vue avec Gérard Dumoulin${marque} chez Nébula ${marque}. Joignable au 06 12 34 56 78, prétentions 55 k€.` },
+    });
+    const autre = await creerCandidatEnBase({ nom: `Aubert${marque}`, competences: competence, statut: "EN_PROCESS" });
+    const cv = await joindreDocument(autre.id, "CV");
+    await db.document.update({ where: { id: cv.id }, data: { texteCv: `Aubert${marque}\naubert@exemple.fr\n${competence} depuis 2019, salaire 48 000 €` } });
+    const fondateur = await creerUtilisateur("COSMIC_FOUNDER");
+    const { service, recus } = fauxClaude();
+    poserLaCle();
+    await reglages({ claudeProfilsActif: true });
+
+    const reclasse = attendreReussite(await reclasserProfilsParIa(besoin.id, contexteDUn(fondateur), service, MAINTENANT));
+
+    const envoye = JSON.stringify(recus.reclassement[0]);
+    expect(envoye).not.toMatch(new RegExp(`Garnier|Dumoulin|Nébula|Aubert|exemple\\.fr|06 12|55 k|48 000`, "i"));
+    expect(envoye).toContain(competence);
+    expect(envoye).toContain("[personne]");
+    expect(envoye).toContain("[entreprise]");
+    const [premier, second] = recus.reclassement[0].profils;
+    expect(premier.intercontrat).toBe(true);
+    expect(premier.commentaires).toContain(competence);
+    expect(second.cv).toContain(competence);
+    // Le faux Claude inverse l'ordre : l'intercontrat reste pourtant en tête.
+    expect(reclasse.profils[0].candidatId).toBe(consultant.id);
+    expect(reclasse.cout).toBe("0,02 $");
   });
 
   it("refuse tant que Claude n'est pas activé pour les profils", async () => {

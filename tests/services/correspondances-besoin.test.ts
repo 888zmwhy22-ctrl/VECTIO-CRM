@@ -1,7 +1,9 @@
 /**
- * Lot 19 — « X profils correspondent » : le décompte complet, les vingt
- * premiers, les consultants en intercontrat en tête à score proche, et
- * l'alerte de Ma journée qui relit le même calcul.
+ * Lot 19 — « X profils correspondent » : le décompte complet, les premiers
+ * (quarante depuis le lot « Recherche de profils par l'IA »), les consultants
+ * en intercontrat en tête QUEL QUE SOIT LE SCORE (décision du 08/12/2026), le
+ * CV et les commentaires lus, et l'alerte de Ma journée qui relit le même
+ * calcul.
  */
 
 import { describe, expect, it } from "vitest";
@@ -58,14 +60,49 @@ describe("profils qui correspondent à un besoin (lot 19)", () => {
     expect(profils[1].intercontrat).toBeNull();
   });
 
-  it("ne fait pas passer devant un intercontrat qui a une compétence de moins", async () => {
+  it("met l'intercontrat en tête même avec deux compétences de moins (priorité absolue)", async () => {
     const m = motsUniques();
     const besoin = await besoinSur(`${m.a}, ${m.b}, ${m.c}`);
     const complet = await creerCandidatEnBase({ competences: `${m.a}, ${m.b}, ${m.c}` });
-    await consultantEnIntercontrat(`${m.a}, ${m.b}`, new Date("2026-10-01T00:00:00"));
+    const consultant = await consultantEnIntercontrat(m.a, new Date("2026-10-01T00:00:00"));
 
     const { profils } = attendreReussite(await positionnements.lireCorrespondances(besoin.id, contexteDe(null)));
-    expect(profils[0].candidat.id).toBe(complet.id);
+    expect(profils.map((p) => p.candidat.id)).toEqual([consultant.id, complet.id]);
+  });
+
+  it("lit le CV et les commentaires d'un candidat en process, pas ceux d'un candidat en veille", async () => {
+    const m = motsUniques();
+    const besoin = await besoinSur(m.a);
+    const enProcess = await creerCandidatEnBase({ competences: "Java", statut: "EN_PROCESS" });
+    const enVeille = await creerCandidatEnBase({ competences: "Java", statut: "EN_VEILLE" });
+    const parCommentaire = await creerCandidatEnBase({ competences: "Java", statut: "EN_PROCESS" });
+    for (const c of [enProcess, enVeille]) {
+      const cv = await joindreDocument(c.id, "CV");
+      await db.document.update({ where: { id: cv.id }, data: { texteCv: `Trois ans de ${m.a} en production.` } });
+    }
+    await db.entretien.create({
+      data: { candidatId: parCommentaire.id, niveau: 1, dateEntretien: new Date("2026-11-02T10:00:00"), compteRendu: `Solide en ${m.a}.`, avis: "GO" },
+    });
+
+    const { profils } = attendreReussite(await positionnements.lireCorrespondances(besoin.id, contexteDe(null)));
+    const ids = profils.map((p) => p.candidat.id);
+    expect(ids).toContain(enProcess.id);
+    expect(ids).toContain(parCommentaire.id);
+    expect(ids).not.toContain(enVeille.id);
+    expect(profils.find((p) => p.candidat.id === enProcess.id)?.raisons[0]).toBe(
+      "1 compétence sur 1 (dont 1 lue dans le CV ou les commentaires)",
+    );
+  });
+
+  it("lit les commentaires d'un consultant en intercontrat", async () => {
+    const m = motsUniques();
+    const besoin = await besoinSur(m.a);
+    const consultant = await consultantEnIntercontrat("Java", new Date("2026-10-01T00:00:00"));
+    await db.candidat.update({ where: { id: consultant.id }, data: { notes: `A déjà fait du ${m.a} chez un client.` } });
+
+    const { profils } = attendreReussite(await positionnements.lireCorrespondances(besoin.id, contexteDe(null)));
+    expect(profils[0].candidat.id).toBe(consultant.id);
+    expect(profils[0].intercontrat).not.toBeNull();
   });
 
   it("écarte un consultant en mission et un freelance sans mission", async () => {
@@ -110,13 +147,14 @@ describe("profils qui correspondent à un besoin (lot 19)", () => {
     expect(profil?.intercontrat?.depuis).not.toBeNull();
   });
 
-  it("compte tout, mais n'en rend que vingt ; l'ancienne carte en garde huit", async () => {
+  it("compte tout, mais n'en rend que quarante ; l'ancienne carte en garde huit", async () => {
     const m = motsUniques();
     const besoin = await besoinSur(m.a);
-    for (let i = 0; i < 22; i++) await creerCandidatEnBase({ competences: m.a });
+    for (let i = 0; i < 42; i++) await creerCandidatEnBase({ competences: m.a });
 
     const { total, profils } = attendreReussite(await positionnements.lireCorrespondances(besoin.id, contexteDe(null)));
-    expect(total).toBe(22);
+    expect(positionnements.PROFILS_MAX).toBe(40);
+    expect(total).toBe(42);
     expect(profils).toHaveLength(positionnements.PROFILS_MAX);
     const suggestions = attendreReussite(await positionnements.suggererCandidats(besoin.id, contexteDe(null)));
     expect(suggestions).toHaveLength(8);

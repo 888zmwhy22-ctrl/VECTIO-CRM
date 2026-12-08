@@ -23,7 +23,7 @@ const USAGES: { usage: UsageClaude; cle: "dossier" | "profils" | "reunions" | "a
     usage: "PROFILS",
     cle: "profils",
     libelle: "Détection des profils d'un besoin",
-    aide: "Ajoute « Reclasser avec Claude » sur la carte « N profils correspondent » d'un besoin.",
+    aide: "Ajoute « Reclasser avec Claude » sur la carte « N profils correspondent » d'un besoin : quarante profils, intercontrats d'abord, CV et commentaires compris. Ni nom, ni coordonnées, ni montant ne partent ; les personnes et entreprises connues des commentaires sont remplacées. Environ 0,20 $ par clic.",
   },
   {
     usage: "REUNIONS",

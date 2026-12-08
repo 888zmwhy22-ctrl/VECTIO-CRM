@@ -47,7 +47,8 @@ import { lireCartographie, lireScoreCompte } from "@/lib/services/intelligence-c
 import { startOfMonth } from "date-fns";
 import { coutEnMicrodollars, dollarsEnClair, etatDuPlafond, tarifDu, type EtatPlafond } from "@/lib/ia/tarifs";
 import type { ConsommationIa } from "@/lib/ia/dossier";
-import { ordreSur, type ProfilAReclasser } from "@/lib/ia/reclassement";
+import { intercontratsDabord, ordreSur, type ProfilAReclasser } from "@/lib/ia/reclassement";
+import { commentairesPourIa, cvPourIa, nomsConnus } from "@/lib/recherche-profils";
 import {
   besoinSansClient,
   fuitesDIdentite,
@@ -58,7 +59,7 @@ import {
 } from "@/lib/dossier-competences";
 import { trigramme } from "@/lib/documents-mission";
 import { lireSourcesDuDossier } from "@/lib/services/dossier-competences";
-import { lireCorrespondances } from "@/lib/services/positionnements";
+import { lireCorrespondances, SELECTION_TEXTES_LUS, STATUTS_TEXTES_LUS, textesLusDe } from "@/lib/services/positionnements";
 import { lireParametresPilotage } from "@/lib/services/reglages-pilotage";
 import { aLaPermission } from "@/lib/services/droits";
 import { formaterDate } from "@/lib/utils";
@@ -157,6 +158,7 @@ async function consigner(
         jetonsEcritureCache: resultat.jetonsEcritureCache ?? null,
       }
     : (resultat.consommation ?? null);
+  const coutMicrodollars = consommation ? coutEnMicrodollars(outil.modele, consommation) : null;
   await db.appelIa.create({
     data: {
       ...trace,
@@ -165,12 +167,14 @@ async function consigner(
       modele: outil.modele,
       jetonsEntree: consommation?.jetonsEntree ?? null,
       jetonsSortie: consommation?.jetonsSortie ?? null,
-      coutMicrodollars: consommation ? coutEnMicrodollars(outil.modele, consommation) : null,
+      coutMicrodollars,
       dureeMs: Date.now() - depart,
       succes: resultat.succes,
       message: resultat.succes ? null : (resultat.message ?? null),
     },
   });
+  // Lot « Recherche de profils par l'IA » : le coût de CET appel, pour l'écran.
+  return { coutMicrodollars };
 }
 
 export type DemandeAnalyse = DemandeExtraction & {
@@ -500,21 +504,44 @@ export async function redigerDossierParIa(
 export type ProfilReclasse = { candidatId: string; raison: string | null };
 
 /**
- * L'ordre de Claude sur la présélection du lot 19 (`lireCorrespondances`,
- * vingt profils au plus). RIEN N'EST ÉCRIT NI GARDÉ : l'écran montre l'ordre
- * tant qu'il est ouvert, le calcul du lot 19 reste celui de la carte, de Ma
- * journée et de l'API.
+ * Les noms que le CRM connaît, à remplacer dans les commentaires avant
+ * l'envoi : candidats, contacts et collaborateurs, archivés compris (un
+ * commentaire ancien les cite encore), et tous les comptes. Lu à chaque
+ * reclassement : un clic, pas une page.
+ */
+async function lireNomsConnus() {
+  const [candidats, contacts, utilisateurs, comptes] = await Promise.all([
+    db.candidat.findMany({ where: { anonymiseLe: null }, select: { prenom: true, nom: true } }),
+    db.contact.findMany({ select: { prenom: true, nom: true } }),
+    db.utilisateur.findMany({ select: { prenom: true, nom: true } }),
+    db.compte.findMany({ select: { nom: true } }),
+  ]);
+  return nomsConnus([...candidats, ...contacts, ...utilisateurs], comptes.map((c) => c.nom));
+}
+
+/**
+ * L'ordre de Claude sur la présélection (`lireCorrespondances`, quarante
+ * profils au plus, les intercontrats d'abord). RIEN N'EST ÉCRIT NI GARDÉ :
+ * l'écran montre l'ordre tant qu'il est ouvert, le calcul reste celui de la
+ * carte, de Ma journée et de l'API.
  *
  * CE QUI PART : le besoin sans le nom du client, et pour chaque profil un
  * NUMÉRO, son titre, sa séniorité, ses compétences, son ancienneté, sa
- * disponibilité et les raisons du calcul. Jamais un nom ni une rémunération.
+ * disponibilité et les raisons du calcul. Pour un candidat EN PROCESS ou un
+ * consultant EN INTERCONTRAT, aussi un extrait de son CV (pseudonymisé, sans
+ * montant) et de ses commentaires (sans coordonnées ni montant, les personnes
+ * et entreprises connues remplacées — `src/lib/recherche-profils.ts`). Jamais
+ * un nom ni une rémunération.
+ *
+ * LES INTERCONTRATS RESTENT EN TÊTE, quoi que Claude réponde
+ * (`intercontratsDabord`). Le coût de l'appel revient avec l'ordre.
  */
 export async function reclasserProfilsParIa(
   besoinId: string,
   contexte: Contexte,
   service?: ServiceIa,
   maintenant: Date = new Date(),
-): Promise<ResultatService<{ profils: ProfilReclasse[] }>> {
+): Promise<ResultatService<{ profils: ProfilReclasse[]; cout: string | null }>> {
   const eteinte = refusFonctionEteinte("CORRESPONDANCE_BESOIN");
   if (eteinte) return eteinte;
   if (!(await etatActivationClaude()).profils) {
@@ -528,31 +555,42 @@ export async function reclasserProfilsParIa(
   const profils = correspondances.donnees.profils;
   if (profils.length < 2) return echec("Il faut au moins deux profils pour les reclasser.");
 
-  const [besoin, fiches] = await Promise.all([
+  const [besoin, fiches, noms] = await Promise.all([
     db.besoin.findUnique({
       where: { id: besoinId },
       select: { titre: true, description: true, competences: true, seniorite: true, compte: { select: { nom: true } } },
     }),
     db.candidat.findMany({
       where: { id: { in: profils.map((p) => p.candidat.id) } },
-      select: { id: true, competences: true, anneesExperience: true },
+      select: { id: true, prenom: true, nom: true, statut: true, competences: true, anneesExperience: true, ...SELECTION_TEXTES_LUS },
       orderBy: { id: "asc" },
     }),
+    lireNomsConnus(),
   ]);
   if (!besoin) return echecIntrouvable("Ce besoin n'existe plus.");
   const parId = new Map(fiches.map((f) => [f.id, f]));
 
-  const aReclasser: ProfilAReclasser[] = profils.map((p, index) => ({
-    numero: index + 1,
-    titre: p.candidat.titre,
-    seniorite: p.candidat.seniorite,
-    competences: parId.get(p.candidat.id)?.competences ?? null,
-    anneesExperience: parId.get(p.candidat.id)?.anneesExperience ?? null,
-    disponibilite:
-      p.candidat.disponibleLe && p.candidat.disponibleLe > maintenant ? `à partir du ${formaterDate(p.candidat.disponibleLe)}` : "disponible",
-    intercontrat: p.intercontrat !== null,
-    raisons: p.raisons,
-  }));
+  const aReclasser: ProfilAReclasser[] = profils.map((p, index) => {
+    const fiche = parId.get(p.candidat.id);
+    const intercontrat = p.intercontrat !== null;
+    // Le CV et les commentaires : en process ou en intercontrat seulement.
+    const lit = fiche && (intercontrat || (STATUTS_TEXTES_LUS as readonly string[]).includes(fiche.statut));
+    const textes = lit ? textesLusDe(fiche) : null;
+    const code = fiche ? trigramme(fiche.prenom, fiche.nom) : "";
+    return {
+      numero: index + 1,
+      titre: p.candidat.titre,
+      seniorite: p.candidat.seniorite,
+      competences: fiche?.competences ?? null,
+      anneesExperience: fiche?.anneesExperience ?? null,
+      disponibilite:
+        p.candidat.disponibleLe && p.candidat.disponibleLe > maintenant ? `à partir du ${formaterDate(p.candidat.disponibleLe)}` : "disponible",
+      intercontrat,
+      raisons: p.raisons,
+      cv: textes && fiche ? cvPourIa(textes.cv, fiche, code) : null,
+      commentaires: textes && fiche ? commentairesPourIa(textes.commentaires, fiche, code, noms) : null,
+    };
+  });
   const texteBesoin = besoinSansClient(
     [besoin.titre, besoin.seniorite ? `Séniorité : ${besoin.seniorite}` : "", besoin.description ?? "", besoin.competences ? `Compétences : ${besoin.competences}` : ""]
       .filter(Boolean)
@@ -569,9 +607,15 @@ export async function reclasserProfilsParIa(
     : outil.reclasserProfils
       ? await outil.reclasserProfils({ besoin: texteBesoin, profils: aReclasser })
       : { succes: false as const, message: "Ce service d'IA ne sait pas reclasser des profils." };
-  await consigner(trace, contexte, outil, depart, resultat);
+  const { coutMicrodollars } = await consigner(trace, contexte, outil, depart, resultat);
   if (!resultat.succes) return echec(resultat.message);
 
-  const ordre = ordreSur(aReclasser.map((p) => p.numero), resultat.reclassement);
-  return reussite({ profils: ordre.map(({ numero, raison }) => ({ candidatId: profils[numero - 1].candidat.id, raison })) });
+  const ordre = intercontratsDabord(
+    ordreSur(aReclasser.map((p) => p.numero), resultat.reclassement),
+    (numero) => aReclasser[numero - 1].intercontrat,
+  );
+  return reussite({
+    profils: ordre.map(({ numero, raison }) => ({ candidatId: profils[numero - 1].candidat.id, raison })),
+    cout: coutMicrodollars === null ? null : dollarsEnClair(coutMicrodollars),
+  });
 }

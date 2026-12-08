@@ -66,7 +66,7 @@ export const CE_QUI_EST_EFFACE = [
   "le poste, les compétences, la localisation, la mobilité et l'autorisation de travail",
   "les notes et tous les commentaires libres, motifs de refus de démarrage compris",
   "le sujet et le compte rendu de ses échanges, de ses relances et de ses entretiens",
-  "les fichiers de ses documents (CV, contrats, titre de séjour) et leur dossier",
+  "les fichiers de ses documents (CV, contrats, titre de séjour), leur dossier et le texte lu dans ses CV",
   "les anciennes valeurs qui le concernent dans le journal des modifications",
 ] as const;
 
@@ -401,7 +401,8 @@ export async function anonymiserCandidat(
     });
     await transaction.document.updateMany({
       where: { id: { in: idsDocuments } },
-      data: { nomFichier: "document-anonymise", fichierEffaceLe: maintenant },
+      // Le texte lu d'un CV part avec son fichier (lot « Recherche de profils »).
+      data: { nomFichier: "document-anonymise", fichierEffaceLe: maintenant, texteCv: null },
     });
     await transaction.accordDemarrage.updateMany({
       where: { id: { in: idsAccords }, motif: { not: null } },
