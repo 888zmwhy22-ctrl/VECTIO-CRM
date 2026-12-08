@@ -2724,6 +2724,22 @@ décision, pas paraphraser le *quoi* du code.
     champ modifiable sur place s'ajoute à `CHAMPS_COMPTE_SUR_PLACE`, jamais
     par un second chemin d'écriture.
 
+68. **Une erreur nomme son champ, l'entoure de rouge, et la page défile
+    jusqu'à lui** (correctif du 08/12/2026, bug de recette du dossier de
+    compétences). `echecValidation` rend un message qui NOMME les champs
+    (`messageDeValidation`, libellés de `src/lib/libelles-champs.ts`, chemins
+    de liste compris : « Formation 2 › Année ») — un écran qui n'affiche que
+    le message, et l'API, disent donc quoi corriger. `ChampFormulaire`
+    entoure de rouge son champ en erreur sans rien demander à l'appelant et
+    pose `DefilerVersErreur` : le PREMIER champ en erreur de la page défile
+    et prend le focus ; sans champ marqué, c'est le bandeau
+    (`AlerteFormulaire`) qui défile. Un écran qui appelle un service hors
+    d'un formulaire ramène lui-même `erreurs` à ses champs (exemple :
+    `erreursParZone`, éditeur du dossier de compétences). **Ce qu'un écran
+    PROPOSE doit passer sa propre validation** : un brouillon (lecture du CV
+    ou Claude) est ramené aux limites AVANT l'écran (`ajusterAuxLimites`,
+    `LIMITES_DOSSIER`), chaque coupe dite dans « À vérifier ».
+
 ## Avant de livrer
 
 ```bash

@@ -14,6 +14,8 @@
 import type { ReactNode } from "react";
 import { AlertCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { libelleDuChamp } from "@/lib/libelles-champs";
+import { DefilerVersAlerte, DefilerVersErreur } from "@/components/ui/defiler-vers-erreur";
 
 export function ChampFormulaire({
   id,
@@ -51,11 +53,18 @@ export function ChampFormulaire({
       {/* `aria-describedby` et `aria-invalid` sont posés sur l'enfant via ce
           conteneur : on utilise la délégation d'attributs plutôt que de forcer
           chaque appelant à les répéter. */}
+      {/* En erreur, le champ est entouré de rouge SANS dépendre de l'appelant
+          (correctif du 08/12/2026) : avant, seul un enfant qui posait lui-même
+          `aria-invalid` rougissait, et presque aucun ne le faisait. */}
       <div
         data-erreur={enErreur ? "" : undefined}
-        className="[&>*]:aria-invalid:border-danger"
+        className={cn(
+          "[&>*]:aria-invalid:border-danger",
+          enErreur && "rounded-lg [&>*]:border-danger [&>*]:ring-1 [&>*]:ring-danger",
+        )}
       >
         {children}
+        {enErreur ? <DefilerVersErreur cle={erreurs!.join("|")} /> : null}
       </div>
 
       {aide && !enErreur ? (
@@ -130,95 +139,22 @@ export function AlerteFormulaire({
     >
       <p className="flex items-start gap-2.5">
         <AlertCircle className="mt-0.5 size-4 shrink-0" />
-        <span>{message}</span>
+        {/* Le message nomme déjà les champs (`messageDeValidation`) ; quand
+            le détail est listé dessous, le titre n'a pas à le répéter. */}
+        <span>{details.length > 0 && message.startsWith("Certains champs sont invalides") ? "Certains champs sont invalides." : message}</span>
       </p>
 
       {details.length > 0 ? (
         <ul className="mt-2 ml-6.5 space-y-0.5">
           {details.map(({ champ, texte }, index) => (
             <li key={`${champ}-${index}`} className="text-xs">
-              <span className="opacity-70">{LIBELLES_CHAMPS[champ] ?? champ} :</span>{" "}
+              <span className="opacity-70">{libelleDuChamp(champ)} :</span>{" "}
               {texte}
             </li>
           ))}
         </ul>
       ) : null}
+      <DefilerVersAlerte cle={`${message}|${details.map((d) => d.champ).join(",")}`} />
     </div>
   );
 }
-
-/**
- * Traduction des noms techniques de champs en libellés lisibles, pour le
- * récapitulatif ci-dessus. Un champ absent de cette table s'affiche tel quel :
- * l'oubli dégrade la lisibilité, il ne casse rien.
- */
-const LIBELLES_CHAMPS: Record<string, string> = {
-  _global: "Formulaire",
-  prenom: "Prénom",
-  nom: "Nom",
-  email: "Email professionnel",
-  emailPerso: "Email secondaire",
-  telephone: "Téléphone",
-  mobile: "Mobile",
-  linkedinUrl: "LinkedIn",
-  intitulePoste: "Intitulé de poste",
-  departement: "Département",
-  localisation: "Localisation",
-  seniorite: "Séniorité",
-  compteId: "Entreprise",
-  contactId: "Contact",
-  besoinId: "Besoin",
-  managerId: "Manager",
-  statut: "Statut",
-  priorite: "Priorité",
-  source: "Source",
-  scoreIcp: "Score ICP",
-  proprietaireId: "Propriétaire",
-  notes: "Notes",
-  siteWeb: "Site web",
-  siren: "SIREN",
-  secteur: "Secteur",
-  effectif: "Effectif",
-  chiffreAffaires: "Chiffre d'affaires",
-  adresse: "Adresse",
-  codePostal: "Code postal",
-  ville: "Ville",
-  pays: "Pays",
-  compteParentId: "Maison-mère",
-  titre: "Titre",
-  description: "Description",
-  couleur: "Couleur",
-  competences: "Compétences",
-  tjmMin: "TJM minimum",
-  tjmMax: "TJM maximum",
-  dateDebut: "Date de démarrage",
-  dureeMois: "Durée",
-  lieu: "Lieu",
-  teletravail: "Télétravail",
-  motifPerte: "Motif de la perte",
-  sujet: "Objet",
-  compteRendu: "Compte rendu",
-  dateActivite: "Date de l'échange",
-  auteurId: "Auteur",
-  type: "Type",
-  sens: "Sens",
-  echeanceLe: "Échéance",
-  assigneAId: "Assignée à",
-  prochaineActionTitre: "Prochaine action",
-  prochaineActionEcheanceLe: "Échéance de la prochaine action",
-  // Missions (lot 5)
-  tjmVendu: "TJM vendu",
-  coutJournalier: "Coût journalier",
-  demarragePrevuLe: "Démarrage prévu",
-  demarrageReelLe: "Démarrage réel",
-  finPrevueLe: "Fin prévue",
-  finReelleLe: "Fin réelle",
-  motifAnnulation: "Motif d'annulation",
-  motifFin: "Motif de fin",
-  commentaireFin: "Précision",
-  prendEffetLe: "Prise d'effet",
-  signeLe: "Date de signature",
-  // Organisation (lot 5)
-  responsableId: "Responsable",
-  agenceId: "Agence",
-};

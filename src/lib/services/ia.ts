@@ -46,8 +46,10 @@ import type { ConsommationIa } from "@/lib/ia/dossier";
 import { intercontratsDabord, ordreSur, type ProfilAReclasser } from "@/lib/ia/reclassement";
 import { cvPourIa } from "@/lib/recherche-profils";
 import {
+  ajusterAuxLimites,
   besoinSansClient,
   fuitesDIdentite,
+  LIMITES_DOSSIER,
   pointsAVerifier,
   pseudonymiserCv,
   sansCoordonnees,
@@ -387,7 +389,7 @@ export async function redigerDossierParIa(
   if (!resultat.succes) return echec(resultat.message);
 
   const ia = resultat.dossier;
-  const dossier: Dossier = {
+  const brut: Dossier = {
     trigramme: code,
     poste: ia.poste.trim(),
     anneesExperience: ia.anneesExperience?.trim() || null,
@@ -406,19 +408,24 @@ export async function redigerDossierParIa(
       environnement: null,
     })),
   };
+  // Ce que Claude rend passe TOUJOURS la génération (correctif du 08/12/2026) :
+  // une année « 2015 - 2018 » ou un contexte trop long faisaient refuser le
+  // dossier sans dire quel champ. Ramené aux limites ici, et chaque coupe dite.
+  const { dossier, coupes } = ajusterAuxLimites(brut);
   const pitch = ia.pitch.trim();
   const fuites = fuitesDIdentite(dossier, candidat);
   const fuitePitch = fuitesDIdentite({ ...dossier, poste: pitch, anneesExperience: null, competences: [], langues: [], formations: [], experiences: [] }, candidat);
   return reussite({
     dossier,
     pitch,
-    intitule: besoin?.titre ?? (ia.intitule.trim() || dossier.poste),
+    intitule: (besoin?.titre ?? (ia.intitule.trim() || dossier.poste)).slice(0, LIMITES_DOSSIER.intitule),
     aVerifier: [
       ...fuites.map((ou) => `Le nom ou les coordonnées du candidat apparaissent dans ${ou} : à retirer, sinon le dossier est refusé.`),
       ...(fuitePitch.length > 0 ? ["Le nom ou les coordonnées du candidat apparaissent dans le texte de présentation : à retirer avant de l'envoyer."] : []),
       ...ia.langues.filter((l) => l.niveauEstime && l.niveau).map((l) => `${l.langue} : niveau « ${l.niveau} » estimé par Claude, le CV ne le précise pas.`),
       ...pointsAVerifier(dossier),
       ...ia.remarques.map((r) => r.trim()).filter(Boolean),
+      ...coupes,
     ],
   });
 }

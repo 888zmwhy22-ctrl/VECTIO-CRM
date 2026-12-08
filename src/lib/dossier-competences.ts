@@ -52,6 +52,91 @@ export type Dossier = {
   experiences: ExperienceDossier[];
 };
 
+/**
+ * LES LIMITES D'UN DOSSIER, écrites UNE fois (correctif du 08/12/2026) : le
+ * schéma de la génération les applique, et `ajusterAuxLimites` y ramène tout
+ * brouillon AVANT l'écran — qu'il vienne de la lecture du CV ou de Claude.
+ * Avant, la génération refusait un brouillon que l'écran venait de proposer
+ * (« 2015 - 2018 » faisait 11 caractères pour une année limitée à 10), avec
+ * un message qui ne nommait aucun champ. Généreuses : elles ne protègent que
+ * le modèle Word d'un texte démesuré.
+ */
+export const LIMITES_DOSSIER = {
+  intitule: 150,
+  poste: 200,
+  anneesExperience: 120,
+  ligneCompetences: 1000,
+  langue: 80,
+  niveau: 120,
+  annee: 40,
+  diplome: 400,
+  etablissement: 400,
+  periode: 120,
+  entreprise: 200,
+  titre: 300,
+  contexte: 3000,
+  mission: 2000,
+  environnement: 2000,
+  /** Nombres d'éléments. */
+  lignes: 200,
+  langues: 30,
+  formations: 40,
+  experiences: 60,
+} as const;
+
+/** Coupe un texte trop long, en le disant par « … ». */
+function couper(texte: string, max: number): string {
+  return texte.length > max ? `${texte.slice(0, max - 1).trimEnd()}…` : texte;
+}
+
+/**
+ * Ramène un brouillon dans les limites, SANS rien inventer : un texte trop
+ * long est coupé (« … »), une liste trop longue gardée en tête. Chaque coupe
+ * est NOMMÉE (`coupes`), pour la liste « À vérifier » : le BM relit ce qui a
+ * été raccourci plutôt que de le découvrir dans le fichier.
+ */
+export function ajusterAuxLimites<D extends Omit<Dossier, "trigramme">>(dossier: D): { dossier: D; coupes: string[] } {
+  const L = LIMITES_DOSSIER;
+  const coupes: string[] = [];
+  const texte = (valeur: string, max: number, ou: string) => {
+    if (valeur.length > max) coupes.push(`${ou} : raccourci à ${max} caractères.`);
+    return couper(valeur, max);
+  };
+  const facultatif = (valeur: string | null, max: number, ou: string) => (valeur === null ? null : texte(valeur, max, ou));
+  const liste = <T,>(valeurs: T[], max: number, ou: string) => {
+    if (valeurs.length > max) coupes.push(`${ou} : ${valeurs.length} éléments, seuls les ${max} premiers sont gardés.`);
+    return valeurs.slice(0, max);
+  };
+
+  const ajuste = {
+    ...dossier,
+    poste: texte(dossier.poste, L.poste, "Intitulé du poste"),
+    anneesExperience: facultatif(dossier.anneesExperience, L.anneesExperience, "Ancienneté"),
+    competences: liste(dossier.competences, L.lignes, "Compétences").map((ligne, i) => texte(ligne, L.ligneCompetences, `Compétences, ligne ${i + 1}`)),
+    langues: liste(dossier.langues, L.langues, "Langues").map((l, i) => ({
+      ...l,
+      langue: texte(l.langue, L.langue, `Langue ${i + 1}`),
+      niveau: facultatif(l.niveau, L.niveau, `Langue ${i + 1}, niveau`),
+    })),
+    formations: liste(dossier.formations, L.formations, "Formation").map((f, i) => ({
+      ...f,
+      annee: facultatif(f.annee, L.annee, `Formation ${i + 1}, année`),
+      diplome: texte(f.diplome, L.diplome, `Formation ${i + 1}, diplôme`),
+      etablissement: facultatif(f.etablissement, L.etablissement, `Formation ${i + 1}, établissement`),
+    })),
+    experiences: liste(dossier.experiences, L.experiences, "Expériences").map((e, i) => ({
+      ...e,
+      periode: texte(e.periode, L.periode, `Expérience ${i + 1}, période`),
+      entreprise: texte(e.entreprise, L.entreprise, `Expérience ${i + 1}, entreprise`),
+      titre: texte(e.titre, L.titre, `Expérience ${i + 1}, poste occupé`),
+      contexte: facultatif(e.contexte, L.contexte, `Expérience ${i + 1}, contexte`),
+      missions: liste(e.missions, L.lignes, `Expérience ${i + 1}, missions`).map((m, j) => texte(m, L.mission, `Expérience ${i + 1}, mission ${j + 1}`)),
+      environnement: facultatif(e.environnement, L.environnement, `Expérience ${i + 1}, environnement`),
+    })),
+  };
+  return { dossier: ajuste, coupes };
+}
+
 /** Ce que le guide confiait à une IA, et ce que le CRM fait à la place. */
 export const CE_QUE_LE_CRM_NE_FAIT_PAS: readonly { tache: string; aLaPlace: string }[] = [
   {

@@ -52,6 +52,48 @@ function lireFormations(texte: string) {
 
 type ExperienceEditee = ExperienceDossier & { cle: number };
 
+/**
+ * LES REFUS DU SERVEUR, RAMENÉS À LEUR CHAMP (correctif du 08/12/2026) : un
+ * chemin « dossier.experiences.2.contexte » devient la zone « contexte-2 »,
+ * qui s'entoure de rouge et vers laquelle la page défile. Une ligne d'une
+ * liste (compétence, mission, langue, formation) remonte à sa liste, avec son
+ * rang. Ce qui ne correspond à aucune zone reste dans le message, qui nomme
+ * déjà chaque champ.
+ */
+/** Le morceau d'une ligne de langue ou de formation, pour le message. */
+const SOUS_CHAMPS: Record<string, string> = {
+  langue: ", langue",
+  niveau: ", niveau",
+  annee: ", année",
+  diplome: ", diplôme",
+  etablissement: ", établissement",
+};
+
+function erreursParZone(erreurs: Record<string, string[]>, experiences: ExperienceEditee[]): Record<string, string[]> {
+  const zones: Record<string, string[]> = {};
+  const ajouter = (zone: string, messages: string[], prefixe = "") => {
+    (zones[zone] ??= []).push(...messages.map((m) => `${prefixe}${m}`));
+  };
+  for (const [chemin, messages] of Object.entries(erreurs)) {
+    const [racine, champ, rang, sous, sousRang] = chemin.split(".");
+    if (racine === "intitule" || racine === "entite") ajouter(racine, messages);
+    else if (racine !== "dossier") continue;
+    else if (champ === "poste") ajouter("poste", messages);
+    else if (champ === "anneesExperience") ajouter("anciennete", messages);
+    else if (champ === "competences") ajouter("competences-0", messages, rang !== undefined ? `Ligne ${Number(rang) + 1} : ` : "");
+    else if (champ === "langues") ajouter("langues", messages, rang !== undefined ? `Langue ${Number(rang) + 1}${SOUS_CHAMPS[sous] ?? ""} : ` : "");
+    else if (champ === "formations") ajouter("formations", messages, rang !== undefined ? `Formation ${Number(rang) + 1}${SOUS_CHAMPS[sous] ?? ""} : ` : "");
+    else if (champ === "experiences" && rang !== undefined) {
+      const index = Number(rang);
+      if (sous === "missions") {
+        const cle = experiences[index]?.cle ?? index;
+        ajouter(`missions-${cle}-0`, messages, sousRang !== undefined ? `Mission ${Number(sousRang) + 1} : ` : "");
+      } else if (sous) ajouter(`${sous}-${index}`, messages);
+    }
+  }
+  return zones;
+}
+
 /** Déplace l'élément `index` d'un cran (−1 : vers le haut, +1 : vers le bas). */
 function deplacer<T>(liste: T[], index: number, sens: -1 | 1): T[] {
   const cible = index + sens;
@@ -146,6 +188,8 @@ export function EditeurDossier({
   const [entite, setEntite] = useState(preparation.societeParDefaut ?? "");
   const [pitch, setPitch] = useState(preparation.pitch);
   const [erreur, setErreur] = useState<string | null>(null);
+  const [zones, setZones] = useState<Record<string, string[]>>({});
+  const z = (zone: string) => zones[zone];
   const [genere, setGenere] = useState<{ id: string; nomFichier: string } | null>(null);
   const [copie, setCopie] = useState(false);
   const [enCours, demarrer] = useTransition();
@@ -157,6 +201,7 @@ export function EditeurDossier({
 
   function generer() {
     setErreur(null);
+    setZones({});
     setGenere(null);
     demarrer(async () => {
       const resultat = await genererDossier({
@@ -176,7 +221,10 @@ export function EditeurDossier({
       if (resultat.succes) {
         setGenere(resultat.donnees);
         router.refresh();
-      } else setErreur(resultat.message);
+      } else {
+        setErreur(resultat.message);
+        setZones(erreursParZone(resultat.erreurs ?? {}, experiences));
+      }
     });
   }
 
@@ -211,7 +259,7 @@ export function EditeurDossier({
         <Carte>
           <EnTeteCarte titre="Pour qui" sousTitre={`Lu dans « ${preparation.cv} ».`} />
           <div className="grid gap-4 p-5 sm:grid-cols-2">
-            <ChampFormulaire id="entite" libelle="Modèle de la société" obligatoire>
+            <ChampFormulaire id="entite" libelle="Modèle de la société" obligatoire erreurs={z("entite")}>
               <ListeChoix
                 id="entite"
                 options={preparation.societes.map((s) => ({ valeur: s.code, libelle: s.nom }))}
@@ -220,7 +268,7 @@ export function EditeurDossier({
                 messageVide="Aucun modèle de dossier déposé : Administration › Modèles de documents."
               />
             </ChampFormulaire>
-            <ChampFormulaire id="intitule" libelle="Intitulé du dossier" aide={`Le fichier s'appellera « Vectio dossier ${intitule || "…"} ${d.trigramme}.docx ».`} className="sm:col-span-2">
+            <ChampFormulaire id="intitule" libelle="Intitulé du dossier" erreurs={z("intitule")} aide={`Le fichier s'appellera « Vectio dossier ${intitule || "…"} ${d.trigramme}.docx ».`} className="sm:col-span-2">
               <Champ id="intitule" value={intitule} onChange={(e) => setIntitule(e.target.value)} />
             </ChampFormulaire>
           </div>
@@ -229,10 +277,10 @@ export function EditeurDossier({
         <Carte>
           <EnTeteCarte titre={`En-tête · ${d.trigramme}`} sousTitre="Le trigramme remplace le nom : il est recalculé à la génération." />
           <div className="grid gap-4 p-5 sm:grid-cols-2">
-            <ChampFormulaire id="poste" libelle="Intitulé du poste">
+            <ChampFormulaire id="poste" libelle="Intitulé du poste" erreurs={z("poste")}>
               <Champ id="poste" value={poste} onChange={(e) => setPoste(e.target.value)} />
             </ChampFormulaire>
-            <ChampFormulaire id="anciennete" libelle="Ancienneté">
+            <ChampFormulaire id="anciennete" libelle="Ancienneté" erreurs={z("anciennete")}>
               <Champ id="anciennete" value={anciennete} onChange={(e) => setAnciennete(e.target.value)} placeholder="8 ans d'expérience" />
             </ChampFormulaire>
           </div>
@@ -241,13 +289,13 @@ export function EditeurDossier({
         <Carte>
           <EnTeteCarte titre="Compétences, langues, formation" />
           <div className="grid gap-4 p-5">
-            <ChampFormulaire id="competences-0" libelle="Compétences" aide="Une ligne par thème, mots-clés séparés par des virgules : « Langages : Java, Python ».">
+            <ChampFormulaire id="competences-0" libelle="Compétences" erreurs={z("competences-0")} aide="Une ligne par thème, mots-clés séparés par des virgules : « Langages : Java, Python ».">
               <ListeLignes id="competences" lignes={competences} surChangement={setCompetences} quoi="la compétence" ajouter="Ajouter une ligne de compétences" />
             </ChampFormulaire>
-            <ChampFormulaire id="langues" libelle="Langues" aide="Une par ligne : « Anglais, courant ».">
+            <ChampFormulaire id="langues" libelle="Langues" erreurs={z("langues")} aide="Une par ligne : « Anglais, courant ».">
               <ZoneTexte id="langues" rows={3} value={langues} onChange={(e) => setLangues(e.target.value)} />
             </ChampFormulaire>
-            <ChampFormulaire id="formations" libelle="Formation" aide="Une par ligne : « 2018 | Diplôme | Établissement », du plus récent au plus ancien.">
+            <ChampFormulaire id="formations" libelle="Formation" erreurs={z("formations")} aide="Une par ligne : « 2018 | Diplôme | Établissement », du plus récent au plus ancien.">
               <ZoneTexte id="formations" rows={3} value={formations} onChange={(e) => setFormations(e.target.value)} />
             </ChampFormulaire>
           </div>
@@ -271,19 +319,19 @@ export function EditeurDossier({
                     surSupprimer={() => setExperiences((liste) => liste.filter((_, i) => i !== index))}
                   />
                 </div>
-                <ChampFormulaire id={`periode-${index}`} libelle="Période">
+                <ChampFormulaire id={`periode-${index}`} libelle="Période" erreurs={z(`periode-${index}`)}>
                   <Champ id={`periode-${index}`} value={experience.periode} onChange={(e) => changerExperience(index, "periode", e.target.value)} placeholder="Mars 2021 – Avril 2023" />
                 </ChampFormulaire>
-                <ChampFormulaire id={`entreprise-${index}`} libelle="Entreprise (en majuscules)">
+                <ChampFormulaire id={`entreprise-${index}`} libelle="Entreprise (en majuscules)" erreurs={z(`entreprise-${index}`)}>
                   <Champ id={`entreprise-${index}`} value={experience.entreprise} onChange={(e) => changerExperience(index, "entreprise", e.target.value.toLocaleUpperCase("fr-FR"))} />
                 </ChampFormulaire>
-                <ChampFormulaire id={`titre-${index}`} libelle="Intitulé du poste occupé" className="sm:col-span-2">
+                <ChampFormulaire id={`titre-${index}`} libelle="Intitulé du poste occupé" erreurs={z(`titre-${index}`)} className="sm:col-span-2">
                   <Champ id={`titre-${index}`} value={experience.titre} onChange={(e) => changerExperience(index, "titre", e.target.value)} />
                 </ChampFormulaire>
-                <ChampFormulaire id={`contexte-${index}`} libelle="Contexte" aide={parClaude ? "Projet ou client, et l'objectif." : "Projet ou client, et l'objectif : sans Claude, le CRM ne le rédige pas."} className="sm:col-span-2">
+                <ChampFormulaire id={`contexte-${index}`} libelle="Contexte" erreurs={z(`contexte-${index}`)} aide={parClaude ? "Projet ou client, et l'objectif." : "Projet ou client, et l'objectif : sans Claude, le CRM ne le rédige pas."} className="sm:col-span-2">
                   <Champ id={`contexte-${index}`} value={experience.contexte ?? ""} onChange={(e) => changerExperience(index, "contexte", e.target.value)} />
                 </ChampFormulaire>
-                <ChampFormulaire id={`missions-${experience.cle}-0`} libelle="Missions" className="sm:col-span-2">
+                <ChampFormulaire id={`missions-${experience.cle}-0`} libelle="Missions" erreurs={z(`missions-${experience.cle}-0`)} className="sm:col-span-2">
                   <ListeLignes
                     id={`missions-${experience.cle}`}
                     lignes={experience.missions}
@@ -292,7 +340,7 @@ export function EditeurDossier({
                     ajouter="Ajouter une mission"
                   />
                 </ChampFormulaire>
-                <ChampFormulaire id={`environnement-${index}`} libelle="Environnement technique" className="sm:col-span-2">
+                <ChampFormulaire id={`environnement-${index}`} libelle="Environnement technique" erreurs={z(`environnement-${index}`)} className="sm:col-span-2">
                   <Champ id={`environnement-${index}`} value={experience.environnement ?? ""} onChange={(e) => changerExperience(index, "environnement", e.target.value)} />
                 </ChampFormulaire>
               </div>
