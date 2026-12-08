@@ -2834,6 +2834,34 @@ décision, pas paraphraser le *quoi* du code.
     - Un clic ou Échap ferme ; aucun focus volé ni rafraîchissement ;
       « réduire les animations » masque ce qui bouge (`animation-media-anime`) ;
       une vidéo est muette.
+    - **LOT K : LE R+ ET L'OUVERTURE SONT DES CÉLÉBRATIONS D'ÉQUIPE**
+      (décisions de Louis du 08/12/2026). Le R+ est DIFFUSÉ comme l'ouverture
+      (règle 30) : `changerEtapePositionnement` met `{ positionnementId }` sur
+      le bus APRÈS le commit, au seul passage en R+ ; `/api/annonces` relit
+      `lireAnnonceRPlus` (`services/annonces-rplus.ts`) pour chaque écran —
+      même règle de destinataires que l'ouverture (`recoitLOuverture`), le
+      candidat seulement à qui voit le besoin, le TJM à qui voit les chiffres
+      de la mission (règles 17, 19, 55). Un R+ n'est PAS rejoué à la
+      reconnexion (événement `rplus` sans `id:`). Un seul flux par écran
+      (`FluxAnnonces`), qui relaie en événements de fenêtre. Les compteurs
+      « R+ du mois » et « comptes ouverts cette année » viennent
+      d'`indicateurs.ts` (règle 21), sur toute la société.
+    - **UNE CÉLÉBRATION SE FERME SEULE, À UNE ÉCHÉANCE QUI NE RECULE PAS**
+      (`src/lib/file-celebrations.ts`, pur, et `useFileCelebrations`) :
+      l'échéance est une heure absolue posée à l'affichage ; la même annonce
+      reçue deux fois (action PUIS flux) ne la repousse pas, et le retour sur
+      l'onglet rattrape un délai suspendu. Les trois composants passent par
+      ce crochet et ne posent aucun délai à eux (`tests/file-celebrations.test.ts`).
+    - **LE DÉCOR « SALLE DE MARCHÉ »** (`decor-marche.tsx`) : billets, pièces,
+      confettis en CSS, feux d'artifice en canvas, jetons `nuit`, `or`,
+      `billet`… dans `globals.css`. « Réduire les animations » retire pluie,
+      tremblement et feux ; la carte reste. Saisie en cours : bandeau doré.
+    - **LE SON EST COUPÉ PAR DÉFAUT** : un MP3 de 5 secondes au plus par
+      événement (`sons_animations`, `deposerSon`, durée MESURÉE sur les trames
+      par `verifierSonAnimation`, `src/lib/sons.ts`), servi par
+      `/animations/son/[id]`, joué seulement chez qui a coché « Jouer le son
+      des célébrations » (`Utilisateur.sonAnimations`, Mon profil).
+      `npm run test:ecrans` (contrôle 50).
 
 70. **Supprimer définitivement, c'est cacher pour toujours, jamais
     effacer une ligne** (lot J, décision de Louis du 08/12/2026,

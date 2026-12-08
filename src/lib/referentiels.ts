@@ -1676,6 +1676,8 @@ export const OBJETS_JOURNALISES = [
   { valeur: "EXPERIENCE", libelle: "Expérience d'un candidat", ton: "info" },
   // Lot G : une animation de R+, de D+ ou d'ouverture de compte.
   { valeur: "ANIMATION", libelle: "Animation", ton: "neutre" },
+  // Lot K : le son court d'un événement.
+  { valeur: "SON_ANIMATION", libelle: "Son d'animation", ton: "neutre" },
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 export type ObjetJournalise = (typeof OBJETS_JOURNALISES)[number]["valeur"];
@@ -2215,7 +2217,13 @@ export type StatutAccordDemarrage = (typeof STATUTS_ACCORD_DEMARRAGE)[number]["v
  * le contrat signé (RH+) et le palier de consultants en mission.
  */
 export const EVENEMENTS_ANIMATION = [
-  { valeur: "R_PLUS", libelle: "R+", ton: "neutre", description: "Une carte discrète en bas de l'écran, pour qui vient de faire le R+." },
+  {
+    valeur: "R_PLUS",
+    libelle: "R+",
+    ton: "neutre",
+    description:
+      "Au centre de l'écran, cinq secondes, style salle de marché — pour qui fait le R+ ET tous les écrans connectés. Votre image s'affiche dans la carte.",
+  },
   { valeur: "D_PLUS", libelle: "D+", ton: "neutre", description: "Une carte au centre de l'écran, pour qui vient de faire le D+ (sauf s'il ouvre le compte)." },
   { valeur: "RT", libelle: "RT", ton: "neutre", description: "Une carte discrète en bas de l'écran, pour qui vient de passer un candidat en RT." },
   {
@@ -2234,7 +2242,7 @@ export const EVENEMENTS_ANIMATION = [
     valeur: "OUVERTURE_COMPTE",
     libelle: "Ouverture de compte",
     ton: "succes",
-    description: "Plein écran, confettis, le nom du compte, du BM et du consultant — à tous les écrans connectés.",
+    description: "Plein écran, huit secondes, pluie d'or et feux d'artifice, le nom du compte, du BM et du consultant — à tous les écrans connectés.",
   },
 ] as const satisfies readonly (EntreeReferentiel<string> & { description: string })[];
 

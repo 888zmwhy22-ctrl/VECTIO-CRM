@@ -35,6 +35,7 @@ import {
 } from "@/lib/services/visibilite";
 import { signalerActivite } from "@/lib/signaux-activite";
 import { db } from "@/lib/db";
+import { diffuserAnnonce } from "@/lib/annonces";
 import { exigerAccesAuCompte } from "@/lib/services/societes";
 import { ACTIF } from "@/lib/archivage";
 import { filtreBesoinsParPortee, type Portee } from "@/lib/entite";
@@ -470,6 +471,12 @@ export async function changerEtapePositionnement(
   });
 
   signalerActivite();
+  // Lot K : un R+ NOUVEAU s'annonce à toute l'équipe, APRÈS le commit (règle
+  // 30) — le bus ne porte que l'identifiant, le flux relit la base. Un simple
+  // complément sur un R+ déjà obtenu (TJM, date) ne se rejoue pas.
+  if (etape === "R_PLUS" && actuel.etape !== "R_PLUS" && fonctionActive("ANIMATIONS")) {
+    diffuserAnnonce({ positionnementId: id });
+  }
   return reussite(positionnement);
 }
 

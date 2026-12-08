@@ -19,6 +19,8 @@ import { reclasserProfilsParIa, type ProfilReclasse } from "@/lib/services/ia";
 import type { ResultatService } from "@/lib/services/contexte";
 import { contientTexte, nomComplet } from "@/lib/utils";
 import type { ResultatAction } from "@/lib/validations";
+import type { AnnonceRPlus } from "@/lib/annonce-rplus";
+import { lireAnnonceRPlus } from "@/lib/services/annonces-rplus";
 
 /** Un positionnement s'affiche sur le besoin, sur le candidat, et dans les listes. */
 function rafraichir(liens: { besoinId: string; candidatId: string }) {
@@ -59,20 +61,25 @@ export async function changerEtapePositionnement(
     motifRefus?: string;
     commentaireRefus?: string;
   } = {},
-): Promise<ResultatAction> {
+): Promise<ResultatAction & { annonceRPlus?: AnnonceRPlus | null }> {
+  const contexte = await contexteCourant().catch(() => null);
   const resultat = await appelerService(
     async () =>
       servicePositionnements.changerEtapePositionnement(
         id,
         { etape, ...details },
-        await contexteCourant(),
+        contexte ?? (await contexteCourant()),
       ),
     "L'étape n'a pas pu être modifiée.",
   );
   if (!resultat.succes) return resultat;
 
   rafraichir(resultat.donnees);
-  return { succes: true, id };
+  // Lot K : l'AUTEUR reçoit son annonce dans la réponse de son geste, sans
+  // dépendre du flux (comme l'ouverture de compte, règle 30). L'écran ne la
+  // montre qu'une fois, qu'elle arrive par ici ou par le flux.
+  const annonce = etape === "R_PLUS" && contexte ? await lireAnnonceRPlus(id, contexte) : null;
+  return { succes: true, id, annonceRPlus: annonce?.succes ? annonce.donnees : null };
 }
 
 export async function archiverPositionnement(id: string): Promise<ResultatAction> {

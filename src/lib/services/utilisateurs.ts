@@ -105,6 +105,8 @@ export type UtilisateurCourant = {
     /** Vide : on suit la page d'accueil de l'habilitation. */
     accueil: AccueilDuRole | null;
     animationsReduites: boolean;
+    /** Lot K : le son des célébrations, coupé par défaut. */
+    sonAnimations: boolean;
     /** Lot 10h : le dernier onglet ouvert, pour `/tableau-de-bord` sans paramètre. */
     ongletTableauDeBord: OngletTableauDeBord | null;
     /** Lot 10h : « normale » ou « grande ». */
@@ -135,6 +137,7 @@ const CHAMPS_UTILISATEUR = {
   intitulePoste: true,
   accueilPrefere: true,
   animationsReduites: true,
+  sonAnimations: true,
   ongletTableauDeBord: true,
   tailleTexte: true,
   theme: true,
@@ -167,6 +170,7 @@ type FicheAvecHabilitation = {
   societes: { societe: { code: string; couvreLeGroupe: boolean } }[];
   accueilPrefere: string | null;
   animationsReduites: boolean;
+  sonAnimations: boolean;
   ongletTableauDeBord: string | null;
   tailleTexte: string;
   theme: string;
@@ -200,6 +204,7 @@ function versUtilisateur<T extends FicheAvecHabilitation>(fiche: T) {
       // personne sur un écran qui n'existe plus.
       accueil: estAccueil(fiche.accueilPrefere) ? fiche.accueilPrefere : null,
       animationsReduites: fiche.animationsReduites,
+      sonAnimations: fiche.sonAnimations,
       ongletTableauDeBord: estOngletTableauDeBord(fiche.ongletTableauDeBord) ? fiche.ongletTableauDeBord : null,
       tailleTexte: lireTailleTexte(fiche.tailleTexte),
       theme: lireTheme(fiche.theme),
@@ -883,6 +888,7 @@ export async function enregistrerMesPreferences(
     data: {
       accueilPrefere: analyse.data.accueil,
       animationsReduites: analyse.data.animationsReduites,
+      sonAnimations: analyse.data.sonAnimations,
       tailleTexte: analyse.data.tailleTexte,
       theme: analyse.data.theme,
     },

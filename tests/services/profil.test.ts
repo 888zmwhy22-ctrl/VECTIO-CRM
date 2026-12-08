@@ -53,6 +53,8 @@ describe("lireMonProfil", () => {
       accueil: null,
       animationsReduites: false,
       ongletTableauDeBord: null,
+      // Lot K : le son des célébrations est coupé par défaut (open space).
+      sonAnimations: false,
       tailleTexte: "normale",
       theme: "clair",
     });

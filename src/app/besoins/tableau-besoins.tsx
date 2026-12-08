@@ -25,6 +25,7 @@
  */
 
 import { celebrer } from "@/lib/animations";
+import { annoncerRPlusLocalement, type AnnonceRPlus } from "@/lib/annonce-rplus";
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition, type DragEvent, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -461,8 +462,9 @@ function FenetrePassage({
         setManques("manques" in resultat && resultat.manques ? resultat.manques : []);
         setLeves(new Set());
       } else if (resultat) {
-        // Lot G : l'animation du R+, à l'auteur seulement (rien si aucune n'est réglée).
-        if (cible === "R_PLUS") celebrer({ evenement: "R_PLUS", titre: "R+ !", detail: `${carte.titre} · ${carte.compte.nom}` });
+        // Lot K : le R+ a sa célébration, montrée à l'auteur tout de suite et
+        // diffusée à toute l'équipe par le flux.
+        if (cible === "R_PLUS" && "annonceRPlus" in resultat) annoncerRPlusLocalement(resultat.annonceRPlus as AnnonceRPlus | null);
         // Lot I : le RT a aussi son animation, si Louis en a créé une.
         if (cible === "RT") celebrer({ evenement: "RT", titre: "RT !", detail: `${carte.titre} · ${carte.compte.nom}` });
         surReussite();

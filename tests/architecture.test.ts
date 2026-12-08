@@ -349,6 +349,8 @@ describe("règle 9 — tout champ d'un objet journalisé est suivi par le journa
     "tailleTexte",
     // Lot 11a : le thème, même nature que la taille du texte.
     "theme",
+    // Lot K : le son des célébrations, même nature.
+    "sonAnimations",
     // Lot 3b : la dernière bannière « Nouveautés » fermée. Un réglage
     // d'affichage écrit d'un clic, sans rien décider.
     "nouveautesVues",
@@ -1561,6 +1563,13 @@ describe("lot 11a — aucune couleur hors de globals.css, et l'AA dans les quatr
   const COUPLES: [string, string][] = [
     ...["texte", "texte-doux", "texte-faible"].flatMap((t) => SURFACES.map((f): [string, string] => [t, f])),
     ["titre-menu", "menu"],
+    // Lot K : la salle de marché, noir et or, et le « € » d'un billet.
+    ["or", "nuit"],
+    ["or", "nuit-carte"],
+    ["sur-nuit", "nuit-carte"],
+    ["sur-nuit-doux", "nuit-carte"],
+    ["nuit", "or"],
+    ["billet-texte", "billet"],
     ["sur-marque", "marque"],
     ["sur-marque", "marque-survol"],
     ...["fond", "surface", "surface-basse", "marque-doux"].map((f): [string, string] => ["marque-texte", f]),

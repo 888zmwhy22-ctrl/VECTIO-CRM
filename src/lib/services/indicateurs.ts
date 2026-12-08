@@ -47,6 +47,7 @@ import {
   filtrePerimetreAuteur,
   filtrePerimetrePositionnement,
   intersection,
+  PERIMETRE_TOTAL,
   type Perimetre,
 } from "@/lib/perimetre";
 import { bornesPeriode, clePeriode, periodesEntre } from "@/lib/periodes";
@@ -971,4 +972,25 @@ export async function lireStatsSourcing(contexte: Contexte, maintenant: Date = n
     }),
   ]);
   return { debut, fin, echanges, entretiens, rtIssusDuSourcing };
+}
+
+// -----------------------------------------------------------------------------
+//  Lot K : les compteurs des célébrations
+// -----------------------------------------------------------------------------
+
+/**
+ * Les R+ d'une société sur une période — le compteur « R+ du mois » de
+ * l'annonce. La MÊME clause que la grille (règle 21), sur toute la société :
+ * l'annonce part à toute l'équipe, et un compteur qui dépendrait de qui le
+ * lit afficherait deux nombres pour le même R+.
+ */
+export async function compterRPlusDeLaSociete(entite: string, periode: { gte: Date; lte: Date }): Promise<number> {
+  const clauses = clausesIndicateurs(PERIMETRE_TOTAL, { portee: entite as Portee });
+  return db.positionnement.count({ where: clauses.R_PLUS(periode) });
+}
+
+/** Les comptes ouverts par une société sur une période — « Comptes ouverts cette année ». */
+export async function compterOuverturesDeLaSociete(entite: string, periode: { gte: Date; lte: Date }): Promise<number> {
+  const clauses = clausesIndicateurs(PERIMETRE_TOTAL, {});
+  return db.ouvertureDeCompte.count({ where: { ...clauses.OUVERTURE(periode), compte: { is: { entite } } } });
 }

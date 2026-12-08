@@ -138,6 +138,22 @@
      vert : la hiérarchie se lit à la clarté. En CLAIR, il est vert — #15783C
      plutôt que le #15803D de la maquette, qui tombait à 4,42:1 sur son fond
      doux (l'AA demande 4,5). */
+  /* --- Lot K : la salle de marché (R+ et ouverture de compte) ------------- */
+  /* Une palette À PART, identique dans les deux thèmes et les deux sociétés :
+     une célébration « noir et or » se pose sur un voile sombre, quel que soit
+     le thème de l'écran au-dessous. Les couples texte / fond sont dans le
+     test de contraste (`COUPLES`). */
+  --color-nuit: #0b0906;
+  --color-nuit-carte: #15110a;
+  --color-or: #f5c84c;
+  --color-or-clair: #ffe9a3;
+  --color-or-fonce: #a8781c;
+  --color-sur-nuit: #f6f1e4;
+  --color-sur-nuit-doux: #c9bfa6;
+  --color-billet: #8fc09a;
+  --color-billet-fonce: #3f6b4a;
+  --color-billet-texte: #17321f;
+
   --color-succes: light-dark(#15783c, #38bdf8);
   --color-succes-doux: light-dark(#e6f4ea, #10283f);
   --color-attention: light-dark(#b45309, #f5a524);
@@ -194,6 +210,12 @@
   --text-titre--line-height: 2.125rem;
   --text-chiffre: 2rem;
   --text-chiffre--line-height: 2.375rem;
+  /* Lot K : le « R+ ! » et le « NOUVEAU CLIENT ! » des célébrations. Ils se
+     resserrent sur un petit écran (`clamp`) plutôt que de déborder. */
+  --text-celebration: clamp(3rem, 9vw, 4.5rem);
+  --text-celebration--line-height: 1;
+  --text-celebration-geant: clamp(2.5rem, 8vw, 5.75rem);
+  --text-celebration-geant--line-height: 1;
 
   /* --- Rayons ------------------------------------------------------------ */
   --radius-vectio: 0.75rem;
@@ -405,6 +427,220 @@
 html[data-animations="reduites"] .annonce-confetti,
 html[data-animations="reduites"] .annonce-duree {
   display: none;
+}
+
+/* ==========================================================================
+   Lot K — la salle de marché : R+ (cinq secondes) et ouverture de compte
+   (huit secondes). Billets et pièces dessinés ici, aucune image. Tout passe
+   par `transform` et `opacity`, que le navigateur anime sans recalculer la
+   page : fluide sur un portable de bureau.
+
+   EN VERSION SOBRE : ni pluie, ni pièces, ni confettis, ni feux d'artifice,
+   ni tremblement — la carte reste, immobile (plus bas).
+   ========================================================================== */
+
+@keyframes marche-chute {
+  from {
+    transform: translate3d(0, -15vh, 0) rotate(var(--rotation-depart, 0deg));
+  }
+  to {
+    transform: translate3d(var(--derive, 0px), 115vh, 0) rotate(var(--rotation-fin, 360deg));
+  }
+}
+
+/* Une pièce tombe, rebondit deux fois sur le bas de l'écran, puis s'efface. */
+@keyframes marche-rebond {
+  0% {
+    transform: translate3d(0, -10vh, 0);
+    opacity: 1;
+    animation-timing-function: cubic-bezier(0.55, 0, 1, 0.45);
+  }
+  45% {
+    transform: translate3d(calc(var(--derive, 0px) * 0.45), 88vh, 0);
+    animation-timing-function: cubic-bezier(0, 0.55, 0.45, 1);
+  }
+  62% {
+    transform: translate3d(calc(var(--derive, 0px) * 0.62), 70vh, 0);
+    animation-timing-function: cubic-bezier(0.55, 0, 1, 0.45);
+  }
+  78% {
+    transform: translate3d(calc(var(--derive, 0px) * 0.78), 88vh, 0);
+    animation-timing-function: cubic-bezier(0, 0.55, 0.45, 1);
+  }
+  88% {
+    transform: translate3d(calc(var(--derive, 0px) * 0.88), 82vh, 0);
+    animation-timing-function: cubic-bezier(0.55, 0, 1, 0.45);
+  }
+  100% {
+    transform: translate3d(var(--derive, 0px), 88vh, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes marche-tampon {
+  0% {
+    opacity: 0;
+    transform: scale(3.2) rotate(-8deg);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(0.88) rotate(-4deg);
+  }
+  72% {
+    transform: scale(1.06) rotate(-4deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(-4deg);
+  }
+}
+
+@keyframes marche-secousse {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  15% {
+    transform: translate3d(-7px, 3px, 0);
+  }
+  30% {
+    transform: translate3d(6px, -4px, 0);
+  }
+  45% {
+    transform: translate3d(-5px, 2px, 0);
+  }
+  60% {
+    transform: translate3d(4px, -2px, 0);
+  }
+  80% {
+    transform: translate3d(-2px, 1px, 0);
+  }
+}
+
+@keyframes marche-lettre {
+  from {
+    opacity: 0;
+    transform: translateY(0.4em);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes marche-eclat {
+  0%,
+  100% {
+    background-position: -200% 0;
+  }
+  50% {
+    background-position: 200% 0;
+  }
+}
+
+/* Le voile tremble : on dirait l'écran, sans toucher à la page au-dessous
+   (une saisie n'a donc rien à craindre). Le tampon frappe à 450 ms. */
+.marche-secousse {
+  animation: marche-secousse 420ms ease-out 420ms both;
+}
+
+.marche-secousse-double {
+  animation:
+    marche-secousse 420ms ease-out 420ms both,
+    marche-secousse 480ms ease-out 1500ms;
+}
+
+.marche-tampon {
+  display: inline-block;
+  animation: marche-tampon 650ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+  /* Un or qui brille : le texte prend un dégradé qui passe. */
+  background: linear-gradient(100deg, var(--color-or-fonce), var(--color-or) 35%, var(--color-or-clair) 50%, var(--color-or) 65%, var(--color-or-fonce));
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 6px 18px color-mix(in srgb, var(--color-or) 45%, transparent));
+}
+
+.marche-tampon-brille {
+  animation:
+    marche-tampon 650ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both,
+    marche-eclat 3s ease-in-out 700ms infinite;
+}
+
+.marche-lettre {
+  display: inline-block;
+  white-space: pre;
+  animation: marche-lettre 220ms ease-out both;
+}
+
+/* Le billet : un rectangle vert, bordé, un « € » au centre, des coins en relief. */
+.marche-billet {
+  position: absolute;
+  top: 0;
+  display: flex;
+  width: 4.25rem;
+  height: 2.125rem;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--color-billet-fonce);
+  border-radius: 3px;
+  background:
+    radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--color-billet) 60%, var(--color-sur-nuit)) 0 30%, transparent 31%),
+    linear-gradient(90deg, var(--color-billet-fonce) 0 6%, var(--color-billet) 6% 94%, var(--color-billet-fonce) 94%);
+  color: var(--color-billet-texte);
+  font-weight: 800;
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--color-nuit) 50%, transparent);
+  animation-name: marche-chute;
+  animation-timing-function: linear;
+  animation-fill-mode: both;
+  will-change: transform;
+}
+
+.marche-piece {
+  position: absolute;
+  top: 0;
+  width: 1.375rem;
+  height: 1.375rem;
+  border-radius: 9999px;
+  border: 2px solid var(--color-or-fonce);
+  background: radial-gradient(circle at 35% 30%, var(--color-or-clair), var(--color-or) 45%, var(--color-or-fonce));
+  animation-name: marche-rebond;
+  animation-fill-mode: both;
+  will-change: transform;
+}
+
+.marche-confetti {
+  position: absolute;
+  top: 0;
+  width: 0.45rem;
+  height: 0.8rem;
+  border-radius: 1px;
+  animation-name: marche-chute;
+  animation-timing-function: linear;
+  animation-fill-mode: both;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .marche-pluie,
+  .marche-feux {
+    display: none;
+  }
+  .marche-secousse,
+  .marche-secousse-double {
+    animation: none;
+  }
+}
+
+html[data-animations="reduites"] .marche-pluie,
+html[data-animations="reduites"] .marche-feux {
+  display: none;
+}
+
+html[data-animations="reduites"] .marche-secousse,
+html[data-animations="reduites"] .marche-secousse-double {
+  animation: none;
 }
 
 /* Lot G : un média qui BOUGE (GIF, WebP, vidéo) disparaît aussi en version

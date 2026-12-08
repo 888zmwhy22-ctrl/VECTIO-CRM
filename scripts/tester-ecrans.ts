@@ -3789,6 +3789,31 @@ async function laFicheBesoinLisible(utilisateurs: Personne[]) {
   }
 }
 
+async function lesCelebrations(utilisateurs: Personne[]) {
+  titre("50. Célébrations du lot K : le son coupé par défaut, déposé par les Founders seulement");
+  const fondateur = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  const bm = utilisateurs.find((u) => u.habilitation === "MANAGER");
+  if (!fondateur || !bm) return verifier("un COSMIC FOUNDER et un Business Manager existent dans le jeu de démonstration", false);
+
+  // Le son se lit sur la fiche : on ne contrôle la case que chez qui ne l'a jamais allumé.
+  const preference = await db.utilisateur.findUniqueOrThrow({ where: { id: bm.id }, select: { sonAnimations: true } });
+  const profil = await ouvrir("/mon-profil", bm);
+  const caseSon = profil.html.match(/<input[^>]*data-preference-son[^>]*>/)?.[0] ?? "";
+  verifier("Mon profil propose « Jouer le son des célébrations »", profil.statut === 200 && caseSon !== "", `Statut ${profil.statut}.`);
+  verifier(
+    "la case du son suit la fiche — décochée tant qu'on ne l'a pas allumée",
+    / checked(=""|\s|>|\/)/.test(caseSon) === preference.sonAnimations,
+    caseSon,
+  );
+
+  const admin = await ouvrir("/administration/animations", fondateur);
+  verifier("Administration › Animations a sa section « Sons » pour un Founder", admin.statut === 200 && admin.html.includes("data-sons-animations"), `Statut ${admin.statut}.`);
+  const refuse = await ouvrir("/administration/animations", bm);
+  verifier("un Business Manager n'y entre pas", refuse.statut === 404, `Statut ${refuse.statut}.`);
+  const inconnu = await ouvrir("/animations/son/inexistant", fondateur);
+  verifier("un son inconnu est introuvable", inconnu.statut === 404, `Statut ${inconnu.statut}.`);
+}
+
 async function laSuppressionDefinitive(utilisateurs: Personne[]) {
   titre("49. Suppression définitive : le bouton, les blocages, « Voir les archivés », puis plus rien (lot J)");
   const fondateur = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
@@ -4020,6 +4045,7 @@ async function main() {
     await lAdministrationRegroupee(utilisateurs);
     await lesAlertesMenentALAction(utilisateurs);
     await laFicheBesoinLisible(utilisateurs);
+    await lesCelebrations(utilisateurs);
     await laSuppressionDefinitive(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);

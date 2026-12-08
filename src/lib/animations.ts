@@ -98,8 +98,21 @@ export function verifierMediaAnimation(fichier: {
 export type AnimationActive = { id: string; typeMime: string };
 export type AnimationsActives = Partial<Record<EvenementCelebre | "OUVERTURE_COMPTE", AnimationActive>>;
 
+/** Lot K : le son de chaque événement, sans son contenu. */
+export type SonsActifs = Partial<Record<EvenementCelebre | "OUVERTURE_COMPTE", { id: string }>>;
+
 /** L'adresse d'un média, servie par `/animations/[id]`. */
 export const adresseAnimation = (id: string) => `/animations/${id}`;
+
+/** L'adresse d'un son, servie par `/animations/son/[id]` (lot K). */
+export const adresseSon = (id: string) => `/animations/son/${id}`;
+
+/**
+ * Lot K : combien de temps durent les deux grandes célébrations. Le R+ cinq
+ * secondes ; l'ouverture de compte, le sommet, huit.
+ */
+export const DUREE_RPLUS_MS = 5000;
+export const DUREE_OUVERTURE_MS = 8000;
 
 /** L'événement de fenêtre par lequel un R+ ou un D+ demande son animation. */
 export const EVENEMENT_CELEBRATION = "vectio:celebration";
@@ -107,10 +120,15 @@ export const EVENEMENT_CELEBRATION = "vectio:celebration";
 /** Les gestes qui se célèbrent chez leur auteur ; l'ouverture de compte a son annonce (règle 30). */
 export type EvenementCelebre = "R_PLUS" | "D_PLUS" | "RT" | "RH_PLUS" | "PALIER_CONSULTANTS";
 
-/** Où et combien de temps : les petits gestes dans le coin, les grands au centre. */
+/**
+ * Où et combien de temps : les petits gestes dans le coin, les grands au
+ * centre. Le R+ n'est plus ici depuis le lot K : il a sa propre annonce,
+ * diffusée à toute l'équipe (`AnnonceRPlus`) ; ses valeurs restent pour un
+ * `celebrer` qui le demanderait encore, et qui ne montrerait rien.
+ */
 export const PRESENTATION_CELEBRATION: Record<EvenementCelebre, { enCoin: boolean; dureeMs: number }> = {
   RT: { enCoin: true, dureeMs: 4000 },
-  R_PLUS: { enCoin: true, dureeMs: 4000 },
+  R_PLUS: { enCoin: false, dureeMs: DUREE_RPLUS_MS },
   D_PLUS: { enCoin: false, dureeMs: 5000 },
   RH_PLUS: { enCoin: false, dureeMs: 5000 },
   PALIER_CONSULTANTS: { enCoin: false, dureeMs: 6000 },

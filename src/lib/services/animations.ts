@@ -22,7 +22,8 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { fonctionActive, refusFonctionEteinte } from "@/lib/interrupteurs";
 import { EVENEMENTS_ANIMATION, valeursAutorisees, type EvenementAnimation } from "@/lib/referentiels";
-import { palierNouveau, verifierMediaAnimation, type AnimationsActives } from "@/lib/animations";
+import { palierNouveau, verifierMediaAnimation, type AnimationsActives, type SonsActifs } from "@/lib/animations";
+import { verifierSonAnimation } from "@/lib/sons";
 import { ACTIF } from "@/lib/archivage";
 import { cleJour } from "@/lib/periodes";
 import { premiersPaliers } from "@/lib/variable";
@@ -214,4 +215,147 @@ export async function palierAtteintAuDPlus(missionId: string, maintenant: Date =
     premiersPaliers({ missions: enJours(missions.filter((m) => m.id !== mission.id)), pas: PAS_PALIER_ANIMATION, aujourdhui }),
     cleJour(mission.demarrageReelLe),
   );
+}
+
+// -----------------------------------------------------------------------------
+//  Lot K : le son de chaque événement (MP3, cinq secondes au plus)
+// -----------------------------------------------------------------------------
+
+/** Le son actif de chaque événement, SANS son contenu, pour le gabarit. */
+export async function lireSonsActifs(): Promise<SonsActifs> {
+  if (!fonctionActive("ANIMATIONS")) return {};
+  const actifs = await db.sonAnimation.findMany({
+    where: { retireLe: null },
+    orderBy: { creeLe: "desc" },
+    select: { id: true, evenement: true },
+  });
+  const parEvenement: SonsActifs = {};
+  for (const son of actifs) {
+    const evenement = son.evenement as EvenementAnimation;
+    if (!parEvenement[evenement]) parEvenement[evenement] = { id: son.id };
+  }
+  return parEvenement;
+}
+
+export type LigneSon = {
+  id: string;
+  evenement: string;
+  titre: string | null;
+  nomFichier: string;
+  tailleOctets: number;
+  dureeMs: number;
+  retireLe: Date | null;
+  creeLe: Date;
+  deposePar: { prenom: string; nom: string } | null;
+};
+
+/** L'écran d'administration : le son de chaque événement, et les précédents. */
+export async function listerSons(contexte: Contexte): Promise<ResultatService<LigneSon[]>> {
+  const eteinte = refusFonctionEteinte("ANIMATIONS");
+  if (eteinte) return eteinte;
+  if (!aLaPermission(contexte, "GERER_ANIMATIONS")) return echecIntrouvable("Cette page n'existe pas.");
+  return reussite(
+    await db.sonAnimation.findMany({
+      orderBy: { creeLe: "desc" },
+      take: 60,
+      select: {
+        id: true,
+        evenement: true,
+        titre: true,
+        nomFichier: true,
+        tailleOctets: true,
+        dureeMs: true,
+        retireLe: true,
+        creeLe: true,
+        deposePar: { select: { prenom: true, nom: true } },
+      },
+    }),
+  );
+}
+
+const schemaDepotSon = z.object({
+  evenement: z.enum(valeursAutorisees(EVENEMENTS_ANIMATION), { message: "Choisissez l'événement." }),
+});
+
+/**
+ * Dépose le son d'un événement. Comme une animation : un seul par événement,
+ * vérifié DANS la transaction ; on supprime l'ancien d'abord.
+ */
+export async function deposerSon(
+  entree: unknown,
+  fichier: { nom: string; tailleOctets: number; contenu: ArrayBuffer | Uint8Array },
+  contexte: Contexte,
+): Promise<ResultatService<{ id: string }>> {
+  const eteinte = refusFonctionEteinte("ANIMATIONS");
+  if (eteinte) return eteinte;
+  const analyse = schemaDepotSon.safeParse(entree);
+  if (!analyse.success) return echecValidation(analyse.error);
+  const refus = exigerPermission(contexte, "GERER_ANIMATIONS");
+  if (refus) return refus;
+
+  const contenu = fichier.contenu instanceof Uint8Array ? fichier.contenu : new Uint8Array(fichier.contenu);
+  const verifie = verifierSonAnimation({ nom: fichier.nom, tailleOctets: fichier.tailleOctets, contenu });
+  if (!verifie.ok) return echec(verifie.message, { fichier: [verifie.message] });
+  const { son } = verifie;
+  const { evenement } = analyse.data;
+  const libelleEvenement = EVENEMENTS_ANIMATION.find((e) => e.valeur === evenement)?.libelle ?? evenement;
+  const dejaUn = `« ${libelleEvenement} » a déjà un son : supprimez-le d'abord, un événement n'en a qu'un.`;
+
+  const cree = await db.$transaction(async (transaction) => {
+    if (await transaction.sonAnimation.count({ where: { evenement, retireLe: null } })) return null;
+    const ligne = await transaction.sonAnimation.create({
+      data: {
+        evenement,
+        nomFichier: son.nom,
+        typeMime: son.typeMime,
+        tailleOctets: son.tailleOctets,
+        dureeMs: son.dureeMs,
+        contenu: Buffer.from(son.contenu),
+        deposeParId: contexte.utilisateurId,
+      },
+      select: { id: true, evenement: true, nomFichier: true, tailleOctets: true, dureeMs: true },
+    });
+    await journaliserCreation(transaction, "SON_ANIMATION", ligne.id, contexte);
+    await journaliserModification(transaction, "SON_ANIMATION", ligne.id, {}, ligne, contexte);
+    return ligne;
+  });
+  if (!cree) return echecEtat(dejaUn, { evenement: [dejaUn] });
+  return reussite({ id: cree.id });
+}
+
+/** Retire le son d'un événement : rien ne s'efface, il ne joue plus. */
+export async function retirerSon(
+  id: string,
+  contexte: Contexte,
+  maintenant: Date = new Date(),
+): Promise<ResultatService<{ id: string }>> {
+  const eteinte = refusFonctionEteinte("ANIMATIONS");
+  if (eteinte) return eteinte;
+  const refus = exigerPermission(contexte, "GERER_ANIMATIONS");
+  if (refus) return refus;
+  const son = await db.sonAnimation.findUnique({
+    where: { id },
+    select: { id: true, evenement: true, nomFichier: true, tailleOctets: true, dureeMs: true, retireLe: true },
+  });
+  if (!son) return echecIntrouvable("Ce son n'existe plus.");
+  if (son.retireLe) return reussite({ id });
+  await db.$transaction(async (transaction) => {
+    await transaction.sonAnimation.update({ where: { id }, data: { retireLe: maintenant } });
+    await journaliserModification(transaction, "SON_ANIMATION", id, son, { ...son, retireLe: maintenant }, contexte);
+  });
+  return reussite({ id });
+}
+
+/** Le son lui-même : actif pour toute personne connectée, retiré pour qui gère seulement. */
+export async function lireMediaSon(
+  id: string,
+  contexte: Contexte,
+): Promise<ResultatService<{ typeMime: string; contenu: Uint8Array }>> {
+  const eteinte = refusFonctionEteinte("ANIMATIONS");
+  if (eteinte) return eteinte;
+  if (!contexte.utilisateurId) return echecIntrouvable("Ce son n'existe plus.");
+  const son = await db.sonAnimation.findUnique({ where: { id }, select: { typeMime: true, contenu: true, retireLe: true } });
+  if (!son) return echecIntrouvable("Ce son n'existe plus.");
+  if (son.retireLe && !aLaPermission(contexte, "GERER_ANIMATIONS")) return echecIntrouvable("Ce son n'existe plus.");
+  return reussite({ typeMime: son.typeMime, contenu: new Uint8Array(son.contenu) });
 }

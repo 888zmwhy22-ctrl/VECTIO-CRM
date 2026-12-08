@@ -17,9 +17,11 @@ import { Carte, EnTeteCarte, EtatVide } from "@/components/ui/primitives";
 import { Badge } from "@/components/ui/badge";
 import { MediaAnimation } from "@/components/layout/media-animation";
 import { contexteLecture } from "@/lib/utilisateur-courant";
-import { listerAnimations } from "@/lib/services/animations";
+import { listerAnimations, listerSons } from "@/lib/services/animations";
 import { EVENEMENTS_ANIMATION, libelle } from "@/lib/referentiels";
-import { adresseAnimation, formaterPoids } from "@/lib/animations";
+import { adresseAnimation, adresseSon, formaterPoids } from "@/lib/animations";
+import { formaterDuree } from "@/lib/sons";
+import { BoutonSupprimerSon, NouveauSon } from "@/app/administration/animations/depot-son";
 import { formaterDate, nomComplet } from "@/lib/utils";
 import { BoutonSupprimer, NouvelleAnimation } from "@/app/administration/animations/depot-animation";
 
@@ -29,8 +31,12 @@ export const metadata: Metadata = { title: "Animations" };
 export const dynamic = "force-dynamic";
 
 export default async function PageAnimations() {
-  const resultat = await listerAnimations(await contexteLecture());
-  if (!resultat.succes) notFound();
+  const contexte = await contexteLecture();
+  const [resultat, resultatSons] = await Promise.all([listerAnimations(contexte), listerSons(contexte)]);
+  if (!resultat.succes || !resultatSons.succes) notFound();
+  // Lot K : un son par événement, coupé par défaut pour chacun (Mon profil).
+  const sonsActifs = resultatSons.donnees.filter((son) => !son.retireLe);
+  const evenementsSansSon = EVENEMENTS_ANIMATION.filter((e) => !sonsActifs.some((son) => son.evenement === e.valeur));
   const animations = resultat.donnees;
   const retirees = animations.filter((animation) => animation.retireLe);
   // Lot I : les cartes ne sont plus fixes — une par animation ACTIVE, et
@@ -83,6 +89,38 @@ export default async function PageAnimations() {
             ))}
           </div>
         )}
+
+        <Carte data-sons-animations>
+          <EnTeteCarte
+            titre="Sons"
+            sousTitre="Un MP3 court (5 secondes au plus) par événement, joué avec la célébration. Le son est coupé par défaut pour chacun (open space) : chacun l'allume ou le coupe dans « Mon profil »."
+          />
+          <div className="space-y-4 border-t border-bordure p-5">
+            {sonsActifs.length > 0 ? (
+              <ul className="divide-y divide-bordure rounded-lg border border-bordure">
+                {sonsActifs.map((son) => {
+                  const nomEvenement = libelle(EVENEMENTS_ANIMATION, son.evenement);
+                  return (
+                    <li key={son.id} className="flex flex-wrap items-center gap-3 px-4 py-3 text-sm" data-son-evenement={son.evenement}>
+                      <Badge ton="succes" petit>
+                        {nomEvenement}
+                      </Badge>
+                      <audio controls preload="none" src={adresseSon(son.id)} className="h-9" />
+                      <span className="text-xs text-texte-doux">
+                        {son.nomFichier} · {formaterDuree(son.dureeMs)} · {formaterPoids(son.tailleOctets)} · déposé le {formaterDate(son.creeLe)}
+                        {son.deposePar ? ` par ${nomComplet(son.deposePar.prenom, son.deposePar.nom)}` : ""}
+                      </span>
+                      <BoutonSupprimerSon id={son.id} libelle={nomEvenement} />
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p className="text-sm text-texte-doux">Aucun son : les célébrations restent silencieuses.</p>
+            )}
+            <NouveauSon evenements={evenementsSansSon.map((e) => ({ valeur: e.valeur, libelle: e.libelle }))} />
+          </div>
+        </Carte>
 
         {retirees.length > 0 ? (
           <Carte>

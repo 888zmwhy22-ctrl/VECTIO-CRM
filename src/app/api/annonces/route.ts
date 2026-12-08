@@ -34,6 +34,7 @@
 import { ecouterLesAnnonces } from "@/lib/annonces";
 import { versAnnonce } from "@/lib/annonce-ouverture";
 import { lireOuverture, ouverturesDepuis, type Ouverture } from "@/lib/services/ouvertures";
+import { lireAnnonceRPlus } from "@/lib/services/annonces-rplus";
 import { contexteLecture, utilisateurCourant } from "@/lib/utilisateur-courant";
 
 /** Jamais de cache : un flux mis en cache ne diffuse plus rien. */
@@ -101,7 +102,23 @@ export async function GET(requete: Request): Promise<Response> {
         }
       }
 
-      const arreter = ecouterLesAnnonces(({ ouvertureId }) => {
+      const arreter = ecouterLesAnnonces((annonce) => {
+        // Lot K : un R+ voyage par le même flux. PAS D'`id:` SUR SA LIGNE, et
+        // c'est voulu : le navigateur renverrait cet identifiant dans
+        // `Last-Event-ID`, et le rattrapage des ouvertures ne retrouverait
+        // plus son repère. Un R+ manqué pendant une coupure ne se rejoue pas :
+        // c'est une fête, pas une information à conserver.
+        if ("positionnementId" in annonce) {
+          void lireAnnonceRPlus(annonce.positionnementId, contexte)
+            .then((resultat) => {
+              if (resultat.succes) ecrire(`event: rplus\ndata: ${JSON.stringify(resultat.donnees)}\n\n`);
+            })
+            .catch(() => {
+              // Une annonce perdue vaut mieux qu'un flux qui tombe.
+            });
+          return;
+        }
+        const { ouvertureId } = annonce;
         // LE BUS NE PORTE QU'UN IDENTIFIANT : on relit la base, pour que ce
         // qui s'affiche vienne d'elle et non d'un objet fabriqué en mémoire.
         void lireOuverture(ouvertureId, contexte)

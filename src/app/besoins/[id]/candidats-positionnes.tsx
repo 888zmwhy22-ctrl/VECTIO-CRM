@@ -18,6 +18,7 @@
  */
 
 import { celebrer } from "@/lib/animations";
+import { annoncerRPlusLocalement } from "@/lib/annonce-rplus";
 import { useFonctionActive } from "@/components/fonctions/fonctions-actives";
 import Link from "next/link";
 import { useEffect, useState, useTransition } from "react";
@@ -515,10 +516,9 @@ function LignePositionnement({
       setManques([]);
       setEtapeVisee("");
       setSaisie(null);
-      // Lot G : l'animation du R+, à l'auteur seulement (rien si aucune n'est réglée).
-      if (etape === "R_PLUS") {
-        celebrer({ evenement: "R_PLUS", titre: "R+ !", detail: nomComplet(positionnement.candidat.prenom, positionnement.candidat.nom) });
-      }
+      // Lot K : le R+ a sa célébration, montrée à l'auteur tout de suite et
+      // diffusée à toute l'équipe par le flux.
+      if (etape === "R_PLUS") annoncerRPlusLocalement(resultat.annonceRPlus);
       // Lot I : un CV envoyé qui passe en RT (pas un retour au RT après un R+).
       if (etape === "RT" && positionnement.etape === "SHOOTE") {
         celebrer({ evenement: "RT", titre: "RT !", detail: nomComplet(positionnement.candidat.prenom, positionnement.candidat.nom) });

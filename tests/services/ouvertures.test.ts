@@ -104,7 +104,7 @@ describe("la diffusion de l'annonce", () => {
     );
 
     expect(recues).toHaveLength(1);
-    const ouverture = attendreReussite(await lireOuverture(recues[0].ouvertureId, contexteDe(null)));
+    const ouverture = attendreReussite(await lireOuverture((recues[0] as { ouvertureId: string }).ouvertureId, contexteDe(null)));
     expect(ouverture.compteNom).toBe(scene.compte.nom);
     // Le PRÉNOM seul : « Louis a ouvert le compte » se lit comme une nouvelle
     // qu'un collègue annonce.
@@ -185,7 +185,9 @@ describe("la diffusion de l'annonce", () => {
     const arreterCasse = ecouterLesAnnonces(() => {
       throw new Error("connexion déjà fermée");
     });
-    const arreterSain = ecouterLesAnnonces(({ ouvertureId }) => recues.push(ouvertureId));
+    const arreterSain = ecouterLesAnnonces((annonce) => {
+      if ("ouvertureId" in annonce) recues.push(annonce.ouvertureId);
+    });
 
     diffuserAnnonce({ ouvertureId: "abc" });
 
