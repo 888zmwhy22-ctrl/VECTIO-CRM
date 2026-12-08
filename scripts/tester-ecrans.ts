@@ -49,6 +49,8 @@ import {
   ONGLETS_TABLEAU_DE_BORD,
   REDIRECTIONS,
   satisfait,
+  TUILES_ADMINISTRATION,
+  tuilesVisibles,
   type EntreeMenu,
 } from "../src/lib/plan-du-site";
 
@@ -3662,6 +3664,68 @@ async function lesActionsPrincipales(utilisateurs: Personne[]) {
   );
 }
 
+/**
+ * 46. L'administration regroupée (08/12/2026)
+ *  - pour chaque habilitation livrée, CHACUNE des 28 pages d'administration
+ *    qui lui était ouverte s'ouvre toujours (200), Synchronisations et À
+ *    rapprocher comprises, par leur adresse, même connexions éteintes ;
+ *  - chaque tuile visible est sur la page (section, réglages avancés ou lien
+ *    secondaire), « Réglages avancés » est replié, « Import » est déplié ;
+ *  - un Business Manager lit « Rien à administrer », sans bloc « À faire ».
+ */
+async function lAdministrationRegroupee(utilisateurs: Personne[]) {
+  titre("46. Administration regroupée : les 28 pages s'ouvrent toujours pour qui y avait droit");
+  const parCode = new Map<string, Personne>();
+  for (const personne of utilisateurs) {
+    if (personne.habilitation && !parCode.has(personne.habilitation)) parCode.set(personne.habilitation, personne);
+  }
+  // Les connexions comptées ALLUMÉES : leur page existe, seule sa tuile attend Qonto ou Payfit.
+  const avecConnexions = new Set([...fonctionsActives(), "CONNEXION_QONTO", "CONNEXION_PAYFIT"]);
+  verifier("les 28 tuiles sont toutes décrites", TUILES_ADMINISTRATION.length === 28, `${TUILES_ADMINISTRATION.length} tuile(s).`);
+  for (const code of ["COSMIC_FOUNDER", "FOUNDER", "MANAGER"]) {
+    const personne = parCode.get(code);
+    if (!personne) {
+      verifier(`un utilisateur ${code} existe dans le jeu de démonstration`, false);
+      continue;
+    }
+    const fiche = await db.utilisateur.findUnique({
+      where: { id: personne.id },
+      select: { habilitation: { select: { permissions: { select: { permission: true } } } } },
+    });
+    const permissions = new Set((fiche?.habilitation?.permissions ?? []).map((ligne) => ligne.permission).filter(estPermission));
+    const situation = { permissions, participeAUnChallengePublic: false, fonctionsActives: avecConnexions };
+    const ouvertes = administrationVisible(situation)
+      ? TUILES_ADMINISTRATION.filter((tuile) => satisfait(tuile.condition, situation))
+      : [];
+    const enPanne: string[] = [];
+    for (const tuile of ouvertes) {
+      const page = await ouvrir(tuile.href, personne);
+      if (page.statut !== 200) enPanne.push(`${tuile.href} → ${page.statut}`);
+    }
+    verifier(
+      `${code} : chacune de ses ${ouvertes.length} pages d'administration s'ouvre`,
+      enPanne.length === 0 && (code === "MANAGER" || ouvertes.length > 0),
+      enPanne.join(" ; "),
+    );
+
+    const accueil = await ouvrir("/administration", personne);
+    const visibles = tuilesVisibles({ ...situation, fonctionsActives: fonctionsActives() });
+    const absentes = visibles.filter((tuile) => !accueil.html.includes(`data-tuile="${tuile.cle}"`)).map((tuile) => tuile.cle);
+    verifier(`${code} : chaque tuile visible est sur la page Administration`, absentes.length === 0, absentes.join(", "));
+    if (code === "MANAGER") {
+      verifier("un Business Manager lit « Rien à administrer », sans « À faire »", accueil.texte.includes("Rien à administrer") && !accueil.html.includes("data-a-faire"));
+    }
+    if (code === "COSMIC_FOUNDER") {
+      const avances = /<details[^>]*data-reglages-avances[^>]*>/.exec(accueil.html)?.[0] ?? "";
+      const avant = accueil.html.split("data-reglages-avances")[0];
+      verifier(
+        "« Réglages avancés » est replié, « Import » est déplié",
+        avances !== "" && !/\sopen(=|\s|>)/.test(avances) && avant.includes('data-tuile="import"'),
+      );
+    }
+  }
+}
+
 async function main() {
   // Le harnais crée des fiches et en archive : jamais sur la base réelle.
   await exigerBaseJetable("npm run test:ecrans");
@@ -3801,6 +3865,7 @@ async function main() {
     await lesJoursDuVariable(utilisateurs);
     await lEspaceFinanceLisible(utilisateurs);
     await lesActionsPrincipales(utilisateurs);
+    await lAdministrationRegroupee(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {

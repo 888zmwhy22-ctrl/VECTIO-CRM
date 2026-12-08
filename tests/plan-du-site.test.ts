@@ -217,8 +217,6 @@ const MENUS_ATTENDUS: Record<string, { menu: string[]; tuiles: string[] }> = {
       "habilitations",
       "organigramme",
       "voir-comme",
-      "synchronisations",
-      "rapprochement",
       "acces",
       "import",
       "rgpd",
@@ -243,7 +241,7 @@ const MENUS_ATTENDUS: Record<string, { menu: string[]; tuiles: string[] }> = {
   },
   FOUNDER: {
     menu: [...SOCLE_DU_MENU, "administration"],
-    tuiles: ["synchronisations", "rapprochement", "acces", "import", "parametres-financiers", "ia", "api"],
+    tuiles: ["acces", "import", "parametres-financiers", "api"],
   },
   // Business Manager (code MANAGER) — les trois habilitations du 07/12/2026.
   MANAGER: { menu: SOCLE_DU_MENU, tuiles: [] },
@@ -485,6 +483,9 @@ const PAGES_FINANCIERES = [
   "/pilotage/explorateur",
 ];
 
+/** 08/12/2026 : proposées seulement avec Qonto ou Payfit allumé. */
+const PAGES_DES_CONNEXIONS_FINANCIERES = ["/pilotage/synchronisations", "/pilotage/rapprochement"];
+
 describe("plan du site — aucune habilitation ne perd une page", () => {
   for (const habilitation of HABILITATIONS_INITIALES) {
     it(`${habilitation.code} garde l'accès à chaque page qu'il avait`, () => {
@@ -502,8 +503,26 @@ describe("plan du site — aucune habilitation ne perd une page", () => {
         .filter((cible) => !destinations.some((destination) => couvre(destination, cible)))
         // LOT 15, DÉCISION DE LOUIS : la finance est retirée à qui n'a pas
         // `VOIR_FINANCE`. La seule perte voulue, et elle est nommée.
-        .filter((cible) => apres.has("VOIR_FINANCE") || !PAGES_FINANCIERES.includes(cible));
+        .filter((cible) => apres.has("VOIR_FINANCE") || !PAGES_FINANCIERES.includes(cible))
+        // 08/12/2026, DÉCISION DE LOUIS : Synchronisations et À rapprocher ne
+        // se proposent qu'avec Qonto ou Payfit allumé (situation sans aucune
+        // fonction ici). Elles reviennent avec la connexion — vérifié plus bas.
+        .filter((cible) => !PAGES_DES_CONNEXIONS_FINANCIERES.includes(cible))
+        // 08/12/2026 : « Appels à l'IA » ne se propose plus qu'à qui gère les
+        // utilisateurs — la condition de son service. Les autres n'y lisaient
+        // déjà que « introuvable » : une promesse retirée, pas une page perdue.
+        .filter((cible) => apres.has("GERER_UTILISATEURS") || cible !== "/administration/ia");
       expect(perdues).toEqual([]);
+      const connecte = destinationsVisibles({
+        permissions: apres,
+        participeAUnChallengePublic: false,
+        fonctionsActives: new Set(["CONNEXION_QONTO"]),
+      }).map((destination) => destination.href);
+      for (const cible of PAGES_DES_CONNEXIONS_FINANCIERES) {
+        if (ANCIEN_MENU.some((entree) => entree.href === cible && entree.visible(avant)) && apres.has("VOIR_FINANCE")) {
+          expect(connecte, cible).toContain(cible);
+        }
+      }
     });
   }
 
