@@ -216,19 +216,26 @@ export function coutJournalierDe(
 
 /**
  * LE SALAIRE TEL QU'IL ÉTAIT UN MOIS DONNÉ (décision de Louis du 02/12/2026 :
- * un mois validé ne bouge jamais). `historique` est la suite des valeurs
- * posées, avec leur date — le journal des modifications. On prend la dernière
- * posée au plus tard le `jusquAu` ; sans aucune avant, la PREMIÈRE connue (le
- * salaire n'était pas saisi, il l'a été depuis) ; sans historique, l'actuel.
- * Une augmentation saisie en décembre ne refait donc pas le coût de septembre.
+ * un mois validé ne bouge jamais). `historique` est la suite des changements,
+ * avec leur date — le journal des modifications : la valeur POSÉE
+ * (`centimes`) et celle qu'elle a REMPLACÉE (`avant`). On prend la dernière
+ * posée au plus tard le `jusquAu`. Sans aucune avant, c'est la valeur que le
+ * PREMIER changement a remplacée — le salaire en vigueur ce mois-là
+ * (correction de Louis du 08/12/2026 : avant, on prenait la valeur posée, et
+ * un mois antérieur à une augmentation se calculait au nouveau salaire). Si
+ * ce premier changement remplaçait un salaire VIDE (il n'était pas saisi), on
+ * garde la première valeur connue : un coût inconnu ne s'invente pas, mais un
+ * salaire saisi tard ne doit pas effacer la marge des mois d'avant. Sans
+ * historique, l'actuel.
  */
 export function salaireAuMois(
-  historique: readonly { le: Date; centimes: number | null }[],
+  historique: readonly { le: Date; centimes: number | null; avant?: number | null }[],
   actuel: number | null,
   jusquAu: Date,
 ): number | null {
   if (historique.length === 0) return actuel;
   const tries = [...historique].sort((a, b) => a.le.getTime() - b.le.getTime());
   const avant = tries.filter((entree) => entree.le <= jusquAu);
-  return (avant.length > 0 ? avant[avant.length - 1] : tries[0]).centimes;
+  if (avant.length > 0) return avant[avant.length - 1].centimes;
+  return tries[0].avant ?? tries[0].centimes;
 }

@@ -84,18 +84,22 @@ export async function lireTableDesCouts(
     options.avecHistorique && ids.length > 0
       ? db.journalModification.findMany({
           where: { objet: "CANDIDAT", objetId: { in: ids }, champ: "salaireAnnuelCentimes" },
-          select: { objetId: true, nouvelleValeur: true, creeLe: true },
+          select: { objetId: true, ancienneValeur: true, nouvelleValeur: true, creeLe: true },
         })
       : [],
   ]);
 
   const parId = new Map(personnes.map((personne) => [personne.id, personne]));
-  const salaires = new Map<string, { le: Date; centimes: number | null }[]>();
+  // Une valeur du journal est un TEXTE : seul un entier de centimes compte.
+  const centimes = (texte: string | null): number | null => {
+    const valeur = texte === null ? null : Number(texte);
+    return valeur !== null && Number.isInteger(valeur) ? valeur : null;
+  };
+  const salaires = new Map<string, { le: Date; centimes: number | null; avant: number | null }[]>();
   for (const ligne of historique) {
-    const valeur = ligne.nouvelleValeur === null ? null : Number(ligne.nouvelleValeur);
     salaires.set(ligne.objetId, [
       ...(salaires.get(ligne.objetId) ?? []),
-      { le: ligne.creeLe, centimes: valeur !== null && Number.isInteger(valeur) ? valeur : null },
+      { le: ligne.creeLe, centimes: centimes(ligne.nouvelleValeur), avant: centimes(ligne.ancienneValeur) },
     ]);
   }
 

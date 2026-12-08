@@ -225,11 +225,10 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
   démo, presque toutes les missions ont un coût saisi, donc le calcul ne se
   voit qu'aux fiches consultant ; le test `tests/services/couts-consultants.test.ts`
   couvre le reste (deux versions de paramètres, deux augmentations).
-- **À relire** : AVANT la première augmentation inscrite au journal, le calcul
-  mensuel prend le salaire que cette augmentation a ÉCRIT, pas celui qu'elle
-  a remplacé (`salaireAuMois`). C'était déjà le cas ; je ne l'ai pas changé
-  (consigne : aucun chiffre ne bouge). Le corriger rendrait le coût d'un mois
-  ancien plus juste, mais changerait la marge réelle de ces mois-là.
+- **Tranché par Louis le 08/12** : un mois antérieur à une augmentation se
+  calcule au salaire EN VIGUEUR ce mois-là (règle 18). Ni la base de démo ni
+  la base réelle n'ont encore d'augmentation au journal : rien n'a bougé à
+  l'écran. Les mois de variable validés ne bougent pas (règle 39).
 - Rien à allumer en production.
 
 **Point 8 — Circuit cible de facturation** (noté, PAS codé)
@@ -243,6 +242,8 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
   `SOCIETE-AAAA-NNNN` (celle de la fin de mois rapide, mise de côté) ;
   ÉCRIRE chez Qonto, ce que la règle 26 interdit aujourd'hui (« on ne fait
   que lire ») — c'est la décision à prendre d'abord.
+- **Tranché par Louis le 08/12** : on n'écrit PAS chez Qonto pour l'instant,
+  la règle 26 reste. On en reparlera quand il branchera Qonto.
 - Rien n'a été codé, rien n'est allumé.
 
 ---
