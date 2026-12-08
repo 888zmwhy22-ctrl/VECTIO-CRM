@@ -31,7 +31,7 @@ import { fonctionActive } from "@/lib/interrupteurs";
 import { ficheVisible } from "@/lib/perimetre";
 import { nomComplet } from "@/lib/utils";
 import { echecIntrouvable, reussite, type Contexte, type ResultatService } from "@/lib/services/contexte";
-import { compterRPlusDeLaSociete } from "@/lib/services/indicateurs";
+import { compterOuverturesAuRPlusDeLaSociete, compterRPlusDeLaSociete } from "@/lib/services/indicateurs";
 import { recoitLOuverture } from "@/lib/services/ouvertures";
 import { perimetreDe } from "@/lib/services/perimetre";
 import { lireParametresPilotage } from "@/lib/services/reglages-pilotage";
@@ -63,6 +63,7 @@ export async function lireAnnonceRPlus(positionnementId: string, contexte: Conte
         etapeLe: true,
         rPlusLe: true,
         tjmVendu: true,
+        demarragePrevuLe: true,
         archiveLe: true,
         supprimeLe: true,
         etapePar: { select: { prenom: true, nom: true } },
@@ -73,7 +74,7 @@ export async function lireAnnonceRPlus(positionnementId: string, contexte: Conte
             entite: true,
             compteId: true,
             proprietaire: { select: { prenom: true, nom: true } },
-            compte: { select: { nom: true } },
+            compte: { select: { nom: true, entite: true, dejaClientAvantCrm: true } },
           },
         },
       },
@@ -96,7 +97,56 @@ export async function lireAnnonceRPlus(positionnementId: string, contexte: Conte
     client: besoin.compte.nom,
     tjm: chiffresDeMissionVisibles(contexte, perimetre, besoin) ? ligne.tjmVendu : null,
     rPlusDuMois: await compterRPlusDeLaSociete(besoin.entite, bornesDuMoisDe(instant)),
+    ouverture: await ouvertureAuRPlus(ligne.id, besoin.compteId, besoin.compte, ligne.demarragePrevuLe, instant),
   });
+}
+
+/**
+ * CE R+ OUVRE-T-IL LE COMPTE ? (décision de Louis du 08/12/2026) — oui si le
+ * client n'avait encore eu AUCUNE mission avant celle de ce R+ (une mission
+ * naît au R+, règle 18 : une mission plus ancienne, même annulée, est un R+
+ * plus ancien), s'il n'était pas client avant le CRM, et s'il n'a pas déjà
+ * d'ouverture consignée. Jugé sur l'ORDRE de création des missions, pas sur
+ * l'heure de lecture : la même annonce relue après un second R+ dit encore
+ * « ouverture », et le second R+ ne le dit pas.
+ *
+ * La célébration seule bouge : l'ouverture CONSIGNÉE (attribution, sortie des
+ * listes, prime du variable) reste au D+ (`faireDuCompteUnClient`, règles 29
+ * et 39).
+ */
+async function ouvertureAuRPlus(
+  positionnementId: string,
+  compteId: string,
+  compte: { entite: string; dejaClientAvantCrm: boolean },
+  demarragePrevuLe: Date | null,
+  instant: Date,
+): Promise<AnnonceRPlus["ouverture"]> {
+  if (compte.dejaClientAvantCrm) return null;
+  const mission = await db.mission.findUnique({ where: { positionnementId }, select: { id: true, creeLe: true } });
+  if (!mission) return null;
+  const [anterieures, ouvertureConsignee] = await Promise.all([
+    db.mission.count({
+      where: {
+        compteId,
+        id: { not: mission.id },
+        OR: [{ creeLe: { lt: mission.creeLe } }, { creeLe: mission.creeLe, id: { lt: mission.id } }],
+      },
+    }),
+    db.ouvertureDeCompte.count({ where: { compteId, ouvertLe: { lt: mission.creeLe } } }),
+  ]);
+  if (anterieures > 0 || ouvertureConsignee > 0) return null;
+  return {
+    compteId,
+    demarreLe: demarragePrevuLe ? demarragePrevuLe.toISOString() : null,
+    comptesOuvertsAnnee: await compterOuverturesAuRPlusDeLaSociete(compte.entite, bornesDeLAnneeDe(instant)),
+  };
+}
+
+/** L'année civile (heure de Paris) qui contient cet instant. */
+function bornesDeLAnneeDe(instant: Date): { gte: Date; lte: Date } {
+  const debut = new Date(instant.getFullYear(), 0, 1);
+  const suivante = new Date(instant.getFullYear() + 1, 0, 1);
+  return { gte: debut, lte: new Date(suivante.getTime() - 1) };
 }
 
 /**

@@ -14,6 +14,7 @@
 import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { ecouterLesAnnonces, type AnnonceDiffusee } from "@/lib/annonces";
+import { estUneAnnonceRPlus, ouvertureDuRPlus } from "@/lib/annonce-rplus";
 import * as positionnements from "@/lib/services/positionnements";
 import { lireAnnonceRPlus, rPlusDepuisLe } from "@/lib/services/annonces-rplus";
 import { deposerSon, lireMediaSon, lireSonsActifs, listerSons, retirerSon } from "@/lib/services/animations";
@@ -132,6 +133,80 @@ describe("ce que dit l'annonce, selon qui la reçoit", () => {
   });
 });
 
+/** Un second RT chez le MÊME compte que `scene`, porté par le même BM. */
+async function unAutreRtChezLeMemeCompte(scene: Awaited<ReturnType<typeof unRt>>) {
+  const [besoin, candidat] = await Promise.all([
+    creerBesoinEnBase({ compteId: scene.compte.id, proprietaireId: scene.porteur.id, entite: "mistral", statut: "SHOOTE" }),
+    creerCandidatEnBase({ prenom: "Noé" }),
+  ]);
+  await joindreDocument(candidat.id, "CV");
+  return attendreReussite(await positionnements.positionnerCandidat({ besoinId: besoin.id, candidatId: candidat.id }, scene.contexte));
+}
+
+describe("08/12/2026 : l'ouverture de compte se célèbre au PREMIER R+ d'un client", () => {
+  it("le premier R+ chez un compte jamais ouvert est une ouverture ; le second R+ chez lui, non", async () => {
+    const scene = await unRt();
+    attendreReussite(await enRPlus(scene));
+    const premier = attendreReussite(await lireAnnonceRPlus(scene.rt.id, scene.contexte));
+    expect(premier.ouverture?.compteId).toBe(scene.compte.id);
+    expect(premier.ouverture?.demarreLe).toBe(new Date("2027-01-04T00:00:00").toISOString());
+    expect(premier.ouverture?.comptesOuvertsAnnee).toBeGreaterThanOrEqual(1);
+
+    const second = await unAutreRtChezLeMemeCompte(scene);
+    attendreReussite(
+      await positionnements.changerEtapePositionnement(second.id, { etape: "R_PLUS", tjmVendu: 600, demarragePrevuLe: "2027-02-01" }, scene.contexte),
+    );
+    expect(attendreReussite(await lireAnnonceRPlus(second.id, scene.contexte)).ouverture).toBeNull();
+    // Relue après le second R+ (rattrapage), la première dit toujours « ouverture ».
+    expect(attendreReussite(await lireAnnonceRPlus(scene.rt.id, scene.contexte)).ouverture).not.toBeNull();
+  });
+
+  it("un compte déjà client avant le CRM n'est pas « ouvert » par son R+", async () => {
+    const scene = await unRt();
+    await db.compte.update({ where: { id: scene.compte.id }, data: { dejaClientAvantCrm: true } });
+    attendreReussite(await enRPlus(scene));
+    expect(attendreReussite(await lireAnnonceRPlus(scene.rt.id, scene.contexte)).ouverture).toBeNull();
+  });
+
+  it("un R+ chez un compte qui a déjà une mission, même annulée, n'est pas une ouverture", async () => {
+    const scene = await unRt();
+    const ancien = await unAutreRtChezLeMemeCompte(scene);
+    attendreReussite(
+      await positionnements.changerEtapePositionnement(ancien.id, { etape: "R_PLUS", tjmVendu: 600, demarragePrevuLe: "2027-02-01" }, scene.contexte),
+    );
+    await db.mission.updateMany({ where: { positionnementId: ancien.id }, data: { statut: "ANNULEE_AVANT_DEMARRAGE" } });
+    attendreReussite(await enRPlus(scene));
+    expect(attendreReussite(await lireAnnonceRPlus(scene.rt.id, scene.contexte)).ouverture).toBeNull();
+  });
+
+  it("l'ouverture voyage par le même bus que le R+, une seule fois", async () => {
+    const scene = await unRt();
+    const recues = await annoncesPendant(() => enRPlus(scene));
+    expect(recues).toEqual([{ positionnementId: scene.rt.id }]);
+  });
+
+  it("la carte « Nouveau client » se fabrique depuis l'annonce, et un R+ ordinaire n'en a pas", () => {
+    const base = { id: "rplus:p:1", positionnementId: "p", bm: "Jordan Martin", candidat: null, client: "Nova", tjm: null, rPlusDuMois: 2 };
+    const ouverte = { ...base, ouverture: { compteId: "c", demarreLe: null, comptesOuvertsAnnee: 3 } };
+    expect(estUneAnnonceRPlus(ouverte)).toBe(true);
+    expect(ouvertureDuRPlus(ouverte)).toEqual({
+      id: "rplus:p:1",
+      compteId: "c",
+      compteNom: "Nova",
+      parQui: "Jordan Martin",
+      porteur: "Jordan Martin",
+      consultant: null,
+      demarreLe: null,
+      comptesOuvertsAnnee: 3,
+    });
+    expect(estUneAnnonceRPlus({ ...base, ouverture: null })).toBe(true);
+    expect(ouvertureDuRPlus({ ...base, ouverture: null })).toBeNull();
+    // Une ouverture illisible fait refuser l'annonce entière.
+    expect(estUneAnnonceRPlus({ ...base, ouverture: { compteId: 3 } })).toBe(false);
+    expect(estUneAnnonceRPlus(base)).toBe(false);
+  });
+});
+
 describe("le rattrapage du R+ après une veille (curseur « t: »)", () => {
   const idsDe = (rejoues: { annonce: { positionnementId: string } }[]) => rejoues.map((r) => r.annonce.positionnementId);
 
@@ -202,11 +277,14 @@ describe("le son d'une célébration", () => {
     attendreReussite(await deposerSon({ evenement: "R_PLUS" }, son(), louis));
     attendreEchec(await deposerSon({ evenement: "R_PLUS" }, son(), louis));
     attendreReussite(await deposerSon({ evenement: "OUVERTURE_COMPTE" }, son(), louis));
+    // Le D+ et le palier ne se célèbrent plus : pas de son pour eux.
+    attendreEchec(await deposerSon({ evenement: "D_PLUS" }, son(), louis));
+    attendreEchec(await deposerSon({ evenement: "PALIER_CONSULTANTS" }, son(), louis));
   });
 
   it("se retire sans s'effacer, et un retiré ne s'entend plus que par qui gère", async () => {
     const louis = await fondateur();
-    const { id } = attendreReussite(await deposerSon({ evenement: "D_PLUS" }, son(), louis));
+    const { id } = attendreReussite(await deposerSon({ evenement: "RH_PLUS" }, son(), louis));
     const bm = contexteDUn(await creerUtilisateur("MANAGER"));
     attendreReussite(await lireMediaSon(id, bm));
 

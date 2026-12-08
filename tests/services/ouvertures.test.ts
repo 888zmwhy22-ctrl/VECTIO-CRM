@@ -17,10 +17,7 @@ import * as missions from "@/lib/services/missions";
 import * as positionnements from "@/lib/services/positionnements";
 import {
   lireOuverture,
-  lireOuvertureDeLaMission,
   listerOuvertures,
-  ouverturesDepuis,
-  ouverturesDepuisLe,
   recoitLOuverture,
 } from "@/lib/services/ouvertures";
 import {
@@ -93,7 +90,7 @@ async function annoncesPendant(action: () => Promise<unknown>): Promise<AnnonceD
 }
 
 describe("la diffusion de l'annonce", () => {
-  it("diffuse une annonce au premier D+, et une seule", async () => {
+  it("08/12/2026 : le D+ CONSIGNE l'ouverture mais ne la diffuse plus (elle se célèbre au premier R+)", async () => {
     const scene = await pretPourLeDPlus();
 
     const recues = await annoncesPendant(() =>
@@ -104,26 +101,28 @@ describe("la diffusion de l'annonce", () => {
       ),
     );
 
-    expect(recues).toHaveLength(1);
-    const ouverture = attendreReussite(await lireOuverture((recues[0] as { ouvertureId: string }).ouvertureId, contexteDe(null)));
+    // Rien ne part vers les écrans…
+    expect(recues).toEqual([]);
+    // … mais l'ouverture est consignée, comme avant : attribution, sortie des
+    // listes et prime du variable en dépendent (règles 29 et 39).
+    const consignee = await db.ouvertureDeCompte.findUniqueOrThrow({ where: { compteId: scene.compte.id } });
+    expect(consignee.missionId).toBe(scene.mission.id);
+    const ouverture = attendreReussite(await lireOuverture(consignee.id, contexteDe(null)));
     expect(ouverture.compteNom).toBe(scene.compte.nom);
-    // Le PRÉNOM seul : « Louis a ouvert le compte » se lit comme une nouvelle
-    // qu'un collègue annonce.
+    // Le PRÉNOM seul : « Louis a ouvert le compte ».
     expect(ouverture.parQui).toBe("Louis");
   });
 
-  it("nomme le BM et le consultant, et l'auteur retrouve l'ouverture de sa mission", async () => {
+  it("l'ouverture consignée nomme le BM et le consultant", async () => {
     const scene = await pretPourLeDPlus();
     attendreReussite(
       await missions.demarrerMission(scene.mission.id, { demarrageReelLe: "2026-12-07" }, scene.contexte),
     );
-
-    // Corrections terrain V1 : c'est par là que le panneau du D+ montre
-    // l'annonce à son auteur, sans dépendre du flux en direct.
-    const ouverture = await lireOuvertureDeLaMission(scene.mission.id, scene.contexte);
-    expect(ouverture?.porteur).toBe(`Louis ${scene.porteur.nom}`);
-    expect(ouverture?.consultant).not.toBeNull();
-    expect(ouverture?.demarreLe?.toISOString()).toBe(new Date("2026-12-07T00:00:00").toISOString());
+    const consignee = await db.ouvertureDeCompte.findUniqueOrThrow({ where: { compteId: scene.compte.id } });
+    const ouverture = attendreReussite(await lireOuverture(consignee.id, scene.contexte));
+    expect(ouverture.porteur).toBe(`Louis ${scene.porteur.nom}`);
+    expect(ouverture.consultant).not.toBeNull();
+    expect(ouverture.demarreLe?.toISOString()).toBe(new Date("2026-12-07T00:00:00").toISOString());
   });
 
   it("ne nomme pas le consultant à qui ne voit pas la mission (règle 17, le vivier)", async () => {
@@ -132,23 +131,12 @@ describe("la diffusion de l'annonce", () => {
       await missions.demarrerMission(scene.mission.id, { demarrageReelLe: "2026-12-07" }, scene.contexte),
     );
     const voisin = await creerUtilisateur("MANAGER", { prenom: "Voisin" });
+    const consignee = await db.ouvertureDeCompte.findUniqueOrThrow({ where: { compteId: scene.compte.id } });
 
-    const vue = await lireOuvertureDeLaMission(scene.mission.id, contexteDUn(voisin));
-    // Il reçoit l'annonce — c'est une nouvelle d'équipe —, mais pas le nom de
-    // la personne en mission, qu'il ne pourrait pas ouvrir.
-    expect(vue?.compteNom).toBe(scene.compte.nom);
-    expect(vue?.porteur).not.toBeNull();
-    expect(vue?.consultant).toBeNull();
-  });
-
-  it("annonce aussi le premier D+ d'un compte « déjà client avant le CRM »", async () => {
-    const scene = await pretPourLeDPlus();
-    await db.compte.update({ where: { id: scene.compte.id }, data: { dejaClientAvantCrm: true } });
-
-    const recues = await annoncesPendant(() =>
-      missions.demarrerMission(scene.mission.id, { demarrageReelLe: "2026-12-07" }, scene.contexte),
-    );
-    expect(recues).toHaveLength(1);
+    const vue = attendreReussite(await lireOuverture(consignee.id, contexteDUn(voisin)));
+    expect(vue.compteNom).toBe(scene.compte.nom);
+    expect(vue.porteur).not.toBeNull();
+    expect(vue.consultant).toBeNull();
   });
 
   it("ne diffuse RIEN quand le D+ échoue", async () => {
@@ -195,80 +183,6 @@ describe("la diffusion de l'annonce", () => {
     arreterCasse();
     arreterSain();
     expect(recues).toEqual(["abc"]);
-  });
-});
-
-describe("le rattrapage d'une reconnexion", () => {
-  it("rejoue ce qui est arrivé depuis la dernière annonce reçue", async () => {
-    const premier = await pretPourLeDPlus("Sofia");
-    attendreReussite(
-      await missions.demarrerMission(
-        premier.mission.id,
-        { demarrageReelLe: "2026-12-07" },
-        premier.contexte,
-      ),
-    );
-    const repere = await db.ouvertureDeCompte.findUniqueOrThrow({
-      where: { compteId: premier.compte.id },
-    });
-
-    const second = await pretPourLeDPlus("Marc");
-    attendreReussite(
-      await missions.demarrerMission(
-        second.mission.id,
-        { demarrageReelLe: "2026-12-08" },
-        second.contexte,
-      ),
-    );
-
-    const manquees = await ouverturesDepuis(repere.id, contexteDe(null));
-
-    // Azure coupe un flux silencieux, `EventSource` se reconnecte, et c'est
-    // ceci qui évite de perdre l'ouverture tombée dans l'intervalle.
-    expect(manquees.map((ouverture) => ouverture.compteNom)).toEqual([second.compte.nom]);
-  });
-
-  it("au curseur « t: » (sortie de veille), rejoue ce qui est venu après, pas avant", async () => {
-    const avant = await pretPourLeDPlus("Inès");
-    attendreReussite(
-      await missions.demarrerMission(avant.mission.id, { demarrageReelLe: "2026-12-07" }, avant.contexte),
-    );
-    const curseur = new Date();
-    const apres = await pretPourLeDPlus("Hugo");
-    attendreReussite(
-      await missions.demarrerMission(apres.mission.id, { demarrageReelLe: "2026-12-08" }, apres.contexte),
-    );
-    const noms = (await ouverturesDepuisLe(curseur, contexteDe(null), 500)).map((o) => o.compteNom);
-    expect(noms).toContain(apres.compte.nom);
-    expect(noms).not.toContain(avant.compte.nom);
-  });
-
-  it("ne rejoue RIEN à qui arrive sans repère", async () => {
-    const scene = await pretPourLeDPlus();
-    attendreReussite(
-      await missions.demarrerMission(
-        scene.mission.id,
-        { demarrageReelLe: "2026-12-07" },
-        scene.contexte,
-      ),
-    );
-
-    // Quelqu'un qui ouvre le CRM ce matin n'a pas à recevoir les annonces
-    // d'hier soir en rafale : le direct commence à la connexion.
-    expect(await ouverturesDepuis(null, contexteDe(null))).toEqual([]);
-  });
-
-  it("ne rejoue rien non plus sur un repère inconnu", async () => {
-    const scene = await pretPourLeDPlus();
-    attendreReussite(
-      await missions.demarrerMission(
-        scene.mission.id,
-        { demarrageReelLe: "2026-12-07" },
-        scene.contexte,
-      ),
-    );
-
-    expect(await ouverturesDepuis("identifiant-qui-n-existe-pas", contexteDe(null))).toEqual([]);
   });
 });
 
@@ -361,20 +275,15 @@ describe("l'annonce suit la société du compte (audit du 16/11/2026)", () => {
     expect(recoitLOuverture(deMistral, "consulting", true)).toBe(true);
   });
 
-  it("le direct, le rattrapage et l'historique la suivent tous les trois", async () => {
+  it("la lecture et l'historique la suivent tous les deux", async () => {
     await reglerAnnonceAuGroupe(false);
-    const { repere, chezMistral, chezConsulting } = await deuxOuvertures();
+    const { chezMistral, chezConsulting } = await deuxOuvertures();
 
     // Le direct.
     attendreReussite(await lireOuverture(chezMistral.id, deMistral));
     expect((await lireOuverture(chezConsulting.id, deMistral)).succes).toBe(false);
     attendreReussite(await lireOuverture(chezConsulting.id, deConsulting));
     attendreReussite(await lireOuverture(chezConsulting.id, duGroupe));
-
-    // Le rattrapage d'une reconnexion ne rejoue pas ce que le direct a tu.
-    const manquees = (await ouverturesDepuis(repere.id, deMistral, 1000)).map((ouverture) => ouverture.id);
-    expect(manquees).toContain(chezMistral.id);
-    expect(manquees).not.toContain(chezConsulting.id);
 
     // L'historique non plus.
     const historique = (await listerOuvertures({ parPage: 1000 }, deMistral)).lignes.map((ouverture) => ouverture.id);

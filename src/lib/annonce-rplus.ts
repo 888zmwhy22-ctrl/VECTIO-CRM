@@ -11,6 +11,8 @@
  * =============================================================================
  */
 
+import type { AnnonceOuverture } from "@/lib/annonce-ouverture";
+
 export type AnnonceRPlus = {
   /** `rplus:<positionnement>:<instant de l'étape>` — une annonce déjà montrée ne revient pas. */
   id: string;
@@ -25,6 +27,13 @@ export type AnnonceRPlus = {
   tjm: number | null;
   /** Les R+ du mois de la société, celui-ci compris. */
   rPlusDuMois: number;
+  /**
+   * Décision de Louis du 08/12/2026 : le PREMIER R+ d'un client (aucune
+   * mission avant la sienne, pas « déjà client avant le CRM ») se célèbre
+   * comme une OUVERTURE DE COMPTE, à la place du R+ « salle de marché ».
+   * `null` pour un R+ chez un client déjà ouvert.
+   */
+  ouverture: { compteId: string; demarreLe: string | null; comptesOuvertsAnnee: number } | null;
 };
 
 /** L'événement de fenêtre par lequel une annonce de R+ atteint son composant (flux ou auteur). */
@@ -43,8 +52,35 @@ export function estUneAnnonceRPlus(valeur: unknown): valeur is AnnonceRPlus {
     texteOuVide(candidate.bm) &&
     texteOuVide(candidate.candidat) &&
     (candidate.tjm === null || typeof candidate.tjm === "number") &&
-    typeof candidate.rPlusDuMois === "number"
+    typeof candidate.rPlusDuMois === "number" &&
+    estUneOuvertureAuRPlus(candidate.ouverture)
   );
+}
+
+function estUneOuvertureAuRPlus(valeur: unknown): boolean {
+  if (valeur === null) return true;
+  if (typeof valeur !== "object" || valeur === undefined) return false;
+  const o = valeur as Record<string, unknown>;
+  return typeof o.compteId === "string" && texteOuVide(o.demarreLe) && typeof o.comptesOuvertsAnnee === "number";
+}
+
+/**
+ * Le R+ qui ouvre un compte, mis dans la forme de la carte « Nouveau client »
+ * (`CarteOuverture`) : le compte, qui l'a obtenu, le candidat (s'il est
+ * visible) et son démarrage prévu. `null` pour un R+ ordinaire.
+ */
+export function ouvertureDuRPlus(annonce: AnnonceRPlus): AnnonceOuverture | null {
+  if (!annonce.ouverture) return null;
+  return {
+    id: annonce.id,
+    compteId: annonce.ouverture.compteId,
+    compteNom: annonce.client,
+    parQui: annonce.bm,
+    porteur: annonce.bm,
+    consultant: annonce.candidat,
+    demarreLe: annonce.ouverture.demarreLe,
+    comptesOuvertsAnnee: annonce.ouverture.comptesOuvertsAnnee,
+  };
 }
 
 /** Remet une annonce à l'écran de l'AUTEUR, sans attendre le flux. */

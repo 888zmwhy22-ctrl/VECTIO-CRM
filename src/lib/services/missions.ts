@@ -27,7 +27,6 @@ import { chiffresDeMissionVisibles } from "@/lib/services/visibilite";
 import { signalerActivite } from "@/lib/signaux-activite";
 import { db } from "@/lib/db";
 import { ACTIF, filtreArchives } from "@/lib/archivage";
-import { diffuserAnnonce } from "@/lib/annonces";
 import { filtreBesoinsParPortee, type Portee } from "@/lib/entite";
 import {
   calculerMarge,
@@ -635,11 +634,14 @@ export async function ecrireDPlus(
   return { mission: modifiee, ouvertureAAnnoncer };
 }
 
-/** Diffuse l'ouverture APRÈS le commit (règle 30), et signale l'activité. */
-export function annoncerApresDPlus(ouvertureAAnnoncer: string | null): void {
-  // Le bus ne porte que l'identifiant : c'est la route qui relit la base et
-  // décide de ce qu'elle envoie (voir `src/lib/annonces.ts`).
-  if (ouvertureAAnnoncer) diffuserAnnonce({ ouvertureId: ouvertureAAnnoncer });
+/**
+ * Après le commit du D+ : signale l'activité. L'ouverture de compte n'est
+ * plus DIFFUSÉE ici (décision de Louis du 08/12/2026) : elle se célèbre au
+ * premier R+ du client (`lireAnnonceRPlus`). Le D+ CONSIGNE toujours
+ * l'ouverture (`faireDuCompteUnClient`) : attribution, sortie des listes et
+ * prime du variable n'ont pas bougé.
+ */
+export function annoncerApresDPlus(): void {
   signalerActivite();
 }
 

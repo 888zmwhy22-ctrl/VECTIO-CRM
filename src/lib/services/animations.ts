@@ -21,13 +21,9 @@
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { fonctionActive, refusFonctionEteinte } from "@/lib/interrupteurs";
-import { EVENEMENTS_ANIMATION, valeursAutorisees, type EvenementAnimation } from "@/lib/referentiels";
-import { palierNouveau, verifierMediaAnimation, type AnimationsActives, type SonsActifs } from "@/lib/animations";
+import { EVENEMENTS_ANIMATION, EVENEMENTS_ANIMATION_RETIRES, valeursAutorisees, type EvenementAnimation } from "@/lib/referentiels";
+import { verifierMediaAnimation, type AnimationsActives, type SonsActifs } from "@/lib/animations";
 import { verifierSonAnimation } from "@/lib/sons";
-import { ACTIF } from "@/lib/archivage";
-import { cleJour } from "@/lib/periodes";
-import { premiersPaliers } from "@/lib/variable";
-import { descendanceDe } from "@/lib/services/perimetre";
 import { echec, echecEtat, echecIntrouvable, echecValidation, reussite, type Contexte, type ResultatService } from "@/lib/services/contexte";
 import { aLaPermission, exigerPermission } from "@/lib/services/droits";
 import { journaliserCreation, journaliserModification } from "@/lib/services/journal";
@@ -84,8 +80,15 @@ export async function listerAnimations(contexte: Contexte): Promise<ResultatServ
   return reussite(await db.animation.findMany({ where: { supprimeLe: null }, orderBy: { creeLe: "desc" }, select: SANS_CONTENU, take: 60 }));
 }
 
+/** Le D+ et le palier ne se célèbrent plus (décision du 08/12/2026) : on n'y dépose plus rien. */
+const evenementCelebre = z
+  .enum(valeursAutorisees(EVENEMENTS_ANIMATION), { message: "Choisissez l'événement." })
+  .refine((evenement) => !EVENEMENTS_ANIMATION_RETIRES.includes(evenement), {
+    message: "Cet événement ne se célèbre plus : rien ne montrerait ce fichier.",
+  });
+
 const schemaDepot = z.object({
-  evenement: z.enum(valeursAutorisees(EVENEMENTS_ANIMATION), { message: "Choisissez l'événement." }),
+  evenement: evenementCelebre,
   titre: z.string().trim().min(1, "Donnez un titre à l'animation.").max(80, "80 caractères au plus."),
 });
 
@@ -179,45 +182,6 @@ export async function lireMediaAnimation(
 }
 
 // -----------------------------------------------------------------------------
-//  Lot I : le palier de consultants en mission, célébré au D+ qui l'atteint
-// -----------------------------------------------------------------------------
-
-/** Les paliers célébrés : 5, 10, 15… consultants simultanément en mission. */
-export const PAS_PALIER_ANIMATION = 5;
-
-/**
- * Le palier que CE D+ fait atteindre, pour la première fois, à l'équipe de son
- * porteur (lui et toute sa descendance) — ou `null`. Le même calcul que le
- * variable (`premiersPaliers`, lot B), comparé avec et sans cette mission :
- * un D+ qui ne change rien au record ne célèbre rien. Une lecture, sans
- * contexte : elle ne rend qu'un nombre, après un D+ que le service a déjà
- * autorisé ; elle reste hors du catalogue d'API (règle 22).
- */
-export async function palierAtteintAuDPlus(missionId: string, maintenant: Date = new Date()): Promise<number | null> {
-  if (!fonctionActive("ANIMATIONS")) return null;
-  const mission = await db.mission.findUnique({
-    where: { id: missionId },
-    select: { id: true, porteurAuDPlusId: true, proprietaireId: true, demarrageReelLe: true },
-  });
-  const porteur = mission?.porteurAuDPlusId ?? mission?.proprietaireId;
-  if (!mission?.demarrageReelLe || !porteur) return null;
-  const membres = await descendanceDe(porteur);
-  const missions = await db.mission.findMany({
-    where: { ...ACTIF, proprietaireId: { in: membres }, demarrageReelLe: { not: null }, statut: { not: "ANNULEE_AVANT_DEMARRAGE" } },
-    select: { id: true, candidatId: true, demarrageReelLe: true, finReelleLe: true },
-    orderBy: { id: "asc" },
-  });
-  const enJours = (liste: typeof missions) =>
-    liste.map((m) => ({ candidatId: m.candidatId, debut: cleJour(m.demarrageReelLe!), fin: m.finReelleLe ? cleJour(m.finReelleLe) : null }));
-  const aujourdhui = cleJour(maintenant);
-  return palierNouveau(
-    premiersPaliers({ missions: enJours(missions), pas: PAS_PALIER_ANIMATION, aujourdhui }),
-    premiersPaliers({ missions: enJours(missions.filter((m) => m.id !== mission.id)), pas: PAS_PALIER_ANIMATION, aujourdhui }),
-    cleJour(mission.demarrageReelLe),
-  );
-}
-
-// -----------------------------------------------------------------------------
 //  Lot K : le son de chaque événement (MP3, cinq secondes au plus)
 // -----------------------------------------------------------------------------
 
@@ -274,7 +238,7 @@ export async function listerSons(contexte: Contexte): Promise<ResultatService<Li
 }
 
 const schemaDepotSon = z.object({
-  evenement: z.enum(valeursAutorisees(EVENEMENTS_ANIMATION), { message: "Choisissez l'événement." }),
+  evenement: evenementCelebre,
 });
 
 /**

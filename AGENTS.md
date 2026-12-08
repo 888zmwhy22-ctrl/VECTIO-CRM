@@ -1147,8 +1147,19 @@ décision, pas paraphraser le *quoi* du code.
     premier D+ ; depuis le lot 9b, ce passage fait QUATRE choses de plus,
     toutes dans la transaction du D+ (`faireDuCompteUnClient`, `missions.ts`) :
     le compte est ATTRIBUÉ à qui a fait ce D+, lui et tous ses contacts
-    QUITTENT les listes de prospection, l'ouverture est CONSIGNÉE, et c'est
-    elle qui est annoncée à tous les écrans connectés.
+    QUITTENT les listes de prospection, et l'ouverture est CONSIGNÉE (la
+    prime du variable en dépend, règle 39).
+    **DEPUIS LE 08/12/2026, L'OUVERTURE SE CÉLÈBRE AU PREMIER R+** (décision
+    de Louis) : le D+ ne diffuse plus rien. Un R+ chez un client qui n'a
+    encore eu aucune mission (une mission naît au R+, règle 18), qui n'était
+    pas client avant le CRM et sans ouverture consignée, porte `ouverture`
+    dans son annonce (`lireAnnonceRPlus`, `ouvertureAuRPlus`,
+    `services/annonces-rplus.ts`), jugé sur l'ordre de création des
+    missions ; l'écran montre alors « Nouveau client » à la place du R+
+    « salle de marché ». Son compteur « Comptes ouverts cette année » compte
+    les comptes dont la PREMIÈRE mission est de l'année
+    (`compterOuverturesAuRPlusDeLaSociete`) ; l'indicateur « Ouvertures »
+    des tableaux de bord et la prime restent au D+.
 
     - **L'idempotence vient de la BASE** : `compteId` est unique dans
       `ouvertures_de_compte`. « L'annonce est émise une seule fois par
@@ -1195,14 +1206,15 @@ décision, pas paraphraser le *quoi* du code.
       ne s'attribue un compte lui-même ; seuls les Founders attribuent.
 
 30. **Ce qui se diffuse en direct ne se réveille jamais tout seul** (lot 9b).
-    L'annonce d'ouverture est le SEUL endroit du CRM où quelque chose atteint
+    L'annonce du R+ (dont le premier d'un client se montre en ouverture de
+    compte, règle 29) est le SEUL endroit du CRM où quelque chose atteint
     un écran que personne n'a rafraîchi. Elle tient sans un seul minuteur, et
     c'est ce qui la rend compatible avec les règles 16 et 20.
 
     - **Un flux SSE** (`/api/annonces`), et aucun « ping » périodique. Azure
       coupe un flux resté silencieux ; `EventSource` SE RECONNECTE de
       lui-même, en renvoyant `Last-Event-ID`, et le serveur rejoue alors ce
-      qui est tombé pendant la coupure (`ouverturesDepuis`). Rien ne se
+      qui est tombé pendant la coupure (`rPlusDepuisLe`, règle 69). Rien ne se
       réveille, rien n'est perdu.
     - **UN PREMIER OCTET À LA CONNEXION, obligatoire** : tant que rien n'est
       écrit, la réponse reste en attente et le navigateur ne considère pas le
@@ -1234,11 +1246,11 @@ décision, pas paraphraser le *quoi* du code.
       08/12/2026 elle RESTE JUSQU'AU CLIC ou à Échap (règle 69) — SAUF si une
       saisie est en cours : elle se pose alors en bandeau, en haut, que seul
       un clic ferme. « Réduire les animations » retire les confettis.
-    - **L'AUTEUR LA REÇOIT SANS LE FLUX** : le panneau du D+ reçoit l'annonce
-      dans la réponse de son propre geste (`lireOuvertureDeLaMission`) et la
-      remet à l'écran par un événement de fenêtre
-      (`EVENEMENT_ANNONCE_LOCALE`) ; une annonce n'est jamais montrée deux
-      fois. Le consultant n'y est nommé qu'à qui voit la mission (règle 17).
+    - **L'AUTEUR LA REÇOIT SANS LE FLUX** : l'écran du R+ (fiche besoin,
+      tableau des besoins) reçoit l'annonce dans la réponse de son propre
+      geste et la remet à l'écran (`annoncerRPlusLocalement`) ; une annonce
+      n'est jamais montrée deux fois. Le candidat n'y est nommé qu'à qui voit
+      le besoin (règle 17).
       Chaque diffusion écrit une ligne au journal du serveur avec le nombre
       d'écrans connectés. Si, en ligne, le flux ne traverse pas Easy Auth, le
       repli décidé par Louis est un rattrapage simple (une vérification toutes
@@ -2813,9 +2825,11 @@ décision, pas paraphraser le *quoi* du code.
     `ANIMATIONS`, décision de Louis du 08/12/2026). Administration ›
     Animations (`GERER_ANIMATIONS`, les deux Founders) : une image, un GIF ou
     une courte vidéo MP4 (5 Mo au plus, poids affiché, aperçu avant
-    d'enregistrer) par événement — RT, R+, RH+ (contrat signé), D+, palier
-    de consultants en mission (5, 10, 15…, `palierAtteintAuDPlus`),
-    ouverture de compte (`EVENEMENTS_ANIMATION`). **UNE ANIMATION PAR
+    d'enregistrer) par événement — RT, R+, RH+ (contrat signé), ouverture de
+    compte (`EVENEMENTS_ANIMATION_PROPOSES`). **LE D+ ET LE PALIER NE SE
+    CÉLÈBRENT PLUS** (décision de Louis du 08/12/2026) : leurs valeurs
+    restent (règle 14), mais on n'y dépose plus ni média ni son
+    (`EVENEMENTS_ANIMATION_RETIRES`, refusé par le service). **UNE ANIMATION PAR
     ÉVÉNEMENT, AVEC UN TITRE** (lot I) : « Nouvelle animation » choisit un
     événement LIBRE ; `deposerAnimation` refuse s'il en a déjà une —
     « Supprimer » (confirmé) la retire d'abord. Le média est en base (`animations`), contrôlé
@@ -2826,17 +2840,16 @@ décision, pas paraphraser le *quoi* du code.
     `/animations/[id]` sert le média à qui est connecté (un retiré, à qui
     gère seulement).
     - **À L'AUTEUR SEUL** (`celebrer`, `CelebrationGeste`,
-      `PRESENTATION_CELEBRATION`) : RT et R+ sobres dans le coin ; RH+, D+ et
-      palier au centre sur un voile léger, dans le coin si une
-      saisie est en cours. Un D+ qui ouvre le compte ne montre que l'annonce
-      d'ouverture, qui reçoit le média en plein écran (pas dans le bandeau).
-      Sans média réglé, rien ne s'affiche.
+      `PRESENTATION_CELEBRATION`) : RT sobre dans le coin ; RH+ au centre sur
+      un voile léger, dans le coin si une saisie est en cours. Aucune
+      célébration au D+. Sans média réglé, rien ne s'affiche.
     - Un clic ou Échap ferme ; aucun focus volé ni rafraîchissement ;
       « réduire les animations » masque ce qui bouge (`animation-media-anime`) ;
       une vidéo est muette.
     - **LOT K : LE R+ ET L'OUVERTURE SONT DES CÉLÉBRATIONS D'ÉQUIPE**
-      (décisions de Louis du 08/12/2026). Le R+ est DIFFUSÉ comme l'ouverture
-      (règle 30) : `changerEtapePositionnement` met `{ positionnementId }` sur
+      (décisions de Louis du 08/12/2026). Le R+ est DIFFUSÉ (règle 30), et
+      le PREMIER R+ d'un client se montre en ouverture de compte (règle 29,
+      `ouvertureDuRPlus` : carte, média et son d'« Ouverture de compte ») : `changerEtapePositionnement` met `{ positionnementId }` sur
       le bus APRÈS le commit, au seul passage en R+ ; `/api/annonces` relit
       `lireAnnonceRPlus` (`services/annonces-rplus.ts`) pour chaque écran —
       même règle de destinataires que l'ouverture (`recoitLOuverture`), le
@@ -2856,10 +2869,10 @@ décision, pas paraphraser le *quoi* du code.
       jouent puis s'arrêtent ; la carte reste ; aucune barre de durée, aucun
       délai. Bandeau pendant une saisie, jugé à l'AFFICHAGE : Échap ne le
       ferme pas, rien ne prend le focus. Onglet caché : la file attend
-      (`teteAAfficher`). Après une veille, `/api/annonces` rejoue ouvertures
-      ET R+ depuis le curseur « t:<ms> » (`Last-Event-ID`, posé par un
-      événement `curseur` à chaque connexion ; `ouverturesDepuisLe`,
-      `rPlusDepuisLe`) ; la file écarte ce qui est déjà venu.
+      (`teteAAfficher`). Après une veille, `/api/annonces` rejoue les R+
+      depuis le curseur « t:<ms> » (`Last-Event-ID`, posé par un événement
+      `curseur` à chaque connexion ; `rPlusDepuisLe`) ; la file écarte ce
+      qui est déjà venu. Une ouverture consignée au D+ n'est jamais envoyée.
       `tests/file-celebrations.test.ts`, `npm run test:ecrans` (contrôle 51).
     - **LE DÉCOR « SALLE DE MARCHÉ »** (`decor-marche.tsx`) : billets, pièces,
       confettis en CSS, feux d'artifice en canvas, jetons `nuit`, `or`,

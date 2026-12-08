@@ -4,8 +4,10 @@
  * =============================================================================
  *  Les célébrations, une par une, jusqu'au clic (décision de Louis du 08/12/2026)
  * =============================================================================
- *  R+, ouverture de compte et célébrations d'un geste (RT, RH+, D+, palier)
- *  passent par UNE file, montée une fois dans `layout.tsx` :
+ *  R+ et célébrations d'un geste (RT, RH+) passent par UNE file, montée une
+ *  fois dans `layout.tsx`. Le PREMIER R+ d'un client s'y montre en ouverture
+ *  de compte (« Nouveau client », plein écran) ; le D+ ne célèbre plus rien
+ *  (décision de Louis du 08/12/2026) :
  *
  *  - ELLES NE SE FERMENT PLUS TOUTES SEULES : un BM qui avait la tête tournée
  *    la voit en revenant. Un clic (croix ou n'importe où) ou Échap ferme. Les
@@ -27,7 +29,7 @@
  * =============================================================================
  */
 
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { CarteOuverture } from "@/components/layout/annonce-ouverture";
 import { CarteRPlus } from "@/components/layout/annonce-rplus";
 import { CarteGeste } from "@/components/layout/celebration-geste";
@@ -39,8 +41,7 @@ import {
   type Celebration,
   type SonsActifs,
 } from "@/lib/animations";
-import { EVENEMENT_ANNONCE_LOCALE, estUneAnnonce, type AnnonceOuverture } from "@/lib/annonce-ouverture";
-import { EVENEMENT_ANNONCE_RPLUS, estUneAnnonceRPlus, type AnnonceRPlus } from "@/lib/annonce-rplus";
+import { EVENEMENT_ANNONCE_RPLUS, estUneAnnonceRPlus, ouvertureDuRPlus, type AnnonceRPlus } from "@/lib/annonce-rplus";
 import {
   fermer as fermerTete,
   fileVide,
@@ -51,7 +52,6 @@ import {
 } from "@/lib/file-celebrations";
 
 type Element =
-  | { genre: "ouverture"; annonce: AnnonceOuverture }
   | { genre: "rplus"; annonce: AnnonceRPlus }
   | { genre: "geste"; celebration: Celebration };
 
@@ -89,11 +89,6 @@ export function Celebrations({
 
   useEffect(() => {
     if (!actif) return;
-    const ouverture = (evenement: Event) => {
-      const recue = (evenement as CustomEvent<unknown>).detail;
-      if (!estUneAnnonce(recue)) return;
-      setEtat((actuel) => recevoir(actuel, `ouverture:${recue.id}`, { genre: "ouverture", annonce: recue }));
-    };
     const rPlus = (evenement: Event) => {
       const recue = (evenement as CustomEvent<unknown>).detail;
       if (!estUneAnnonceRPlus(recue)) return;
@@ -107,11 +102,9 @@ export function Celebrations({
       const id = `geste:${compteurGestes}`;
       setEtat((actuel) => recevoir(actuel, id, { genre: "geste", celebration: recue }));
     };
-    window.addEventListener(EVENEMENT_ANNONCE_LOCALE, ouverture);
     window.addEventListener(EVENEMENT_ANNONCE_RPLUS, rPlus);
     window.addEventListener(EVENEMENT_CELEBRATION, geste);
     return () => {
-      window.removeEventListener(EVENEMENT_ANNONCE_LOCALE, ouverture);
       window.removeEventListener(EVENEMENT_ANNONCE_RPLUS, rPlus);
       window.removeEventListener(EVENEMENT_CELEBRATION, geste);
     };
@@ -120,37 +113,39 @@ export function Celebrations({
   const enBandeau = montree?.enBandeau ?? false;
   const afficheeId = tete?.id ?? null;
   // Ferme CELLE-CI seulement : le clic sur la croix remonte jusqu'au voile.
-  const fermer = useCallback(() => {
+  const fermer = () => {
     if (afficheeId) setEtat((actuel) => fermerTete(actuel, afficheeId));
-  }, [afficheeId]);
+  };
   useEffect(() => {
     if (!afficheeId || enBandeau) return;
     const surTouche = (evenement: KeyboardEvent) => {
-      if (evenement.key === "Escape") fermer();
+      if (evenement.key === "Escape") setEtat((actuel) => fermerTete(actuel, afficheeId));
     };
     document.addEventListener("keydown", surTouche);
     return () => document.removeEventListener("keydown", surTouche);
-  }, [afficheeId, enBandeau, fermer]);
+  }, [afficheeId, enBandeau]);
 
   const element = tete?.contenu;
-  const sonId =
-    element?.genre === "rplus"
+  // Le PREMIER R+ d'un client se célèbre en ouverture de compte (décision de
+  // Louis du 08/12/2026) : sa carte, son média et son son.
+  const ouverture = element?.genre === "rplus" ? ouvertureDuRPlus(element.annonce) : null;
+  const sonId = ouverture
+    ? sons.OUVERTURE_COMPTE?.id
+    : element?.genre === "rplus"
       ? sons.R_PLUS?.id
-      : element?.genre === "ouverture"
-        ? sons.OUVERTURE_COMPTE?.id
-        : element?.genre === "geste"
-          ? sons[element.celebration.evenement]?.id
-          : undefined;
+      : element?.genre === "geste"
+        ? sons[element.celebration.evenement]?.id
+        : undefined;
   useSonCelebration(sonId, sonActif, afficheeId);
 
   if (!tete || !element) return null;
   const position = positionDans(etat);
 
-  if (element.genre === "ouverture") {
+  if (ouverture) {
     return (
       <CarteOuverture
         key={tete.id}
-        annonce={element.annonce}
+        annonce={ouverture}
         enBandeau={enBandeau}
         fermer={fermer}
         animation={animations.OUVERTURE_COMPTE}

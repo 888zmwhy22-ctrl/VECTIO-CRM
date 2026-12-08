@@ -384,6 +384,40 @@ Claude (`claudeReunionsActif`) et à `MENU_COURT` pour ses liens.
 - le reste de Claude (dossier, profils, actualités) et `Calendars.Read`
   (rendez-vous passés) ne dépendaient pas de l'analyse.
 
+### L'ouverture de compte se célèbre au R+ (08/12/2026)
+
+Règles 29, 30 et 69. Interrupteur `ANIMATIONS`. `npm run test:ecrans`
+(contrôle 51).
+
+Choix pris sans attendre :
+- « jamais eu de R+ ni de mission » se lit sur les MISSIONS du compte (une
+  mission naît au R+) : une mission plus ancienne, même annulée avant
+  démarrage, fait du R+ suivant un R+ ordinaire. Un compte « déjà client
+  avant le CRM » n'est jamais « ouvert » par un R+ ;
+- la carte « Nouveau client » au R+ nomme le BM, le candidat (à qui voit le
+  besoin) et le démarrage PRÉVU ; son compteur « Comptes ouverts cette
+  année » compte les comptes dont la première mission est de l'année. Le TJM
+  n'y figure pas ;
+- l'indicateur « Ouvertures » des tableaux de bord, l'attribution du compte,
+  la sortie des listes et la prime du variable restent au D+, sans
+  changement ;
+- le D+ et le palier de consultants ne se célèbrent plus : Administration ›
+  Animations ne les propose plus (média comme son) ; une animation déjà
+  déposée pour eux reste listée et se supprime.
+
+- [ ] Recette, deux navigateurs : un R+ chez un compte prospect qui n'a
+      jamais eu de mission — « NOUVEAU CLIENT ! » plein écran chez les deux,
+      jusqu'au clic
+- [ ] Recette : un second R+ chez ce même compte — le R+ « salle de marché »
+- [ ] Recette : même chose depuis la fiche besoin ET depuis le tableau des
+      besoins (glisser la carte en R+)
+- [ ] Recette : faire le D+ d'une mission — aucune célébration, ni chez soi
+      ni ailleurs ; le compte passe bien client et lui est attribué
+- [ ] Recette : Administration › Animations ne propose plus « D+ » ni
+      « Palier de consultants »
+- [ ] Recette : Mon variable — la prime d'ouverture reste liée au D+ (rien ne
+      change dans le calcul)
+
 ### Célébrations jusqu'au clic, une par une (08/12/2026)
 
 Règle 69 (remplace « une célébration se ferme seule »). Interrupteur
@@ -791,7 +825,7 @@ Choix pris sans attendre :
 - [ ] Recette, deux navigateurs (deux personnes de la même société) : un R+
       s'affiche chez les deux au centre et RESTE jusqu'au clic ; l'autre ne
       voit le TJM que s'il voit les chiffres de la mission
-- [ ] Recette : le D+ qui ouvre un compte — plein écran, feux d'artifice,
+- [ ] Recette : le premier R+ d'un client (depuis le 08/12/2026, plus le D+) — plein écran, feux d'artifice,
       nom du compte lettre par lettre, compteur de l'année ; reste jusqu'au clic
 - [ ] Recette : en tapant dans un champ, bandeau doré en haut au lieu de la
       carte ; rien de la saisie n'est perdu

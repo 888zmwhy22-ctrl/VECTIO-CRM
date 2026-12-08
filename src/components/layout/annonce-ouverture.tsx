@@ -6,11 +6,14 @@
  * =============================================================================
  *  Lot 9b, refaite aux corrections terrain V1 (maquette validée par Louis le
  *  26/11/2026), puis au lot K (décision du 08/12/2026) : LE SOMMET des
- *  célébrations, au-dessus du R+. Plein écran : pluie de
+ *  célébrations, au-dessus du R+. DEPUIS LE 08/12/2026, ELLE SALUE LE PREMIER
+ *  R+ D'UN CLIENT (plus le D+) : `Celebrations` la montre à la place du R+
+ *  « salle de marché » quand l'annonce du R+ porte `ouverture`
+ *  (`ouvertureDuRPlus`). Plein écran : pluie de
  *  billets dense, pluie d'or, confettis dorés, feux d'artifice derrière la
  *  carte, double tremblement, « NOUVEAU CLIENT ! » en très grand, le nom du
- *  compte qui s'écrit lettre par lettre, le BM, le consultant, la date de
- *  démarrage et « Comptes ouverts cette année : n ». C'est le seul endroit du CRM où quelque chose
+ *  compte qui s'écrit lettre par lettre, le BM, le candidat, son démarrage
+ *  prévu et « Comptes ouverts cette année : n ». C'est le seul endroit du CRM où quelque chose
  *  apparaît sans qu'on l'ait demandé — d'où les garanties ci-dessous, qui sont
  *  le vrai contenu de ce fichier.
  *
@@ -30,10 +33,9 @@
  *     ni pluie, ni confettis, ni feux, ni tremblement (`globals.css`) — la
  *     carte reste.
  *
- *  DEUX ARRIVÉES, UNE SEULE ANNONCE. Les autres écrans la reçoivent par le
- *  flux en direct (`FluxAnnonces`, qui la relaie en événement de fenêtre) ;
- *  l'AUTEUR du D+ la reçoit de son propre panneau (`EVENEMENT_ANNONCE_LOCALE`),
- *  sans dépendre du flux. Une annonce déjà montrée ne revient pas.
+ *  DEUX ARRIVÉES, UNE SEULE ANNONCE : celles du R+ — le flux en direct pour
+ *  les autres écrans, la réponse de son geste pour l'auteur
+ *  (`annoncerRPlusLocalement`). Une annonce déjà montrée ne revient pas.
  *
  *  LA FILE (l'ordre d'arrivée, le « 1 / 3 », l'attente d'un onglet caché)
  *  est dans `Celebrations` : ce fichier ne fait qu'afficher.
