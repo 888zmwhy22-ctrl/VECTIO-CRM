@@ -109,7 +109,6 @@ type Page = { statut: number; html: string; texte: string };
 const ESPACE_FINANCE = fonctionsActives().has("ESPACE_FINANCE");
 // Lot S6 (« Simplification ») : allumé, les onglets Business et Recrutement
 // sont masqués (leur adresse ramène à l'onglet « Tableau de bord »).
-const TABLEAU_UNIQUE = fonctionsActives().has("TABLEAU_DE_BORD_UNIQUE");
 // Lot 0 (08/12/2026) : la saisie financière est SUPPRIMÉE — plus de page
 // « Saisie », plus de « CA facturé », « à date » au lieu de « réel ». Les
 // contrôles vérifient que la page reste introuvable.
@@ -119,6 +118,19 @@ const MODE_APPEL_SEUL_TOUJOURS: boolean = true;
 const COL_CA_REEL = SAISIE_FINANCE ? "CA réalisé" : "CA à date";
 const COL_MARGE_REELLE = SAISIE_FINANCE ? "Marge réelle" : "Marge à date";
 const COL_EBITDA_REEL = SAISIE_FINANCE ? "EBITDA réel" : "EBITDA à date";
+
+
+/**
+ * Un numéro de téléphone propre à un contrôle (lot E : sans numéro, un contact
+ * n'entre pas dans le mode appel). Jamais deux fois le même : la réservation
+ * d'un contact vaut sur toutes les fiches au même numéro (règle 54).
+ */
+let compteurNumeros = 0;
+function numeroDeControle(): string {
+  compteurNumeros += 1;
+  const chiffres = String((Date.now() * 10 + compteurNumeros) % 100_000_000).padStart(8, "0");
+  return `09 ${chiffres.replace(/(\d{2})(?=\d)/g, "$1 ")}`;
+}
 
 async function ouvrir(chemin: string, personne: Personne, entite = "mistral"): Promise<Page> {
   const reponse = await fetch(`${BASE}${chemin}`, {
@@ -270,7 +282,6 @@ async function aucunEcranNeTombe(admin: Personne, ids: Record<string, string>) {
     "/tableau-de-bord?onglet=activite",
     "/tableau-de-bord?onglet=activite&periodicite=SEMAINE",
     "/tableau-de-bord?onglet=activite&periodicite=TRIMESTRE",
-    ...(TABLEAU_UNIQUE ? [] : ["/tableau-de-bord?onglet=business", "/tableau-de-bord?onglet=recrutement"]),
     ...(ESPACE_FINANCE
       ? [
           "/direction",
@@ -536,7 +547,6 @@ async function uneVueNeSeTapePas(sansDirection: Personne) {
   titre("4. Une vue de direction ne s'obtient pas par l'adresse");
 
   for (const chemin of [
-    ...(TABLEAU_UNIQUE ? [] : ["/tableau-de-bord?onglet=business"]),
     ...(ESPACE_FINANCE ? [] : ["/tableau-de-bord?onglet=finance"]),
   ]) {
     const page = await ouvrir(`${chemin}&vue=direction`, sansDirection);
@@ -1450,7 +1460,7 @@ async function leSourcingEclair(utilisateurs: Personne[]) {
 
   const admin = lecteurs.find((u) => u.habilitation === "COSMIC_FOUNDER") ?? lecteurs[0];
   const portes: string[] = [];
-  for (const chemin of [...(TABLEAU_UNIQUE ? [] : ["/tableau-de-bord?onglet=recrutement"]), "/candidats", "/candidats?affichage=colonnes"]) {
+  for (const chemin of ["/candidats", "/candidats?affichage=colonnes"]) {
     const page = await ouvrir(chemin, admin);
     if (!page.html.includes('href="/candidats/sourcing"')) portes.push(chemin);
   }
@@ -1699,7 +1709,7 @@ async function laNavigation(utilisateurs: Personne[]) {
   }
 
   // Sans onglet, le tableau de bord rouvre le DERNIER consulté.
-  const dernier = TABLEAU_UNIQUE ? "activite" : "recrutement";
+  const dernier = "activite";
   await ouvrir(`/tableau-de-bord?onglet=${dernier}`, admin);
   const reponse = await fetch(`${BASE}/tableau-de-bord`, {
     headers: enTetesDe(admin, "mistral"),
@@ -2943,7 +2953,9 @@ async function pasDeDoubleAppel(utilisateurs: Personne[]) {
   const marque = `Zephyrin${Date.now().toString(36)}`;
   const compte = await db.compte.create({ data: { nom: `Prospect ${marque}`, entite: societe, proprietaireId: appelant.id } });
   const contact = await db.contact.create({
-    data: { prenom: "Octave", nom: marque, compteId: compte.id, proprietaireId: appelant.id, entite: societe },
+    // Lot E : un contact sans numéro sort de la file (« à enrichir »). Un numéro
+    // UNIQUE : la réservation vaut sur toutes les fiches au même numéro (règle 54).
+    data: { prenom: "Octave", nom: marque, compteId: compte.id, proprietaireId: appelant.id, entite: societe, telephone: numeroDeControle() },
   });
   const criteres = `statut=TOUS&q=${marque}`;
   // La recherche ne retient que ce contact : la session en compte un, ou aucun.
@@ -3023,7 +3035,7 @@ async function leTableauDeBordDuLot16(utilisateurs: Personne[]) {
   }
   // Lot S6 : allumé, les chiffres Business se lisent dans le tableau unique.
   const business = await ouvrir(
-    TABLEAU_UNIQUE ? "/tableau-de-bord?onglet=activite&portee=groupe" : "/tableau-de-bord?onglet=business&portee=groupe",
+    "/tableau-de-bord?onglet=activite&portee=groupe",
     fondateur,
   );
   const argent = ["CA en cours", "Marge en cours", "Pipeline pondéré"].filter((mot) => business.texte.includes(mot));
@@ -3504,10 +3516,10 @@ async function lesComptesNonAttribues(utilisateurs: Personne[]) {
   const societe = societes.map((s) => s.societeCode).find((c) => c !== "groupe") ?? "mistral";
   const marque = `Libre${Date.now().toString(36)}`;
   const libre = await db.compte.create({ data: { nom: `Prospect libre ${marque}`, entite: societe } });
-  const contactLibre = await db.contact.create({ data: { prenom: "Ninon", nom: marque, compteId: libre.id, entite: societe } });
+  const contactLibre = await db.contact.create({ data: { prenom: "Ninon", nom: marque, compteId: libre.id, entite: societe, telephone: numeroDeControle() } });
   const pris = await db.compte.create({ data: { nom: `Prospect suivi ${marque}`, entite: societe, proprietaireId: collegue.id } });
   const contactPris = await db.contact.create({
-    data: { prenom: "Ninon", nom: `${marque}suivi`, compteId: pris.id, entite: societe, proprietaireId: collegue.id },
+    data: { prenom: "Ninon", nom: `${marque}suivi`, compteId: pris.id, entite: societe, proprietaireId: collegue.id, telephone: numeroDeControle() },
   });
   try {
     const liste = (await ouvrir(`/comptes?q=${marque}`, bm, societe)).texte;

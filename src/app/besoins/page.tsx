@@ -3,8 +3,8 @@
  *  RT & besoins en colonnes (lot 10d, maquette RtBesoins.dc.html)
  * =============================================================================
  *  Besoin ouvert → Shooté → RT → R+ → Démarré (D+) → Perdu / abandonné.
- *  Chaque colonne annonce son nombre, son montant mensuel et son montant
- *  pondéré ; chaque carte, où en est l'affaire et ce qui l'endort.
+ *  Chaque colonne annonce son nombre (plus de montant depuis le lot E) ;
+ *  chaque carte, où en est l'affaire et ce qui l'endort.
  *
  *  LA PAGE NE CALCULE RIEN : colonnes, montants, alertes et options des
  *  filtres viennent de `lireTableauBesoins` (`src/lib/services/

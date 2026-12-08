@@ -82,12 +82,6 @@ const TONS: Record<ColonneBesoins, string> = {
   CLOS: "bg-danger-doux text-danger",
 };
 
-function euros(montant: number): string {
-  return montant >= 1000
-    ? `${formaterNombre(Math.round(montant / 100) / 10).replace(".", ",")} k€`
-    : `${formaterNombre(montant)} €`;
-}
-
 type Passage = { carte: CarteBesoin; cible: ColonneBesoins };
 
 export function TableauBesoins({ colonnes }: { colonnes: ColonneDuTableau[] }) {
@@ -202,13 +196,8 @@ export function TableauBesoins({ colonnes }: { colonnes: ColonneDuTableau[] }) {
                     </span>
                     <span className="ml-auto text-sm font-bold text-texte-doux">{colonne.cartes.length}</span>
                   </div>
-                  <span className="text-xl font-extrabold tabular-nums text-texte">
-                    {euros(colonne.mensuel)} <span className="text-xs font-medium text-texte-doux">/ mois</span>
-                  </span>
-                  <span className="text-xs text-texte-doux">
-                    pondéré {euros(colonne.pondere)} ({colonne.probabilite} %)
-                    {colonne.sansTarif > 0 ? ` · ${colonne.sansTarif} sans TJM` : ""}
-                  </span>
+                  {/* Lot E (décision de Louis du 08/12/2026) : plus de CA estimé ni pondéré ici. */}
+                  {colonne.sansTarif > 0 ? <span className="text-xs text-texte-doux">{colonne.sansTarif} sans TJM</span> : null}
                 </header>
 
                 {cartes.map((carte) => (

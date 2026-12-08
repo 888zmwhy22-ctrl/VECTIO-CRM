@@ -28,6 +28,7 @@ import {
   creerCompte,
   creerContact,
   creerMissionEnBase,
+  porteLeNombre,
 } from "../outils";
 
 const MAINTENANT = new Date("2026-11-26T10:00:00");
@@ -361,7 +362,9 @@ describe("anonymiser", () => {
     expect(empreintes.map((ligne) => ligne.nature).sort()).toEqual(["EMAIL", "LINKEDIN", "NOM_COMPTE", "TELEPHONE"]);
     // Rien de lisible : ni l'adresse, ni le numéro.
     const brut = JSON.stringify(empreintes);
-    expect(brut).not.toMatch(/jeanne|612345678|banque/i);
+    expect(brut).not.toMatch(/jeanne|banque/i);
+    // Une empreinte est de l'hexadécimal : le numéro s'y chercherait par hasard.
+    expect(porteLeNombre(empreintes, 612345678)).toBe(false);
 
     const liste = attendreReussite(await chargerListeOpposition());
     expect(liste.estOpposee({ email: " Jeanne.Martin@BANQUE.test " })).toBe(true);

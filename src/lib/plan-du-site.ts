@@ -226,18 +226,10 @@ export const ONGLETS_TABLEAU_DE_BORD = [
   // indicateurs ISO 9001 y sont une section, pour qui les lit. L'ancienne
   // adresse `?onglet=qualite` y ramène (`page.tsx`).
   { valeur: "alertes", libelle: "Alertes", condition: TOUJOURS },
-  // Lot S6 (« Simplification ») : fondus dans l'onglet « Tableau de bord » quand
-  // le tableau de bord unique est allumé — masqués, jamais retirés.
-  {
-    valeur: "business",
-    libelle: "Business",
-    condition: { type: "sans-fonction", fonction: "TABLEAU_DE_BORD_UNIQUE", puis: uneParmi("PROSPECTION_VOIR", "PLACEMENT_VOIR") },
-  },
-  {
-    valeur: "recrutement",
-    libelle: "Recrutement",
-    condition: { type: "sans-fonction", fonction: "TABLEAU_DE_BORD_UNIQUE", puis: permission("RECRUTEMENT_VOIR") },
-  },
+  // Lot E (décision de Louis du 08/12/2026) : les onglets « Business » et
+  // « Recrutement », fondus dans « Tableau de bord » depuis le lot S6, sont
+  // SUPPRIMÉS. Leurs adresses (`?onglet=business`, `?onglet=recrutement`)
+  // ramènent au tableau de bord (`page.tsx`).
   // Lot 15 : réservé à `VOIR_FINANCE` (les deux Founders). Lot 17 : il
   // disparaît quand l'espace Finance est allumé — son prévisionnel y est.
   { valeur: "finance", libelle: "Finance", condition: { type: "sans-fonction", fonction: "ESPACE_FINANCE", puis: permission("VOIR_FINANCE") } },
@@ -259,7 +251,7 @@ export function adresseOnglet(onglet: OngletTableauDeBord): string {
 /** L'onglet qu'ouvre l'accueil de l'habilitation (ou de Mon profil). */
 export function ongletDAccueil(accueil: string | null | undefined): OngletTableauDeBord {
   if (accueil === "pilotage") return "activite";
-  if (accueil === "pipeline") return "recrutement";
+  if (accueil === "pipeline") return "activite";
   return "journee";
 }
 
@@ -759,8 +751,8 @@ export function destinationsVisibles(situation: Situation): { libelle: string; m
 export const REDIRECTIONS = [
   { source: "/ma-journee", destination: "/tableau-de-bord?onglet=journee" },
   { source: "/pilotage/tableau-de-bord", destination: "/tableau-de-bord?onglet=activite" },
-  { source: "/pilotage", destination: "/tableau-de-bord?onglet=business" },
-  { source: "/recrutement", destination: "/tableau-de-bord?onglet=recrutement" },
+  { source: "/pilotage", destination: "/tableau-de-bord?onglet=activite" },
+  { source: "/recrutement", destination: "/tableau-de-bord?onglet=activite" },
   { source: "/pilotage/finance", destination: "/tableau-de-bord?onglet=finance" },
   { source: "/contacts", destination: "/comptes?onglet=contacts" },
   { source: "/comptes/ouvertures", destination: "/comptes?filtre=ouverts" },
@@ -855,11 +847,14 @@ export const ROUTES: Record<string, readonly PointAcces[]> = {
 
   // --- Recrutement ---
   "/candidats": [menu("candidats")],
-  "/candidats/sourcing": [lien("src/app/candidats/page.tsx"), lien("src/app/tableau-de-bord/onglets/recrutement.tsx"), BULLE, ALLER],
+  "/candidats/sourcing": [lien("src/app/candidats/page.tsx"), BULLE, ALLER],
   "/candidats/nouveau": [lien("src/app/candidats/page.tsx"), BULLE],
   "/candidats/[id]": [lien("src/app/candidats/page.tsx")],
   "/candidats/[id]/modifier": [lien("src/app/candidats/[id]/page.tsx")],
-  "/candidats/[id]/dossier-competences": [lien("src/app/candidats/[id]/page.tsx")],
+  "/candidats/[id]/dossier-competences": [
+    lien("src/components/dossier/bouton-dossier-competences.tsx"),
+    lien("src/app/besoins/[id]/candidats-positionnes.tsx"),
+  ],
 
   // --- Management ---
   "/missions": [menu("missions")],

@@ -34,12 +34,12 @@ import { lireEtatsDesPoints } from "@/lib/services/points-hebdo";
 import { aLaPermission } from "@/lib/services/droits";
 import { semaineEcoulee } from "@/lib/point-hebdo";
 import { contexteLecture } from "@/lib/utilisateur-courant";
-import { fonctionActive } from "@/lib/interrupteurs";
+import { MARCHES_BUSINESS, MARCHES_RECRUTEMENT, tauxEntreMarches, type MarcheAvecTaux } from "@/lib/taux-transformation";
 import { Indicateur } from "@/components/ui/indicateur";
 import { lireChiffres } from "@/lib/services/pilotage";
 import { lireTableauRecrutement, JOURS_RECENTS } from "@/lib/services/tableau-recrutement";
 import { formaterNombre } from "@/lib/utils";
-import { AlarmClock, Briefcase, CalendarCheck, ShieldAlert, UserMinus, UserPlus, Users } from "lucide-react";
+import { AlarmClock, Briefcase, ChevronRight, CalendarCheck, ShieldAlert, UserMinus, UserPlus, Users } from "lucide-react";
 
 /** Un paramètre d'adresse peut arriver plusieurs fois : on garde le premier, sciemment. */
 function premier(valeur: string | string[] | undefined): string | undefined {
@@ -126,17 +126,32 @@ export async function OngletActivite({
     semainePoint,
   );
 
-  // LOT S6 (« Simplification ») : UN tableau de bord. Les chiffres des
-  // onglets Business et Recrutement, masqués, se lisent ici — par les MÊMES
-  // services (règle 21), et seulement pour qui les voyait : une équipe et
-  // `PLACEMENT_VOIR`, ou `RECRUTEMENT_VOIR`.
-  const unique = fonctionActive("TABLEAU_DE_BORD_UNIQUE");
-  const voitEquipe = unique && tableau.enEquipe && aLaPermission(contexte, "PLACEMENT_VOIR");
-  const voitRecrutement = unique && aLaPermission(contexte, "RECRUTEMENT_VOIR");
+  // LOT S6 (« Simplification »), PERMANENT DEPUIS LE LOT E : UN tableau de
+  // bord. Les onglets Business et Recrutement sont supprimés ; leurs chiffres
+  // se lisent ici — par les MÊMES services (règle 21), et seulement pour qui
+  // les voyait : une équipe et `PLACEMENT_VOIR`, ou `RECRUTEMENT_VOIR`.
+  const voitEquipe = tableau.enEquipe && aLaPermission(contexte, "PLACEMENT_VOIR");
+  const voitRecrutement = aLaPermission(contexte, "RECRUTEMENT_VOIR");
   const [chiffresEquipe, recrutement] = await Promise.all([
     voitEquipe ? lireChiffres({ portee: tableau.portee }, contexte) : Promise.resolve(null),
     voitRecrutement ? lireTableauRecrutement({ portee: tableau.portee }) : Promise.resolve(null),
   ]);
+
+  // LOT E : les taux de transformation. Les volumes sont ceux des jauges de
+  // la période (business) et de l'entonnoir du recrutement : rien n'est
+  // recompté ici, le calcul du taux est pur (`tauxEntreMarches`).
+  const realiseDe = (indicateur: string) => tableau.jauges.find((jauge) => jauge.indicateur === indicateur)?.realise ?? null;
+  const tauxBusiness = tauxEntreMarches(
+    MARCHES_BUSINESS.map((marche) => ({ valeur: marche.valeur, libelle: marche.libelle, nombre: realiseDe(marche.valeur) })),
+  );
+  const tauxRecrutement = recrutement
+    ? tauxEntreMarches(
+        MARCHES_RECRUTEMENT.map((etape) => {
+          const marche = recrutement.entonnoir.find((m) => m.etape === etape);
+          return { valeur: etape, libelle: marche?.libelle ?? etape, nombre: marche?.atteinte ?? null };
+        }),
+      )
+    : null;
 
   const quiEtQuoi = tableau.enEquipe
     ? tableau.racine.id === contexte.utilisateurId
@@ -259,6 +274,22 @@ export async function OngletActivite({
           )}
         </Carte>
 
+        <Carte aria-label="Taux de transformation" data-taux-transformation className="p-4 sm:p-5">
+          <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="text-sm font-semibold text-texte">Taux de transformation · {tableau.libellePeriode.toLowerCase()}</h2>
+            <span className="text-xs text-texte-doux">Part de l&apos;étape précédente, sur la même période (peut dépasser 100 %)</span>
+          </div>
+          <FileDeTaux marches={tauxBusiness} />
+          {tauxRecrutement ? (
+            <div className="mt-4 border-t border-bordure pt-4">
+              <p className="mb-2 text-xs font-semibold tracking-wider text-texte-doux uppercase">
+                Recrutement · candidats ayant atteint chaque étape
+              </p>
+              <FileDeTaux marches={tauxRecrutement} />
+            </div>
+          ) : null}
+        </Carte>
+
         {chiffresEquipe ? (
           <section aria-label="Mon équipe" data-tableau-unique="equipe" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <Indicateur
@@ -334,18 +365,58 @@ export async function OngletActivite({
           </section>
         ) : null}
 
-        {unique ? (
-          <details>
-            <summary className="cursor-pointer text-sm font-semibold text-marque-texte hover:underline">
-              Détail par semaine
-            </summary>
-            <div className="mt-3">{grilleActivite}</div>
-          </details>
-        ) : (
-          grilleActivite
-        )}
+        {/* LOT E : les statistiques du recrutement reviennent — pourquoi on
+            perd des candidats, depuis l'onglet Recrutement supprimé. */}
+        {recrutement && recrutement.motifsNoGo.length > 0 ? (
+          <Carte aria-label="Pourquoi on perd des candidats" data-tableau-unique="no-go" className="p-4 sm:p-5">
+            <h2 className="mb-3 text-sm font-semibold text-texte">
+              Pourquoi on perd des candidats · {formaterNombre(recrutement.totalNoGo)} « no go »
+            </h2>
+            <ul className="space-y-2">
+              {recrutement.motifsNoGo.map((motif) => (
+                <li key={motif.valeur} className="flex items-baseline justify-between gap-3 text-sm">
+                  <span className="text-texte">{motif.libelle}</span>
+                  <span className="text-texte-doux tabular-nums">
+                    {formaterNombre(motif.nombre)} · {motif.part} %
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </Carte>
+        ) : null}
+
+        <details>
+          <summary className="cursor-pointer text-sm font-semibold text-marque-texte hover:underline">
+            Détail par semaine
+          </summary>
+          <div className="mt-3">{grilleActivite}</div>
+        </details>
       </div>
     </>
+  );
+}
+
+/** Les marches et, entre deux, la part qui passe à la suivante. */
+function FileDeTaux({ marches }: { marches: readonly MarcheAvecTaux[] }) {
+  return (
+    <ol className="flex flex-wrap items-stretch gap-1.5">
+      {marches.map((marche, index) => (
+        <li key={marche.valeur} className="flex items-center gap-1.5" data-marche={marche.valeur}>
+          {index > 0 ? (
+            <span className="flex flex-col items-center px-1 text-xs text-texte-doux" data-taux={marche.taux ?? ""}>
+              <ChevronRight aria-hidden className="size-3.5" />
+              {marche.taux !== null ? `${marche.taux} %` : "—"}
+            </span>
+          ) : null}
+          <span className="flex min-w-[4.5rem] flex-col items-center rounded-lg border border-bordure bg-surface-haute px-3 py-2">
+            <span className="text-xs text-texte-doux">{marche.libelle}</span>
+            <span className="text-lg font-extrabold text-texte tabular-nums">
+              {marche.nombre !== null ? formaterNombre(marche.nombre) : "—"}
+            </span>
+          </span>
+        </li>
+      ))}
+    </ol>
   );
 }
 

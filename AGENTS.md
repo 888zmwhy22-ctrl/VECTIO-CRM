@@ -2615,21 +2615,22 @@ décision, pas paraphraser le *quoi* du code.
       `etapesSautees`) — aucun entretien fictif : taux de « go » et délais ne
       lisent que les entretiens menés. L'entonnoir dit « dont N sautés » à
       l'EC1 (gardés dans la marche) et « N sautés » aux EC facultatifs.
-    - **LE TABLEAU DE BORD UNIQUE** (lot S6, interrupteur
-      `TABLEAU_DE_BORD_UNIQUE`) : l'onglet « Activité & objectifs » s'appelle
-      « Tableau de bord » partout (libellé, titre, export — interrupteur ou
-      non) ; les sept chiffres d'activité du mois (`ACTIVITE_DU_MOIS` : P+,
-      RDV, puis l'entonnoir Besoins → CV envoyés (Shooté) → RT → R+ → D+) ont
-      leur jauge même sans objectif — sans cible ni jugement. « CV envoyés »
-      est REDEVENU un indicateur d'objectif (même valeur `CV_ENVOYE`,
-      règle 14 ; le fait compté est `SHOOTE`, correspondance écrite une fois,
-      `evenementDeLObjectif`, `objectifs.ts`) ; la grille passe sous « Détail
-      par semaine ». Qui a une équipe et `PLACEMENT_VOIR` y lit missions en
-      cours, à démarrer, intercontrat, besoins actifs (`lireChiffres`) ; qui a
-      `RECRUTEMENT_VOIR`, les indicateurs du recrutement et les titres de
-      séjour à renouveler (`lireTableauRecrutement`). Les onglets Business et
-      Recrutement sont MASQUÉS (condition `sans-fonction`), leur adresse ramène
-      au tableau ; éteint, tout revient.
+    - **LE TABLEAU DE BORD UNIQUE** (lot S6 ; permanent depuis le lot E,
+      l'interrupteur `TABLEAU_DE_BORD_UNIQUE` est retiré) : l'onglet
+      s'appelle « Tableau de bord » ; les sept chiffres d'activité du mois
+      (`ACTIVITE_DU_MOIS` : P+, RDV, puis Besoins → CV envoyés (Shooté) →
+      RT → R+ → D+) ont leur jauge même sans objectif, et leurs TAUX DE
+      TRANSFORMATION (`src/lib/taux-transformation.ts`, pur : sans
+      dénominateur, « — »). « CV envoyés » est un indicateur d'objectif (même
+      valeur `CV_ENVOYE`, règle 14 ; le fait compté est `SHOOTE`,
+      `evenementDeLObjectif`, `objectifs.ts`) ; la grille est sous « Détail
+      par semaine », et un champ date ouvre toute période passée. Qui a une
+      équipe et `PLACEMENT_VOIR` y lit missions en cours, à démarrer,
+      intercontrat, besoins actifs (`lireChiffres`) ; qui a
+      `RECRUTEMENT_VOIR`, les indicateurs du recrutement, l'entonnoir EC1 →
+      Propal → RH+ et les motifs de « no go » (`lireTableauRecrutement`).
+      Les onglets Business et Recrutement sont SUPPRIMÉS (lot E) ; leur
+      adresse ramène au tableau.
     - **LE POINT HEBDO PART TOUT SEUL** (lot S5, interrupteur
       `POINT_HEBDO_AUTO`, décision de Louis du 07/12/2026) : `envoyerMonPoint`
       n'exige plus de texte, et Ma journée dit « prêt · à envoyer » avec
@@ -2706,6 +2707,22 @@ décision, pas paraphraser le *quoi* du code.
     réglages, dossier ISO et jugement des objectifs restent à
     `QUALITE_PILOTER`. Une nouvelle alerte s'ajoute à une famille de
     `FAMILLES_ALERTES`, avec son bouton.
+
+67. **Le statut d'une personne se change d'un clic, et nomme son étape de
+    signature** (lot E, décisions de Louis du 08/12/2026). `STATUTS_PERSONNE`
+    (`referentiels.ts`) — Salarié CDI, Salarié CDD, Freelance, Porté,
+    Externe, À préciser — se pose par `changerStatutPersonne`
+    (`services/candidats.ts`, droit sur la fiche, journalisé) depuis
+    l'en-tête des fiches candidat et consultant. `EXTERNE` (sous-traitant)
+    est payé au TJM : vigilance comme un freelance (règles 35 et 51). Le
+    LIBELLÉ de l'étape `RH_PLUS` suit le contrat visé
+    (`libelleEtapeRecrutement` : « RH+ (CDI / CDD) », « Signé freelance »,
+    « Signé portage », « Signé sous-traitance ») ; la valeur ne change pas
+    (règle 14). Une information de compte se modifie SUR PLACE
+    (`ChampSurPlace`, `src/components/ui/champ-sur-place.tsx`) par
+    `modifierChampCompte`, qui repasse par `modifierCompte` : un nouveau
+    champ modifiable sur place s'ajoute à `CHAMPS_COMPTE_SUR_PLACE`, jamais
+    par un second chemin d'écriture.
 
 ## Avant de livrer
 

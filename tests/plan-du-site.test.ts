@@ -303,22 +303,12 @@ describe("plan du site — chaque habilitation voit exactement les entrées pré
     expect(destinations.map((d) => d.libelle)).not.toContain("Moulinette");
   });
 
-  // Chantier « Simplification », lot S6 : le tableau de bord unique.
-  it("tableau de bord unique : les onglets Business et Recrutement se masquent, et reviennent éteint", () => {
-    const onglets = (fonctions: string[]) =>
-      ONGLETS_TABLEAU_DE_BORD.filter((onglet) =>
-        satisfait(onglet.condition, {
-          permissions: permissionsDe("COSMIC_FOUNDER"),
-          participeAUnChallengePublic: true,
-          aUnVariable: true,
-          fonctionsActives: new Set(fonctions),
-        }),
-      ).map((onglet) => onglet.valeur);
-    const allume = onglets(["TABLEAU_DE_BORD_UNIQUE"]);
-    expect(allume).toContain("activite");
-    expect(allume).not.toContain("business");
-    expect(allume).not.toContain("recrutement");
-    expect(onglets([])).toEqual(expect.arrayContaining(["business", "recrutement"]));
+  // Lot E : les onglets Business et Recrutement sont supprimés, pour tous.
+  it("lot E : plus d'onglet Business ni Recrutement, même pour qui voyait tout", () => {
+    const valeurs = ONGLETS_TABLEAU_DE_BORD.map((onglet) => onglet.valeur as string);
+    expect(valeurs).toContain("activite");
+    expect(valeurs).not.toContain("business");
+    expect(valeurs).not.toContain("recrutement");
   });
 
   // Chantier « Simplification », lot S1 : le menu court (docs/PLAN-SIMPLIFICATION.md).

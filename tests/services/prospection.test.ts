@@ -154,7 +154,9 @@ describe("une ESN concurrente ne se prospecte pas (26/11/2026)", () => {
     expect(new Set(ordre)).toEqual(new Set([garde, sansCompte]));
     expect(ordre).not.toContain(chezEsn);
     const session = await prospection.lireSessionAppel(filtres({ statut: "TOUS" }), { debut: new Date() }, ctx);
-    expect(session.total).toBe(2);
+    // Sans numéro, ils sont « à enrichir » (lot E) : comptés à part, jamais l'ESN.
+    expect(session.total + session.aEnrichir.length).toBe(2);
+    expect(session.aEnrichir.map((c) => c.id)).not.toContain(chezEsn);
   });
 });
 
@@ -163,7 +165,7 @@ describe("la sélection est celle du mode appel", () => {
     const { manager } = await equipe();
     const compte = await creerCompte("Nova Retail");
     const autre = await client("Hélio Énergie");
-    await creerContact({ compteId: compte.id, proprietaireId: manager.id, nom: "Data", intitulePoste: "Head of Data" });
+    await creerContact({ compteId: compte.id, proprietaireId: manager.id, nom: "Data", intitulePoste: "Head of Data", mobile: "06 11 22 33 44" });
     await creerContact({ compteId: compte.id, proprietaireId: manager.id, nom: "Achats", intitulePoste: "Acheteuse" });
     await creerContact({ compteId: autre.id, proprietaireId: manager.id, nom: "Cdo", intitulePoste: "Chief Data Officer" });
     // Même métier, mais déjà contacté : hors de la sélection « à appeler ».
@@ -180,6 +182,27 @@ describe("la sélection est celle du mode appel", () => {
     expect(session.total).toBe(base.stats.contacts);
     expect(session.restants).toEqual(base.ordre);
     expect(session.courant?.id).toBe(base.ordre[0]);
+  });
+
+  it("lot E : un contact sans numéro sort de la file, « à enrichir » ; « Suivant » renvoie en fin de file", async () => {
+    const { manager } = await equipe();
+    const compte = await creerCompte("Véga");
+    const a = await creerContact({ compteId: compte.id, proprietaireId: manager.id, nom: "Aa", telephone: "01 40 00 00 01" });
+    const b = await creerContact({ compteId: compte.id, proprietaireId: manager.id, nom: "Bb", telephone: "01 40 00 00 02" });
+    const sansNumero = await creerContact({ compteId: compte.id, proprietaireId: manager.id, nom: "Cc" });
+    const ctx = contexteDUn(manager);
+
+    const session = await prospection.lireSessionAppel(filtres(), { debut: new Date() }, ctx);
+    expect(session.aEnrichir.map((c) => c.id)).toEqual([sansNumero.id]);
+    expect(session.restants).not.toContain(sansNumero.id);
+    // « À enrichir » est compté à part : la session est de ceux qu'on peut appeler.
+    expect(session.total).toBe(2);
+
+    const premier = session.restants[0];
+    const passe = await prospection.lireSessionAppel(filtres(), { debut: new Date(), passes: [premier] }, ctx);
+    expect(passe.restants).toEqual([...session.restants.filter((id) => id !== premier), premier]);
+    expect(passe.courant?.id).not.toBe(premier);
+    expect(new Set(passe.restants)).toEqual(new Set([a.id, b.id]));
   });
 
   it("un contact appelé reste dans la session, compté comme traité", async () => {

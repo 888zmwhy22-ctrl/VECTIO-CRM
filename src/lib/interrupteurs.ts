@@ -289,17 +289,9 @@ export const INTERRUPTEURS = {
   // trois alertes visibles, rangées par `classerAlertes` (la loi, une décision
   // attendue, l'argent), les autres repliées ; charge, agenda et démarrages
   // masqués ; les objectifs du mois sur une ligne. Rien n'est retiré du code.
-  // Chantier « Simplification », lot S6 (07/12/2026) : UN tableau de bord.
-  // L'onglet « Tableau de bord » montre les sept chiffres d'activité du mois, même
-  // sans objectif, la grille derrière « Détail par semaine », et pour qui a
-  // une équipe ou suit le recrutement les chiffres des onglets Business et
-  // Recrutement, qui se masquent. Rallumer l'ancien = éteindre ceci.
-  TABLEAU_DE_BORD_UNIQUE: {
-    libelle: "Tableau de bord unique : sept chiffres du mois, onglets Business et Recrutement fondus",
-    chantier: "Simplification, lot S6",
-    recette: true,
-    production: true,
-  },
+  // TABLEAU_DE_BORD_UNIQUE (lot S6) est retiré au lot E (08/12/2026) : le
+  // tableau de bord unique est permanent, les onglets Business et
+  // Recrutement sont supprimés.
   // Chantier « Simplification », lot S4 (07/12/2026) : « Passer en Propal »
   // ou « en RH+ » depuis toute étape. Un entretien qui n'a pas eu lieu ne
   // retient plus rien ; un « no go » saisi reste un refus. Les étapes sautées

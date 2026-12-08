@@ -82,6 +82,18 @@ export function FiltresTableauDeBord({
           >
             <ChevronRight aria-hidden className="size-4" />
           </Link>
+          {/* LOT E : n'importe quelle semaine (ou période), passée comprise —
+              un jour choisi mène à SA période, le service la recadre. */}
+          <input
+            type="date"
+            aria-label="Aller à la période du"
+            title="Aller à la période qui contient ce jour"
+            data-choix-periode
+            onChange={(e) => {
+              if (e.target.value) appliquer({ debut: e.target.value });
+            }}
+            className="h-9 rounded-lg border border-bordure bg-surface px-2 text-sm text-texte-doux hover:border-bordure-forte focus:border-marque focus:outline-none"
+          />
         </div>
       </div>
       <div className="flex flex-col gap-1">

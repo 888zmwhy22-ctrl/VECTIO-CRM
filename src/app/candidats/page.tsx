@@ -32,7 +32,7 @@ import {
   SOURCES_CANDIDAT,
   STATUTS_CANDIDAT,
   TYPES_CONTRAT,
-  libelle,
+  libelleEtapeRecrutement,
   lireReferentiel,
   type EntreeReferentiel,
 } from "@/lib/referentiels";
@@ -310,7 +310,7 @@ export default async function PageCandidats({
                         <Td libelle="Où il en est">
                           <span className="flex flex-wrap items-center gap-1.5">
                             <Badge ton={lireReferentiel(ETAPES_RECRUTEMENT, candidat.etape).ton} petit>
-                              {libelle(ETAPES_RECRUTEMENT, candidat.etape)}
+                              {libelleEtapeRecrutement(candidat.etape, candidat.propositionContrat ?? candidat.typeContrat)}
                             </Badge>
                             {candidat.statut !== "EN_PROCESS" ? (
                               <Badge ton={statut.ton} petit title={statut.aide}>

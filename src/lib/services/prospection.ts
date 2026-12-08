@@ -862,7 +862,16 @@ export type Prospect = NonNullable<Awaited<ReturnType<typeof lireProspect>>>;
  */
 export async function lireSessionAppel(
   filtres: FiltresBase,
-  { debut, contactId }: { debut: Date; contactId?: string | null },
+  {
+    debut,
+    contactId,
+    passes = [],
+  }: {
+    debut: Date;
+    contactId?: string | null;
+    /** Lot E : les contacts « passés » sans appel, renvoyés en fin de session. */
+    passes?: readonly string[];
+  },
   contexte: Contexte,
   maintenant = new Date(),
 ) {
@@ -890,14 +899,39 @@ export async function lireSessionAppel(
   for (const appel of appels) {
     if (appel.contactId && dansLaSession.has(appel.contactId)) traites.set(appel.contactId, appel.issueAppel ?? "");
   }
-  const restants = selection.ordre.filter((id) => !traites.has(id));
+  const aAppeler = selection.ordre.filter((id) => !traites.has(id));
+
+  // LOT E (décision de Louis du 08/12/2026) : un contact SANS AUCUN NUMÉRO
+  // n'entre pas dans la file — on ne peut pas l'appeler. Il est mis à part
+  // (« à enrichir »), nommé, avec un lien vers sa fiche pour y ajouter un numéro.
+  const sansNumero = aAppeler.length
+    ? await db.contact.findMany({
+        where: {
+          id: { in: aAppeler },
+          AND: [
+            { OR: [{ mobile: null }, { mobile: "" }] },
+            { OR: [{ telephone: null }, { telephone: "" }] },
+          ],
+        },
+        orderBy: [{ nom: "asc" }, { id: "asc" }],
+        select: { id: true, prenom: true, nom: true, compte: { select: { nom: true } } },
+      })
+    : [];
+  const exclus = new Set(sansNumero.map((contact) => contact.id));
+  // Ceux qu'on a passés reviennent en fin de file, dans l'ordre où on les a passés.
+  const passesDansLaFile = passes.filter((id) => aAppeler.includes(id) && !exclus.has(id));
+  const restants = [
+    ...aAppeler.filter((id) => !exclus.has(id) && !passesDansLaFile.includes(id)),
+    ...passesDansLaFile,
+  ];
 
   // Les comptes de la session : ceux de la sélection, plus ceux dont tous les
   // prospects ont été appelés (« terminé »), dans l'ordre de la sélection.
   const comptesParId = new Map(elargie.comptes.map((compte) => [compte.id ?? "", compte]));
   const restantsParCompte = new Map<string, number>();
   for (const compte of selection.comptes) {
-    restantsParCompte.set(compte.id ?? "", compte.prospects.filter((p) => !p.blocage && !traites.has(p.id)).length);
+    // « À enrichir » n'est pas un restant : on ne peut pas l'appeler (lot E).
+    restantsParCompte.set(compte.id ?? "", compte.prospects.filter((p) => !p.blocage && !traites.has(p.id) && !exclus.has(p.id)).length);
   }
   const traitesParCompte = new Map<string, number>();
   for (const compte of elargie.comptes) {
@@ -931,6 +965,9 @@ export async function lireSessionAppel(
     // Lot 18 : le Mode appel porte le choix de portée qu'offrait la base.
     perimetreTotal: selection.perimetreTotal,
     comptes,
+    // Ceux qu'on peut appeler : « à enrichir » est compté à part (lot E), pour
+    // que « Contact 3 sur N » et les restants des comptes disent la même chose
+    // (contrôle 13).
     total: restants.length + traites.size,
     traites: traites.size,
     restants,
@@ -940,6 +977,11 @@ export async function lireSessionAppel(
     courant,
     // Le suivant : le premier restant qui n'est pas celui en cours.
     suivantId: restants.find((id) => id !== courantId) ?? null,
+    aEnrichir: sansNumero.map((contact) => ({
+      id: contact.id,
+      nom: nomComplet(contact.prenom, contact.nom),
+      compte: contact.compte?.nom ?? null,
+    })),
     compteurs: {
       appels: traites.size,
       decroches: issues.filter((issue) => ISSUES_DECROCHEES.includes(issue)).length,

@@ -14,13 +14,11 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import {
   Globe,
-  MapPin,
   Users,
   Network,
   Building2,
   CornerDownRight,
   ShieldOff,
-  Target,
   Phone,
 } from "lucide-react";
 import { EnTetePage } from "@/components/layout/en-tete-page";
@@ -43,8 +41,7 @@ import { ListeTaches } from "@/components/activite/liste-taches";
 import { listerOptionsUtilisateurs } from "@/lib/options-formulaire";
 import { BandeauArchive } from "@/components/archivage/bandeau-archive";
 import { LienArchives } from "@/components/archivage/lien-archives";
-import { restaurerCompte } from "@/app/comptes/actions";
-import { infosEntite, lireEntite } from "@/lib/entite";
+import { modifierChampCompte, restaurerCompte } from "@/app/comptes/actions";
 import { JournalModifications } from "@/components/journal/journal-modifications";
 import { ReclamationsDeLaFiche } from "@/components/qualite/liste-reclamations";
 import { SatisfactionDuCompte } from "@/components/qualite/sections-suivi";
@@ -61,6 +58,8 @@ import { referenceDeFiche, PREFIXES_REFERENCE } from "@/lib/plan-classement";
 import { lireCartographie, lireScoreCompte } from "@/lib/services/intelligence-compte";
 import { ScoreDuCompte } from "@/components/intelligence/score-du-compte";
 import { CartographieCompte } from "@/app/comptes/[id]/cartographie-compte";
+import { TableauContacts } from "@/app/comptes/[id]/tableau-contacts";
+import { ChampSurPlace } from "@/components/ui/champ-sur-place";
 import { DemanderAcces } from "@/components/acces/demander-acces";
 import { PartagerCompte, Revoquer } from "@/app/acces/decision-acces";
 import { listerCollaborateursAQuiAttribuer } from "@/lib/services/perimetre";
@@ -72,9 +71,7 @@ import {
   STATUTS_COMPTE,
   TYPES_COMPTE,
   STATUTS_CONTACT,
-  STATUTS_BESOIN,
   SENIORITES,
-  PRIORITES,
   TYPES_ACTIVITE,
   libelle,
   lireReferentiel,
@@ -92,14 +89,17 @@ import {
 export const dynamic = "force-dynamic";
 
 /** Les onglets de la fiche (lot 10c, maquette FicheCompte.dc.html). */
+/**
+ * LOT E (décision de Louis du 08/12/2026) : DEUX onglets. La vue d'ensemble
+ * rassemble ce que portaient « Besoins », « Missions », « Échanges et
+ * tâches » et « Informations », qui répétaient ses cartes ; leurs anciennes
+ * adresses (`?onglet=besoins`…) l'ouvrent, à la section dite par leur ancre.
+ */
 const ONGLETS = [
   { valeur: "apercu", libelle: "Vue d'ensemble" },
-  { valeur: "organigramme", libelle: "Organigramme" },
-  { valeur: "besoins", libelle: "Besoins" },
-  { valeur: "missions", libelle: "Missions" },
-  { valeur: "echanges", libelle: "Échanges et tâches" },
-  { valeur: "informations", libelle: "Informations" },
+  { valeur: "organigramme", libelle: "Organigramme et contacts" },
 ] as const;
+const ANCIENS_ONGLETS = ["besoins", "missions", "echanges", "informations"];
 type Onglet = (typeof ONGLETS)[number]["valeur"];
 
 export async function generateMetadata({
@@ -126,7 +126,8 @@ export default async function FicheCompte({
   // Lot « Intelligence de compte » : allumée, l'onglet « Organigramme »
   // devient la CARTOGRAPHIE du compte, et s'adresse aussi par ce nom.
   const intelligence = fonctionActive("INTELLIGENCE_COMPTE");
-  const ongletLu = ongletDemande === "cartographie" ? "organigramme" : ongletDemande;
+  const ongletLu =
+    ongletDemande === "cartographie" ? "organigramme" : ongletDemande && ANCIENS_ONGLETS.includes(ongletDemande) ? "apercu" : ongletDemande;
   const onglet = ONGLETS.some((o) => o.valeur === ongletLu) ? (ongletLu as Onglet) : "apercu";
 
   // Échanges et tâches archivés : masqués, sauf demande explicite
@@ -174,10 +175,12 @@ export default async function FicheCompte({
   const [accesDuCompte, aQuiPartager, contratsClient] = await Promise.all([
     listerAccesDuCompte(compte.id, contexte),
     personnesAQuiPartager(compte.id, contexte),
-    fonctionActive("CONTRATS_VIGILANCE") && onglet === "informations" ? lireContratsClient(compte.id, contexte) : null,
+    fonctionActive("CONTRATS_VIGILANCE") && onglet === "apercu" ? lireContratsClient(compte.id, contexte) : null,
   ]);
 
   const statut = lireReferentiel(STATUTS_COMPTE, compte.statut);
+  // Lot E : le crayon de l'édition sur place ; le service juge le droit.
+  const surPlaceFerme = compte.archiveLe !== null;
   const type = lireReferentiel(TYPES_COMPTE, compte.typeCompte);
   // « Référence citable » (aide à l'appel) : un client seulement — le D+ pose
   // le statut client —, cochée par son porteur ou avec la permission. Le
@@ -287,91 +290,6 @@ export default async function FicheCompte({
           </Carte>
     </>
   );
-  const blocBesoins = (
-    <>
-          {/* --- Besoins du compte --- */}
-          <Carte>
-            <EnTeteCarte
-              titre="Besoins en cours"
-              sousTitre="Les recherches de profils exprimées par ce client"
-              action={
-                compte.archiveLe ? undefined : (
-                  <Link
-                    href={`/besoins/nouveau?compte=${compte.id}`}
-                    className="text-xs text-marque-texte transition-colors hover:text-marque-texte-fort"
-                  >
-                    Ajouter
-                  </Link>
-                )
-              }
-            />
-            {compte.besoins.length === 0 ? (
-              <EtatVide
-                icone={<Target className="size-5" />}
-                titre={
-                  compte.besoinsHorsPerimetre > 0
-                    ? "Aucun besoin dans votre périmètre"
-                    : "Aucun besoin enregistré"
-                }
-                description={
-                  compte.besoinsHorsPerimetre > 0
-                    ? "Ce compte a des besoins en cours, mais ils sont suivis par une autre équipe. Dire « aucun besoin » serait faux, et quelqu'un rappellerait ce client pour rien."
-                    : "Dès qu'un interlocuteur évoque une recherche de profil, enregistrez-la : c'est le point de départ d'une mission."
-                }
-                action={compte.besoinsHorsPerimetre === 0 && !compte.archiveLe ? <ActionEtatVide href={`/besoins/nouveau?compte=${compte.id}`}>Créer un besoin</ActionEtatVide> : undefined}
-              />
-            ) : (
-              <ul className="divide-y divide-bordure">
-                {compte.besoins.map((besoin) => {
-                  const statutBesoin = lireReferentiel(STATUTS_BESOIN, besoin.statut);
-                  const prioriteBesoin = lireReferentiel(PRIORITES, besoin.priorite);
-                  return (
-                    <li key={besoin.id}>
-                      <Link
-                        href={`/besoins/${besoin.id}`}
-                        className="flex flex-wrap items-center gap-x-3 gap-y-2 px-5 py-3.5 transition-colors hover:bg-survol"
-                      >
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-medium text-texte">
-                            {besoin.titre}
-                          </p>
-                          <p className="text-xs text-texte-doux tabular-nums">
-                            {besoin.tjmMin || besoin.tjmMax
-                              ? `${besoin.tjmMin ?? "?"}–${besoin.tjmMax ?? "?"} €/j`
-                              : "TJM non précisé"}
-                          </p>
-                        </div>
-                        {/* Un compte est partagé par le groupe : ses besoins
-                            peuvent relever de l'une ou l'autre entité. */}
-                        <Badge ton={infosEntite(lireEntite(besoin.entite)).ton} petit>
-                          {infosEntite(lireEntite(besoin.entite)).baseline}
-                        </Badge>
-                        {besoin.priorite !== "NORMALE" ? (
-                          <Badge ton={prioriteBesoin.ton} petit>
-                            {prioriteBesoin.libelle}
-                          </Badge>
-                        ) : null}
-                        <Badge ton={statutBesoin.ton} petit title={statutBesoin.aide}>
-                          {statutBesoin.libelle}
-                        </Badge>
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-            {/* Un compte est partagé, ses besoins sont cloisonnés : ce qui
-                n'est pas montré est annoncé, sinon la fiche mentirait par
-                omission. */}
-            {compte.besoins.length > 0 && compte.besoinsHorsPerimetre > 0 ? (
-              <p className="border-t border-bordure px-5 py-3 text-xs leading-relaxed text-texte-faible">
-                {compte.besoinsHorsPerimetre} autre(s) besoin(s) de ce compte sont suivis par une
-                autre équipe : ils ne vous sont pas accessibles.
-              </p>
-            ) : null}
-          </Carte>
-    </>
-  );
   const blocEchanges = (
     <>
           {/* --- Journal des échanges --- */}
@@ -391,14 +309,15 @@ export default async function FicheCompte({
           {/* --- Notes --- */}
           <Carte>
             <EnTeteCarte titre="Notes" />
-            <div className="p-5">
-              {compte.notes ? (
-                <p className="text-sm leading-relaxed whitespace-pre-wrap text-texte-doux">
-                  {compte.notes}
-                </p>
-              ) : (
-                <p className="text-sm text-texte-faible">Aucune note pour l&apos;instant.</p>
-              )}
+            <div className="px-5 py-1">
+              <ChampSurPlace
+                libelle="Notes"
+                valeur={compte.notes}
+                affichage={compte.notes ? <span className="text-left whitespace-pre-wrap text-texte-doux">{compte.notes}</span> : undefined}
+                multiligne
+                enregistrer={modifierChampCompte.bind(null, compte.id, "notes")}
+                desactive={surPlaceFerme}
+              />
             </div>
           </Carte>
     </>
@@ -518,62 +437,49 @@ export default async function FicheCompte({
           <Carte>
             <EnTeteCarte titre="Informations" />
             <div className="divide-y divide-bordure px-5 py-1">
-              <LigneInfo libelle="Site web">
-                {compte.siteWeb ? (
-                  <a
-                    href={compte.siteWeb}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 text-marque-texte transition-colors hover:text-marque-texte-fort"
-                  >
-                    <Globe className="size-3.5" />
-                    {domaineLisible(compte.siteWeb)}
-                  </a>
-                ) : (
-                  <Vide />
-                )}
-              </LigneInfo>
-              <LigneInfo libelle="LinkedIn">
-                {compte.linkedinUrl ? (
-                  <a
-                    href={compte.linkedinUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 text-marque-texte transition-colors hover:text-marque-texte-fort"
-                  >
-                    <IconeLinkedin className="size-3.5" />
-                    Page entreprise
-                  </a>
-                ) : (
-                  <Vide />
-                )}
-              </LigneInfo>
+              {/* LOT E : la vue d'ensemble se modifie SUR PLACE, champ par champ,
+                  par le service ordinaire (`modifierChampCompte`). */}
+              <ChampSurPlace libelle="Statut" valeur={compte.statut} affichage={statut.libelle} options={STATUTS_COMPTE} enregistrer={modifierChampCompte.bind(null, compte.id, "statut")} desactive={surPlaceFerme} />
+              <ChampSurPlace libelle="Type" valeur={compte.typeCompte} affichage={type.libelle} options={TYPES_COMPTE} enregistrer={modifierChampCompte.bind(null, compte.id, "typeCompte")} desactive={surPlaceFerme} />
+              <ChampSurPlace libelle="Secteur" valeur={compte.secteur} enregistrer={modifierChampCompte.bind(null, compte.id, "secteur")} desactive={surPlaceFerme} />
+              <ChampSurPlace libelle="Code NAF" valeur={compte.codeNaf} enregistrer={modifierChampCompte.bind(null, compte.id, "codeNaf")} desactive={surPlaceFerme} />
+              <ChampSurPlace
+                libelle="Site web"
+                valeur={compte.siteWeb}
+                affichage={
+                  compte.siteWeb ? (
+                    <a href={compte.siteWeb} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-marque-texte transition-colors hover:text-marque-texte-fort">
+                      <Globe className="size-3.5" />
+                      {domaineLisible(compte.siteWeb)}
+                    </a>
+                  ) : undefined
+                }
+                enregistrer={modifierChampCompte.bind(null, compte.id, "siteWeb")}
+                desactive={surPlaceFerme}
+              />
+              <ChampSurPlace
+                libelle="LinkedIn"
+                valeur={compte.linkedinUrl}
+                affichage={
+                  compte.linkedinUrl ? (
+                    <a href={compte.linkedinUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-marque-texte transition-colors hover:text-marque-texte-fort">
+                      <IconeLinkedin className="size-3.5" />
+                      Page entreprise
+                    </a>
+                  ) : undefined
+                }
+                enregistrer={modifierChampCompte.bind(null, compte.id, "linkedinUrl")}
+                desactive={surPlaceFerme}
+              />
+              {/* Un client sans SIRET refuse toute modification : il se
+                  saisit donc ici aussi, et remplit le SIREN (règle 45). */}
+              <ChampSurPlace libelle="SIRET" valeur={compte.siret} enregistrer={modifierChampCompte.bind(null, compte.id, "siret")} desactive={surPlaceFerme} />
               <LigneInfo libelle="SIREN">{compte.siren ?? <Vide />}</LigneInfo>
-              <LigneInfo libelle="Effectif">
-                {compte.effectif ? `${compte.effectif} salariés` : <Vide />}
-              </LigneInfo>
-              <LigneInfo libelle="Chiffre d'affaires">
-                {compte.chiffreAffaires ?? <Vide />}
-              </LigneInfo>
-              <LigneInfo libelle="Adresse">
-                {compte.adresse || compte.ville ? (
-                  <span className="inline-flex items-start gap-1.5">
-                    <MapPin className="mt-0.5 size-3.5 shrink-0 text-texte-faible" />
-                    <span>
-                      {compte.adresse ? (
-                        <>
-                          {compte.adresse}
-                          <br />
-                        </>
-                      ) : null}
-                      {[compte.codePostal, compte.ville].filter(Boolean).join(" ")}
-                      {compte.pays ? `, ${compte.pays}` : ""}
-                    </span>
-                  </span>
-                ) : (
-                  <Vide />
-                )}
-              </LigneInfo>
+              <ChampSurPlace libelle="Effectif" valeur={compte.effectif} affichage={compte.effectif ? `${compte.effectif} salariés` : undefined} enregistrer={modifierChampCompte.bind(null, compte.id, "effectif")} desactive={surPlaceFerme} />
+              <ChampSurPlace libelle="Chiffre d'affaires" valeur={compte.chiffreAffaires} enregistrer={modifierChampCompte.bind(null, compte.id, "chiffreAffaires")} desactive={surPlaceFerme} />
+              <ChampSurPlace libelle="Adresse" valeur={compte.adresse} enregistrer={modifierChampCompte.bind(null, compte.id, "adresse")} desactive={surPlaceFerme} />
+              <ChampSurPlace libelle="Code postal" valeur={compte.codePostal} enregistrer={modifierChampCompte.bind(null, compte.id, "codePostal")} desactive={surPlaceFerme} />
+              <ChampSurPlace libelle="Ville" valeur={compte.ville} enregistrer={modifierChampCompte.bind(null, compte.id, "ville")} desactive={surPlaceFerme} />
               <LigneInfo libelle="Propriétaire">
                 <span className="flex flex-wrap items-center justify-between gap-2">
                   {compte.proprietaire ? (
@@ -747,22 +653,14 @@ export default async function FicheCompte({
         <nav aria-label="Sections du compte" className="mt-5 -mb-6 flex gap-1 overflow-x-auto">
           {ONGLETS.map((entree) => {
             const actif = entree.valeur === onglet;
-            const nombre =
-              entree.valeur === "besoins"
-                ? compte.besoins.length
-                : entree.valeur === "missions"
-                  ? (resume?.missions.length ?? 0)
-                  : entree.valeur === "organigramme"
-                    ? compte.contacts.length
-                    : null;
-            const carto = intelligence && entree.valeur === "organigramme";
+            const nombre = entree.valeur === "organigramme" ? compte.contacts.length : null;
             return (
               <Link
                 key={entree.valeur}
                 href={
                   entree.valeur === "apercu"
                     ? `/comptes/${compte.id}`
-                    : `/comptes/${compte.id}?onglet=${carto ? "cartographie" : entree.valeur}`
+                    : `/comptes/${compte.id}?onglet=${entree.valeur}`
                 }
                 aria-current={actif ? "page" : undefined}
                 className={cn(
@@ -770,7 +668,7 @@ export default async function FicheCompte({
                   actif ? "border-marque text-texte" : "border-transparent text-texte-doux hover:text-texte",
                 )}
               >
-                {carto ? "Cartographie" : entree.libelle}
+                {entree.libelle}
                 {nombre !== null ? ` (${nombre})` : ""}
               </Link>
             );
@@ -809,26 +707,38 @@ export default async function FicheCompte({
         {onglet === "apercu" ? (
           <div className="grid gap-6 lg:grid-cols-3">
             <div className="space-y-6 lg:col-span-2">
-              <BesoinsOuverts compte={compte} />
-              <ApercuOrganigramme compteId={compte.id} racines={racines} subordonnesPar={subordonnesPar} horsPerimetre={compte.contactsHorsPerimetre} />
-            </div>
-            <div className="space-y-6">
-              {/* Recette du 04/12/2026 : la case vivait seulement dans l'onglet
-                  Informations, où personne ne la trouvait. Sur la vue
-                  d'ensemble d'un CLIENT, pour qui peut la cocher. */}
-              {referenceCitableVisible && referenceCitableModifiable ? (
-                <Carte data-reference-citable>
+              <div id="besoins" className="scroll-mt-24">
+                <BesoinsOuverts compte={compte} />
+              </div>
+              <div id="missions" className="scroll-mt-24 space-y-6">
+                <MissionsEnCours resume={resume} detaille />
+                {/* Lot « Qualité ISO 9001 » : la satisfaction, puis le registre — le compte et ses missions. */}
+                <SatisfactionDuCompte contexte={contexte} compteId={compte.id} />
+                <ReclamationsDeLaFiche
+                  contexte={contexte}
+                  filtre={{ compteId: compte.id }}
+                  adresseDeclarer={`/qualite/reclamations/nouvelle?compte=${compte.id}`}
+                  modifiable={!compte.archiveLe}
+                  messageVide="Aucune réclamation sur ce compte ni sur ses missions."
+                />
+              </div>
+              <div id="echanges" className="scroll-mt-24 space-y-6">
+                {blocEchanges}
+                {blocNotes}
+              </div>
+              {contratsClient?.succes ? (
+                <Carte id="contrats-client" className="scroll-mt-24">
                   <EnTeteCarte
-                    titre="Aide à l'appel"
-                    sousTitre="Coché, ce client peut être NOMMÉ à un prospect du même secteur (même code NAF) dans « Pour accrocher », en mode appel. Sinon : « un acteur de votre secteur »."
+                    titre="Contrats client"
+                    sousTitre={`Contrat-cadre, référencement : rangés sous ${referenceDeFiche(PREFIXES_REFERENCE.compte, compte.numero)}. Deux mois avant l'échéance, le porteur du compte est prévenu dans Ma journée.`}
                   />
-                  <div className="px-5 py-3 text-sm">
-                    <LigneInfo libelle="Référence citable">
-                      <CaseReferenceCitable compteId={compte.id} coche={compte.referenceCitable} modifiable />
-                    </LigneInfo>
-                  </div>
+                  <ContratsClient compteId={compte.id} donnees={contratsClient.donnees} />
                 </Carte>
               ) : null}
+              {blocAcces}
+              {blocJournalModifs}
+            </div>
+            <div className="space-y-6">
               <Carte className="border-marque/40">
                 <EnTeteCarte titre="Prochaine action" sousTitre="La plus proche des relances ouvertes sur ce compte et ses contacts" />
                 {/* « Reporter » est la correction de la tâche, offerte par sa ligne. */}
@@ -849,80 +759,35 @@ export default async function FicheCompte({
                   </div>
                 ) : null}
               </Carte>
-              <MissionsEnCours resume={resume} />
-              <DerniersEchanges compteId={compte.id} activites={compte.activites} />
+              <div id="informations" className="scroll-mt-24 space-y-6">
+                {blocInformations}
+              </div>
+              {blocTaches}
+              {blocEtiquettes}
+              {blocStructure}
+              <RaccourcisFiche acces />
             </div>
           </div>
         ) : null}
 
         {onglet === "organigramme" && carte?.succes ? (
-          <CartographieCompte
-            carte={carte.donnees}
-            peutModifier={!compte.archiveLe && aLaPermission(contexte, "PROSPECTION_MODIFIER")}
-            enTete={
-              <>
-                {score?.succes ? <ScoreDuCompte {...score.donnees} /> : null}
-              </>
-            }
-          />
+          <div className="space-y-6">
+            <CartographieCompte
+              carte={carte.donnees}
+              peutModifier={!compte.archiveLe && aLaPermission(contexte, "PROSPECTION_MODIFIER")}
+              enTete={
+                <>
+                  {score?.succes ? <ScoreDuCompte {...score.donnees} /> : null}
+                </>
+              }
+            />
+            <TableauContacts carte={carte.donnees} />
+          </div>
         ) : null}
         {onglet === "organigramme" && !carte?.succes ? (
           <div className="grid gap-6 lg:grid-cols-3">
             <div className="lg:col-span-2">{blocInterlocuteurs}</div>
             <div className="space-y-6">{blocStructure}</div>
-          </div>
-        ) : null}
-
-        {onglet === "besoins" ? <div className="max-w-5xl">{blocBesoins}</div> : null}
-
-        {onglet === "missions" ? (
-          <div className="max-w-5xl space-y-6">
-            <MissionsEnCours resume={resume} detaille />
-            {/* Lot « Qualité ISO 9001 » : la satisfaction, puis le registre — le compte et ses missions. */}
-            <SatisfactionDuCompte contexte={contexte} compteId={compte.id} />
-            <ReclamationsDeLaFiche
-              contexte={contexte}
-              filtre={{ compteId: compte.id }}
-              adresseDeclarer={`/qualite/reclamations/nouvelle?compte=${compte.id}`}
-              modifiable={!compte.archiveLe}
-              messageVide="Aucune réclamation sur ce compte ni sur ses missions."
-            />
-          </div>
-        ) : null}
-
-        {onglet === "echanges" ? (
-          <div className="grid gap-6 lg:grid-cols-3">
-            <div className="space-y-6 lg:col-span-2">
-              {blocEchanges}
-              {blocNotes}
-            </div>
-            <div className="space-y-6">
-              {blocTaches}
-              <RaccourcisFiche />
-            </div>
-          </div>
-        ) : null}
-
-        {onglet === "informations" ? (
-          <div className="grid gap-6 lg:grid-cols-3">
-            <div className="space-y-6 lg:col-span-2">
-              {contratsClient?.succes ? (
-                <Carte id="contrats-client" className="scroll-mt-24">
-                  <EnTeteCarte
-                    titre="Contrats client"
-                    sousTitre={`Contrat-cadre, référencement : rangés sous ${referenceDeFiche(PREFIXES_REFERENCE.compte, compte.numero)}. Deux mois avant l'échéance, le porteur du compte est prévenu dans Ma journée.`}
-                  />
-                  <ContratsClient compteId={compte.id} donnees={contratsClient.donnees} />
-                </Carte>
-              ) : null}
-              {blocAcces}
-              {blocJournalModifs}
-            </div>
-            <div className="space-y-6">
-              {blocInformations}
-              {blocEtiquettes}
-              <RaccourcisFiche acces />
-            </div>
           </div>
         ) : null}
       </div>
@@ -1147,63 +1012,6 @@ function BesoinsOuverts({ compte }: { compte: DonneesFiche }) {
   );
 }
 
-/** L'aperçu de l'organigramme : deux niveaux, le reste dans l'onglet. */
-function ApercuOrganigramme({
-  compteId,
-  racines,
-  subordonnesPar,
-  horsPerimetre,
-}: {
-  compteId: string;
-  racines: DonneesFiche["contacts"];
-  subordonnesPar: Map<string, DonneesFiche["contacts"]>;
-  horsPerimetre: number;
-}) {
-  return (
-    <Carte>
-      <EnTeteCarte
-        titre="Organigramme"
-        action={
-          <Link href={`/comptes/${compteId}?onglet=organigramme`} className="text-xs text-marque-texte hover:text-marque-texte-fort">
-            Ouvrir l&apos;organigramme
-          </Link>
-        }
-      />
-      {racines.length === 0 ? (
-        <p className="px-5 py-4 text-sm text-texte-doux">
-          {horsPerimetre > 0 ? "Les interlocuteurs de ce compte sont suivis par une autre équipe." : "Aucun interlocuteur identifié."}
-        </p>
-      ) : (
-        <ul className="flex flex-wrap gap-4 p-5">
-          {racines.slice(0, 4).map((racine) => (
-            <li key={racine.id} className="flex flex-col gap-2">
-              <NoeudPersonne contact={racine} />
-              {(subordonnesPar.get(racine.id) ?? []).slice(0, 3).map((sub) => (
-                <div key={sub.id} className="ml-4 flex items-start gap-1.5">
-                  <CornerDownRight aria-hidden className="mt-2.5 size-3.5 shrink-0 text-texte-faible" />
-                  <NoeudPersonne contact={sub} />
-                </div>
-              ))}
-            </li>
-          ))}
-        </ul>
-      )}
-    </Carte>
-  );
-}
-
-function NoeudPersonne({ contact }: { contact: DonneesFiche["contacts"][number] }) {
-  return (
-    <Link
-      href={`/contacts/${contact.id}`}
-      className="flex min-w-[10rem] flex-col rounded-lg border border-bordure bg-surface-haute px-3 py-2 hover:border-marque/60"
-    >
-      <span className="text-sm font-semibold text-texte">{nomComplet(contact.prenom, contact.nom)}</span>
-      <span className="text-xs text-texte-doux">{contact.intitulePoste ?? "Poste non renseigné"}</span>
-    </Link>
-  );
-}
-
 /** Les missions en cours et à démarrer. Le TJM est masqué sur un compte vu par un partage (règle 32). */
 function MissionsEnCours({ resume, detaille = false }: { resume: ResumeCompte | null; detaille?: boolean }) {
   const missions = resume?.missions ?? [];
@@ -1234,37 +1042,6 @@ function MissionsEnCours({ resume, detaille = false }: { resume: ResumeCompte | 
           ))}
         </ul>
       )}
-    </Carte>
-  );
-}
-
-/** Les trois derniers échanges, et le chemin vers tout l'historique. */
-function DerniersEchanges({ compteId, activites }: { compteId: string; activites: DonneesFiche["activites"] }) {
-  const maintenant = new Date();
-  const passes = activites.filter((a) => a.dateActivite <= maintenant).slice(0, 3);
-  return (
-    <Carte>
-      <EnTeteCarte titre="Derniers échanges" />
-      {passes.length === 0 ? (
-        <p className="px-5 py-4 text-sm text-texte-doux">Aucun échange consigné.</p>
-      ) : (
-        <ul className="divide-y divide-bordure">
-          {passes.map((a) => (
-            <li key={a.id} className="flex flex-col gap-0.5 px-5 py-3">
-              <span className="text-sm font-semibold text-texte">
-                {libelle(TYPES_ACTIVITE, a.type)}
-                {a.contact ? ` — ${nomComplet(a.contact.prenom, a.contact.nom)}` : ""}
-              </span>
-              <span className="truncate text-xs text-texte-doux">
-                {formaterDate(a.dateActivite)} · {a.sujet}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-      <Link href={`/comptes/${compteId}?onglet=echanges`} className="block border-t border-bordure px-5 py-3 text-xs font-semibold text-marque-texte hover:text-marque-texte-fort">
-        Tout l&apos;historique
-      </Link>
     </Carte>
   );
 }

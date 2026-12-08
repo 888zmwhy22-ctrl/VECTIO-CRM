@@ -26,8 +26,6 @@ import { redirect } from "next/navigation";
 import { OngletsPage } from "@/components/ui/onglets-page";
 import { MaJournee } from "@/components/journee/ma-journee";
 import { OngletActivite } from "@/app/tableau-de-bord/onglets/activite";
-import { OngletBusiness } from "@/app/tableau-de-bord/onglets/business";
-import { OngletRecrutement } from "@/app/tableau-de-bord/onglets/recrutement";
 import { OngletFinance } from "@/app/tableau-de-bord/onglets/finance";
 import { OngletVariable } from "@/app/tableau-de-bord/onglets/variable";
 import { OngletAlertes } from "@/app/tableau-de-bord/onglets/alertes";
@@ -72,7 +70,10 @@ export default async function PageTableauDeBord({ searchParams }: { searchParams
   const permis = (valeur: unknown): valeur is OngletTableauDeBord =>
     estOngletTableauDeBord(valeur) && visibles.some((onglet) => onglet.valeur === valeur);
 
-  const demande = premier(parametres.onglet);
+  const lu = premier(parametres.onglet);
+  // Lot E : les onglets Business et Recrutement sont supprimés ; leurs
+  // anciennes adresses ouvrent le tableau de bord, qui porte leurs chiffres.
+  const demande = lu === "business" || lu === "recrutement" ? "activite" : lu;
   // Lot D : l'onglet Qualité est devenu une section des Alertes.
   if (demande === "qualite") {
     const suite = new URLSearchParams();
@@ -122,10 +123,6 @@ export default async function PageTableauDeBord({ searchParams }: { searchParams
       return <MaJournee onglets={onglets} prospectsSeulement={simples.travailler === "prospects"} />;
     case "activite":
       return <OngletActivite parametres={parametres} onglets={onglets} />;
-    case "business":
-      return <OngletBusiness parametres={simples} onglets={onglets} />;
-    case "recrutement":
-      return <OngletRecrutement parametres={simples} onglets={onglets} />;
     case "finance":
       return <OngletFinance parametres={simples} onglets={onglets} />;
     case "variable":

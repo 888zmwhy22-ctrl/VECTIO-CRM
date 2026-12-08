@@ -132,10 +132,12 @@ describe("le portage, partout où le contrat décide", () => {
       SALARIE: "SALAIRE",
       FREELANCE: "TJM",
       PORTAGE: "TJM",
+      // Lot E : un sous-traitant s'achète au TJM, comme un freelance.
+      EXTERNE: "TJM",
       LES_DEUX: "LES_DEUX",
     });
     expect(remunerationDe("INCONNU")).toBeNull();
-    expect(CONTRATS_PROPOSABLES.map((type) => type.valeur)).toEqual(["SALARIE", "FREELANCE", "PORTAGE"]);
+    expect(CONTRATS_PROPOSABLES.map((type) => type.valeur)).toEqual(["SALARIE", "FREELANCE", "PORTAGE", "EXTERNE"]);
   });
 
   it("un porté compte avec les freelances dans les ETP", () => {

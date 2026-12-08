@@ -79,7 +79,8 @@ describe("envoyer une liste de prospection à Flunter", () => {
 
     const bilan = attendreReussite(await envoyerListeAFlunter(liste.id, contexteDUn(moi), { lire, pause: 0, maintenant: MAINTENANT }));
     expect(bilan).toMatchObject({ campagneCreee: true, ajoutes: 1, dejaPresents: 0, retires: 0, interrompu: false });
-    expect(bilan.ecartes.map((e) => e.motif)).toEqual(["Opposé(e) au démarchage.", "Aucun numéro de téléphone lisible."]);
+    // L'ordre des contacts de la liste n'est pas garanti : on compare les motifs triés.
+    expect(bilan.ecartes.map((e) => e.motif).sort()).toEqual(["Aucun numéro de téléphone lisible.", "Opposé(e) au démarchage."]);
 
     const ecrits = ecritures();
     expect(ecrits[0]).toMatchObject({ methode: "POST", chemin: "/v1/campaigns", corps: { owner: { uuid: "u-1" } } });

@@ -8,6 +8,7 @@
  * =============================================================================
  */
 
+import { z } from "zod";
 import { normaliserNumero, sirenDuSiret } from "@/lib/siret";
 import { estRattacheAuGroupe } from "@/lib/rattachement-groupe";
 import { db } from "@/lib/db";
@@ -651,6 +652,70 @@ export async function preparerCreationCompte(
     }
     return cree;
   });
+}
+
+/**
+ * LA VUE D'ENSEMBLE SE MODIFIE SUR PLACE (lot E, décision de Louis du
+ * 08/12/2026) : un champ à la fois, sans ouvrir le formulaire. Ce n'est PAS
+ * un second chemin d'écriture : la fiche est relue, le champ remplace sa
+ * valeur, et le tout repart par `modifierCompte` — mêmes validations, mêmes
+ * droits, même journal. Le porteur n'est jamais transmis (il garde sa valeur,
+ * règle 29) ; seuls les champs de `CHAMPS_COMPTE_SUR_PLACE` sont acceptés.
+ */
+export const CHAMPS_COMPTE_SUR_PLACE = [
+  "siret",
+  "statut",
+  "typeCompte",
+  "secteur",
+  "codeNaf",
+  "effectif",
+  "chiffreAffaires",
+  "siteWeb",
+  "linkedinUrl",
+  "adresse",
+  "codePostal",
+  "ville",
+  "notes",
+] as const;
+
+const schemaChampSurPlace = z.object({
+  champ: z.enum(CHAMPS_COMPTE_SUR_PLACE, { message: "Ce champ ne se modifie pas sur place." }),
+  valeur: z.string().max(5000, "5 000 caractères maximum."),
+});
+
+export async function modifierChampCompte(
+  id: string,
+  entree: unknown,
+  contexte: Contexte,
+): Promise<ResultatService<Compte>> {
+  const analyse = schemaChampSurPlace.safeParse(entree);
+  if (!analyse.success) return echecValidation(analyse.error);
+  const actuel = await db.compte.findUnique({ where: { id } });
+  if (!actuel) return echecIntrouvable("Ce compte n'existe plus.");
+  const fiche: Record<string, string> = {};
+  for (const cle of [
+    "nom",
+    "siteWeb",
+    "linkedinUrl",
+    "siren",
+    "siret",
+    "statut",
+    "typeCompte",
+    "secteur",
+    "codeNaf",
+    "effectif",
+    "chiffreAffaires",
+    "adresse",
+    "codePostal",
+    "ville",
+    "pays",
+    "compteParentId",
+    "notes",
+  ] as const) {
+    fiche[cle] = actuel[cle] ?? "";
+  }
+  fiche[analyse.data.champ] = analyse.data.valeur;
+  return modifierCompte(id, fiche, contexte);
 }
 
 /** Remplace la fiche complète, comme le fait le formulaire de modification. */

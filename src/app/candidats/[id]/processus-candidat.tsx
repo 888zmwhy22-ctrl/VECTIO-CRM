@@ -28,6 +28,7 @@ import {
   ETAPES_RECRUTEMENT_EN_USAGE,
   CONTRATS_PROPOSABLES,
   STATUTS_CANDIDAT,
+  libelleEtapeRecrutement,
   lireReferentiel,
   remunerationDe,
 } from "@/lib/referentiels";
@@ -51,6 +52,7 @@ export function ProcessusCandidat({
   propal,
   utilisateurs,
   lectureSeule,
+  contratVise,
   aDemarrer = [],
 }: {
   candidatId: string;
@@ -77,6 +79,8 @@ export function ProcessusCandidat({
   /** Pour l'EC saisi sur place : qui peut l'avoir mené. */
   utilisateurs: OptionSimple[];
   lectureSeule: boolean;
+  /** Lot E : le statut (salarié, freelance, portage) qui nomme l'étape de signature. */
+  contratVise?: string | null;
   /**
    * Audit « Business first » : après le R+, la suite du parcours n'est plus
    * une étape du candidat mais le D+ de sa mission. Les missions À DÉMARRER
@@ -139,7 +143,10 @@ export function ProcessusCandidat({
   const rangActuel = ETAPES_RECRUTEMENT_EN_USAGE.findIndex((entree) => entree.valeur === etape);
   const statutLu = lireReferentiel(STATUTS_CANDIDAT, statut);
   const enProcess = statut === "EN_PROCESS";
-  const suivante = cible ? lireReferentiel(ETAPES_RECRUTEMENT, cible) : null;
+  // Lot E : l'étape de signature se nomme d'après le statut — celui choisi
+  // dans la Propal en cours de saisie, sinon celui de la fiche.
+  const nomEtape = (valeur: string) => libelleEtapeRecrutement(valeur, contrat || contratVise);
+  const suivante = cible ? { ...lireReferentiel(ETAPES_RECRUTEMENT, cible), libelle: nomEtape(cible) } : null;
 
   function passer(
     cible: string,
@@ -218,7 +225,7 @@ export function ProcessusCandidat({
                 )}
               >
                 {franchie ? <Check className="size-3" /> : null}
-                {entree.libelle}
+                {nomEtape(entree.valeur)}
               </span>
               {index < ETAPES_RECRUTEMENT_EN_USAGE.length - 1 ? (
                 <ChevronRight className="size-3 text-texte-faible" />
@@ -260,9 +267,9 @@ export function ProcessusCandidat({
             {(propalDirecte || rhPlusDirect) && etapeSuivante && !lectureSeule && enProcess ? (
               <div className="flex flex-wrap gap-1.5 text-xs" role="group" aria-label="Étape visée">
                 {[
-                  { valeur: "SUIVANTE" as const, libelle: `Passer en ${lireReferentiel(ETAPES_RECRUTEMENT, etapeSuivante).libelle}` },
+                  { valeur: "SUIVANTE" as const, libelle: `Passer en ${nomEtape(etapeSuivante)}` },
                   ...(propalDirecte ? [{ valeur: "PROPAL" as const, libelle: "Aller directement en Propal" }] : []),
-                  ...(rhPlusDirect ? [{ valeur: "RH_PLUS" as const, libelle: "Aller directement en RH+" }] : []),
+                  ...(rhPlusDirect ? [{ valeur: "RH_PLUS" as const, libelle: `Aller directement en ${nomEtape("RH_PLUS")}` }] : []),
                 ].map((choix) => (
                   <button
                     key={choix.libelle}
@@ -356,7 +363,7 @@ export function ProcessusCandidat({
                   onClick={() => passer(entree.valeur)}
                   className="rounded border border-bordure px-2 py-0.5 hover:text-texte"
                 >
-                  {entree.libelle}
+                  {nomEtape(entree.valeur)}
                 </button>
               ))}
             </div>

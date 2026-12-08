@@ -129,6 +129,11 @@ export type PersonneDeLaCarte = {
   derniereInteraction: Date | null;
   optOut: boolean;
   citeParUnCandidat: boolean;
+  /**
+   * Lot E : à qui la personne reporte. Nommé seulement si l'on voit aussi ce
+   * contact (règle 17) ; sinon « hors périmètre », jamais un nom.
+   */
+  reporteA: { id: string; nom: string } | "HORS_PERIMETRE" | null;
 };
 
 /** Un trou de la carte : une direction attendue sans personne, ou sans décideur. */
@@ -239,6 +244,8 @@ export async function lireCartographie(compteId: string, contexte: Contexte, mai
     optOut: true,
     compteId: true,
     source: true,
+    managerId: true,
+    manager: { select: { id: true, prenom: true, nom: true } },
   } as const;
 
   const [contactsVus, tousLesContactsDuCompte, nombreDeContacts, missions, experiences] = await Promise.all([
@@ -285,6 +292,21 @@ export async function lireCartographie(compteId: string, contexte: Contexte, mai
   ]);
 
   // --- Les personnes, par compte puis par famille de direction ---
+  // Lot E : « reporte à ». Un supérieur hors de la carte (rattaché à la
+  // maison-mère, à un autre compte) se juge à part : nommé s'il est visible,
+  // « hors périmètre » s'il existe sans l'être, rien s'il est archivé.
+  const idsDesVus = new Set(contactsVus.map((c) => c.id));
+  const managersHorsCarte = [
+    ...new Set(contactsVus.map((c) => c.managerId).filter((id): id is string => id !== null && !idsDesVus.has(id))),
+  ];
+  const [managersVisibles, managersActifs] = managersHorsCarte.length
+    ? await Promise.all([
+        db.contact.findMany({ where: { id: { in: managersHorsCarte }, ...ACTIF, ...filtreContacts(perimetre) }, select: { id: true } }),
+        db.contact.findMany({ where: { id: { in: managersHorsCarte }, ...ACTIF }, select: { id: true } }),
+      ])
+    : [[], []];
+  for (const manager of managersVisibles) idsDesVus.add(manager.id);
+  const managersCaches = new Set(managersActifs.map((m) => m.id).filter((id) => !idsDesVus.has(id)));
   const relation = await relationsDes(contactsVus.map((c) => c.id), maintenant);
   const personnes: (PersonneDeLaCarte & { compteId: string | null })[] = contactsVus.map((contact) => ({
     id: contact.id,
@@ -299,6 +321,13 @@ export async function lireCartographie(compteId: string, contexte: Contexte, mai
     ...relation(contact.id, contact.relationDeclaree),
     optOut: contact.optOut,
     citeParUnCandidat: contact.source === "CITE_PAR_CANDIDAT",
+    reporteA: !contact.manager
+      ? null
+      : idsDesVus.has(contact.manager.id)
+        ? { id: contact.manager.id, nom: nomComplet(contact.manager.prenom, contact.manager.nom) }
+        : managersCaches.has(contact.manager.id)
+          ? "HORS_PERIMETRE"
+          : null,
     compteId: contact.compteId,
   }));
   const ordreFamille = new Map<string, number>(FAMILLES_DIRECTION.map((f, index) => [f.valeur, index]));

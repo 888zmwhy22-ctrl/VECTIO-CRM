@@ -32,6 +32,7 @@ import {
   creerCompte,
   creerUtilisateur,
   joindreDocument,
+  porteLeNombre,
 } from "../outils";
 
 const MAINTENANT = new Date("2026-12-07T10:00:00");
@@ -328,7 +329,8 @@ describe("Claude reclasse les profils d'un besoin", () => {
     const reclasse = attendreReussite(await reclasserProfilsParIa(besoin.id, contexteDUn(fondateur), service, MAINTENANT));
 
     const envoye = JSON.stringify(recus.reclassement[0]);
-    expect(envoye).not.toMatch(/Aubert|Berger|Collin|Orion|salaire|50000/i);
+    expect(envoye).not.toMatch(/Aubert|Berger|Collin|Orion|salaire/i);
+    expect(porteLeNombre(recus.reclassement[0], 50000)).toBe(false);
     expect(recus.reclassement[0].besoin).toContain("le client");
     expect(reclasse.profils).toHaveLength(3);
     expect(reclasse.profils.map((p) => p.raison)).toEqual(["Raison 3", "Raison 2", "Raison 1"]);

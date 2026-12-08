@@ -12,7 +12,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { EnTetePage } from "@/components/layout/en-tete-page";
-import { Carte } from "@/components/ui/primitives";
+import { BoutonLien, Carte } from "@/components/ui/primitives";
+import { lireFicheCandidat } from "@/lib/services/candidats";
+import { aLaPermission } from "@/lib/services/droits";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 import { preparerDossierCompetences } from "@/lib/services/dossier-competences";
 import { dossierCompetencesOuvert, etatActivationClaude } from "@/lib/services/activation-claude";
@@ -29,9 +31,41 @@ export default async function PageDossierCompetences({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   // Lot 20 : ouvert par son interrupteur, ou par « Activer Claude ».
-  if (!(await dossierCompetencesOuvert())) notFound();
-  const claude = await etatActivationClaude();
+  // Lot E : fermé, la page DIT comment l'ouvrir — le bouton qui y mène est
+  // toujours visible. Rien n'est lu ni généré : le service n'est pas appelé.
   const { id } = await params;
+  if (!(await dossierCompetencesOuvert())) {
+    const contexte = await contexteLecture();
+    const fiche = await lireFicheCandidat(id, {}, contexte);
+    if (!fiche.succes) notFound();
+    return (
+      <>
+        <EnTetePage titre="Dossier de compétences" sousTitre="Le CV mis en forme VECTIO, anonymisé sous trigramme." />
+        <div className="px-8 py-6">
+          <Carte className="flex flex-col gap-3 p-5" data-dossier-a-activer>
+            <p className="text-sm text-texte">
+              Le dossier de compétences se rédige avec Claude. <strong>Activez Claude dans Administration › IA</strong>{" "}
+              (usage « Dossier de compétences ») pour le générer depuis cette page.
+            </p>
+            <p className="text-sm text-texte-doux">
+              En attendant, un dossier préparé hors du CRM se dépose sur la fiche, pièce « Dossier de compétences ».
+            </p>
+            <div className="flex flex-wrap gap-3">
+              {aLaPermission(contexte, "ACTIVER_CLAUDE") ? (
+                <BoutonLien href="/administration/ia" variante="secondaire" taille="sm">
+                  Ouvrir Administration › IA
+                </BoutonLien>
+              ) : null}
+              <BoutonLien href={`/candidats/${id}#documents`} variante="secondaire" taille="sm">
+                Déposer un dossier sur la fiche
+              </BoutonLien>
+            </div>
+          </Carte>
+        </div>
+      </>
+    );
+  }
+  const claude = await etatActivationClaude();
   const recherche = await searchParams;
   const besoin = typeof recherche.besoin === "string" ? recherche.besoin : undefined;
   const contexte = await contexteLecture();
