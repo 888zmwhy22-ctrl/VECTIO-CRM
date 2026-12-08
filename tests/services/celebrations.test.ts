@@ -16,6 +16,8 @@ import { db } from "@/lib/db";
 import { ecouterLesAnnonces, type AnnonceDiffusee } from "@/lib/annonces";
 import { estUneAnnonceRPlus, ouvertureDuRPlus } from "@/lib/annonce-rplus";
 import * as positionnements from "@/lib/services/positionnements";
+import { annulerMission } from "@/lib/services/missions";
+import { compterOuverturesAuRPlusDeLaSociete } from "@/lib/services/indicateurs";
 import { lireAnnonceRPlus, rPlusDepuisLe } from "@/lib/services/annonces-rplus";
 import { deposerSon, lireMediaSon, lireSonsActifs, listerSons, retirerSon } from "@/lib/services/animations";
 import { enregistrerMesPreferences, lireMonProfil } from "@/lib/services/utilisateurs";
@@ -136,7 +138,7 @@ describe("ce que dit l'annonce, selon qui la reçoit", () => {
 /** Un second RT chez le MÊME compte que `scene`, porté par le même BM. */
 async function unAutreRtChezLeMemeCompte(scene: Awaited<ReturnType<typeof unRt>>) {
   const [besoin, candidat] = await Promise.all([
-    creerBesoinEnBase({ compteId: scene.compte.id, proprietaireId: scene.porteur.id, entite: "mistral", statut: "SHOOTE" }),
+    creerBesoinEnBase({ compteId: scene.compte.id, proprietaireId: scene.porteur.id, entite: scene.besoin.entite, statut: "SHOOTE" }),
     creerCandidatEnBase({ prenom: "Noé" }),
   ]);
   await joindreDocument(candidat.id, "CV");
@@ -168,15 +170,64 @@ describe("08/12/2026 : l'ouverture de compte se célèbre au PREMIER R+ d'un cli
     expect(attendreReussite(await lireAnnonceRPlus(scene.rt.id, scene.contexte)).ouverture).toBeNull();
   });
 
-  it("un R+ chez un compte qui a déjà une mission, même annulée, n'est pas une ouverture", async () => {
+  /** Annule, par le service ordinaire, la mission née du R+ de ce positionnement. */
+  async function annulerLaMissionDe(positionnementId: string, contexte: Parameters<typeof annulerMission>[2]) {
+    const mission = await db.mission.findUniqueOrThrow({ where: { positionnementId } });
+    attendreReussite(await annulerMission(mission.id, { motifAnnulation: "PROJET_GELE" }, contexte));
+  }
+  const rPlusDe = (id: string, contexte: Parameters<typeof annulerMission>[2]) =>
+    positionnements.changerEtapePositionnement(id, { etape: "R_PLUS", tjmVendu: 600, demarragePrevuLe: "2027-02-01" }, contexte);
+
+  it("R+, mission annulée, nouveau R+ chez le même compte = NOUVEAU CLIENT", async () => {
     const scene = await unRt();
-    const ancien = await unAutreRtChezLeMemeCompte(scene);
-    attendreReussite(
-      await positionnements.changerEtapePositionnement(ancien.id, { etape: "R_PLUS", tjmVendu: 600, demarragePrevuLe: "2027-02-01" }, scene.contexte),
-    );
-    await db.mission.updateMany({ where: { positionnementId: ancien.id }, data: { statut: "ANNULEE_AVANT_DEMARRAGE" } });
     attendreReussite(await enRPlus(scene));
-    expect(attendreReussite(await lireAnnonceRPlus(scene.rt.id, scene.contexte)).ouverture).toBeNull();
+    await annulerLaMissionDe(scene.rt.id, scene.contexte);
+
+    const nouveau = await unAutreRtChezLeMemeCompte(scene);
+    attendreReussite(await rPlusDe(nouveau.id, scene.contexte));
+    expect(attendreReussite(await lireAnnonceRPlus(nouveau.id, scene.contexte)).ouverture?.compteId).toBe(scene.compte.id);
+  });
+
+  it("dans l'autre sens : une mission NON annulée avant ce R+ en fait un R+ ordinaire", async () => {
+    const scene = await unRt();
+    attendreReussite(await enRPlus(scene));
+    const nouveau = await unAutreRtChezLeMemeCompte(scene);
+    attendreReussite(await rPlusDe(nouveau.id, scene.contexte));
+    expect(attendreReussite(await lireAnnonceRPlus(nouveau.id, scene.contexte)).ouverture).toBeNull();
+  });
+
+  it("le même R+ repris après l'annulation de sa mission ouvre encore le compte", async () => {
+    const scene = await unRt();
+    attendreReussite(await enRPlus(scene));
+    await annulerLaMissionDe(scene.rt.id, scene.contexte);
+    attendreReussite(await positionnements.changerEtapePositionnement(scene.rt.id, { etape: "RT" }, scene.contexte));
+    attendreReussite(await enRPlus(scene));
+    expect(attendreReussite(await lireAnnonceRPlus(scene.rt.id, scene.contexte)).ouverture).not.toBeNull();
+  });
+
+  it("« Comptes ouverts cette année » ne compte pas un compte dont la seule mission est annulée", async () => {
+    const entite = "consulting";
+    const annee = { gte: new Date(2026, 0, 1), lte: new Date(2027, 11, 31, 23, 59, 59) };
+    const avant = await compterOuverturesAuRPlusDeLaSociete(entite, annee);
+    const scene = await unRt(entite);
+    attendreReussite(await enRPlus(scene));
+    expect(await compterOuverturesAuRPlusDeLaSociete(entite, annee)).toBe(avant + 1);
+    await annulerLaMissionDe(scene.rt.id, scene.contexte);
+    expect(await compterOuverturesAuRPlusDeLaSociete(entite, annee)).toBe(avant);
+    // Un nouveau R+ chez lui : le compte est ouvert, une seule fois.
+    const nouveau = await unAutreRtChezLeMemeCompte(scene);
+    attendreReussite(await rPlusDe(nouveau.id, scene.contexte));
+    expect(await compterOuverturesAuRPlusDeLaSociete(entite, annee)).toBe(avant + 1);
+  });
+
+  it("« déjà client avant le CRM » : jamais d'ouverture, même après une mission annulée", async () => {
+    const scene = await unRt();
+    await db.compte.update({ where: { id: scene.compte.id }, data: { dejaClientAvantCrm: true } });
+    attendreReussite(await enRPlus(scene));
+    await annulerLaMissionDe(scene.rt.id, scene.contexte);
+    const nouveau = await unAutreRtChezLeMemeCompte(scene);
+    attendreReussite(await rPlusDe(nouveau.id, scene.contexte));
+    expect(attendreReussite(await lireAnnonceRPlus(nouveau.id, scene.contexte)).ouverture).toBeNull();
   });
 
   it("l'ouverture voyage par le même bus que le R+, une seule fois", async () => {

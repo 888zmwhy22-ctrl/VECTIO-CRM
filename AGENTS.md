@@ -1151,13 +1151,16 @@ décision, pas paraphraser le *quoi* du code.
     prime du variable en dépend, règle 39).
     **DEPUIS LE 08/12/2026, L'OUVERTURE SE CÉLÈBRE AU PREMIER R+** (décision
     de Louis) : le D+ ne diffuse plus rien. Un R+ chez un client qui n'a
-    encore eu aucune mission (une mission naît au R+, règle 18), qui n'était
-    pas client avant le CRM et sans ouverture consignée, porte `ouverture`
-    dans son annonce (`lireAnnonceRPlus`, `ouvertureAuRPlus`,
-    `services/annonces-rplus.ts`), jugé sur l'ordre de création des
-    missions ; l'écran montre alors « Nouveau client » à la place du R+
-    « salle de marché ». Son compteur « Comptes ouverts cette année » compte
-    les comptes dont la PREMIÈRE mission est de l'année
+    encore eu aucune mission NON ANNULÉE (une mission naît au R+, règle 18 ;
+    une mission annulée avant démarrage laisse le compte « à ouvrir »,
+    `MISSION_QUI_OUVRE_LE_COMPTE`, `indicateurs.ts`), qui n'était pas client
+    avant le CRM et sans ouverture consignée, porte `ouverture` dans son
+    annonce (`lireAnnonceRPlus`, `ouvertureAuRPlus`,
+    `services/annonces-rplus.ts`), jugé à l'INSTANT de ce R+ (un R+ repris
+    se juge à sa nouvelle date) ; l'écran montre alors « Nouveau client » à
+    la place du R+ « salle de marché ». Son compteur « Comptes ouverts cette
+    année » compte les comptes dont la PREMIÈRE mission non annulée est de
+    l'année
     (`compterOuverturesAuRPlusDeLaSociete`) ; l'indicateur « Ouvertures »
     des tableaux de bord et la prime restent au D+.
 

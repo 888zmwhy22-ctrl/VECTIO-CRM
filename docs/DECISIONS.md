@@ -391,12 +391,16 @@ Règles 29, 30 et 69. Interrupteur `ANIMATIONS`. `npm run test:ecrans`
 
 Choix pris sans attendre :
 - « jamais eu de R+ ni de mission » se lit sur les MISSIONS du compte (une
-  mission naît au R+) : une mission plus ancienne, même annulée avant
-  démarrage, fait du R+ suivant un R+ ordinaire. Un compte « déjà client
-  avant le CRM » n'est jamais « ouvert » par un R+ ;
+  mission naît au R+). Depuis le 08/12/2026 (décision de Louis), une
+  mission ANNULÉE avant démarrage ne compte pas : le compte reste « à
+  ouvrir » et le R+ suivant chez lui est « NOUVEAU CLIENT ! » — y compris le
+  même R+ repris après l'annulation de sa mission. Le jugement se fait à
+  l'instant du R+. Un compte « déjà client avant le CRM » n'est jamais
+  « ouvert » par un R+ ;
 - la carte « Nouveau client » au R+ nomme le BM, le candidat (à qui voit le
   besoin) et le démarrage PRÉVU ; son compteur « Comptes ouverts cette
-  année » compte les comptes dont la première mission est de l'année. Le TJM
+  année » compte les comptes dont la première mission non annulée est de
+  l'année. Le TJM
   n'y figure pas ;
 - l'indicateur « Ouvertures » des tableaux de bord, l'attribution du compte,
   la sortie des listes et la prime du variable restent au D+, sans
@@ -415,6 +419,14 @@ Choix pris sans attendre :
       ni ailleurs ; le compte passe bien client et lui est attribué
 - [ ] Recette : Administration › Animations ne propose plus « D+ » ni
       « Palier de consultants »
+- [ ] Recette : R+ chez un prospect neuf (« NOUVEAU CLIENT ! »), annuler sa
+      mission avant démarrage, puis un nouveau R+ chez ce compte —
+      « NOUVEAU CLIENT ! » de nouveau, et « Comptes ouverts cette année »
+      ne compte ce compte qu'une fois
+- [ ] Recette : entre les deux, « Comptes ouverts cette année » a baissé
+      d'un (le compte n'a plus de mission non annulée)
+- [ ] Recette : un compte « déjà client avant le CRM » — jamais « NOUVEAU
+      CLIENT ! », même après une mission annulée
 - [ ] Recette : Mon variable — la prime d'ouverture reste liée au D+ (rien ne
       change dans le calcul)
 
