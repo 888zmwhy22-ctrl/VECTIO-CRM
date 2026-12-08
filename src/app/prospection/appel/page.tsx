@@ -10,8 +10,8 @@
  *  Trois colonnes : les comptes de la session et ce qui y reste, la carte du
  *  contact en cours, et à droite ce qu'il faut savoir avant de décrocher.
  *
- *  LOT 18 (interrupteur `MODE_APPEL_SEUL`) : la base de prospection a quitté
- *  le menu. Ses critères (le même composant, la même adresse), ses listes et
+ *  LOT 18 : la base de prospection a quitté le menu (sa page a été supprimée
+ *  au lot 0, le 08/12/2026 ; son adresse redirige ici). Ses critères (le même composant, la même adresse), ses listes et
  *  son export arrivent ici, au-dessus de la session. Changer un critère
  *  réécrit l'adresse sans `depuis` : c'est une nouvelle session.
  * =============================================================================
@@ -26,8 +26,6 @@ import { GestionListes } from "@/app/contacts/[id]/gestion-listes";
 import { db } from "@/lib/db";
 import { peutExporter } from "@/lib/services/exports";
 import { listerFiltresProspection } from "@/lib/services/filtres-prospection";
-import { ComptesAPrendre } from "./comptes-a-prendre";
-import { listerComptesAPrendre } from "@/lib/services/comptes";
 import { ContexteProspect } from "@/components/prospection/contexte-prospect";
 import { PourAccrocher } from "@/components/prospection/pour-accrocher";
 import { fonctionActive } from "@/lib/interrupteurs";
@@ -97,17 +95,11 @@ export default async function ModeAppelPage({ searchParams }: { searchParams: Pr
   // cinq minutes, jamais en « voir comme »).
   await relireAvantAffichage(contexte, new Date());
 
-  const modeAppelSeul = fonctionActive("MODE_APPEL_SEUL");
-  const [session, options, enregistres, listes, aPrendre, inconnus] = await Promise.all([
+  const [session, options, enregistres, listes, inconnus] = await Promise.all([
     lireSessionAppel(filtres, { debut: depuis, contactId: contactDemande }, contexte),
-    modeAppelSeul ? lireOptionsFiltresProspection(contexte) : Promise.resolve(null),
-    modeAppelSeul ? listerFiltresProspection(contexte) : Promise.resolve([]),
-    modeAppelSeul
-      ? db.liste.findMany({ orderBy: { nom: "asc" }, select: { id: true, nom: true, couleur: true } })
-      : Promise.resolve([]),
-    // Audit Business first : les comptes que personne ne suit, à prendre
-    // (mis de côté le 08/12/2026 : l'interrupteur rend une liste vide).
-    listerComptesAPrendre(contexte),
+    lireOptionsFiltresProspection(contexte),
+    listerFiltresProspection(contexte),
+    db.liste.findMany({ orderBy: { nom: "asc" }, select: { id: true, nom: true, couleur: true } }),
     // Lot « Flunter » : les appels passés à des inconnus, à transformer en fiches.
     listerAppelsInconnus(contexte),
   ]);
@@ -118,9 +110,9 @@ export default async function ModeAppelPage({ searchParams }: { searchParams: Pr
     return `/prospection/appel?${p.toString()}`;
   })();
   // Sans base de prospection, terminer une session ramène à Ma journée.
-  const adresseBase = modeAppelSeul ? "/tableau-de-bord?onglet=journee" : `/prospection${requete ? `?${requete}` : ""}`;
+  const adresseBase = "/tableau-de-bord?onglet=journee";
   // Lot 12 : l'export reste aux Founders (EXPORTER_DONNEES) ; le service décide.
-  const exporter = modeAppelSeul && peutExporter(contexte);
+  const exporter = peutExporter(contexte);
   const progression = session.total > 0 ? Math.round((session.traites / session.total) * 100) : 0;
   const courant = session.courant;
   // Aide à l'appel (interrupteur `AIDE_APPEL`) : le panneau « Pour accrocher ».
@@ -161,7 +153,7 @@ export default async function ModeAppelPage({ searchParams }: { searchParams: Pr
         </BoutonLien>
       </header>
 
-      {modeAppelSeul && options ? (
+      {options ? (
         <section aria-label="Critères de la session" className="flex flex-wrap items-start gap-3 px-8 pt-5">
           <details open={session.total === 0} className="group min-w-0 flex-[999_1_32rem] rounded-xl border border-bordure bg-surface">
             <summary className="flex cursor-pointer list-none flex-wrap items-center gap-3 px-4 py-3">
@@ -243,17 +235,10 @@ export default async function ModeAppelPage({ searchParams }: { searchParams: Pr
                 </div>
               );
             })}
-            {modeAppelSeul ? (
-              <a href="#criteres" className="block px-4 py-3 text-sm font-semibold text-marque-texte hover:text-marque-texte-fort">
-                Changer les critères
-              </a>
-            ) : (
-              <Link href={adresseBase} className="block px-4 py-3 text-sm font-semibold text-marque-texte hover:text-marque-texte-fort">
-                Changer la sélection dans la base
-              </Link>
-            )}
+            <a href="#criteres" className="block px-4 py-3 text-sm font-semibold text-marque-texte hover:text-marque-texte-fort">
+              Changer les critères
+            </a>
           </Carte>
-          {aPrendre.total > 0 ? <ComptesAPrendre comptes={aPrendre.comptes} total={aPrendre.total} /> : null}
           {inconnus.succes && inconnus.donnees.total > 0 ? (
             <Link
               href="/utilisateur/connexions#appels-inconnus"
@@ -349,25 +334,23 @@ export default async function ModeAppelPage({ searchParams }: { searchParams: Pr
                 rappelPropose={rappelPropose}
               />
 
-              {modeAppelSeul ? (
-                <div className="flex flex-col gap-3 border-t border-bordure pt-4">
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="text-sm font-bold text-texte">Listes de prospection</span>
-                    <Link href="/listes/nouveau" className="text-xs text-marque-texte hover:text-marque-texte-fort">
-                      Nouvelle liste
-                    </Link>
-                  </div>
-                  <GestionListes
-                    key={courant.id}
-                    contactId={courant.id}
-                    optOut={courant.optOut}
-                    listes={listes.map((liste) => ({
-                      ...liste,
-                      present: courant.listes.some((l) => l.listeId === liste.id),
-                    }))}
-                  />
+              <div className="flex flex-col gap-3 border-t border-bordure pt-4">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-sm font-bold text-texte">Listes de prospection</span>
+                  <Link href="/listes/nouveau" className="text-xs text-marque-texte hover:text-marque-texte-fort">
+                    Nouvelle liste
+                  </Link>
                 </div>
-              ) : null}
+                <GestionListes
+                  key={courant.id}
+                  contactId={courant.id}
+                  optOut={courant.optOut}
+                  listes={listes.map((liste) => ({
+                    ...liste,
+                    present: courant.listes.some((l) => l.listeId === liste.id),
+                  }))}
+                />
+              </div>
             </Carte>
           </section>
         ) : (
@@ -378,14 +361,12 @@ export default async function ModeAppelPage({ searchParams }: { searchParams: Pr
                 titre={session.total === 0 ? "Personne à appeler dans cette sélection" : "Session terminée"}
                 description={
                   session.total === 0
-                    ? modeAppelSeul
-                      ? "Élargissez les critères ci-dessus."
-                      : "Élargissez les critères dans la base de prospection."
+                    ? "Élargissez les critères ci-dessus."
                     : `${session.compteurs.appels} appel${session.compteurs.appels > 1 ? "s" : ""}, ${session.compteurs.decroches} décroché${session.compteurs.decroches > 1 ? "s" : ""}, ${session.compteurs.rdv} RDV posé${session.compteurs.rdv > 1 ? "s" : ""}.`
                 }
                 action={
                   <ActionEtatVide href={adresseBase}>
-                    {modeAppelSeul ? "Retour à Ma journée" : "Retour à la base de prospection"}
+                    Retour à Ma journée
                   </ActionEtatVide>
                 }
               />

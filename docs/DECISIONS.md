@@ -101,6 +101,42 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
 
 ---
 
+## Série du 08/12/2026 (lots 0 à G) — choix pris sans attendre
+
+> Consigne de Louis : plan court, code sans attendre, choix notés ici. Chacun
+> se défait en un commit.
+
+### Lot 0 — nettoyage
+
+Aucune table ni colonne supprimée, aucune migration destructive. Ce qui sert
+à une future LECTURE de Qonto ou de Payfit reste : tables `cra_mensuels` et
+`factures_clients`, connecteurs (`src/lib/finance/`), `finance-synchro.ts`,
+rapprochement, `sansCraEnDouble`, et la case « réglée » qu'un import Qonto
+coche sur une facture saisie AVANT le lot 0 (`cocherFactureSaisie`).
+
+| Supprimé | Dépendances vérifiées |
+|---|---|
+| « Comptes à prendre » : carte du Mode appel, `listerComptesAPrendre`, `prendreCompte`, action, interrupteur `COMPTES_A_PRENDRE`, tests | Seuls le Mode appel et les tests l'appelaient. |
+| Finance › Saisie : page, panneaux CRA / facture (`ligne-mission.tsx`), actions, `enregistrerCra`, `enregistrerFacture`, `lireSaisieFinance`, créances (`lireCreancesClients`), schémas Zod, interrupteur `FINANCE_SAISIE` | Les charges lisaient deux portes de `finance-saisie.ts` : elles vivent désormais dans `services/finance-acces.ts` (`refusLecture`, `peutSaisirFinance`, `numeroNormalise`). |
+| Création de factures : « Fin de mois » (`fin-de-mois.ts`, numérotation `SOCIETE-AAAA-NNNN`, facturer les CRA validés), interrupteur `FIN_DE_MOIS_RAPIDE` | Seule la page Saisie l'appelait. |
+| Pipeline pondéré : `pipelinePondere`, champs `pipelinePondere` / `pipelinePondereParJour` du pilotage, indicateur de l'explorateur | Les PROBABILITÉS restent : « RT & besoins » s'en sert encore (retiré au lot E 2). |
+| Traces de « Voir comme » : type « Voir comme » des Traces d'accès, motifs, libellé du champ `motifVoirComme` | Plus rien ne les écrivait depuis le 07/12. Les anciennes lignes restent en base (action `VOIR_COMME` gardée au référentiel pour qu'elles aient un nom), mais n'apparaissent plus dans les Traces d'accès. |
+| Page « Base de prospection » : devenue une redirection de `next.config` vers le Mode appel (mêmes critères) ; interrupteur `MODE_APPEL_SEUL` retiré, son comportement est permanent | `selectionnerProspects` reste : le Mode appel, Ma journée et l'export l'utilisent. « Comptes à travailler » reste dans Ma journée. |
+| Assistant de compte : carte, action, `assisterSurUnCompte`, `lib/ia/assistant-compte.ts`, schéma, interrupteur `ASSISTANT_COMPTE` | Score, comptes à travailler, cartographie et import des signaux GARDÉS. |
+
+**Non supprimés, à cause d'une dépendance (à trancher par Louis)** :
+
+- **Réunions** (`/reunions`) : c'EST l'écran de l'analyse de réunion par
+  Claude, que Louis veut garder en sommeil. Le supprimer supprimerait la
+  fonction.
+- **Mes échanges** (`/echanges`) : c'est la seule porte qui transforme un
+  rendez-vous de l'agenda Outlook en RDV du CRM (`consignerRendezVous`) et qui
+  remonte les emails (qui réservent un contact, règle 54). Son service
+  `outlook.ts` sert aussi aux Réunions. Les deux écrans restent hors du menu
+  et de la bulle (menu court), comme avant.
+- **Onglets Business et Recrutement** : retirés au lot E 9, après le retour
+  des statistiques de recrutement dans le tableau de bord.
+
 ## Décisions de la nuit du 08/12 à relire
 
 > Prises seul, sans attendre, selon la consigne : « l'option la plus simple et

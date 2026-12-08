@@ -11,7 +11,7 @@
 
 import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
-import { construireEntonnoir, pipelinePondere } from "@/lib/business";
+import { construireEntonnoir } from "@/lib/business";
 import { PORTEE_GROUPE } from "@/lib/entite";
 import * as pilotage from "@/lib/services/pilotage";
 import {
@@ -73,33 +73,6 @@ describe("construction de l'entonnoir", () => {
     const marches = construireEntonnoir({});
 
     expect(marches.every((marche) => marche.nombre === 0)).toBe(true);
-  });
-});
-
-describe("pipeline pondéré", () => {
-  it("pondère chaque besoin par la probabilité de son statut", () => {
-    // Un besoin est UNIQUE : il pèse pour lui-même, sans nombre de postes.
-    // Deux postes identiques font deux besoins, donc deux lignes ici.
-    const total = pipelinePondere([
-      { statut: "OUVERT", tjmMin: 500, tjmMax: 600 }, // 600 × 0,1 = 60
-      { statut: "SHOOTE", tjmMin: 500, tjmMax: 600 }, // 600 × 0,25 = 150
-      { statut: "SHOOTE", tjmMin: 500, tjmMax: 600 }, // le second poste, son jumeau
-      { statut: "RT", tjmMin: 500, tjmMax: null }, // 500 × 0,5 = 250
-      { statut: "R_PLUS", tjmMin: 500, tjmMax: 700 }, // 700 × 0,9 = 630
-    ]);
-
-    // Lot 10a : les probabilités de la maquette validée « RT & besoins ».
-    expect(total).toBe(1240);
-  });
-
-  it("ignore les besoins qui ne sont plus dans le pipeline", () => {
-    expect(
-      pipelinePondere([
-        { statut: "D_PLUS", tjmMin: 500, tjmMax: 600 },
-        { statut: "PERDU", tjmMin: 500, tjmMax: 600 },
-        { statut: "ANNULE", tjmMin: 500, tjmMax: 600 },
-      ]),
-    ).toBe(0);
   });
 });
 
@@ -428,10 +401,13 @@ describe("les comparaisons", () => {
     expect(ligne?.chiffres.caParJour).toBe(600);
   });
 
-  it("le filtre d'agence s'applique AUSSI au pipeline et aux consultants", async () => {
+  it("le filtre d'agence s'applique AUSSI aux besoins et aux consultants", async () => {
     const direction = await creerUtilisateur("DIRECTEUR");
     const { ia1, agence, compte } = await organisation();
     await missionEnCours(ia1, compte, { tjm: 600, cout: 400, agenceId: agence.id });
+    const lireLigne = async () =>
+      (await pilotage.lireDetailParAgence({ portee: "mistral" }, contexteDUn(direction))).find((entree) => entree.agence.id === agence.id);
+    const avant = await lireLigne();
     // Un besoin porté par quelqu'un d'une AUTRE agence.
     const ailleurs = await creerUtilisateur("MANAGER");
     await db.besoin.create({
@@ -444,13 +420,11 @@ describe("les comparaisons", () => {
       },
     });
 
-    const detail = await pilotage.lireDetailParAgence({ portee: "mistral" }, contexteDUn(direction));
-    const ligne = detail.find((entree) => entree.agence.id === agence.id);
+    const ligne = await lireLigne();
 
-    // Sans ce filtre, le pipeline était identique pour toutes les agences,
-    // puisque les besoins ne portent pas d'agence : ils en héritent par leur
-    // porteur.
-    expect(ligne?.chiffres.pipelinePondere).toBe(0);
+    // Sans ce filtre, les besoins seraient comptés pour toutes les agences,
+    // puisqu'ils ne portent pas d'agence : ils en héritent par leur porteur.
+    expect(ligne?.chiffres.besoinsActifs).toBe(avant?.chiffres.besoinsActifs);
   });
 
   it("détaille les deux entités séparément", async () => {

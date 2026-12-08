@@ -107,15 +107,6 @@ export const INTERRUPTEURS = {
     recette: true,
     production: true,
   },
-  // L'assistant de compte : interface prête, branchée sur RIEN. Éteint en
-  // recette comme en production tant que Louis n'a pas choisi le service
-  // d'IA (point I2) ; aucune donnée de candidat ni de consultant n'y part.
-  ASSISTANT_COMPTE: {
-    libelle: "Assistant de compte (IA) : résumé, questions sur la carte, suggestions",
-    chantier: "Lot « Intelligence de compte », sous-lot IC5",
-    recette: false,
-    production: false,
-  },
   // Corrections terrain V1, point 10 : compléter un compte depuis l'Annuaire
   // des entreprises (recherche-entreprises.api.gouv.fr). Validé par Louis le
   // 27/11/2026, ALLUMÉ en production dès la mise en production du lot
@@ -284,15 +275,7 @@ export const INTERRUPTEURS = {
     recette: true,
     production: true,
   },
-  // Lot 18 (07/12/2026) : la base de prospection quitte le menu ; ses
-  // critères, ses listes et son export passent dans le Mode appel. Éteint,
-  // la base reste où elle était.
-  MODE_APPEL_SEUL: {
-    libelle: "Mode appel seul : la base de prospection quitte le menu, ses critères passent dans le Mode appel",
-    chantier: "Lot 18 « Mode appel seul »",
-    recette: true,
-    production: true,
-  },
+
   // Lot 19 (07/12/2026) : « X profils correspondent » sur un besoin,
   // consultants en intercontrat compris, et l'alerte de Ma journée. Éteint,
   // la carte « Candidats suggérés » d'avant reste en place.
@@ -367,35 +350,6 @@ export const INTERRUPTEURS = {
     chantier: "Lot 14 « Pas de double appel »",
     recette: true,
     production: true,
-  },
-  COMPTES_A_PRENDRE: {
-    libelle: "Comptes à prendre : un BM prend d'un clic un compte de sa société que personne ne suit",
-    chantier: "Audit « Business first », décision 4 — mis de côté le 08/12/2026 (seuls les Founders attribuent)",
-    recette: false,
-    production: false,
-    misDeCote: true,
-  },
-  FIN_DE_MOIS_RAPIDE: {
-    libelle: "Fin de mois en cinq minutes : valider les CRA, facturer, régler et reprendre les charges en quelques gestes",
-    chantier: "Audit « Business first », fin de mois — mis de côté le 08/12/2026 (Finance indicative)",
-    recette: false,
-    production: false,
-    misDeCote: true,
-  },
-  /**
-   * FINANCE INDICATIVE (décision de Louis du 08/12/2026) : la finance ne se
-   * saisit plus dans le CRM. Mis de côté, cet interrupteur ferme la page
-   * « Saisie » (CRA, factures, règlements), les créances et toute création de
-   * facture, et l'espace Finance ne lit plus que le CRM — missions, TJM,
-   * coûts, CRA théorique, astreintes planifiées, charges mensuelles. Le code
-   * reste : le jour où Payfit et Qonto rempliront ces tables, on le rallume.
-   */
-  FINANCE_SAISIE: {
-    libelle: "Saisie financière : CRA, factures, règlements et créances (Finance › Saisie)",
-    chantier: "Lot 17 « Espace Finance » — mis de côté le 08/12/2026 (Finance indicative)",
-    recette: false,
-    production: false,
-    misDeCote: true,
   },
 } satisfies Record<string, Interrupteur>;
 

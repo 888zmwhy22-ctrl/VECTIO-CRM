@@ -175,6 +175,7 @@ describe("Administration › Traces d'accès", () => {
     await ecrire("LECTURE_API", "API", "lire_mission", { nature: "FINANCIERE", parametres: '{"id":"m1"}' });
     await ecrire("TELECHARGEMENT", "DOCUMENT", titre.id);
     await ecrire("CONSULTATION_SALAIRE", "CANDIDAT", candidat.id, { jourConsultationSalaire: "2026-11-03" });
+    // Une ancienne ligne « Voir comme » reste en base, mais n'est plus une trace (lot 0).
     await ecrire("VOIR_COMME", "UTILISATEUR", fondateur.id, { motifVoirComme: "AIDE_UTILISATEUR" });
     // Une MODIFICATION n'est pas une trace d'accès.
     await ecrire("MODIFICATION", "CANDIDAT", candidat.id, { nom: "Dupuis" });
@@ -188,7 +189,7 @@ describe("Administration › Traces d'accès", () => {
 
     const toutes = await lire({});
     expect(toutes.map((trace) => trace.type).sort()).toEqual(
-      ["CONSULTATION", "DOCUMENT_SENSIBLE", "EXPORT", "LECTURE_API", "VOIR_COMME"].sort(),
+      ["CONSULTATION", "DOCUMENT_SENSIBLE", "EXPORT", "LECTURE_API"].sort(),
     );
     const parType = Object.fromEntries(toutes.map((trace) => [trace.type, trace]));
     expect(parType.EXPORT.quoi).toBe("Export Excel de l'explorateur (14 lignes)");
@@ -197,14 +198,12 @@ describe("Administration › Traces d'accès", () => {
     expect(parType.LECTURE_API.origine).toBe("API");
     expect(parType.DOCUMENT_SENSIBLE.quoi).toBe("Titre de séjour — Tracé Dupuis");
     expect(parType.CONSULTATION.quoi).toBe("Salaire de Tracé Dupuis");
-    expect(parType.VOIR_COMME.quoi).toBe("Le CRM vu comme Louis Martin");
-    expect(parType.VOIR_COMME.detail).toBe("Aide à un utilisateur");
     expect(toutes.every((trace) => trace.personne === "Sabine Martin")).toBe(true);
 
     expect((await lire({ type: "LECTURE_API" })).map((trace) => trace.type)).toEqual(["LECTURE_API"]);
     expect(await lire({ du: "2026-11-04" })).toEqual([]);
     expect(await lire({ au: "2026-11-02" })).toEqual([]);
-    expect(await lire({ du: "2026-11-03", au: "2026-11-03" })).toHaveLength(5);
+    expect(await lire({ du: "2026-11-03", au: "2026-11-03" })).toHaveLength(4);
   });
 
   it("seule la permission dédiée ouvre l'écran et l'export", async () => {

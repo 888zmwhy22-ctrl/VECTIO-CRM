@@ -151,14 +151,6 @@ export const MENU = [
     entrees: [
       // MES contacts à appeler — « moi » est résolu par la page.
       { cle: "mode-appel", libelle: "Mode appel", href: "/prospection/appel?porteur=moi", condition: permission("PROSPECTION_VOIR") },
-      // Lot 18 : la base n'existe plus comme page quand le Mode appel porte ses
-      // critères (`MODE_APPEL_SEUL`, allumé partout) ; éteint, elle reviendrait.
-      {
-        cle: "prospection",
-        libelle: "Base de prospection",
-        href: "/prospection",
-        condition: { type: "sans-fonction", fonction: "MODE_APPEL_SEUL", puis: permission("PROSPECTION_VOIR") },
-      },
       { cle: "besoins", libelle: "Besoins & RT", href: "/besoins", condition: permission("PROSPECTION_VOIR") },
       { cle: "comptes", libelle: "Comptes & contacts", href: "/comptes", condition: permission("PROSPECTION_VOIR") },
     ],
@@ -771,6 +763,9 @@ export const REDIRECTIONS = [
   { source: "/positionnements", destination: "/besoins?affichage=mes-rt" },
   // Lot « Charges détaillées » : les charges quittent l'administration pour Finance › Charges.
   { source: "/administration/charges-mensuelles", destination: "/finance/charges" },
+  // Lot 0 (08/12/2026) : la page « Base de prospection » est supprimée ; ses
+  // critères passent tels quels au Mode appel (règle 58).
+  { source: "/prospection", destination: "/prospection/appel" },
 ] as const;
 
 // -----------------------------------------------------------------------------
@@ -818,10 +813,8 @@ export const ROUTES: Record<string, readonly PointAcces[]> = {
   "/challenges/nouveau": [lien("src/app/challenges/page.tsx"), lien("src/app/challenges/[id]/page.tsx")],
 
   // --- Prospection ---
-  "/prospection": [menu("prospection"), BULLE],
   "/prospection/appel": [menu("mode-appel"), BULLE],
   "/listes": [
-    lien("src/app/prospection/page.tsx"),
     lien("src/app/prospection/appel/page.tsx"),
     lien("src/app/comptes/liste-contacts.tsx"),
     lien("src/components/journee/ma-journee.tsx"),
@@ -888,8 +881,7 @@ export const ROUTES: Record<string, readonly PointAcces[]> = {
   "/administration/variables/validation": [tuile("validation-variable")],
   "/administration/parametres-financiers": [tuile("parametres-financiers")],
   "/finance": [menu("finance")],
-  "/finance/saisie": [lien("src/app/finance/page.tsx")],
-  "/finance/charges": [lien("src/app/finance/page.tsx"), tuile("charges-mensuelles"), lien("src/app/finance/saisie/page.tsx")],
+  "/finance/charges": [lien("src/app/finance/page.tsx"), tuile("charges-mensuelles")],
   "/administration/aide-appel": [tuile("aide-appel")],
   "/administration/modeles-documents": [tuile("modeles-documents")],
   "/administration/plan-classement": [tuile("plan-classement")],

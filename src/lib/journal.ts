@@ -68,7 +68,6 @@ import {
   TYPES_ACTIVITE,
   TYPES_COMPTE,
   libelle,
-  MOTIFS_VOIR_COMME,
   DECISIONS_PRIME_NON_DUE,
   NIVEAUX_ACCES,
   STATUTS_ACCES,
@@ -309,9 +308,6 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     // pas une colonne — c'est la liste de ses rattachements, recopiée ici à
     // chaque changement, comme « consulting, mistral ».
     societes: texte("Sociétés"),
-    // Lot 10·0 : pas une colonne non plus. C'est le seul champ d'une ligne
-    // « Voir comme », pour qu'elle s'affiche avec son libellé et non son code.
-    motifVoirComme: referentiel("Motif", MOTIFS_VOIR_COMME),
     // Lot « Variable » : le jour où son variable a été consulté par un autre.
     jourConsultationVariable: texte("Variable consulté le"),
     // Lot 10a : ses seuils de charge personnels, réglés par un autre.

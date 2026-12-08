@@ -84,13 +84,11 @@ const ECHANGES: Action[] = [
 ];
 
 /** Les actions rapides, pré-remplies selon la fiche affichée. */
-function actionsDe(contexte: ContexteBulle | null, chemin: string, modeAppelSeul: boolean, menuCourt: boolean): Action[] {
+function actionsDe(contexte: ContexteBulle | null, chemin: string, menuCourt: boolean): Action[] {
   // Lot S1 : « Mes échanges » et « Réunions » masqués avec le menu court.
   const echanges = menuCourt ? [] : ECHANGES;
   // Lot 18 : sans base de prospection, la bulle ouvre le Mode appel.
-  const PROSPECTER: Action = modeAppelSeul
-    ? { libelle: "Mode appel", href: "/prospection/appel?porteur=moi", icone: Phone }
-    : { libelle: "Base de prospection", href: "/prospection", icone: Phone };
+  const PROSPECTER: Action = { libelle: "Mode appel", href: "/prospection/appel?porteur=moi", icone: Phone };
   // Lot 10h : le tableau de bord unique remplace `/pilotage` et `/ma-journee`
   // — sans lui, « Mon point hebdo » disparaissait de la bulle sur l'écran
   // même d'où on l'ouvre.
@@ -173,12 +171,10 @@ const LIBELLES: Record<ResultatRecherche["type"], string> = {
 export function BulleActions({
   actif,
   moulinette = false,
-  modeAppelSeul = false,
   menuCourt = false,
 }: {
   actif: boolean;
   moulinette?: boolean;
-  modeAppelSeul?: boolean;
   /** Lot S1 : le menu court masque « Mes échanges » et « Réunions ». */
   menuCourt?: boolean;
 }) {
@@ -263,7 +259,7 @@ export function BulleActions({
     ...(challenge
       ? [{ libelle: `Challenge · ${challenge.nom}`, href: `/challenges/${challenge.id}`, icone: Trophy }]
       : []),
-    ...actionsDe(contexte, chemin, modeAppelSeul, menuCourt),
+    ...actionsDe(contexte, chemin, menuCourt),
     signaler,
   ];
   const recherche = requete.trim().length >= 2 && resultats?.q === requete.trim() ? resultats : null;

@@ -34,16 +34,12 @@ import {
   echecDroit,
   echecEtat,
   echecIntrouvable,
-  echecValidation,
   reussite,
   type Contexte,
   type ResultatService,
 } from "@/lib/services/contexte";
 import { exigerDroit } from "@/lib/services/droits";
 import { refusFonctionEteinte } from "@/lib/interrupteurs";
-import { preparerDemandeAssistant } from "@/lib/ia/assistant-compte";
-import { schemaDemandeAssistant } from "@/lib/validations";
-import { lireCartographie, lireScoreCompte } from "@/lib/services/intelligence-compte";
 import { startOfMonth } from "date-fns";
 import { coutEnMicrodollars, dollarsEnClair, etatDuPlafond, tarifDu, type EtatPlafond } from "@/lib/ia/tarifs";
 import type { ConsommationIa } from "@/lib/ia/dossier";
@@ -325,76 +321,6 @@ export async function listerAppelsIa(
   });
 
   return reussite(appels);
-}
-
-// -----------------------------------------------------------------------------
-//  Lot « Intelligence de compte » : l'assistant de compte (IC5)
-// -----------------------------------------------------------------------------
-
-/**
- * Demande à l'assistant un résumé du compte, une réponse sur sa carte, ou des
- * suggestions de prochaine action.
- *
- * TROIS VERROUS, et il faut les trois : l'interrupteur `ASSISTANT_COMPTE`
- * (éteint en recette et en production), un service d'IA autorisé
- * (`IA_FOURNISSEUR`), et un adaptateur qui sache répondre — aucun ne le sait
- * aujourd'hui. Un refus est CONSIGNÉ comme un appel : savoir que quelqu'un a
- * essayé fait partie de ce qu'on veut pouvoir dire (règle 23).
- *
- * CE QUI PARTIRAIT est construit par `preparerDemandeAssistant` : le nom et
- * le secteur du compte, la carte sans aucun nom de personne, les raisons du
- * score. Aucune donnée de candidat ni de consultant — le type n'en a pas.
- */
-export async function assisterSurUnCompte(
-  compteId: string,
-  entree: unknown,
-  contexte: Contexte,
-  service?: ServiceIa,
-  maintenant: Date = new Date(),
-): Promise<ResultatService<{ texte: string }>> {
-  const eteinte = refusFonctionEteinte("ASSISTANT_COMPTE") ?? refusFonctionEteinte("INTELLIGENCE_COMPTE");
-  if (eteinte) return eteinte;
-
-  const analyse = schemaDemandeAssistant.safeParse(entree);
-  if (!analyse.success) return echecValidation(analyse.error);
-
-  if (!contexte.utilisateurId) return echecDroit("Déclarez qui vous êtes avant d'interroger l'assistant.");
-
-  // La carte et le score se lisent avec les droits de qui demande : on
-  // n'envoie rien de ce qu'il ne pourrait pas voir.
-  const [carte, score, compte] = await Promise.all([
-    lireCartographie(compteId, contexte),
-    lireScoreCompte(compteId, contexte),
-    db.compte.findUnique({ where: { id: compteId }, select: { nom: true, secteur: true, statut: true } }),
-  ]);
-  if (!carte.succes) return carte;
-  if (!score.succes) return score;
-  if (!compte) return echecIntrouvable("Ce compte n'existe plus.");
-
-  const demande = preparerDemandeAssistant({
-    question: analyse.data.question,
-    texte: analyse.data.texte,
-    compte,
-    places: carte.donnees.comptes.flatMap((c) =>
-      c.directions.flatMap((d) => d.personnes.map((p) => ({ familleDirection: p.familleDirection, roleInfluence: p.roleInfluence, niveau: p.niveau }))),
-    ),
-    trous: carte.donnees.trous,
-    score: score.donnees.score,
-  });
-
-  const outil = service ?? (await serviceIa());
-  const depart = Date.now();
-  const trace = { sujet: "Assistant de compte", objet: "COMPTE", objetId: compteId };
-  const refus = await refusAvantAppel(outil, maintenant, null);
-  const resultat = refus
-    ? { succes: false as const, message: refus }
-    : outil.assisterSurUnCompte
-      ? await outil.assisterSurUnCompte(demande)
-      : { succes: false as const, message: "Ce service d'IA ne sait pas encore assister sur un compte." };
-
-  await consigner(trace, contexte, outil, depart, resultat);
-
-  return resultat.succes ? reussite({ texte: resultat.texte }) : echec(resultat.message);
 }
 
 // -----------------------------------------------------------------------------

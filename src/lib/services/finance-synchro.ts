@@ -68,7 +68,7 @@ import {
   type TypeConnecteur,
 } from "@/lib/finance/source";
 import { estObjetDePaie, SOURCE_SAISIE, type ObjetFinancier, type SourceFinanciere } from "@/lib/referentiels";
-import { numeroNormalise } from "@/lib/services/finance-saisie";
+import { numeroNormalise } from "@/lib/services/finance-acces";
 import { schemaSynchroFinance } from "@/lib/validations";
 import {
   echec,

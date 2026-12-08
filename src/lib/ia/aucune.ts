@@ -17,7 +17,6 @@
  */
 
 import type { ResultatActualites, ResultatIa, ServiceIa } from "@/lib/ia/extraction";
-import type { ResultatAssistant } from "@/lib/ia/assistant-compte";
 import type { ResultatDossierIa } from "@/lib/ia/dossier";
 import type { ResultatReclassement } from "@/lib/ia/reclassement";
 
@@ -34,10 +33,6 @@ export function serviceIaAucun(): ServiceIa {
     },
 
     async actualitesDuCompte(): Promise<ResultatActualites> {
-      return { succes: false, message: REFUS };
-    },
-
-    async assisterSurUnCompte(): Promise<ResultatAssistant> {
       return { succes: false, message: REFUS };
     },
 

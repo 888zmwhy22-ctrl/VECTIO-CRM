@@ -121,7 +121,7 @@ export function FormulairesReglages({
         <div className="border-t border-bordure px-5 pt-4 pb-5">
           <p className="text-sm font-semibold text-texte">Probabilité qu&apos;un besoin aboutisse, par étape</p>
           <p className="mt-0.5 text-xs text-texte-doux">
-            En pourcents. Elles font le montant pondéré de « RT &amp; besoins » et le pipeline pondéré des tableaux
+            En pourcents. Elles font le montant pondéré de « RT &amp; besoins » des tableaux
             de bord. Démarré (D+) compte toujours pour 100 %, Perdu pour 0 %.
           </p>
           <div className="mt-3 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

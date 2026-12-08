@@ -985,12 +985,6 @@ export const schemaReglagesIntelligence = z
     { message: "La somme des six poids doit faire 100.", path: ["poidsSignaux"] },
   );
 
-/** Lot « Intelligence de compte » : une demande à l'assistant de compte. */
-export const schemaDemandeAssistant = z.object({
-  question: z.enum(["RESUME", "QUESTION", "SUGGESTIONS"], { error: () => "Valeur attendue parmi : RESUME, QUESTION, SUGGESTIONS." }),
-  texte: texteOptionnel,
-});
-
 /** Une case à cocher EXPLICITE : « on » / « true » / « false », ou un booléen. */
 const caseExplicite = z.preprocess(
   (valeur) => (valeur === "true" || valeur === "on" ? true : valeur === "false" ? false : valeur),
@@ -3236,93 +3230,6 @@ const montantFacultatifCentimes = z.preprocess(
       return centimes;
     }),
 );
-
-
-/** Un CRA d'une mission pour un mois : jours, reçu, validé. */
-/** Une quantité HNO d'un CRA, choisie dans une liste : « 2 », « 1,5 » → centièmes. */
-const quantiteHno = z.preprocess(
-  (valeur) => (typeof valeur === "number" ? String(valeur) : valeur),
-  z
-    .string()
-    .trim()
-    .transform((texte, ctx) => {
-      if (texte === "") return 0;
-      const centiemes = lireCentiemes(texte);
-      if (centiemes === null || centiemes < 0 || centiemes > 50_000) {
-        ctx.addIssue({ code: "custom", message: "Quantité illisible." });
-        return z.NEVER;
-      }
-      return centiemes;
-    }),
-);
-
-export const schemaCraSaisi = z.object({
-  missionId: z.string().trim().min(1, "Mission manquante."),
-  mois: MOIS_AAAA_MM,
-  jours: z.preprocess(
-    (valeur) => (typeof valeur === "number" ? String(valeur) : valeur ?? ""),
-    z
-      .string()
-      .trim()
-      .transform((texte, ctx) => {
-        const centiemes = lireCentiemes(texte);
-        if (centiemes === null || centiemes < 0 || centiemes > 3100) {
-          ctx.addIssue({ code: "custom", message: "Nombre de jours illisible : par exemple 20 ou 18,5." });
-          return z.NEVER;
-        }
-        return centiemes;
-      }),
-  ),
-  recu: caseCochee.optional(),
-  valide: caseCochee.optional(),
-  // Lot « Finance au jour et HNO » : les quantités HNO du mois, en centièmes
-  // (jours, heures ou astreintes selon le type). ABSENTE = inchangée.
-  hno_SAMEDI: quantiteHno.optional(),
-  hno_DIMANCHE_FERIE: quantiteHno.optional(),
-  hno_NUIT: quantiteHno.optional(),
-  hno_ASTREINTE: quantiteHno.optional(),
-});
-
-/** Les taux de TVA d'une facture saisie, en centièmes de pour cent. */
-export const TAUX_TVA_FACTURE = [
-  { valeur: "2000", libelle: "20 %" },
-  { valeur: "1000", libelle: "10 %" },
-  { valeur: "550", libelle: "5,5 %" },
-  { valeur: "0", libelle: "0 % (exonérée ou autoliquidée)" },
-] as const;
-
-/** Une facture d'une mission pour un mois. */
-export const schemaFactureSaisie = z.object({
-  id: z.string().trim().optional(),
-  missionId: z.string().trim().min(1, "Mission manquante."),
-  mois: MOIS_AAAA_MM,
-  numero: z.string().trim().min(1, "Le numéro de facture est obligatoire : c'est lui qui la relie à Qonto.").max(60),
-  montantHt: z.preprocess(
-    (valeur) => (typeof valeur === "number" ? String(valeur) : valeur ?? ""),
-    z
-      .string()
-      .trim()
-      .transform((texte, ctx) => {
-        const centimes = lireMontantCentimes(texte);
-        if (centimes === null || centimes <= 0) {
-          ctx.addIssue({ code: "custom", message: "Montant HT illisible : par exemple 12 400." });
-          return z.NEVER;
-        }
-        return centimes;
-      }),
-  ),
-  tauxTva: z.enum(["2000", "1000", "550", "0"]).default("2000"),
-  emiseLe: dateObligatoire("La date d'émission est obligatoire."),
-  echeanceLe: dateOptionnelle.optional(),
-  envoyeeLe: dateOptionnelle.optional(),
-  payeeLe: dateOptionnelle.optional(),
-});
-
-/** Des factures saisies réglées le même jour, cochées dans une liste (fin de mois). */
-export const schemaReglementsGroupes = z.object({
-  factureIds: z.array(z.string().trim().min(1)).min(1, "Cochez au moins une facture.").max(200),
-  payeeLe: dateObligatoire("La date de règlement est obligatoire."),
-});
 
 
 // --- Lot « Charges détaillées » : des postes, par société --------------------

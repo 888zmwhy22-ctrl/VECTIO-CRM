@@ -23,7 +23,6 @@
  * =============================================================================
  */
 
-import type { DemandeAssistant, ResultatAssistant } from "@/lib/ia/assistant-compte";
 import type { DemandeDossierIa, ResultatDossierIa } from "@/lib/ia/dossier";
 import type { DemandeReclassement, ResultatReclassement } from "@/lib/ia/reclassement";
 import { z } from "zod";
@@ -135,13 +134,6 @@ export interface ServiceIa {
    * laisse la même trace que l'analyse d'une réunion.
    */
   actualitesDuCompte(demande: DemandeActualites): Promise<ResultatActualites>;
-  /**
-   * Lot « Intelligence de compte » : l'assistant de compte (résumé, question
-   * sur la carte, suggestions). FACULTATIF : aucun adaptateur ne l'implémente
-   * encore, et son absence vaut REFUS (`services/ia.ts`). Le brancher est une
-   * décision de Louis (point I2), derrière l'interrupteur `ASSISTANT_COMPTE`.
-   */
-  assisterSurUnCompte?(demande: DemandeAssistant): Promise<ResultatAssistant>;
   /**
    * Lot 20 : le dossier de compétences rédigé selon le guide de Louis, depuis
    * un CV PSEUDONYMISÉ. FACULTATIF comme l'assistant : son absence vaut refus,

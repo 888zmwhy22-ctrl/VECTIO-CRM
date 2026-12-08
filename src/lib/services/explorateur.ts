@@ -584,7 +584,6 @@ const FAMILLE_PAR_INDICATEUR: Record<string, FamilleDetail> = {
   CONSULTANTS: "MISSIONS",
   DUREE_MOYENNE_MISSION: "MISSIONS",
   TAUX_RENOUVELLEMENT: "MISSIONS",
-  PIPELINE_PONDERE: "MISSIONS",
 };
 
 export type DetailIndicateur = {

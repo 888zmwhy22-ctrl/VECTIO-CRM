@@ -231,7 +231,6 @@ export default async function GabaritRacine({
         <BulleActions
           actif={Boolean(utilisateur)}
           moulinette={fonctionActive("MOULINETTE_TJM")}
-          modeAppelSeul={fonctionActive("MODE_APPEL_SEUL")}
           menuCourt={fonctionActive("MENU_COURT")}
         />
         {/* Lot « Moulinette TJM » : la fenêtre que la bulle ouvre, montée une

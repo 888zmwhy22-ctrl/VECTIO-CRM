@@ -199,7 +199,6 @@ function menuDe(situation: Situation): string[] {
 const SOCLE_DU_MENU = [
   "tableau-de-bord",
   "mode-appel",
-  "prospection",
   "besoins",
   "comptes",
   "candidats",
@@ -211,7 +210,7 @@ const SOCLE_DU_MENU = [
 /** Le menu attendu, entrée par entrée — la liste validée par Louis. */
 const MENUS_ATTENDUS: Record<string, { menu: string[]; tuiles: string[] }> = {
   COSMIC_FOUNDER: {
-    menu: [...SOCLE_DU_MENU.slice(0, 7), "challenges", "missions", "consultants", "administration"],
+    menu: [...SOCLE_DU_MENU.slice(0, 6), "challenges", "missions", "consultants", "administration"],
     tuiles: [
       "utilisateurs",
       "habilitations",
@@ -325,7 +324,7 @@ describe("plan du site — chaque habilitation voit exactement les entrées pré
     const court = (code: string, autres: string[] = []) => ({
       permissions: permissionsDe(code),
       participeAUnChallengePublic: true,
-      fonctionsActives: new Set(["MENU_COURT", "MODE_APPEL_SEUL", "MOULINETTE_TJM", "ESPACE_FINANCE", ...autres]),
+      fonctionsActives: new Set(["MENU_COURT", "MOULINETTE_TJM", "ESPACE_FINANCE", ...autres]),
     });
 
     // DÉCISION DE LOUIS DU 08/12/2026 : le menu est fixé, entrée par entrée,
@@ -354,7 +353,7 @@ describe("plan du site — chaque habilitation voit exactement les entrées pré
 
     it("le menu court ne change plus le menu", () => {
       for (const code of Object.keys(MENUS_ATTENDUS)) {
-        const sans = { ...court(code), fonctionsActives: new Set(["MODE_APPEL_SEUL", "MOULINETTE_TJM", "ESPACE_FINANCE"]) };
+        const sans = { ...court(code), fonctionsActives: new Set(["MOULINETTE_TJM", "ESPACE_FINANCE"]) };
         expect(menuDe(court(code)), code).toEqual(menuDe(sans));
       }
     });
@@ -367,7 +366,7 @@ describe("plan du site — chaque habilitation voit exactement les entrées pré
 
     it("aucune page ne se perd : ce qui sort du menu se retrouve par ⌘K", () => {
       for (const code of Object.keys(MENUS_ATTENDUS)) {
-        const avant = destinationsVisibles({ ...court(code), fonctionsActives: new Set(["MOULINETTE_TJM", "ESPACE_FINANCE", "MODE_APPEL_SEUL"]) });
+        const avant = destinationsVisibles({ ...court(code), fonctionsActives: new Set(["MOULINETTE_TJM", "ESPACE_FINANCE"]) });
         const apres = destinationsVisibles(court(code)).map((d) => d.href);
         const perdues = avant
           .map((d) => d.href)
@@ -422,7 +421,6 @@ const ANCIEN_MENU: { href: string; visible: (permissions: Set<Permission>) => bo
     ...[
       "/ma-journee",
       "/prospection/appel",
-      "/prospection",
       "/taches",
       "/echanges",
       "/reunions",

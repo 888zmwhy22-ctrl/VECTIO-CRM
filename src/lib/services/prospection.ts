@@ -28,7 +28,6 @@
  * =============================================================================
  */
 
-import { fonctionActive } from "@/lib/interrupteurs";
 import { addDays, endOfDay, startOfDay } from "date-fns";
 import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
@@ -1001,7 +1000,7 @@ export async function lireOptionsFiltresProspection(contexte: Contexte) {
 export async function compterProspectionDuJour(contexte: Contexte, maintenant = new Date()) {
   // Lot 18 : sans base de prospection, « clients » et « prospects » ouvrent
   // le Mode appel sur leur part de la sélection.
-  const voir = fonctionActive("MODE_APPEL_SEUL") ? "/prospection/appel" : "/prospection";
+  const voir = "/prospection/appel";
   const vide = { total: 0, clients: 0, prospects: 0, aRappeler: 0, adresses: { appel: "/prospection/appel", clients: voir, prospects: voir } };
   if (!contexte.utilisateurId) return vide;
   const filtres = filtresProspectionDuJour(contexte.utilisateurId);

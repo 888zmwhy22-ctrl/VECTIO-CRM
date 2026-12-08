@@ -36,7 +36,6 @@ export type ChiffresExplorables = {
   joursNonVentilesCentiemes: number;
   craNonVentiles: Record<MotifNonVentile, number>;
   caPrevisionnelCentimes: number;
-  pipelinePondereParJour: number;
   margeTheoriqueCentimes: number;
   margeTheoriquePourcent: number | null;
   margeReelleCentimes: number | null;
@@ -232,13 +231,7 @@ export const INDICATEURS_EXPLORABLES: readonly IndicateurExplorable[] = [
     aide: "Parmi les missions arrivées à leur fin d'origine, part de celles prolongées par un avenant signé.",
     lire: (chiffres) => chiffres.tauxRenouvellement,
   },
-  {
-    valeur: "PIPELINE_PONDERE",
-    libelle: "Pipeline pondéré",
-    unite: "EUROS",
-    aide: "TJM haut × postes × probabilité du statut, en euros par jour. Le seul chiffre estimé du CRM.",
-    lire: (chiffres) => chiffres.pipelinePondereParJour,
-  },
+
 ];
 
 /**

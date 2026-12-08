@@ -26,7 +26,6 @@ import type { Prisma } from "@/generated/prisma/client";
 import { cleJour, dateDeCle } from "@/lib/periodes";
 import {
   libelle,
-  MOTIFS_VOIR_COMME,
   OBJETS_JOURNALISES,
   ORIGINES_ECRITURE,
   TYPES_DOCUMENT,
@@ -138,7 +137,7 @@ async function lireTraces(
     [...new Set(retenus.flatMap((groupe) => groupe.filter((l) => actions.includes(l.action)).map((l) => l.objetId)))];
   const [personnes, candidats, documents] = await Promise.all([
     db.utilisateur.findMany({
-      where: { id: { in: idsDe(["CONSULTATION_VARIABLE", "VOIR_COMME", "CONSULTATION_BILAN"]) } },
+      where: { id: { in: idsDe(["CONSULTATION_VARIABLE", "CONSULTATION_BILAN"]) } },
       select: { id: true, prenom: true, nom: true },
     }),
     db.candidat.findMany({
@@ -201,10 +200,6 @@ async function lireTraces(
         break;
       case "CONSULTATION_SALAIRE":
         quoi = `Salaire de ${nomCandidat.get(premiere.objetId) ?? "un candidat inconnu"}`;
-        break;
-      case "VOIR_COMME":
-        quoi = `Le CRM vu comme ${nomPersonne.get(premiere.objetId) ?? "une personne inconnue"}`;
-        detail = champ("motifVoirComme") ? libelle(MOTIFS_VOIR_COMME, champ("motifVoirComme")!) : null;
         break;
       default:
         quoi = premiere.action;

@@ -2,8 +2,8 @@
  * =============================================================================
  *  Finance indicative (décision de Louis du 08/12/2026)
  * =============================================================================
- *  La saisie financière est MISE DE CÔTÉ : plus de CRA ni de facture saisis,
- *  plus de créances. L'espace Finance ne lit que le CRM — « Prévu » et « À
+ *  La saisie financière est SUPPRIMÉE (lot 0) : plus de CRA ni de facture
+ *  saisis, plus de créances. L'espace Finance ne lit que le CRM — « Prévu » et « À
  *  date » (le CRA théorique jusqu'à aujourd'hui). Les charges, elles, se
  *  saisissent toujours : elles font l'EBITDA.
  * =============================================================================
@@ -11,13 +11,12 @@
 
 import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
-import { fonctionActive } from "@/lib/interrupteurs";
-import { enregistrerCra, enregistrerFacture } from "@/lib/services/finance-saisie";
+import { INTERRUPTEURS } from "@/lib/interrupteurs";
+import * as acces from "@/lib/services/finance-acces";
 import { saisirCharges } from "../charges-de-test";
-import { facturerLesCraValides } from "@/lib/services/fin-de-mois";
-import { lireEspaceFinance, lireSaisieFinance } from "@/lib/services/pilotage";
+import * as pilotage from "@/lib/services/pilotage";
+import { lireEspaceFinance } from "@/lib/services/pilotage";
 import {
-  attendreEchec,
   attendreReussite,
   contexteDe,
   creerBesoinEnBase,
@@ -51,24 +50,12 @@ async function missionDeTest() {
 const ANNEE_2026 = { vue: "MOIS", plage: "12", fin: "2026-12-15" };
 
 describe("la finance indicative", () => {
-  it("la saisie financière est mise de côté partout, poste compris", () => {
-    expect(fonctionActive("FINANCE_SAISIE")).toBe(false);
-    expect(fonctionActive("FIN_DE_MOIS_RAPIDE")).toBe(false);
-  });
-
-  it("aucun CRA ni facture ne se saisit, rien ne se facture, la page Saisie est introuvable", async () => {
-    const contexte = await fondateur();
-    const mission = await missionDeTest();
-    const refus = [
-      attendreEchec(await enregistrerCra({ missionId: mission.id, mois: "2026-05", jours: "15", valide: "on" }, contexte)),
-      attendreEchec(
-        await enregistrerFacture({ missionId: mission.id, mois: "2026-05", numero: "F-1", montantHt: "9 000", emiseLe: "2026-06-01" }, contexte),
-      ),
-      attendreEchec(await facturerLesCraValides({ societe: "mistral", annee: 2026, mois: 5 }, contexte)),
-      attendreEchec(await lireSaisieFinance({ societe: "mistral", annee: 2026, mois: 5 }, contexte)),
-    ];
-    expect(refus.map((r) => r.code)).toEqual(["INTROUVABLE", "INTROUVABLE", "INTROUVABLE", "INTROUVABLE"]);
-    expect(await db.factureClient.count({ where: { missionId: mission.id } })).toBe(0);
+  it("la saisie financière n'existe plus : ni interrupteur, ni service, ni lecture", () => {
+    expect("FINANCE_SAISIE" in INTERRUPTEURS).toBe(false);
+    expect("FIN_DE_MOIS_RAPIDE" in INTERRUPTEURS).toBe(false);
+    expect("enregistrerCra" in acces).toBe(false);
+    expect("enregistrerFacture" in acces).toBe(false);
+    expect("lireSaisieFinance" in pilotage).toBe(false);
   });
 
   it("les charges se saisissent toujours : elles font l'EBITDA", async () => {
@@ -100,6 +87,6 @@ describe("la finance indicative", () => {
     const apres = attendreReussite(await lireEspaceFinance({ societe: "mistral", ...ANNEE_2026 }, contexte, quand));
     expect(apres.periodes[4].caRealiseCentimes).toBe(avant.periodes[4].caRealiseCentimes);
     expect(apres.periodes[4].reelEstime).toBe(true);
-    expect(apres.creancesTotal).toEqual({ echuCentimes: 0, nonEchuCentimes: 0 });
+    expect("creancesTotal" in apres).toBe(false);
   });
 });

@@ -15,7 +15,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { subDays, addDays } from "date-fns";
 import { db } from "@/lib/db";
-import { pipelinePondere, tarifDuBesoin, totalDeColonne } from "@/lib/business";
+import { tarifDuBesoin, totalDeColonne } from "@/lib/business";
 import { alertesDuBesoin, JOURS_SANS_ACTION } from "@/lib/rythme";
 import * as besoins from "@/lib/services/besoins";
 import * as missions from "@/lib/services/missions";
@@ -91,15 +91,6 @@ describe("le tarif d'un besoin et le total d'une colonne", () => {
     expect(total.mensuel).toBe((600 + 700) * 20);
     expect(total.pondere).toBe(Math.round(26_000 * 0.25));
     expect(total.sansTarif).toBe(1);
-  });
-
-  it("le pipeline pondéré des tableaux de bord lit le même tarif et les probabilités réglées", () => {
-    const besoinsEnJeu = [
-      { statut: "OUVERT", tjmMin: 500, tjmMax: 600 },
-      { statut: "R_PLUS", tjmMin: 500, tjmMax: 600, positionnements: [{ tjmVendu: 700 }] },
-    ];
-    // 600 × 20 % + 700 × 80 % (le TJM VENDU, pas le haut de fourchette)
-    expect(pipelinePondere(besoinsEnJeu, { OUVERT: 20, SHOOTE: 30, RT: 50, R_PLUS: 80 })).toBe(120 + 560);
   });
 });
 
