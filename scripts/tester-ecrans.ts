@@ -251,7 +251,6 @@ async function aucunEcranNeTombe(admin: Personne, ids: Record<string, string>) {
     "/",
     "/taches",
     "/echanges",
-    "/reunions",
     // Lot 10h : les écrans fusionnés, à leur nouvelle adresse. Les anciennes
     // sont contrôlées par le contrôle 17 (elles redirigent).
     "/comptes",
@@ -3409,12 +3408,12 @@ async function claudeResteEteint(utilisateurs: Personne[]) {
   const page = await ouvrir("/administration/ia", fondateur);
   const bascules = [...page.html.matchAll(/<input[^>]*data-bascule-claude="([A-Z]+)"[^>]*>/g)];
   verifier(
-    "Administration › IA : « Activer Claude », clé absente, quatre interrupteurs grisés",
+    "Administration › IA : « Activer Claude », clé absente, trois interrupteurs grisés (lot 0 bis : plus d’analyse de réunion)",
     page.statut === 200 &&
       page.html.includes("data-activation-claude") &&
       page.html.includes("data-cle-absente") &&
       page.texte.includes("Clé Anthropic absente") &&
-      bascules.length === 4 &&
+      bascules.length === 3 &&
       bascules.every((b) => /\sdisabled(?:=""|\s|>|\/)/.test(b[0])),
     `Statut ${page.statut}, ${bascules.length} interrupteur(s).`,
   );

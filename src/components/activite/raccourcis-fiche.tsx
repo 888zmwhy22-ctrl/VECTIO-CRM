@@ -2,14 +2,14 @@
  * =============================================================================
  *  Raccourcis d'une fiche compte ou contact (lot 10h)
  * =============================================================================
- *  « Mes échanges », « Réunions » et « Demandes d'accès » ont quitté le menu
+ *  « Mes échanges » et « Demandes d'accès » ont quitté le menu
  *  (règle 34). Ils se rattachent à un compte ou à un contact : c'est donc sur
  *  ces fiches qu'on les retrouve, en plus de la bulle d'actions et de ⌘K.
  * =============================================================================
  */
 
 import Link from "next/link";
-import { ArrowRight, KeyRound, MailPlus, Sparkles } from "lucide-react";
+import { ArrowRight, KeyRound, MailPlus } from "lucide-react";
 import { Carte, EnTeteCarte } from "@/components/ui/primitives";
 import { fonctionActive } from "@/lib/interrupteurs";
 
@@ -19,7 +19,6 @@ export function RaccourcisFiche({ acces = false }: { acces?: boolean }) {
     ? []
     : [
         { href: "/echanges", libelle: "Remonter mes échanges Outlook", icone: MailPlus },
-        { href: "/reunions", libelle: "Analyser une réunion Teams", icone: Sparkles },
       ];
   const liens = [
     ...echanges,

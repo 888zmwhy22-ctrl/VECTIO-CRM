@@ -11,12 +11,12 @@
  *  typé comme les autres, et il refuse — avec un message qui dit quoi faire
  *  plutôt que « fonctionnalité indisponible ».
  *
- *  IL NE REÇOIT RIEN. La transcription ne lui est même pas transmise : la
- *  signature l'ignore. Ce qu'on ne lit pas ne peut pas fuir par un journal.
+ *  IL NE REÇOIT RIEN. Ce qu'on lui demanderait ne lui est même pas transmis :
+ *  la signature l'ignore. Ce qu'on ne lit pas ne peut pas fuir par un journal.
  * =============================================================================
  */
 
-import type { ResultatActualites, ResultatIa, ServiceIa } from "@/lib/ia/extraction";
+import type { ResultatActualites, ServiceIa } from "@/lib/ia/extraction";
 import type { ResultatDossierIa } from "@/lib/ia/dossier";
 import type { ResultatReclassement } from "@/lib/ia/reclassement";
 
@@ -27,10 +27,6 @@ export function serviceIaAucun(): ServiceIa {
   return {
     fournisseur: "aucun",
     modele: "aucun",
-
-    async extraireDUneReunion(): Promise<ResultatIa> {
-      return { succes: false, message: REFUS };
-    },
 
     async actualitesDuCompte(): Promise<ResultatActualites> {
       return { succes: false, message: REFUS };

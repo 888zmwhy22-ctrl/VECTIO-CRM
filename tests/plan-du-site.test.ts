@@ -364,18 +364,18 @@ describe("plan du site — chaque habilitation voit exactement les entrées pré
           .map((d) => d.href)
           .filter((href) => !apres.some((destination) => couvre(destination, href)))
           // Décision de Louis : masqués tant que Graph ne les ouvre pas.
-          .filter((href) => href !== "/echanges" && href !== "/reunions");
+          .filter((href) => href !== "/echanges");
         expect(perdues, code).toEqual([]);
       }
     });
 
-    it("Mes échanges et Réunions sont masqués, et reviennent quand on l'éteint", () => {
+    it("Mes échanges est masqué, et revient quand on l'éteint ; Réunions n'existe plus (lot 0 bis)", () => {
       const allume = destinationsVisibles(court("MANAGER")).map((d) => d.href);
       expect(allume).not.toContain("/echanges");
-      expect(allume).not.toContain("/reunions");
       const eteint = destinationsVisibles({ ...court("MANAGER"), fonctionsActives: new Set<string>() }).map((d) => d.href);
       expect(eteint).toContain("/echanges");
-      expect(eteint).toContain("/reunions");
+      expect(eteint).not.toContain("/reunions");
+      expect(REDIRECTIONS.find((r) => r.source === "/reunions")?.destination).toBe("/");
     });
   });
 
@@ -415,7 +415,8 @@ const ANCIEN_MENU: { href: string; visible: (permissions: Set<Permission>) => bo
       "/prospection/appel",
       "/taches",
       "/echanges",
-      "/reunions",
+      // Lot 0 bis : « Réunions » est supprimée (analyse de réunion par Claude
+      // retirée, décision de Louis du 08/12/2026) — une perte voulue.
       "/comptes",
       "/contacts",
       "/besoins",

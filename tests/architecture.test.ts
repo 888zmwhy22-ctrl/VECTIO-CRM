@@ -446,7 +446,7 @@ describe("l'heure réelle ne se lit qu'aux points d'entrée des services", () =>
       raison: "POINT D'ENTRÉE — synchroniserFinance fixe l'heure et la transmet ; CHRONOMÈTRE — finLe des trois issues.",
     },
     "habilitations.ts": { nombre: 1, raison: "HORODATAGE — archiveLe." },
-    "ia.ts": { nombre: 5, raison: "CHRONOMÈTRE — durée des appels au service d'IA (réunion, actualités, dossier, profils)." },
+    "ia.ts": { nombre: 4, raison: "CHRONOMÈTRE — durée des appels au service d’IA (actualités, dossier, profils)." },
     "missions.ts": {
       nombre: 4,
       raison:
@@ -460,7 +460,6 @@ describe("l'heure réelle ne se lit qu'aux points d'entrée des services", () =>
     "preparation.ts": { nombre: 1, raison: "POINT D'ENTRÉE — preparerRendezVous." },
     "rapprochements.ts": { nombre: 1, raison: "HORODATAGE — confirmeLe." },
     "recrutement.ts": { nombre: 1, raison: "POINT D'ENTRÉE — changerEtapeCandidat." },
-    "reunions.ts": { nombre: 3, raison: "HORODATAGE — consentementLe, decideLe d'une proposition (deux issues)." },
     "utilisateurs.ts": { nombre: 2, raison: "HORODATAGE et CHRONOMÈTRE — derniereConnexionLe, au plus une écriture par intervalle." },
   };
 
@@ -686,12 +685,13 @@ describe("règle 23 — rien ne part vers un service d'IA par un chemin détourn
   });
 
   it("aucune écriture métier ne contourne les services ordinaires", () => {
-    // Une proposition acceptée appelle `creerActivite`, `creerBesoin` ou
-    // `creerTache` : leurs validations, leurs droits, leur journal. Un
-    // `db.besoin.create` écrit ici donnerait à l'IA un chemin d'écriture à
-    // elle, sans aucune de ces trois choses.
+    // Ce que Claude propose passe par les services ordinaires : leurs
+    // validations, leurs droits, leur journal. Un `db.besoin.create` écrit
+    // dans le service d'IA lui donnerait un chemin d'écriture à lui. (Lot 0
+    // bis : l'analyse de réunion, qui vivait dans `reunions.ts`, est
+    // supprimée ; le service d'IA reste la seule porte.)
     const ecritures = occurrences(
-      [path.join("src", "lib", "services", "reunions.ts")],
+      [path.join("src", "lib", "services", "ia.ts")],
       /db\.(activite|besoin|tache|contact|compte)\.(create|update|upsert)/,
     );
 

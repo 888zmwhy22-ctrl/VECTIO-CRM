@@ -667,7 +667,6 @@ export const ALLER_A: readonly Raccourci[] = [
   // Lot S1 (décision de Louis) : masqués avec le menu court — Graph ne les
   // ouvre pas en production, la page serait vide. Ils se rallument avec lui.
   { libelle: "Mes échanges", motsCles: "echanges outlook emails", href: "/echanges", condition: horsMenuCourt(TOUJOURS) },
-  { libelle: "Réunions", motsCles: "reunions teams transcription compte rendu", href: "/reunions", condition: horsMenuCourt(TOUJOURS) },
   // 08/12/2026 : l'Explorateur n'est plus au menu (décision de Louis) ; ⌘K
   // le propose en tête (`HORS_MENU_COURT`), et la Finance y mène.
   { libelle: "Explorateur", motsCles: "explorateur finance ca marge analyse", href: "/pilotage/explorateur", condition: finance("FINANCE_EXPLORER") },
@@ -765,6 +764,10 @@ export const REDIRECTIONS = [
   // Lot 0 (08/12/2026) : la page « Base de prospection » est supprimée ; ses
   // critères passent tels quels au Mode appel (règle 58).
   { source: "/prospection", destination: "/prospection/appel" },
+  // Lot 0 bis (08/12/2026) : l'analyse de réunion par Claude est supprimée
+  // (un outil externe enregistre les réunions). L'ancienne adresse ramène à
+  // l'accueil.
+  { source: "/reunions", destination: "/" },
 ] as const;
 
 // -----------------------------------------------------------------------------
@@ -841,7 +844,6 @@ export const ROUTES: Record<string, readonly PointAcces[]> = {
   "/acces": [lien("src/components/activite/raccourcis-fiche.tsx"), lien("src/components/journee/ma-journee.tsx"), tuile("acces"), ALLER],
   "/taches": [lien("src/components/journee/ma-journee.tsx"), ALLER],
   "/echanges": [lien("src/components/activite/raccourcis-fiche.tsx"), BULLE, ALLER],
-  "/reunions": [lien("src/components/activite/raccourcis-fiche.tsx"), BULLE, ALLER],
   "/import": [tuile("import"), lien("src/app/comptes/liste-contacts.tsx"), lien("src/app/candidats/page.tsx"), ALLER],
   "/import/[id]": [lien("src/app/import/page.tsx")],
 

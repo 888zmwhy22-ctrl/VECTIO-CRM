@@ -238,9 +238,6 @@ describe("les actualités passent par le même garde-fou", () => {
       await chercherActualites({ compteId: compte.id }, contexte, {
         fournisseur: "faux",
         modele: "faux-modele",
-        async extraireDUneReunion() {
-          return { succes: false, message: "Hors sujet ici." };
-        },
         async actualitesDuCompte(demande) {
           recu.push({ ...demande });
           return {

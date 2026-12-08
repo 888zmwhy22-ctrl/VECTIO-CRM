@@ -96,7 +96,6 @@ const RATTACHEMENTS: readonly [string, CleMenu][] = [
   ["/comptes", "comptes"],
   ["/contacts", "comptes"],
   ["/echanges", "comptes"],
-  ["/reunions", "comptes"],
   ["/candidats", "candidats"],
   ["/pilotage/objectifs", "objectifs"],
   ["/challenges", "challenges"],

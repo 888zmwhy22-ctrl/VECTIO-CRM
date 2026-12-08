@@ -12,7 +12,7 @@
  *  réécrire à la main reviendrait à recopier mal ce que le SDK fait bien.
  *
  *  LA SORTIE EST CONTRAINTE PAR LE SCHÉMA, PUIS REVALIDÉE. `zodOutputFormat`
- *  impose la forme au modèle ; `schemaExtraction.safeParse` la revérifie à
+ *  impose la forme au modèle ; le `safeParse` de chaque schéma la revérifie à
  *  l'arrivée. Ce n'est pas de la méfiance gratuite : ce qui entre dans le CRM
  *  est toujours revalidé, d'où qu'il vienne (règle 3), et un modèle reste un
  *  interlocuteur comme un autre — faillible, et parfois mis à jour sans
@@ -29,11 +29,8 @@ import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import {
   modeleIa,
-  schemaExtraction,
   type DemandeActualites,
-  type DemandeExtraction,
   type ResultatActualites,
-  type ResultatIa,
   type ServiceIa,
   type SourceActualite,
 } from "@/lib/ia/extraction";
@@ -54,28 +51,6 @@ import {
 } from "@/lib/ia/reclassement";
 import { secretDeLEnvironnement } from "@/lib/finance/source";
 
-/** Au-delà, la transcription est tronquée : une réunion de deux heures suffit. */
-const CARACTERES_MAX = 120_000;
-
-const CONSIGNE = [
-  "Tu assistes un business manager d'une société de conseil en informatique.",
-  "On te donne la transcription d'une réunion avec un client, et tu en tires",
-  "un résumé, un compte rendu court, les besoins de recrutement exprimés et",
-  "les prochaines actions annoncées.",
-  "",
-  "RÈGLES ABSOLUES :",
-  "- N'INVENTE RIEN. Si aucun besoin n'a été exprimé, rends un tableau vide.",
-  "  Un besoin imaginaire fait appeler un client pour rien ; un besoin manqué",
-  "  se rattrape à la réunion suivante.",
-  "- Ne déduis pas un besoin d'une simple évocation de technologie : il faut",
-  "  que le client ait dit chercher quelqu'un.",
-  "- Une action n'est une action que si quelqu'un s'est engagé à la faire.",
-  "- Écris en français, au style du compte rendu : factuel, sans adjectif",
-  "  inutile, sans formule de politesse.",
-  "- La confiance exprime à quel point l'élément est EXPLICITE dans la",
-  "  transcription, pas à quel point il te paraît pertinent.",
-].join("\n");
-
 export function serviceIaClaude(appelant?: Anthropic): ServiceIa {
   const modele = modeleIa();
 
@@ -83,79 +58,6 @@ export function serviceIaClaude(appelant?: Anthropic): ServiceIa {
     fournisseur: "anthropic",
     modele,
 
-    async extraireDUneReunion(demande: DemandeExtraction): Promise<ResultatIa> {
-      const cle = process.env.CLE_API_ANTHROPIC;
-      if (!appelant && !cle) {
-        return { succes: false, message: SANS_CLE };
-      }
-
-      const client = appelant ?? new Anthropic({ apiKey: cle });
-      const transcription = demande.transcription.slice(0, CARACTERES_MAX);
-
-      try {
-        const reponse = await client.messages.parse({
-          model: modele,
-          max_tokens: 16000,
-          system: CONSIGNE,
-          messages: [
-            {
-              role: "user",
-              content: [
-                `Réunion : ${demande.sujet}`,
-                demande.compte ? `Client : ${demande.compte}` : "Client : non identifié",
-                "",
-                "Transcription :",
-                transcription,
-              ].join("\n"),
-            },
-          ],
-          output_config: { format: zodOutputFormat(schemaExtraction) },
-        });
-
-        // `parsed_output` vaut null quand la réponse n'a pas pu être lue selon
-        // le schéma — un refus, une sortie tronquée. On ne force rien.
-        if (!reponse.parsed_output) {
-          console.error("IA — réponse illisible", reponse.stop_reason);
-          return {
-            succes: false,
-            message:
-              "Le service d'IA n'a pas rendu d'analyse exploitable. Réessayez, ou rédigez le compte rendu à la main.",
-          };
-        }
-
-        // Revalidation : le format imposé n'est pas une garantie (règle 3).
-        const analyse = schemaExtraction.safeParse(reponse.parsed_output);
-        if (!analyse.success) {
-          console.error("IA — analyse hors schéma", analyse.error.issues);
-          return {
-            succes: false,
-            message: "L'analyse rendue ne correspond pas à ce qui était attendu. Rien n'a été écrit.",
-          };
-        }
-
-        return {
-          succes: true,
-          extraction: analyse.data,
-          jetonsEntree: reponse.usage.input_tokens,
-          jetonsSortie: reponse.usage.output_tokens,
-        };
-      } catch (erreur) {
-        // Le détail part dans les journaux : il contient l'identifiant de la
-        // requête, parfois un extrait de la charge envoyée.
-        console.error("IA — appel en échec", erreur);
-        return { succes: false, message: messageDErreur(erreur) };
-      }
-    },
-
-    /**
-     * Les dernières nouvelles publiques d'une entreprise, avec leurs sources.
-     *
-     * PAS DE SORTIE STRUCTURÉE ICI, contrairement à l'extraction : la
-     * recherche web rend des citations, et les citations sont incompatibles
-     * avec un format imposé. On demande donc du texte court, et on relit les
-     * SOURCES dans les blocs de résultat — ce sont elles qui permettent de
-     * vérifier avant de répéter quoi que ce soit à un client.
-     */
     /**
      * Lot 20 : le dossier de compétences, selon le guide de Louis.
      *
@@ -224,6 +126,15 @@ export function serviceIaClaude(appelant?: Anthropic): ServiceIa {
       }
     },
 
+    /**
+     * Les dernières nouvelles publiques d'une entreprise, avec leurs sources.
+     *
+     * PAS DE SORTIE STRUCTURÉE ICI, contrairement au dossier : la
+     * recherche web rend des citations, et les citations sont incompatibles
+     * avec un format imposé. On demande donc du texte court, et on relit les
+     * SOURCES dans les blocs de résultat — ce sont elles qui permettent de
+     * vérifier avant de répéter quoi que ce soit à un client.
+     */
     async actualitesDuCompte(demande: DemandeActualites): Promise<ResultatActualites> {
       const cle = process.env.CLE_API_ANTHROPIC;
       if (!appelant && !cle) {
