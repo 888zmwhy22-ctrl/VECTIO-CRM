@@ -99,6 +99,7 @@ async function main() {
   await db.modeleDocumentVersion.deleteMany();
   await db.modeleDocument.deleteMany();
   await db.accordDemarrage.deleteMany();
+  await db.joursVariable.deleteMany();
   await db.mission.deleteMany();
   await db.positionnement.deleteMany();
   await db.levierCandidat.deleteMany();

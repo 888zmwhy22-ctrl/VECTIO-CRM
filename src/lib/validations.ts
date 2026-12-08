@@ -2840,6 +2840,31 @@ export const schemaMoisVariable = z.object({
   mois: z.string().trim().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Mois attendu au format AAAA-MM."),
 });
 
+/**
+ * Les jours retenus pour le variable d'une mission, un mois (08/12/2026) :
+ * une correction de « Variable à valider ». Vide = retirer la correction et
+ * revenir au calcul (CRA, factures, sinon jours théoriques).
+ */
+export const schemaJoursVariable = z.object({
+  missionId: z.string().trim().min(1, "Mission manquante."),
+  mois: z.string().trim().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Mois attendu au format AAAA-MM."),
+  jours: z.preprocess(
+    (valeur) => (typeof valeur === "number" ? String(valeur) : (valeur ?? "")),
+    z
+      .string()
+      .trim()
+      .transform((texte, ctx) => {
+        if (texte === "") return null;
+        const centiemes = lireCentiemes(texte);
+        if (centiemes === null || centiemes < 0 || centiemes > 3100) {
+          ctx.addIssue({ code: "custom", message: "Nombre de jours illisible : par exemple 20 ou 18,5." });
+          return z.NEVER;
+        }
+        return centiemes;
+      }),
+  ),
+});
+
 /** Une décision sur une prime payée devenue non due : motif obligatoire. */
 export const schemaDecisionPrimeNonDue = z.object({
   utilisateurId: z.string().trim().min(1),

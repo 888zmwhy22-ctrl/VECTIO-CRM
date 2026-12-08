@@ -831,6 +831,12 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     coutCentimes: nombre("Coût du mois (centimes)"),
     saisiParId: lien("Saisi par", "utilisateur"),
   },
+  JOURS_VARIABLE: {
+    missionId: lien("Mission", "mission"),
+    mois: texte("Mois"),
+    joursCentiemes: nombre("Jours retenus pour le variable (centièmes)"),
+    saisiParId: lien("Saisi par", "utilisateur"),
+  },
   REPRISE_VARIABLE: {
     utilisateurId: lien("Personne", "utilisateur"),
     cle: texte("Prime"),

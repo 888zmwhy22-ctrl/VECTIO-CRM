@@ -1608,6 +1608,18 @@ décision, pas paraphraser le *quoi* du code.
       Le passé validé verrouille les règles (`verrou-variable.ts`) : aucune
       version de barème déjà payée ne se corrige, aucun poste ni barème ne
       prend effet dans un mois validé. L'export CSV relit les lignes FIGÉES.
+    - **SANS CRA, LES JOURS THÉORIQUES** (décision de Louis du 08/12/2026) :
+      pour un mois CLOS sans CRA validé ni facture, les jours d'une mission
+      sont ses jours ouvrés × occupation, entre démarrage réel et fin
+      (`joursTheoriques`, `variable.ts`). Une correction des Founders
+      (`jours_variable`, `corrigerJoursVariable`, `VALIDER_VARIABLES`,
+      journalisée, objet `JOURS_VARIABLE`) prime sur tout ; vidée, elle vaut
+      `null` et rend le calcul — jamais supprimée (règle 8). La carte « Jours
+      du mois » de Validation du variable les montre pré-remplis, avec leur
+      source. Ces jours font les 60 jours facturés ET la marge du variable
+      (CA = jours × TJM en vigueur, `margeSurLesJoursDuVariable`,
+      `pilotage.ts`) : aucune prime n'attend un CRA ou une facture. Un mois
+      validé refuse toute correction. `npm run test:ecrans` (contrôle 43).
 
 40. **Une modification part du poste, et n'atteint la production que par le
     bouton** (décision du 18/11/2026, `docs/EXPLOITATION.md`, section 4).

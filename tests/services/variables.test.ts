@@ -99,16 +99,32 @@ describe("les primes de démarrage lues en base", () => {
     ]);
   });
 
-  it("un CRA encore « saisi » ne compte pas : la prime reste en attente", async () => {
+  it("un CRA encore « saisi » ne compte pas : le mois retombe sur ses jours théoriques (08/12/2026)", async () => {
     const { bm, consultant } = await situation();
     await cra(consultant.id, "2026-01", 19);
     await cra(consultant.id, "2026-02", 20);
-    await cra(consultant.id, "2026-03", 22, "SAISI");
+    // Saisi, pas validé : ses 5 jours ne comptent pas. Mars vaut ses 22 jours
+    // ouvrés théoriques — compté, le CRA saisi aurait laissé la prime en attente.
+    await cra(consultant.id, "2026-03", 5, "SAISI");
 
     const { lignes } = await calculerPrimesDeDemarrage([bm.id], jour("2026-04-10"));
-    expect(lignes[0].statut).toBe("EN_ATTENTE");
-    expect(lignes[0].cumulCentiemes).toBe(3900);
-    expect(lignes[0].prevueLe).not.toBeNull();
+    expect(lignes[0].statut).toBe("ACQUISE");
+    expect(lignes[0].cumulCentiemes).toBe(19_00 + 20_00 + 22_00);
+    expect(lignes[0].acquisLe).toBe("2026-03");
+  });
+
+  it("sans aucun CRA, les jours théoriques des mois clos font la prime ; le mois en cours n'en est pas (08/12/2026)", async () => {
+    const { bm } = await situation();
+    // Du lundi 5 janvier : janvier 20 jours ouvrés, février 20 — 40 jours au
+    // 10 mars, mars n'étant pas clos. La prime attend, avec sa date prévue.
+    const enMars = await calculerPrimesDeDemarrage([bm.id], jour("2026-03-10"));
+    expect(enMars.lignes[0].statut).toBe("EN_ATTENTE");
+    expect(enMars.lignes[0].cumulCentiemes).toBe(40_00);
+    expect(enMars.lignes[0].prevueLe).not.toBeNull();
+    // Mars clos : 22 jours de plus, le seuil de 60 est passé en mars.
+    const enAvril = await calculerPrimesDeDemarrage([bm.id], jour("2026-04-10"));
+    expect(enAvril.lignes[0].statut).toBe("ACQUISE");
+    expect(enAvril.lignes[0].acquisLe).toBe("2026-03");
   });
 
   it("à défaut de CRA, une facture sans quantité se convertit au TJM", async () => {
@@ -207,7 +223,10 @@ describe("les composantes trimestrielles lues en base", () => {
 
   it("la marge ne compte qu'à partir du nouveau poste, et attend les coûts", async () => {
     const { louis, sofia, consultant } = await equipe();
-    const maintenant = jour("2026-05-10");
+    // Avril n'est pas clos : seul le premier trimestre a des jours.
+    const maintenant = jour("2026-04-10");
+    // Aucun coût connu : ni saisi sur la mission, ni calculable (pas de salaire).
+    await db.mission.updateMany({ where: { candidatId: consultant.id }, data: { coutJournalier: null } });
 
     const sansCout = await calculerVariable(sofia.id, 2026, maintenant);
     const margeSansCout = sansCout.lignes.find((ligne) => ligne.type === "MARGE_PERIMETRE");
@@ -219,8 +238,11 @@ describe("les composantes trimestrielles lues en base", () => {
     }
     const avecCouts = await calculerVariable(sofia.id, 2026, maintenant);
     const marge = avecCouts.lignes.find((ligne) => ligne.type === "MARGE_PERIMETRE");
-    // Mars seulement (BUM depuis le 1er mars) : 12 000 − 6 000 = 6 000 €, à 10 %.
-    expect(marge?.montantCentimes).toBe(60_000);
+    // Mars seulement (BUM depuis le 1er mars). Variable sans CRA (08/12/2026) :
+    // la marge se calcule sur les JOURS — mars n'a ni CRA ni facture (celle du
+    // 31 mars porte sur février), donc ses 22 jours théoriques × 600 € =
+    // 13 200 € ; − 6 000 € de coût = 7 200 €, à 10 %.
+    expect(marge?.montantCentimes).toBe(72_000);
     expect(marge?.statut).toBe("ACQUISE");
     expect(marge?.acquisLe).toBe("2026-03");
   });
@@ -346,14 +368,16 @@ describe("les composantes trimestrielles lues en base", () => {
     for (const mois of ["2026-01", "2026-02", "2026-03"]) {
       attendreReussite(await saisirCoutMensuel(consultant.id, { mois, cout: "6000" }, contexteDUn(louis)));
     }
-    const maintenant = jour("2026-05-10");
+    // Avril n'est pas clos : la seule ligne de marge est celle du premier trimestre.
+    const maintenant = jour("2026-04-10");
     const detail = async (contexte: ReturnType<typeof contexteDUn>) =>
       attendreReussite(await lireVariable({ annee: 2026 }, contexte, maintenant)).lignes.find((l) => l.type === "MARGE_PERIMETRE")
         ?.precision;
     const visible = await detail(
       contexteDUn(sofia, { habilitation: { id: "h", nom: "Avec", portee: "EQUIPE", permissions: new Set(["FINANCE_VOIR_COUTS"]) } }),
     );
-    expect(visible?.replace(/\s/g, " ")).toContain("6 000");
+    // 22 jours théoriques de mars × 600 € − 6 000 € de coût = 7 200 €.
+    expect(visible?.replace(/\s/g, " ")).toContain("7 200");
     const masque = await detail(contexteDUn(sofia, { habilitation: { id: "h", nom: "Sans", portee: "EQUIPE", permissions: new Set([]) } }));
     expect(masque).toBe("Détail réservé à qui voit les coûts");
   });

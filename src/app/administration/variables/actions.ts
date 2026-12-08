@@ -144,3 +144,15 @@ export async function deciderPrimeNonDue(entree: {
   revalidatePath("/tableau-de-bord");
   return { succes: true, id: resultat.donnees.id, message: "Décision enregistrée." };
 }
+
+/** Corriger les jours retenus pour le variable d'une mission, un mois (vide = revenir au calcul). */
+export async function corrigerJoursVariable(entree: { missionId: string; mois: string; jours: string }): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => servicePaie.corrigerJoursVariable(entree, await contexteCourant()),
+    "Les jours n'ont pas pu être enregistrés.",
+  );
+  if (!resultat.succes) return resultat;
+  revalidatePath("/administration/variables/validation");
+  revalidatePath("/tableau-de-bord");
+  return { succes: true, id: entree.missionId, message: "Jours enregistrés." };
+}
