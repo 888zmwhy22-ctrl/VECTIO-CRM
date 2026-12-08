@@ -15,10 +15,9 @@
  */
 
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Sparkles } from "lucide-react";
 import { EnTetePage } from "@/components/layout/en-tete-page";
-import { Carte, EnTeteCarte, EtatVide } from "@/components/ui/primitives";
+import { Carte, EnTeteCarte, EtatVide, ActionEtatVide } from "@/components/ui/primitives";
 import { PropositionsAValider, type ReunionAffichee } from "@/app/reunions/propositions-a-valider";
 import { ReunionsAAnalyser } from "@/app/reunions/reunions-a-analyser";
 import { lireConnexion } from "@/lib/services/connexions";
@@ -108,12 +107,7 @@ export default async function PageReunions() {
               titre="Rien à valider pour l'instant"
               description="Connectez votre compte Microsoft, puis analysez une réunion : son compte rendu, les besoins évoqués et les actions annoncées vous seront proposés ici."
               action={
-                <Link
-                  href="/utilisateur/connexions"
-                  className="text-sm text-marque-texte transition-colors hover:text-marque-texte-fort"
-                >
-                  Mes connexions
-                </Link>
+                <ActionEtatVide href="/utilisateur/connexions">Ouvrir mes connexions</ActionEtatVide>
               }
             />
           </Carte>

@@ -132,7 +132,7 @@ export default async function PageSaisieFinance({ searchParams }: { searchParams
             ))}
           </div>
           {saisie.missions.length === 0 ? (
-            <EtatVide titre="Aucune mission ce mois-ci" description="Ni jours prévus, ni CRA, ni facture pour ce mois." />
+            <EtatVide titre="Aucune mission ce mois-ci" description="Ni jours prévus, ni CRA, ni facture pour ce mois." rienAFaire />
           ) : (
             <Tableau enCartes data-espace-finance-missions>
               <EnTeteTableau>
@@ -166,7 +166,7 @@ export default async function PageSaisieFinance({ searchParams }: { searchParams
               }
             />
             {saisie.creances.length === 0 ? (
-              <EtatVide titre="Aucune créance" description="Toutes les factures sont réglées." />
+              <EtatVide titre="Aucune créance" description="Toutes les factures sont réglées." rienAFaire />
             ) : (
               <Tableau enCartes data-creances-detail>
                 <EnTeteTableau>

@@ -12,7 +12,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { ListChecks, ShieldOff, EyeOff } from "lucide-react";
 import { EnTetePage } from "@/components/layout/en-tete-page";
-import { ActionPrincipale, Carte, EtatVide, BoutonLien } from "@/components/ui/primitives";
+import { ActionPrincipale, Carte, EtatVide, BoutonLien, ActionEtatVide } from "@/components/ui/primitives";
 import { formaterDate, formaterNombre, nomComplet } from "@/lib/utils";
 import { listerListes } from "@/lib/services/listes";
 import { contexteLecture } from "@/lib/utilisateur-courant";
@@ -46,9 +46,9 @@ export default async function PageListes() {
               titre="Aucune liste pour l'instant"
               description="Créez une liste, puis alimentez-la contact par contact depuis leur fiche, ou en bloc lors d'un import."
               action={
-                <BoutonLien href="/listes/nouveau" variante="principal" taille="sm">
+                <ActionEtatVide href="/listes/nouveau">
                   Créer une liste
-                </BoutonLien>
+                </ActionEtatVide>
               }
             />
           </Carte>

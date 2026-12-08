@@ -164,6 +164,7 @@ export default async function PageAppelsIa() {
               icone={<Sparkles className="size-5" />}
               titre="Aucun appel"
               description="Rien n'est encore parti vers un service d'IA depuis cette installation."
+              rienAFaire
             />
           ) : (
             <Tableau>

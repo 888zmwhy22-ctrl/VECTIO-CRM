@@ -1208,6 +1208,37 @@ describe("lot 5 — l'ordre de mission a une porte dans l'interface", () => {
   });
 });
 
+describe("règle 64 — un état vide dit quoi faire", () => {
+  it("chaque <EtatVide> offre un bouton, ou déclare qu'il n'y a rien à faire", () => {
+    /**
+     * Décision de Louis du 08/12/2026 : un écran vide dit quoi faire et offre
+     * le gros bouton qui le fait (`action`, un `ActionEtatVide`). Quand il n'y
+     * a vraiment rien à faire — une bonne nouvelle, un écran réservé —,
+     * `rienAFaire` le dit dans le code. Un nouvel état vide qui n'a ni l'un ni
+     * l'autre est un oubli : ce test le nomme.
+     *
+     * Le bloc d'un `<EtatVide` se lit jusqu'à sa fermeture `/>` hors des
+     * accolades : une action est elle-même du JSX qui contient des `/>`.
+     */
+    const blocs = (code: string): string[] =>
+      [...code.matchAll(/<EtatVide\b/g)].map((debut) => {
+        let profondeur = 0;
+        for (let i = debut.index; i < code.length; i++) {
+          if (code[i] === "{") profondeur++;
+          else if (code[i] === "}") profondeur--;
+          else if (profondeur === 0 && code.startsWith("/>", i)) return code.slice(debut.index, i + 2);
+        }
+        return code.slice(debut.index);
+      });
+    const sansConsigne = INTERFACE.filter((fichier) => !fichier.endsWith("primitives.tsx")).flatMap((fichier) =>
+      blocs(codeSansCommentaires(fichier))
+        .filter((bloc) => !/\baction=|\brienAFaire\b/.test(bloc))
+        .map((bloc) => `${path.relative(".", fichier)} : ${bloc.slice(0, 80)}`),
+    );
+    expect(sansConsigne).toEqual([]);
+  });
+});
+
 describe("lot 9a — une seule liste à choix, et aucune liste native", () => {
   it("aucun écran ne repose un <select> du navigateur", () => {
     /**

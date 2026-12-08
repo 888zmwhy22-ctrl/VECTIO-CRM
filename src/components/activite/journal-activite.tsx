@@ -187,6 +187,7 @@ export function JournalActivite({
           icone={<MessageSquare className="size-5" />}
           titre="Aucun échange consigné"
           description="Notez vos appels, emails et rendez-vous : c'est l'historique qui permet de reprendre une discussion trois mois plus tard sans repartir de zéro."
+          rienAFaire
         />
       ) : (
         <ol className="divide-y divide-bordure">

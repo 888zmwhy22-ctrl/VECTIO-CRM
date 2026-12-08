@@ -61,9 +61,9 @@ export default async function PageReglesVariable({
         ) : null}
 
         {!regles.poste ? (
-          <EtatVide titre="Aucun poste" description="Vous n'avez pas de poste business : aucun variable ne s'applique." />
+          <EtatVide titre="Aucun poste" description="Vous n'avez pas de poste business : aucun variable ne s'applique." rienAFaire />
         ) : !regles.enVigueur ? (
-          <EtatVide titre="Aucun barème en vigueur" description="Ce poste n'a pas encore de barème : il ne rapporte rien pour l'instant." />
+          <EtatVide titre="Aucun barème en vigueur" description="Ce poste n'a pas encore de barème : il ne rapporte rien pour l'instant." rienAFaire />
         ) : (
           <Version titre={`En vigueur depuis le ${formaterDate(`${regles.enVigueur.dateEffet}T12:00:00`)}`} version={regles.enVigueur} />
         )}

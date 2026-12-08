@@ -174,6 +174,7 @@ export default async function PageConservation() {
                 icone={<ShieldCheck className="size-5" />}
                 titre="Aucune conservation échue"
                 description="Tous les candidats sont dans leur délai."
+                rienAFaire
               />
             }
             ceQuiEstEfface={CE_QUI_EST_EFFACE}
@@ -200,6 +201,7 @@ export default async function PageConservation() {
                 icone={<CalendarClock className="size-5" />}
                 titre="Aucune échéance proche"
                 description={`Rien n'arrive à échéance dans les ${PREAVIS_CONSERVATION_JOURS} prochains jours.`}
+                rienAFaire
               />
             }
             ceQuiEstEfface={CE_QUI_EST_EFFACE}
@@ -217,6 +219,7 @@ export default async function PageConservation() {
               icone={<ShieldOff className="size-5" />}
               titre="Aucune anonymisation"
               description="Les candidats anonymisés apparaîtront ici."
+              rienAFaire
             />
           ) : (
             <ul className="divide-y divide-bordure">
@@ -289,6 +292,7 @@ export default async function PageConservation() {
                     icone={<ShieldCheck className="size-5" />}
                     titre="Aucune conservation échue"
                     description="Tous les contacts sont dans leur délai."
+                    rienAFaire
                   />
                 }
                 ceQuiEstEfface={CE_QUI_EST_EFFACE_CONTACT}
@@ -318,6 +322,7 @@ export default async function PageConservation() {
                     icone={<CalendarClock className="size-5" />}
                     titre="Aucune échéance proche"
                     description={`Aucun contact n'arrive à échéance dans les ${PREAVIS_CONSERVATION_JOURS} prochains jours.`}
+                    rienAFaire
                   />
                 }
                 ceQuiEstEfface={CE_QUI_EST_EFFACE_CONTACT}
@@ -335,6 +340,7 @@ export default async function PageConservation() {
                   icone={<ShieldOff className="size-5" />}
                   titre="Aucune anonymisation"
                   description="Les contacts anonymisés apparaîtront ici."
+                  rienAFaire
                 />
               ) : (
                 <ul className="divide-y divide-bordure">

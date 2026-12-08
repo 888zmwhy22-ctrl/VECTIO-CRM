@@ -35,7 +35,7 @@ import { lireAideAppel } from "@/lib/services/aide-appel";
 import { relireAvantAffichage } from "@/lib/services/flunter-envoi";
 import { listerAppelsInconnus } from "@/lib/services/flunter-inconnus";
 import { Badge } from "@/components/ui/badge";
-import { BoutonLien, Carte, EtatVide } from "@/components/ui/primitives";
+import { BoutonLien, Carte, EtatVide, ActionEtatVide } from "@/components/ui/primitives";
 import { lireFiltresBase, PORTEUR_NON_ATTRIBUES, resoudreMoi, versRequete, type FiltresBase } from "@/lib/filtres-prospection";
 import {
   ISSUES_APPEL,
@@ -384,9 +384,9 @@ export default async function ModeAppelPage({ searchParams }: { searchParams: Pr
                     : `${session.compteurs.appels} appel${session.compteurs.appels > 1 ? "s" : ""}, ${session.compteurs.decroches} décroché${session.compteurs.decroches > 1 ? "s" : ""}, ${session.compteurs.rdv} RDV posé${session.compteurs.rdv > 1 ? "s" : ""}.`
                 }
                 action={
-                  <BoutonLien href={adresseBase} variante="principal">
+                  <ActionEtatVide href={adresseBase}>
                     {modeAppelSeul ? "Retour à Ma journée" : "Retour à la base de prospection"}
-                  </BoutonLien>
+                  </ActionEtatVide>
                 }
               />
             </Carte>

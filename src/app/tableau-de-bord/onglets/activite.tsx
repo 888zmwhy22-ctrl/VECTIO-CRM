@@ -23,7 +23,7 @@ import { peutExporter } from "@/lib/services/exports";
 import type { ReactNode } from "react";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { BandeauChallenge } from "@/components/challenges/bandeau-challenge";
-import { BoutonLien, Carte, EtatVide } from "@/components/ui/primitives";
+import { BoutonLien, Carte, EtatVide, ActionEtatVide } from "@/components/ui/primitives";
 import { JaugeRonde } from "@/components/pilotage/jauge-ronde";
 import { RafraichissementEnDirect } from "@/components/pilotage/rafraichissement-en-direct";
 import { FiltresTableauDeBord } from "@/app/tableau-de-bord/filtres";
@@ -98,7 +98,7 @@ export async function OngletActivite({
       <>
         <EnTetePage onglets={onglets} titre="Tableau de bord" />
         <div className="p-4 sm:p-8">
-          <EtatVide titre="Tableau de bord indisponible" description={resultat.message} />
+          <EtatVide titre="Tableau de bord indisponible" description={resultat.message} rienAFaire />
         </div>
       </>
     );
@@ -110,7 +110,7 @@ export async function OngletActivite({
       <>
         <EnTetePage onglets={onglets} titre="Tableau de bord" />
         <div className="p-4 sm:p-8">
-          <EtatVide titre="Personne n'est connecté" description="Le tableau de bord apparaît dès que vous êtes identifié." />
+          <EtatVide titre="Personne n'est connecté" description="Le tableau de bord apparaît dès que vous êtes identifié." action={<ActionEtatVide href="/connexion">Se connecter</ActionEtatVide>} />
         </div>
       </>
     );

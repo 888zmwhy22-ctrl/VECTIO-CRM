@@ -34,6 +34,7 @@ import {
   LigneInfo,
   Vide,
   EtatVide,
+  ActionEtatVide,
 } from "@/components/ui/primitives";
 import { Badge } from "@/components/ui/badge";
 import { IconeLinkedin } from "@/components/ui/icone-linkedin";
@@ -247,13 +248,9 @@ export default async function FicheCompte({
                   }
                   action={
                     compte.archiveLe ? undefined : (
-                      <BoutonLien
-                        href={`/contacts/nouveau?compte=${compte.id}`}
-                        variante="principal"
-                        taille="sm"
-                      >
+                      <ActionEtatVide href={`/contacts/nouveau?compte=${compte.id}`}>
                         Ajouter un contact
-                      </BoutonLien>
+                      </ActionEtatVide>
                       
                     )
                   }
@@ -323,6 +320,7 @@ export default async function FicheCompte({
                     ? "Ce compte a des besoins en cours, mais ils sont suivis par une autre équipe. Dire « aucun besoin » serait faux, et quelqu'un rappellerait ce client pour rien."
                     : "Dès qu'un interlocuteur évoque une recherche de profil, enregistrez-la : c'est le point de départ d'une mission."
                 }
+                action={compte.besoinsHorsPerimetre === 0 && !compte.archiveLe ? <ActionEtatVide href={`/besoins/nouveau?compte=${compte.id}`}>Créer un besoin</ActionEtatVide> : undefined}
               />
             ) : (
               <ul className="divide-y divide-bordure">
@@ -510,6 +508,7 @@ export default async function FicheCompte({
                 icone={<Network className="size-5" />}
                 titre="Entité indépendante"
                 description="Renseignez une maison-mère, ou rattachez d'autres entreprises à celle-ci, pour construire l'organigramme du groupe."
+                action={!compte.archiveLe ? <ActionEtatVide href={`/comptes/${compte.id}/modifier`}>Renseigner la maison-mère</ActionEtatVide> : undefined}
               />
             </Carte>
           )}

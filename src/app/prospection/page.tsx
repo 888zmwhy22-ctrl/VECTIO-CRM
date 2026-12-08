@@ -26,7 +26,7 @@ import { EnTetePage } from "@/components/layout/en-tete-page";
 import { ContexteProspect } from "@/components/prospection/contexte-prospect";
 import { Badge } from "@/components/ui/badge";
 import { IconeLinkedin } from "@/components/ui/icone-linkedin";
-import { BoutonLien, Carte, EtatVide } from "@/components/ui/primitives";
+import { BoutonLien, Carte, EtatVide, ActionEtatVide } from "@/components/ui/primitives";
 import { lireFiltresBase, resoudreMoi, versRequete } from "@/lib/filtres-prospection";
 import { libelle, STATUTS_CONTACT } from "@/lib/referentiels";
 import { listerFiltresProspection } from "@/lib/services/filtres-prospection";
@@ -182,6 +182,7 @@ export default async function BaseProspectionPage({ searchParams }: { searchPara
                   icone={<Building2 aria-hidden className="size-5" />}
                   titre="Personne à appeler avec ces critères"
                   description="Élargissez un filtre, ou passez le statut à « Tous les statuts »."
+                  action={<ActionEtatVide href="/prospection/appel">Ouvrir le Mode appel</ActionEtatVide>}
                 />
               ) : null}
 

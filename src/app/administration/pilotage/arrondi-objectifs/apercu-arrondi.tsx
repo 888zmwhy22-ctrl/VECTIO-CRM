@@ -38,6 +38,7 @@ export function ApercuArrondi({ apercu }: { apercu: Apercu }) {
         <EtatVide
           titre="Rien à arrondir"
           description="Chaque mois qui a un objectif a déjà sa valeur entière. Les nouveaux objectifs se fixent directement par mois."
+          rienAFaire
         />
       </Carte>
     );

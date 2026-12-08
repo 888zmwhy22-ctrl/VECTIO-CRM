@@ -63,6 +63,7 @@ export default async function PageSignalements({
               icone={<LifeBuoy className="size-5" />}
               titre={tous ? "Aucun signalement" : "Rien à traiter"}
               description="Quand quelqu'un signale un problème, il apparaît ici."
+              rienAFaire
             />
           ) : (
             <Tableau>

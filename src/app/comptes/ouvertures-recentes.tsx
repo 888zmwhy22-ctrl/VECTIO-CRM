@@ -80,6 +80,7 @@ export async function OuverturesRecentes({
               icone={<PartyPopper className="size-5" />}
               titre="Aucune ouverture pour l'instant"
               description="Un compte s'ouvre à son premier D+ : le consultant démarre, le prospect devient client, et tout le monde le voit à l'écran. L'historique commence à la mise en service de cette fonctionnalité — les clients gagnés avant n'y figurent pas."
+              rienAFaire
             />
           ) : (
             <Tableau enCartes>

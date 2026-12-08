@@ -16,7 +16,7 @@ import { requeteSansPage } from "@/lib/exports";
 import { IconeLinkedin } from "@/components/ui/icone-linkedin";
 import type { ReactNode } from "react";
 import { EnTetePage } from "@/components/layout/en-tete-page";
-import { Carte, Avatar, EtatVide, BoutonLien } from "@/components/ui/primitives";
+import { Carte, Avatar, EtatVide, BoutonLien, ActionEtatVide } from "@/components/ui/primitives";
 import { Badge } from "@/components/ui/badge";
 import { BarreFiltres } from "@/components/ui/barre-filtres";
 import { Pagination } from "@/components/ui/pagination";
@@ -141,9 +141,9 @@ export async function ListeContacts({
                   : "Essayez d'élargir votre recherche ou de réinitialiser les filtres."
               }
               action={
-                <BoutonLien href="/import" variante="principal" taille="sm">
+                <ActionEtatVide href="/import">
                   Importer un fichier
-                </BoutonLien>
+                </ActionEtatVide>
               }
             />
           ) : (

@@ -102,6 +102,7 @@ export default async function PageARapprocher() {
               icone={<UserCheck className="size-5" />}
               titre="Aucun contrat en attente"
               description="Tous les comptes rendus d'activité synchronisés sont rattachés à un consultant."
+              rienAFaire
             />
           ) : (
             salaries.map((salarie) => (
@@ -136,6 +137,7 @@ export default async function PageARapprocher() {
               icone={<Link2 className="size-5" />}
               titre="Aucun client en attente"
               description="Toutes les factures synchronisées sont rattachées à une entreprise."
+              rienAFaire
             />
           ) : (
             clients.map((client) => (
@@ -176,6 +178,7 @@ export default async function PageARapprocher() {
               icone={<Receipt className="size-5" />}
               titre="Aucune facture en attente"
               description="Chaque facture synchronisée est rattachée à une mission."
+              rienAFaire
             />
           ) : (
             factures.map((facture) => (

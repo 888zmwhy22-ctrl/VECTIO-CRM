@@ -22,7 +22,7 @@ import type { Metadata } from "next";
 import { AlertTriangle, Briefcase, MessageSquare, Target, Users } from "lucide-react";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { Badge } from "@/components/ui/badge";
-import { Carte, EnTeteCarte, EtatVide, Vide } from "@/components/ui/primitives";
+import { Carte, EnTeteCarte, EtatVide, Vide, ActionEtatVide } from "@/components/ui/primitives";
 import { Actualites } from "@/app/comptes/[id]/preparation/actualites";
 import { iaAutorisee } from "@/lib/services/ia";
 import { preparerRendezVous } from "@/lib/services/preparation";
@@ -130,6 +130,7 @@ export default async function PagePreparation({
               icone={<Users className="size-5" />}
               titre="Aucun contact"
               description="Personne n'est encore enregistré chez ce client."
+              action={<ActionEtatVide href={`/contacts/nouveau?compte=${compte.id}`}>Ajouter un contact</ActionEtatVide>}
             />
           ) : (
             <ul className="divide-y divide-bordure">
@@ -182,6 +183,7 @@ export default async function PagePreparation({
               icone={<Target className="size-5" />}
               titre="Aucun besoin"
               description="Aucun besoin de ce client n'est visible dans votre périmètre : le rendez-vous est à prendre comme une découverte."
+              action={<ActionEtatVide href={`/besoins/nouveau?compte=${compte.id}`}>Créer un besoin</ActionEtatVide>}
             />
           ) : (
             <ul className="divide-y divide-bordure">
@@ -225,6 +227,7 @@ export default async function PagePreparation({
               icone={<Target className="size-5" />}
               titre="Aucun positionnement en cours"
               description="Rien n'est en attente de réponse chez ce client."
+              rienAFaire
             />
           ) : (
             <ul className="divide-y divide-bordure">
@@ -270,6 +273,7 @@ export default async function PagePreparation({
               icone={<Briefcase className="size-5" />}
               titre="Aucune mission en cours"
               description="Personne de chez nous ne travaille actuellement chez ce client."
+              rienAFaire
             />
           ) : (
             <ul className="divide-y divide-bordure">
@@ -323,6 +327,7 @@ export default async function PagePreparation({
               icone={<MessageSquare className="size-5" />}
               titre="Aucun échange"
               description="Rien n'a encore été consigné avec ce client."
+              action={<ActionEtatVide href={`/comptes/${compte.id}?onglet=echanges`}>Noter un échange</ActionEtatVide>}
             />
           ) : (
             <ul className="divide-y divide-bordure">

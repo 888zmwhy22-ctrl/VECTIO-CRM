@@ -83,6 +83,7 @@ export function ListeTaches({
         icone={<CalendarClock className="size-5" />}
         titre={messageVide}
         description="Programmez une relance en consignant un échange : la tâche apparaîtra ici."
+        rienAFaire
       />
     );
   }

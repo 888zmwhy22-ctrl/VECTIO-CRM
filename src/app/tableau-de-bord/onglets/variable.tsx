@@ -111,7 +111,7 @@ export async function OngletVariable({
               </Tableau>
             </Carte>
           ) : (
-            <EtatVide titre="Personne à suivre" description="Aucune personne placée sous vous n'a de poste business." />
+            <EtatVide titre="Personne à suivre" description="Aucune personne placée sous vous n'a de poste business." rienAFaire />
           )}
         </div>
       </>
@@ -140,7 +140,7 @@ export async function OngletVariable({
       />
       <div className="space-y-6 p-4 sm:p-8">
         {!v.poste && v.lignes.length === 0 ? (
-          <EtatVide titre="Pas de variable" description="Aucun poste business ne vous est attribué : demandez-le à qui gère les postes." />
+          <EtatVide titre="Pas de variable" description="Aucun poste business ne vous est attribué : demandez-le à qui gère les postes." rienAFaire />
         ) : null}
         {v.repriseRestanteCentimes > 0 ? (
           <p role="status" className="rounded-xl border border-attention/30 bg-attention-doux px-4 py-3 text-sm text-texte">

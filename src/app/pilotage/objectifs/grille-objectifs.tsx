@@ -26,7 +26,7 @@ import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, Copy, Loader2 } from "lucide-react";
 import { formaterValeurIndicateur } from "@/lib/rythme";
-import { Bouton, Carte, EnTeteCarte, EtatVide } from "@/components/ui/primitives";
+import { Bouton, Carte, EnTeteCarte, EtatVide, ActionEtatVide } from "@/components/ui/primitives";
 import {
   INDICATEURS_OBJECTIF,
   indicateurAvecProspects,
@@ -90,7 +90,7 @@ export function GrilleObjectifs({ donnees }: { donnees: ObjectifsDeLaPeriode }) 
   if (donnees.personnes.length === 0) {
     return (
       <Carte>
-        <EtatVide titre="Personne à afficher" description="Connectez-vous pour voir vos objectifs." />
+        <EtatVide titre="Personne à afficher" description="Connectez-vous pour voir vos objectifs." action={<ActionEtatVide href="/connexion">Se connecter</ActionEtatVide>} />
       </Carte>
     );
   }

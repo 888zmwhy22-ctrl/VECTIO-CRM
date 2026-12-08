@@ -27,7 +27,7 @@ import Link from "next/link";
 import { CalendarClock, Mail, Video } from "lucide-react";
 import { AlerteFormulaire, ChampFormulaire } from "@/components/ui/champ-formulaire";
 import { Badge } from "@/components/ui/badge";
-import { Bouton, Carte, Champ, EnTeteCarte, EtatVide, ZoneTexte } from "@/components/ui/primitives";
+import { Bouton, Carte, Champ, EnTeteCarte, EtatVide, ZoneTexte, ActionEtatVide } from "@/components/ui/primitives";
 import { ListeChoix } from "@/components/ui/liste-choix";
 import {
   consignerUnRendezVous,
@@ -114,12 +114,7 @@ export function RemonteeOutlook({
               : "L'inscription d'application Microsoft n'a pas encore été créée. La marche à suivre, clic par clic, est dans docs/EXPLOITATION.md, section 2 bis."
           }
           action={
-            <Link
-              href="/utilisateur/connexions"
-              className="text-sm text-marque-texte transition-colors hover:text-marque-texte-fort"
-            >
-              Mes connexions
-            </Link>
+            <ActionEtatVide href="/utilisateur/connexions">Ouvrir mes connexions</ActionEtatVide>
           }
         />
       </Carte>

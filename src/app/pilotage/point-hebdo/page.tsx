@@ -101,7 +101,7 @@ export default async function PointHebdoPage({
       <>
         <EnTetePage titre="Point hebdo" filAriane={filAriane} />
         <div className="p-4 sm:p-8">
-          <EtatVide titre="Point hebdo indisponible" description={resultat.message} />
+          <EtatVide titre="Point hebdo indisponible" description={resultat.message} rienAFaire />
         </div>
       </>
     );

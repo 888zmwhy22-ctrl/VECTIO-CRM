@@ -48,7 +48,7 @@ export default async function PageBilansEtEntretiens() {
         <Carte className="overflow-hidden">
           <EnTeteCarte titre="Personnes" sousTitre={`${lignes.length} · votre équipe et vos consultants salariés`} />
           {lignes.length === 0 ? (
-            <EtatVide titre="Personne à accompagner" description="Votre équipe et les consultants dont vous êtes le manager apparaissent ici." />
+            <EtatVide titre="Personne à accompagner" description="Votre équipe et les consultants dont vous êtes le manager apparaissent ici." rienAFaire />
           ) : (
             <Tableau>
               <EnTeteTableau>

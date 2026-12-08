@@ -36,7 +36,7 @@ export function ApercuConversion({ apercu }: { apercu: Apercu }) {
   if (apercu.lignes.length === 0) {
     return (
       <Carte>
-        <EtatVide titre="Aucun objectif à convertir" description="L'ancienne table ne contient aucun objectif actif." />
+        <EtatVide titre="Aucun objectif à convertir" description="L'ancienne table ne contient aucun objectif actif." rienAFaire />
       </Carte>
     );
   }

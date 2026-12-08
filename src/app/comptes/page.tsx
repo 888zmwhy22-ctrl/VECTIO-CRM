@@ -15,7 +15,7 @@ import { Building2, Download, Globe, Network, PartyPopper } from "lucide-react";
 import { requeteSansPage } from "@/lib/exports";
 import type { Metadata } from "next";
 import { EnTetePage } from "@/components/layout/en-tete-page";
-import { ActionPrincipale, Carte, Avatar, EtatVide, BoutonLien } from "@/components/ui/primitives";
+import { ActionPrincipale, Carte, Avatar, EtatVide, BoutonLien, ActionEtatVide } from "@/components/ui/primitives";
 import { Badge } from "@/components/ui/badge";
 import { BarreFiltres } from "@/components/ui/barre-filtres";
 import { Pagination } from "@/components/ui/pagination";
@@ -181,9 +181,9 @@ export default async function PageComptes({
                   : "Essayez d'élargir votre recherche ou de réinitialiser les filtres."
               }
               action={
-                <BoutonLien href="/comptes/nouveau" variante="principal" taille="sm">
+                <ActionEtatVide href="/comptes/nouveau">
                   Créer un compte
-                </BoutonLien>
+                </ActionEtatVide>
               }
             />
           ) : (

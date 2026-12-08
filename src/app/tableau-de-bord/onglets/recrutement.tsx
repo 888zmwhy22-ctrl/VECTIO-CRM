@@ -184,6 +184,7 @@ export async function OngletRecrutement({
                 icone={<AlertTriangle className="size-5" />}
                 titre="Aucun no go"
                 description="Les motifs apparaîtront dès le premier entretien conclu par un no go."
+                rienAFaire
               />
             ) : (
               <ul className="space-y-3 p-5">

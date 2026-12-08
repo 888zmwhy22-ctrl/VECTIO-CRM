@@ -3616,6 +3616,49 @@ async function lesActionsPrincipales(utilisateurs: Personne[]) {
     fiches.length > 0 && sansAction.length === 0,
     sansAction.join(" ; ") || `${fiches.length} fiche(s).`,
   );
+
+  // LES ÉTATS VIDES (08/12/2026) : leur gros bouton mène à un écran qui
+  // s'ouvre. On parcourt des fiches où la démo laisse des cartes vides
+  // (préparation de rendez-vous, organigramme, besoins d'un prospect).
+  const [comptes, contacts] = await Promise.all([
+    db.compte.findMany({
+      where: { archiveLe: null, OR: [{ contacts: { none: {} } }, { besoins: { none: {} } }, { compteParentId: null }] },
+      orderBy: { creeLe: "asc" },
+      take: 12,
+      select: { id: true },
+    }),
+    db.contact.findMany({
+      where: { archiveLe: null, anonymiseLe: null, OR: [{ compteId: null }, { managerId: null }] },
+      orderBy: { creeLe: "asc" },
+      take: 8,
+      select: { id: true },
+    }),
+  ]);
+  const pagesAVides = [
+    ...comptes.flatMap((c) => [`/comptes/${c.id}`, `/comptes/${c.id}/preparation`]),
+    ...contacts.map((c) => `/contacts/${c.id}`),
+    "/taches",
+    "/import",
+    "/challenges",
+  ];
+  const boutons = new Map<string, string>();
+  for (const adresse of pagesAVides) {
+    const page = await ouvrir(adresse, fondateur);
+    for (const m of page.html.matchAll(/<a[^>]*data-etat-vide-action[^>]*>/g)) {
+      const cible = /href="([^"]+)"/.exec(m[0])?.[1]?.replace(/&amp;/g, "&");
+      if (cible && !boutons.has(cible)) boutons.set(cible, adresse);
+    }
+  }
+  const morts: string[] = [];
+  for (const [cible, depuis] of boutons) {
+    const page = await ouvrir(cible, fondateur);
+    if (page.statut >= 400) morts.push(`${depuis} → ${cible} (${page.statut})`);
+  }
+  verifier(
+    "le bouton d'un état vide ouvre un écran qui existe",
+    boutons.size > 0 && morts.length === 0,
+    morts.slice(0, 3).join(" ; ") || `${boutons.size} bouton(s) d'état vide suivi(s).`,
+  );
 }
 
 async function main() {

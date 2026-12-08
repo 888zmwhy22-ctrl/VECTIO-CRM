@@ -20,7 +20,7 @@ import { Download, Fingerprint } from "lucide-react";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { Badge } from "@/components/ui/badge";
 import { ListeChoix } from "@/components/ui/liste-choix";
-import { Bouton, BoutonLien, Carte, Champ, EnTeteCarte, EtatVide } from "@/components/ui/primitives";
+import { Bouton, BoutonLien, Carte, Champ, EnTeteCarte, EtatVide, ActionEtatVide } from "@/components/ui/primitives";
 import { CorpsTableau, EnTeteTableau, LigneTableau, Tableau, Td, Th } from "@/components/ui/tableau";
 import { libelle, ORIGINES_ECRITURE, TYPES_TRACE_ACCES } from "@/lib/referentiels";
 import { listerTracesAcces, TRACES_A_L_ECRAN } from "@/lib/services/traces-acces";
@@ -130,6 +130,7 @@ function Contenu({
               icone={<Fingerprint className="size-5" />}
               titre="Aucune trace"
               description="Rien ne correspond à ces filtres."
+              action={<ActionEtatVide href="/administration/traces">Effacer les filtres</ActionEtatVide>}
             />
           ) : (
             <Tableau>

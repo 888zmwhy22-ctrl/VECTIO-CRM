@@ -26,7 +26,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { Columns3, GitPullRequestArrow, Target } from "lucide-react";
 import { EnTetePage } from "@/components/layout/en-tete-page";
-import { ActionPrincipale, BoutonLien, Carte, EtatVide } from "@/components/ui/primitives";
+import { ActionPrincipale, Carte, EtatVide, ActionEtatVide } from "@/components/ui/primitives";
 import { BarreFiltres } from "@/components/ui/barre-filtres";
 import { FILTRE_ARCHIVES } from "@/lib/archivage";
 import { infosEntite } from "@/lib/entite";
@@ -81,7 +81,7 @@ export default async function PageBesoins({
     return (
       <div className="p-8">
         <Carte>
-          <EtatVide icone={<Target className="size-5" />} titre="Tableau indisponible" description={resultat.message} />
+          <EtatVide icone={<Target className="size-5" />} titre="Tableau indisponible" description={resultat.message} rienAFaire />
         </Carte>
       </div>
     );
@@ -175,9 +175,9 @@ export default async function PageBesoins({
               titre="Aucun besoin dans le pipeline"
               description="Dès qu'un client exprime une recherche de profil, enregistrez-la ici : c'est ce qui relie votre prospection à votre recrutement."
               action={
-                <BoutonLien href="/besoins/nouveau" variante="principal" taille="sm">
+                <ActionEtatVide href="/besoins/nouveau">
                   Créer un besoin
-                </BoutonLien>
+                </ActionEtatVide>
               }
             />
           </Carte>

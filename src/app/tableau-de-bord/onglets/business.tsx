@@ -28,7 +28,7 @@ import {
 import Link from "next/link";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { SelecteurPortee } from "@/components/layout/selecteur-portee";
-import { Carte, EnTeteCarte, EtatVide } from "@/components/ui/primitives";
+import { Carte, EnTeteCarte, EtatVide, ActionEtatVide } from "@/components/ui/primitives";
 import { Badge } from "@/components/ui/badge";
 import { BarreFiltres } from "@/components/ui/barre-filtres";
 import { Indicateur } from "@/components/ui/indicateur";
@@ -259,6 +259,7 @@ export async function OngletBusiness({
                   icone={<GitPullRequestArrow className="size-5" />}
                   titre="Aucun RT en attente"
                   description="Présentez un candidat depuis la fiche d'un besoin."
+                  action={<ActionEtatVide href="/besoins">Voir les besoins</ActionEtatVide>}
                 />
               ) : (
                 <ul className="divide-y divide-bordure">
@@ -366,7 +367,7 @@ function TableauDetail({
     return (
       <Carte>
         <EnTeteCarte titre={titre} sousTitre={sousTitre} />
-        <EtatVide titre="Rien à comparer" description={messageVide} />
+        <EtatVide titre="Rien à comparer" description={messageVide} rienAFaire />
       </Carte>
     );
   }

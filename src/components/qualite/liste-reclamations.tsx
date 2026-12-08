@@ -33,7 +33,7 @@ export function ListeReclamations({
   montrerRattachement?: boolean;
 }) {
   if (reclamations.length === 0) {
-    return <EtatVide icone={<ShieldAlert className="size-5" />} titre="Aucune réclamation" description={messageVide} />;
+    return <EtatVide icone={<ShieldAlert className="size-5" />} titre="Aucune réclamation" description={messageVide} rienAFaire />;
   }
 
   return (
