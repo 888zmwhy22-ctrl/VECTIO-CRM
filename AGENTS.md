@@ -2663,6 +2663,29 @@ décision, pas paraphraser le *quoi* du code.
     écran, jamais « Modifier », et le bouton d'un état vide ouvre un écran
     qui existe.
 
+65. **L'administration se range, elle ne perd rien** (décision de Louis du
+    08/12/2026, maquette : artifact privé « VECTIO CRM — Administration avant
+    / après »). Les 28 tuiles restent dans `TUILES_ADMINISTRATION`, mêmes
+    adresses, mêmes conditions — ⌘K et le menu les lisent toujours à plat.
+    Chacune porte une `section` (cinq, `SECTIONS_ADMINISTRATION`), et au
+    besoin `avancee` (« Réglages avancés », replié) ou `dans` (lien
+    secondaire d'une tuile hôte : Habilitations sous Utilisateurs, Dossier
+    ISO sous Qualité, Erreurs sous Incidents — seule si l'hôte n'est pas
+    visible). La page lit `organiserAdministration`, qui range sans filtrer
+    une seconde fois. Une nouvelle tuile reçoit sa section. En tête, « À
+    faire » (`services/a-faire-administration.ts`) : calculé à l'affichage
+    (règle 20), seulement pour une tuile visible, en rappelant le service qui
+    fait foi avec ses droits ; absent s'il n'y a rien. Synchronisations et
+    À rapprocher ne se proposent qu'avec `CONNEXION_QONTO` ou
+    `CONNEXION_PAYFIT` allumé ; leurs pages restent à leur adresse. Les
+    charges sont la seule page Finance › Charges, tuile et lien de Finance.
+    « Appels à l'IA » ne se propose qu'avec `GERER_UTILISATEURS`, la
+    condition de `listerAppelsIa` : proposée à tous, elle menait un Founder
+    à « introuvable ».
+    `tests/administration-regroupement.test.ts` fige les 28 adresses et les
+    tuiles de chaque habilitation ; `npm run test:ecrans` (contrôle 46) ouvre
+    chacune des 28 pages pour qui y a droit.
+
 ## Avant de livrer
 
 ```bash

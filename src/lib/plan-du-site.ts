@@ -284,11 +284,55 @@ export type Tuile = {
    * les listes : un Manager qui importe n'administre pas le CRM.
    */
   ouvreLAdministration: boolean;
+  /**
+   * Regroupement de l'administration (08/12/2026, décision de Louis) : la page
+   * range ses tuiles en cinq sections. Ce rangement ne change NI l'adresse NI
+   * la condition : ⌘K et les tests lisent toujours la même liste plate.
+   */
+  section: SectionAdministration;
+  /** Rangée dans « Réglages avancés », replié : un réglage d'installation ou de contrôle. */
+  avancee?: true;
+  /**
+   * Fusionnée dans une autre tuile, dont elle devient un LIEN SECONDAIRE
+   * (Habilitations sous Utilisateurs). Chacune garde sa condition : si la
+   * tuile hôte n'est pas visible, celle-ci reprend sa place, seule.
+   */
+  dans?: string;
 };
+
+export type SectionAdministration = "equipe" | "commercial" | "finance" | "documents" | "technique";
+
+/** Les cinq sections, dans l'ordre de la page. */
+export const SECTIONS_ADMINISTRATION: readonly { cle: SectionAdministration; titre: string }[] = [
+  { cle: "equipe", titre: "Équipe et accès" },
+  { cle: "commercial", titre: "Commercial et pilotage" },
+  { cle: "finance", titre: "Finance et variable" },
+  { cle: "documents", titre: "Documents, qualité et RGPD" },
+  { cle: "technique", titre: "Technique" },
+];
+
+/**
+ * Les libellés d'une tuile qui en accueille d'autres : « Utilisateurs »
+ * devient « Utilisateurs et habilitations » quand Habilitations y est rangée.
+ */
+const LIBELLES_FUSIONNES: Record<string, string> = {
+  utilisateurs: "Utilisateurs et habilitations",
+  qualite: "Qualité et ISO 9001",
+  signalements: "Incidents",
+};
+
+/**
+ * Synchronisations et À rapprocher ne servent qu'avec une connexion à Payfit
+ * ou à Qonto (décision de Louis du 08/12/2026) : invisibles tant que les deux
+ * sont éteintes, elles reviennent dès qu'une s'allume. Leurs pages restent à
+ * leur adresse, et leurs services gardent leurs droits.
+ */
+const avecUneConnexionFinanciere = (puis: Condition): Condition => fonction(["CONNEXION_QONTO", "CONNEXION_PAYFIT"], puis);
 
 export const TUILES_ADMINISTRATION: readonly Tuile[] = [
   {
     cle: "utilisateurs",
+    section: "equipe",
     libelle: "Utilisateurs",
     description: "Inviter, désactiver, organiser un départ.",
     href: "/administration/utilisateurs",
@@ -297,6 +341,8 @@ export const TUILES_ADMINISTRATION: readonly Tuile[] = [
   },
   {
     cle: "habilitations",
+    section: "equipe",
+    dans: "utilisateurs",
     libelle: "Habilitations",
     description: "Composer les jeux de permissions, sans livraison.",
     href: "/administration/habilitations",
@@ -305,6 +351,7 @@ export const TUILES_ADMINISTRATION: readonly Tuile[] = [
   },
   {
     cle: "organigramme",
+    section: "equipe",
     libelle: "Organigramme",
     description: "Agences, sociétés et rattachements : qui voit quelles affaires.",
     href: "/administration/organigramme",
@@ -313,6 +360,7 @@ export const TUILES_ADMINISTRATION: readonly Tuile[] = [
   },
   {
     cle: "voir-comme",
+    section: "equipe",
     libelle: "Voir comme",
     description: "Regarder le CRM avec les yeux d'un collaborateur, sans rien écrire.",
     href: "/administration/voir-comme",
@@ -321,22 +369,27 @@ export const TUILES_ADMINISTRATION: readonly Tuile[] = [
   },
   {
     cle: "synchronisations",
+    section: "finance",
+    avancee: true,
     libelle: "Synchronisations",
     description: "Lire Payfit et Qonto, ou déposer un export.",
     href: "/pilotage/synchronisations",
-    condition: finance("FINANCE_SYNCHRONISER"),
+    condition: avecUneConnexionFinanciere(finance("FINANCE_SYNCHRONISER")),
     ouvreLAdministration: true,
   },
   {
     cle: "rapprochement",
+    section: "finance",
+    avancee: true,
     libelle: "À rapprocher",
     description: "Rattacher CRA et factures à un client et à une mission.",
     href: "/pilotage/rapprochement",
-    condition: finance("FINANCE_RAPPROCHER"),
+    condition: avecUneConnexionFinanciere(finance("FINANCE_RAPPROCHER")),
     ouvreLAdministration: true,
   },
   {
     cle: "acces",
+    section: "equipe",
     libelle: "Demandes d'accès",
     description: "Les comptes d'une autre société, demandés et accordés.",
     href: "/acces",
@@ -345,6 +398,7 @@ export const TUILES_ADMINISTRATION: readonly Tuile[] = [
   },
   {
     cle: "import",
+    section: "commercial",
     libelle: "Import",
     description: "Contacts, candidats ou listes depuis un fichier.",
     href: "/import",
@@ -353,6 +407,7 @@ export const TUILES_ADMINISTRATION: readonly Tuile[] = [
   },
   {
     cle: "rgpd",
+    section: "documents",
     libelle: "Conservation RGPD",
     description: "Les candidats et les contacts dont la durée de conservation arrive à échéance.",
     href: "/administration/rgpd",
@@ -361,6 +416,7 @@ export const TUILES_ADMINISTRATION: readonly Tuile[] = [
   },
   {
     cle: "reglages",
+    section: "commercial",
     libelle: "Réglages",
     description: "Seuils de la jauge de charge, jour du point hebdo, lundi de Pentecôte et conversion des objectifs.",
     href: "/administration/pilotage",
@@ -369,6 +425,8 @@ export const TUILES_ADMINISTRATION: readonly Tuile[] = [
   },
   {
     cle: "variables",
+    section: "finance",
+    avancee: true,
     libelle: "Postes et variables",
     description: "Les postes, le poste daté de chacun, les barèmes et leurs dates d'effet.",
     href: "/administration/variables",
@@ -377,6 +435,8 @@ export const TUILES_ADMINISTRATION: readonly Tuile[] = [
   },
   {
     cle: "parametres-financiers",
+    section: "finance",
+    avancee: true,
     libelle: "Paramètres financiers",
     description: "Charges, structure, jours ouvrés et frais par jour : ce qui fait le coût journalier d'un salarié.",
     href: "/administration/parametres-financiers",
@@ -385,6 +445,7 @@ export const TUILES_ADMINISTRATION: readonly Tuile[] = [
   },
   {
     cle: "charges-mensuelles",
+    section: "finance",
     libelle: "Charges",
     description: "Les postes de charges de chaque société, mois par mois : l'exploitation fait l'EBITDA, l'amortissement l'EBIT.",
     href: "/finance/charges",
@@ -393,6 +454,8 @@ export const TUILES_ADMINISTRATION: readonly Tuile[] = [
   },
   {
     cle: "aide-appel",
+    section: "commercial",
+    avancee: true,
     libelle: "Aide à l'appel",
     description: "Les phrases d'accroche du mode appel, communes au groupe, remplies de faits du CRM.",
     href: "/administration/aide-appel",
@@ -401,6 +464,7 @@ export const TUILES_ADMINISTRATION: readonly Tuile[] = [
   },
   {
     cle: "modeles-documents",
+    section: "documents",
     libelle: "Modèles de documents",
     description: "PTF, ordre de mission, suivi de mission et dossier de compétences : les modèles Word de chaque société, versionnés.",
     href: "/administration/modeles-documents",
@@ -410,6 +474,8 @@ export const TUILES_ADMINISTRATION: readonly Tuile[] = [
   // Lot 11a : processus, types et règle de rangement (ISO 9001, 7.5).
   {
     cle: "plan-classement",
+    section: "documents",
+    avancee: true,
     libelle: "Plan de classement",
     description: "Processus, types de document, durées de conservation et règle de rangement SharePoint.",
     href: "/administration/plan-classement",
@@ -418,6 +484,7 @@ export const TUILES_ADMINISTRATION: readonly Tuile[] = [
   },
   {
     cle: "validation-variable",
+    section: "finance",
     libelle: "Variable à valider",
     description: "Les montants dus du mois, à figer pour la paie, et le fichier pour la paie.",
     href: "/administration/variables/validation",
@@ -426,6 +493,8 @@ export const TUILES_ADMINISTRATION: readonly Tuile[] = [
   },
   {
     cle: "sharepoint",
+    section: "documents",
+    avancee: true,
     libelle: "Documents vers SharePoint",
     description: "Le geste de la mise en service : envoyer les documents.",
     href: "/administration/documents-sharepoint",
@@ -434,14 +503,21 @@ export const TUILES_ADMINISTRATION: readonly Tuile[] = [
   },
   {
     cle: "ia",
+    section: "technique",
+    avancee: true,
     libelle: "Appels à l'IA",
     description: "La preuve de ce qui est sorti du CRM vers un service d'IA.",
     href: "/administration/ia",
-    condition: TOUJOURS,
+    // 08/12/2026 : la condition de `listerAppelsIa` (gérer les utilisateurs).
+    // Proposée à tous, la tuile menait un Founder à « introuvable » — trouvé
+    // par le contrôle 46. Qui ouvre la page ne change pas : le service décide.
+    condition: permission("GERER_UTILISATEURS"),
     ouvreLAdministration: false,
   },
   {
     cle: "erreurs",
+    section: "technique",
+    dans: "signalements",
     libelle: "Erreurs du serveur",
     description: "Retrouver l'incident dont un collaborateur transmet l'identifiant.",
     href: "/administration/erreurs",
@@ -450,6 +526,8 @@ export const TUILES_ADMINISTRATION: readonly Tuile[] = [
   },
   {
     cle: "traces",
+    section: "technique",
+    avancee: true,
     libelle: "Traces d'accès",
     description: "Qui a exporté, lu par l'API, téléchargé ou consulté des données sensibles.",
     href: "/administration/traces",
@@ -467,6 +545,7 @@ export const TUILES_ADMINISTRATION: readonly Tuile[] = [
   // que la mise en ligne tient ses promesses.
   {
     cle: "signalements",
+    section: "technique",
     libelle: "Problèmes signalés",
     description: "Ce que l'équipe a signalé : qui, sur quelle page, avec quelle version.",
     href: "/administration/signalements",
@@ -475,6 +554,7 @@ export const TUILES_ADMINISTRATION: readonly Tuile[] = [
   },
   {
     cle: "nouveautes",
+    section: "technique",
     libelle: "Nouveautés",
     description: "Les trois lignes que chacun lit après une mise à jour.",
     href: "/administration/nouveautes",
@@ -484,6 +564,7 @@ export const TUILES_ADMINISTRATION: readonly Tuile[] = [
   // Lot « Qualité ISO 9001 » : les rythmes du suivi et des enquêtes.
   {
     cle: "qualite",
+    section: "documents",
     libelle: "Qualité",
     description: "Rythme des points de suivi et des enquêtes de satisfaction.",
     href: "/administration/qualite",
@@ -493,6 +574,8 @@ export const TUILES_ADMINISTRATION: readonly Tuile[] = [
   // Q5 : le dossier ISO 9001 et la revue de direction.
   {
     cle: "dossier-iso",
+    section: "documents",
+    dans: "qualite",
     libelle: "Dossier ISO 9001",
     description: "Les preuves de la période, exigence par exigence ; export et revue de direction.",
     href: "/administration/dossier-iso",
@@ -502,6 +585,8 @@ export const TUILES_ADMINISTRATION: readonly Tuile[] = [
   // Q3b : délais de l'entretien de parcours et modèle de bilan.
   {
     cle: "rh",
+    section: "documents",
+    avancee: true,
     libelle: "Bilans et entretiens",
     description: "Délais de l'entretien de parcours professionnel et modèle du bilan annuel.",
     href: "/administration/rh",
@@ -510,6 +595,8 @@ export const TUILES_ADMINISTRATION: readonly Tuile[] = [
   },
   {
     cle: "mise-en-ligne",
+    section: "technique",
+    avancee: true,
     libelle: "Contrôles de mise en ligne",
     description: "Connexion Microsoft, double authentification, base, documents, supervision : l'état réel.",
     href: "/administration/mise-en-ligne",
@@ -518,6 +605,8 @@ export const TUILES_ADMINISTRATION: readonly Tuile[] = [
   },
   {
     cle: "api",
+    section: "technique",
+    avancee: true,
     libelle: "API",
     description: "Ce qu'un script ou un assistant IA peut appeler, et avec quels droits.",
     href: "/documentation-api",
@@ -541,6 +630,33 @@ export function administrationVisible(situation: Situation): boolean {
 export function tuilesVisibles(situation: Situation): Tuile[] {
   if (!administrationVisible(situation)) return [];
   return TUILES_ADMINISTRATION.filter((tuile) => satisfait(tuile.condition, situation));
+}
+
+/** Une tuile telle que la page l'affiche : son libellé, et les tuiles fusionnées en liens secondaires. */
+export type TuileAffichee = Tuile & { titre: string; rattachees: Tuile[] };
+export type SectionAffichee = { cle: SectionAdministration; titre: string; tuiles: TuileAffichee[] };
+
+/**
+ * La page d'administration, rangée : les sections visibles d'abord, puis
+ * « Réglages avancés », replié, rangé par les mêmes sections. Chaque tuile
+ * visible y figure UNE fois — seule ou en lien secondaire de son hôte —, et
+ * aucune n'y apparaît qui ne soit dans `tuilesVisibles` : on range, on ne
+ * filtre pas une seconde fois.
+ */
+export function organiserAdministration(situation: Situation): { sections: SectionAffichee[]; avancees: SectionAffichee[] } {
+  const visibles = tuilesVisibles(situation);
+  const cles = new Set(visibles.map((tuile) => tuile.cle));
+  const hotes = visibles.filter((tuile) => !(tuile.dans && cles.has(tuile.dans)));
+  const affichee = (tuile: Tuile): TuileAffichee => {
+    const rattachees = visibles.filter((autre) => autre.dans === tuile.cle);
+    return { ...tuile, titre: rattachees.length > 0 ? (LIBELLES_FUSIONNES[tuile.cle] ?? tuile.libelle) : tuile.libelle, rattachees };
+  };
+  const ranger = (avancee: boolean): SectionAffichee[] =>
+    SECTIONS_ADMINISTRATION.map((section) => ({
+      ...section,
+      tuiles: hotes.filter((tuile) => tuile.section === section.cle && (tuile.avancee === true) === avancee).map(affichee),
+    })).filter((section) => section.tuiles.length > 0);
+  return { sections: ranger(false), avancees: ranger(true) };
 }
 
 // -----------------------------------------------------------------------------

@@ -273,6 +273,20 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
 > Ce qui reste ci-dessous est ce qu'aucun contrôle automatique ne peut dire :
 > les parcours que l'on fait en cliquant.
 
+### Administration regroupée (08/12/2026)
+
+Règle 65. Aucun interrupteur : c'est un rangement, pas une fonction.
+
+- [ ] Recette, en COSMIC FOUNDER : « À faire » en tête (ou absent), cinq
+      sections, « Réglages avancés » replié, « Import » déplié
+- [ ] Recette : chaque bouton de « À faire » mène à l'écran qui lève la ligne,
+      et la ligne disparaît une fois réglé
+- [ ] Recette : Synchronisations et À rapprocher ABSENTES (Qonto et Payfit
+      éteints) ; ⌘K « Habilitations », « Dossier ISO », « Erreurs » ouvrent
+      toujours leur page
+- [ ] Recette, en Founder : ses tuiles (Demandes d'accès, Import, Charges,
+      Paramètres financiers…) toutes là
+
 ### Simplification — S1 à S6 (07/12/2026)
 
 Règle 63 (et 34 pour le menu). Interrupteurs `RAPPELS_PLUTOT_QUE_BLOCAGES`,
