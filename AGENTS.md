@@ -1393,23 +1393,26 @@ décision, pas paraphraser le *quoi* du code.
     `GERER_CHALLENGES` ou participe à au moins un challenge public ; pour
     les autres elle est ABSENTE, jamais une page vide.
 
-    **UNE SECONDE EXCEPTION** (03/12/2026) : « Moulinette TJM », dans
-    FINANCE sous l'Explorateur, pour TOUS quand `MOULINETTE_TJM` est
+    **UNE SECONDE EXCEPTION** (03/12/2026) : « Moulinette », dans
+    FINANCE en dernier, pour TOUS quand `MOULINETTE_TJM` est
     allumé. C'est une entrée « outil » (`outil`, sans `href`) : elle ouvre
     la fenêtre de la bulle, elle ne mène à aucune page, et ⌘K ne la compte
     pas parmi les destinations (`estLienDeMenu`).
 
-    **LE MENU COURT** (lot S1 du chantier « Simplification », interrupteur
-    `MENU_COURT`, décisions de Louis du 07/12/2026) : un BM voit sept entrées
-    — Ma journée, Appeler, Besoins, Comptes, Candidats, Missions, Tableau de
-    bord — et les Founders y ajoutent Finance et Administration. Objectifs,
-    Challenge, Consultants, Explorateur et Moulinette quittent le MENU, pas le
-    CRM : chacun garde son lien (onglet Activité, Missions, Finance, bulle)
-    et ⌘K, qui les met en tête (`HORS_MENU_COURT`). Mes échanges et Réunions
-    sont masqués de ⌘K, de la bulle et des fiches. Les entrées retirées
-    portent `horsMenuCourt(…)`, les nouvelles `menuCourt(…)` : éteint, le menu
-    d'avant revient à l'identique. `tests/plan-du-site.test.ts` vérifie
-    qu'aucune page ne se perd.
+    **LE MENU DE GAUCHE EST FIXÉ PAR LOUIS ET NE SE TOUCHE PLUS SANS SON
+    ACCORD EXPLICITE** (décision du 08/12/2026, qui remplace le menu court du
+    lot S1). Exactement, dans cet ordre : Tableau de bord, Mode appel,
+    Besoins & RT, Comptes & contacts, Candidats, Objectifs, Challenge,
+    Missions, Consultants, Finance (`VOIR_FINANCE`, les Founders), Moulinette
+    (tous), et Administration en dernier pour qui y a droit. Rien d'autre.
+    Ajouter, retirer, renommer ou déplacer une entrée — même « provisoirement »,
+    même derrière un interrupteur — demande son accord écrit dans la
+    conversation ; `tests/plan-du-site.test.ts` (`MENU_DE_LOUIS`) le tient.
+    Ma journée est le premier onglet du Tableau de bord et l'accueil (`/`) ;
+    l'Explorateur s'ouvre depuis Finance et ⌘K. L'interrupteur `MENU_COURT`
+    ne change plus le menu : il garde ses autres effets — ⌘K met
+    l'Explorateur en tête (`HORS_MENU_COURT`), Mes échanges et Réunions sont
+    masqués de ⌘K, de la bulle et des fiches.
 
     **LE PLAN DU SITE EST UN FICHIER** (`src/lib/plan-du-site.ts`, lot 10h) :
     le menu, les onglets du tableau de bord, les tuiles de l'administration,
