@@ -146,7 +146,7 @@ export function salaireDepuisCoutJournalier(
   if (!parametres) return null;
   const jours = parametres.joursFacturablesParAn;
   if (jours <= 0) return null;
-  const parJour = coutJournalierCentimes - fraisParJour(parametres) - (frais.fraisMissionCentimesParJour ?? 0);
+  const parJour = coutJournalierCentimes - fraisParJour(parametres, frais);
   const annuel = BigInt(parJour) * BigInt(jours) - BigInt(fraisAnnuels(parametres, frais));
   if (annuel <= BigInt(0)) return null;
   const coefficients = (DIX_MILLE + BigInt(parametres.tauxChargesCentiemes)) * (DIX_MILLE + BigInt(parametres.tauxStructureCentiemes));

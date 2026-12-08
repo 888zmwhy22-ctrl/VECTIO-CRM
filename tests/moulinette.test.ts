@@ -17,7 +17,7 @@ import {
   tarifDeReference,
   variation,
 } from "@/lib/moulinette";
-import { coutJournalierSalarie, type ParametresCout } from "@/lib/cout-employeur";
+import { coutJournalierSalarie, montantParJour, type ParametresCout } from "@/lib/cout-employeur";
 
 const EXCEL: ParametresCout = {
   dateEffet: "2026-01-01",
@@ -78,9 +78,9 @@ describe("ce que la moulinette ajoute à l'Excel", () => {
     const sans = centimes(coutSalarie(5_000_000, EXCEL));
     const avec = centimes(
       coutSalarie(5_000_000, EXCEL, {
-        formationCentimesParAn: 216_000,
-        primeExperienceCentimesParAn: 0,
-        fraisMissionCentimesParJour: 1_500,
+        formation: { centimes: 216_000, periodicite: "AN" },
+        primeExperience: { centimes: 0, periodicite: "AN" },
+        fraisMission: { centimes: 1_500, periodicite: "JOUR" },
       }),
     );
     // 2 160 € de formation sur 216 jours = 10 € par jour, plus 15 € de frais.
@@ -88,13 +88,37 @@ describe("ce que la moulinette ajoute à l'Excel", () => {
   });
 
   it("l'inverse est l'exact contraire du coût : l'aller-retour retombe sur le salaire", () => {
-    const frais = { formationCentimesParAn: 150_000, primeExperienceCentimesParAn: 120_000, fraisMissionCentimesParJour: 800 };
+    const frais = {
+      formation: { centimes: 150_000, periodicite: "AN" },
+      primeExperience: { centimes: 10_000, periodicite: "MOIS" },
+      fraisMission: { centimes: 800, periodicite: "JOUR" },
+    } as const;
     for (const brut of [3_000_000, 4_807_147, 5_000_000, 7_250_000]) {
       const cout = centimes(coutSalarie(brut, EXCEL, frais));
       const retour = salaireDepuisCoutJournalier(cout, EXCEL, frais);
       // Un centime de coût par jour vaut 216 ÷ 1,8 = 120 centimes de brut : c'est la précision possible.
       expect(Math.abs((retour ?? 0) - brut)).toBeLessThanOrEqual(60);
     }
+  });
+
+  it("lot F : chaque frais de la moulinette a sa périodicité, ramenée au jour", () => {
+    const parAn = centimes(coutSalarie(5_000_000, EXCEL, { formation: { centimes: 216_000, periodicite: "AN" } }));
+    const parMois = centimes(coutSalarie(5_000_000, EXCEL, { formation: { centimes: 18_000, periodicite: "MOIS" } }));
+    const parJour = centimes(coutSalarie(5_000_000, EXCEL, { formation: { centimes: 1_000, periodicite: "JOUR" } }));
+    // 2 160 € par an = 180 € par mois = 10 € par jour sur 216 jours.
+    expect(parMois).toBe(parAn);
+    expect(parJour).toBe(parAn);
+    // Un freelance n'a pas d'année à diviser : le frais se ramène au jour à part.
+    expect(montantParJour({ centimes: 18_000, periodicite: "MOIS" }, 216)).toBe(1_000);
+    expect(montantParJour({ centimes: 18_000, periodicite: "MOIS" }, null)).toBeNull();
+    expect(montantParJour({ centimes: 1_500, periodicite: "JOUR" }, null)).toBe(1_500);
+  });
+
+  it("lot F : les frais ajoutés aux paramètres entrent dans le coût ET dans l'inverse", () => {
+    const avecFrais: ParametresCout = { ...EXCEL, fraisAjoutes: [{ libelle: "Logiciel", centimes: 2_700, periodicite: "MOIS" }] };
+    const cout = centimes(coutSalarie(5_000_000, avecFrais));
+    expect(cout - centimes(coutSalarie(5_000_000, EXCEL))).toBe(150);
+    expect(Math.abs((salaireDepuisCoutJournalier(cout, avecFrais) ?? 0) - 5_000_000)).toBeLessThanOrEqual(60);
   });
 
   it("sans transport mensuel ni frais, le coût de la règle 44 est inchangé", () => {

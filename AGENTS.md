@@ -1854,6 +1854,21 @@ décision, pas paraphraser le *quoi* du code.
       calculable », jamais zéro.
     - **VERSIONNÉS PAR DATE D'EFFET** : jamais dans le passé ; une version à
       venir se corrige à sa date ; journalisé champ par champ.
+    - **LES FRAIS AJOUTÉS** (lot F, décision de Louis du 08/12/2026) :
+      Louis ajoute et retire les siens (« logiciel 27 € par mois », « visite
+      médicale 120 € par an »), propres à une version
+      (`frais_parametres_financiers`, `fraisAjoutes` de `ParametresCout`),
+      chacun avec sa PÉRIODICITÉ (`PERIODICITES_FRAIS` : jour, mois, an). Le
+      calcul les ramène au jour en UN endroit (`ventilerFrais`,
+      `cout-employeur.ts`) : par jour s'ajoute tel quel, par mois × 12 et par
+      an entrent dans les frais annuels, divisés une fois. Ils comptent PARTOUT
+      où le coût se calcule (`lireVersionsParametresFinanciers`). Retirer un
+      frais pose `retireLe`, rien ne se supprime ; le journal garde la liste
+      avant / après (champ `fraisAjoutes`). La formation, la prime
+      d'expérience et les frais de mission de la moulinette ont la même
+      périodicité, au choix (`MontantPeriodique`) ; pour un freelance, un frais
+      au mois ou à l'an se ramène au jour par les jours facturables
+      (`montantParJour`).
     - **LE CALCUL EST PUR** (`src/lib/cout-employeur.ts`), en entiers (`BigInt`,
       un seul arrondi), et DÉTAILLÉ : la fiche mission, les tableaux de bord, le
       variable et la moulinette TJM le relisent. Ne pas en écrire un

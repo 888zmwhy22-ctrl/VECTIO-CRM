@@ -145,3 +145,87 @@ describe("les versions des paramètres", () => {
     expect(await parametresFinanciersAu(new Date("2026-12-02T10:00:00"))).toMatchObject({ tauxChargesCentiemes: 4650 });
   });
 });
+
+describe("lot F : les frais ajoutés, chacun avec sa périodicité", () => {
+  const SAISIE = {
+    dateEffet: "2026-12-01",
+    tauxCharges: "45",
+    tauxStructure: "10",
+    joursFacturablesParAn: "200",
+    ticketsRestaurant: "",
+    transport: "",
+    mutuelle: "",
+  };
+  const maintenant = new Date("2026-11-26T10:00:00");
+  // Logiciel 27 € par mois, visite médicale 120 € par an, parking 3 € par jour.
+  const FRAIS = [
+    { libelle: "Logiciel", montant: "27", periodicite: "MOIS" },
+    { libelle: "Visite médicale", montant: "120", periodicite: "AN" },
+    { libelle: "Parking", montant: "3", periodicite: "JOUR" },
+  ];
+
+  it("se ramènent au jour : par mois × 12 et par an divisés une fois, par jour tel quel", () => {
+    const sans = coutJournalierSalarie(4_000_000, { ...PARAMETRES, joursFacturablesParAn: 200, ticketsRestaurantCentimesParJour: 0, transportCentimesParJour: 0 });
+    const avec = coutJournalierSalarie(4_000_000, {
+      ...PARAMETRES,
+      joursFacturablesParAn: 200,
+      ticketsRestaurantCentimesParJour: 0,
+      transportCentimesParJour: 0,
+      fraisAjoutes: [
+        { libelle: "Logiciel", centimes: 2_700, periodicite: "MOIS" },
+        { libelle: "Visite médicale", centimes: 12_000, periodicite: "AN" },
+        { libelle: "Parking", centimes: 300, periodicite: "JOUR" },
+      ],
+    });
+    // (27 × 12 + 120) ÷ 200 = 2,22 € ; + 3 € par jour = 5,22 €.
+    expect(avec.connu && sans.connu && avec.centimes - sans.centimes).toBe(522);
+  });
+
+  it("s'enregistrent avec la version, entrent dans le coût de TOUT le CRM, et se journalisent", async () => {
+    const founder = await creerUtilisateur("COSMIC_FOUNDER");
+    const version = attendreReussite(await enregistrerParametresFinanciers({ ...SAISIE, frais: JSON.stringify(FRAIS) }, contexteDUn(founder), maintenant));
+
+    const enVigueur = await parametresFinanciersAu(new Date("2026-12-02T10:00:00"));
+    expect(enVigueur?.fraisAjoutes).toEqual([
+      { libelle: "Logiciel", centimes: 2_700, periodicite: "MOIS" },
+      { libelle: "Visite médicale", centimes: 12_000, periodicite: "AN" },
+      { libelle: "Parking", centimes: 300, periodicite: "JOUR" },
+    ]);
+    const journal = await db.journalModification.findFirstOrThrow({ where: { objetId: version.id, champ: "fraisAjoutes" } });
+    expect(journal.nouvelleValeur).toContain("Logiciel");
+    expect(journal.nouvelleValeur).toContain("par mois");
+  });
+
+  it("retirer un frais d'une version à venir ne supprime rien : la ligne est RETIRÉE, le journal dit avant et après", async () => {
+    const founder = await creerUtilisateur("COSMIC_FOUNDER");
+    const version = attendreReussite(await enregistrerParametresFinanciers({ ...SAISIE, frais: FRAIS }, contexteDUn(founder), maintenant));
+    attendreReussite(await enregistrerParametresFinanciers({ ...SAISIE, frais: FRAIS.slice(0, 1) }, contexteDUn(founder), maintenant));
+
+    expect(await db.fraisParametresFinanciers.count({ where: { parametresId: version.id } })).toBe(4);
+    expect(await db.fraisParametresFinanciers.count({ where: { parametresId: version.id, retireLe: null } })).toBe(1);
+    expect((await parametresFinanciersAu(new Date("2026-12-02T10:00:00")))?.fraisAjoutes?.map((f) => f.libelle)).toEqual(["Logiciel"]);
+
+    const lignes = await db.journalModification.findMany({ where: { objetId: version.id, champ: "fraisAjoutes" }, orderBy: { creeLe: "asc" } });
+    expect(lignes.at(-1)?.ancienneValeur).toContain("Visite médicale");
+    expect(lignes.at(-1)?.nouvelleValeur).not.toContain("Visite médicale");
+
+    // Rien ne change : rien ne s'écrit.
+    attendreReussite(await enregistrerParametresFinanciers({ ...SAISIE, frais: FRAIS.slice(0, 1) }, contexteDUn(founder), maintenant));
+    expect(await db.fraisParametresFinanciers.count({ where: { parametresId: version.id } })).toBe(4);
+  });
+
+  it("refuse un frais sans nom, un montant illisible, une périodicité inconnue, deux frais du même nom — en nommant le champ", async () => {
+    const founder = await creerUtilisateur("COSMIC_FOUNDER");
+    for (const frais of [
+      [{ libelle: "", montant: "27", periodicite: "MOIS" }],
+      [{ libelle: "Logiciel", montant: "vingt", periodicite: "MOIS" }],
+      [{ libelle: "Logiciel", montant: "27", periodicite: "SEMAINE" }],
+      [FRAIS[0], { ...FRAIS[0], montant: "30" }],
+    ]) {
+      const refus = attendreEchec(await enregistrerParametresFinanciers({ ...SAISIE, frais }, contexteDUn(founder), maintenant));
+      expect(refus.code, JSON.stringify(frais)).toBe("VALIDATION");
+      expect(refus.message).toContain("Frais ajouté");
+    }
+    expect(await db.fraisParametresFinanciers.count()).toBe(0);
+  });
+});

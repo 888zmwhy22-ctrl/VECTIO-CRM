@@ -126,4 +126,9 @@ const MORCEAUX: Record<string, string> = {
   missions: "Mission",
   environnement: "Environnement",
   lignes: "Ligne",
+  // Lot F : « frais.0.montant » → « Frais ajouté 1 › Montant ».
+  frais: "Frais ajouté",
+  libelle: "Libellé",
+  montant: "Montant",
+  periodicite: "Périodicité",
 };
