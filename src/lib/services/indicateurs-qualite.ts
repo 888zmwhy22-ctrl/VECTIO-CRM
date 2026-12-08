@@ -15,7 +15,7 @@
  * =============================================================================
  */
 
-import { refusQualite } from "@/lib/services/droits";
+import { voitLesIndicateursQualite } from "@/lib/services/droits";
 import { voitLesConseils } from "@/lib/conseils-direction";
 import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
@@ -26,7 +26,7 @@ import { lireObjectifsSurPeriode } from "@/lib/services/objectifs";
 import { enNombre } from "@/lib/rythmes-objectifs";
 import { FINS_HORS_RENOUVELLEMENT, mediane, tauxCentiemes } from "@/lib/qualite";
 import { prochainPoint } from "@/lib/suivi";
-import { echecValidation, reussite, type Contexte, type ResultatService } from "@/lib/services/contexte";
+import { echecIntrouvable, echecValidation, reussite, type Contexte, type ResultatService } from "@/lib/services/contexte";
 import { perimetreDe } from "@/lib/services/perimetre";
 import { lireParametresQualite } from "@/lib/services/suivi-mission";
 import { z } from "zod";
@@ -191,8 +191,8 @@ export async function lireTableauQualite(
     objectifs: Record<string, number> | null;
   }>
 > {
-  const eteinte = refusQualite(contexte);
-  if (eteinte) return eteinte;
+  // Lot D : une LECTURE, ouverte aussi aux Founders (`voitLesIndicateursQualite`).
+  if (!voitLesIndicateursQualite(contexte)) return echecIntrouvable("Cette page n'existe pas.");
   const analyse = schemaPeriode.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
   const { echelle } = analyse.data;

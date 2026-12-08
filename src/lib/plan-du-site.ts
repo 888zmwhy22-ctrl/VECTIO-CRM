@@ -222,6 +222,10 @@ export const ENTREE_ADMINISTRATION = {
 export const ONGLETS_TABLEAU_DE_BORD = [
   { valeur: "journee", libelle: "Ma journée", condition: TOUJOURS },
   { valeur: "activite", libelle: "Tableau de bord", condition: TOUJOURS },
+  // Lot D : les alertes du périmètre, et la qualité qu'il a absorbée — les
+  // indicateurs ISO 9001 y sont une section, pour qui les lit. L'ancienne
+  // adresse `?onglet=qualite` y ramène (`page.tsx`).
+  { valeur: "alertes", libelle: "Alertes", condition: TOUJOURS },
   // Lot S6 (« Simplification ») : fondus dans l'onglet « Tableau de bord » quand
   // le tableau de bord unique est allumé — masqués, jamais retirés.
   {
@@ -240,9 +244,6 @@ export const ONGLETS_TABLEAU_DE_BORD = [
   // Lot « Variable » : absent pour qui n'a pas de variable à voir — jamais
   // une page vide (décision F).
   { valeur: "variable", libelle: "Mon variable", condition: { type: "variable" } },
-  // Q4 : les indicateurs et objectifs qualité.
-  // Lot 15 : la qualité est au COSMIC FOUNDER seul (`QUALITE_PILOTER`).
-  { valeur: "qualite", libelle: "Qualité", condition: { type: "fonction", fonction: "QUALITE_ISO", puis: { type: "permission", permission: "QUALITE_PILOTER" } } },
 ] as const satisfies readonly { valeur: string; libelle: string; condition: Condition }[];
 
 export type OngletTableauDeBord = (typeof ONGLETS_TABLEAU_DE_BORD)[number]["valeur"];

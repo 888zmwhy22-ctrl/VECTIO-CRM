@@ -2691,6 +2691,22 @@ décision, pas paraphraser le *quoi* du code.
     tuiles de chaque habilitation ; `npm run test:ecrans` (contrôle 46) ouvre
     chacune des 28 pages pour qui y a droit.
 
+66. **L'onglet « Alertes » rassemble ce qui attend un geste, et ne recalcule
+    rien** (lot D, décisions de Louis du 08/12/2026). `lireAlertesDuTableau`
+    (`services/alertes-tableau.ts`) relit les services qui font foi —
+    `lireAlertes`, `lireActionsDocumentsDuPerimetre`, `listerDossiersRh`,
+    `listerRendezVousAConclure`, `listerClientsSansNouvelles`,
+    `lireRelancesQualite` — dans le périmètre sans accès partagés ; il ne
+    stocke rien (règle 20). Chaque alerte a son bouton (un verbe, un écran qui
+    existe : `npm run test:ecrans`, contrôle 47). Un contrat ne compte que
+    DÉPOSÉ, jamais un brouillon généré. L'onglet remplace l'onglet Qualité
+    (`?onglet=qualite` y ramène) : les indicateurs ISO 9001 en sont une
+    section, lue avec `voitLesIndicateursQualite` (`QUALITE_PILOTER` ou
+    `VOIR_INDICATEURS_QUALITE`, les deux Founders) — une LECTURE : registre,
+    réglages, dossier ISO et jugement des objectifs restent à
+    `QUALITE_PILOTER`. Une nouvelle alerte s'ajoute à une famille de
+    `FAMILLES_ALERTES`, avec son bouton.
+
 ## Avant de livrer
 
 ```bash

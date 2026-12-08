@@ -29,6 +29,8 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
 import { cleJour } from "@/lib/periodes";
+import type { Prisma } from "@/generated/prisma/client";
+import { filtreMissions, filtrePyramide, type Perimetre } from "@/lib/perimetre";
 import { finQuiFaitFoi } from "@/lib/missions";
 import { lireChamps, ModeleIllisible, remplirModele } from "@/lib/documents/docx";
 import {
@@ -1045,15 +1047,33 @@ export type ActionDocumentRequise =
 export async function lireActionsDocumentsRequises(contexte: Contexte, maintenant: Date = new Date()): Promise<ActionDocumentRequise[]> {
   if (eteinte() || !contexte.utilisateurId) return [];
   const moi = contexte.utilisateurId;
+  return actionsDocuments({ proprietaireId: moi }, { proprietaireId: moi }, maintenant);
+}
+
+/**
+ * LES MÊMES ACTIONS, POUR UN PÉRIMÈTRE (lot D, onglet « Alertes ») : les
+ * missions et les comptes de toute la pyramide de qui regarde — un Founder
+ * voit tout. Même calcul, écrit une fois (`actionsDocuments`).
+ */
+export async function lireActionsDocumentsDuPerimetre(perimetre: Perimetre, maintenant: Date = new Date()): Promise<ActionDocumentRequise[]> {
+  if (eteinte()) return [];
+  return actionsDocuments(filtreMissions(perimetre), filtrePyramide(perimetre), maintenant);
+}
+
+async function actionsDocuments(
+  missionsVues: Prisma.MissionWhereInput,
+  comptesVus: Prisma.CompteWhereInput,
+  maintenant: Date,
+): Promise<ActionDocumentRequise[]> {
   const aujourdhui = cleJour(maintenant);
 
   const [missions, contrats] = await Promise.all([
     db.mission.findMany({
-      where: { ...ACTIF, proprietaireId: moi, statut: { in: ["EN_COURS", "A_DEMARRER"] }, candidat: { is: { OR: [{ typeContrat: { in: ["FREELANCE", "PORTAGE"] } }, { propositionContrat: { in: ["FREELANCE", "PORTAGE"] } }] } } },
+      where: { ...ACTIF, ...missionsVues, statut: { in: ["EN_COURS", "A_DEMARRER"] }, candidat: { is: { OR: [{ typeContrat: { in: ["FREELANCE", "PORTAGE"] } }, { propositionContrat: { in: ["FREELANCE", "PORTAGE"] } }] } } },
       select: MISSION_POUR_CONTRAT,
     }),
     db.document.findMany({
-      where: { ...ACTIF, fichierEffaceLe: null, type: "CONTRAT_CLIENT", echeanceLe: { not: null }, compte: { is: { ...ACTIF, proprietaireId: moi } } },
+      where: { ...ACTIF, fichierEffaceLe: null, type: "CONTRAT_CLIENT", echeanceLe: { not: null }, compte: { is: { ...ACTIF, ...comptesVus } } },
       orderBy: { echeanceLe: "desc" },
       select: { echeanceLe: true, compte: { select: { id: true, nom: true } } },
     }),

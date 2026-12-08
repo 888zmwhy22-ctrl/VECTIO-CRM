@@ -351,7 +351,7 @@ export default async function FicheMission({
             />
           </Carte>
 
-          <Carte>
+          <Carte id="documents" className="scroll-mt-24">
             {/*
                 LE DÉPÔT SE FAIT ICI, et c'est un correctif. L'en-tête renvoyait
                 auparavant vers la fiche du consultant — où le formulaire

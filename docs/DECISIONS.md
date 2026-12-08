@@ -233,6 +233,41 @@ coche sur une facture saisie AVANT le lot 0 (`cocherFactureSaisie`).
 - Dépendances vérifiées avant de « retirer » : rien n'est supprimé dans ce
   lot (pages déplacées, indicateurs gardés sans périodicité).
 
+### Lot D — l'onglet « Alertes » du tableau de bord
+
+- **Un onglet « Alertes »**, après « Tableau de bord », pour TOUS, qui
+  REMPLACE l'onglet « Qualité » (son ancienne adresse y ramène, section
+  `#qualite`). Service unique `lireAlertesDuTableau`
+  (`services/alertes-tableau.ts`), calculé à l'affichage (règle 20), qui
+  RELIT les services existants : `lireAlertes` (démarrages en retard, fins
+  de mission, intercontrats), `lireActionsDocumentsDuPerimetre` (vigilance
+  URSSAF, contrats clients à renouveler — la lecture de Ma journée, étendue
+  au périmètre), `listerDossiersRh` (entretiens et bilans),
+  `listerRendezVousAConclure` et `listerClientsSansNouvelles` (commerce, les
+  siens), `lireRelancesQualite` (qualité, pour qui pilote).
+- **Documents manquants** : contrat signé DÉPOSÉ (un brouillon généré ne
+  compte pas, règle 47) de toute mission à démarrer ou en cours ; ordre de
+  mission signé pour un SALARIÉ seulement (lot A) ; pièces de vigilance.
+  Titres de séjour : 60 jours avant l'échéance, pour les candidats qu'on
+  suit ou en mission dans son périmètre.
+- **Périmètre** sans accès partagés (règle 32) : un BM voit sa pyramide, un
+  Founder (périmètre total) voit tout.
+- **Chaque alerte a son bouton**, un verbe, vers l'écran où le geste se fait
+  (dépôt sur la fiche — ancres `#documents` ajoutées sur les fiches candidat
+  et mission —, mission, dossier RH, contrats du compte, contact). Le retard
+  d'abord dans chaque famille. Aucun bouton n'est une action principale
+  (règle 64).
+- **La qualité** : les indicateurs ISO 9001 deviennent une SECTION de
+  l'onglet, lue par les DEUX Founders — nouvelle permission de LECTURE
+  `VOIR_INDICATEURS_QUALITE` (migration `20261231090000_indicateurs_qualite`),
+  « les Founders voient tout, plus les indicateurs qualité ». Le registre,
+  les réglages, le dossier ISO et le jugement des objectifs qualité restent
+  au COSMIC FOUNDER (`QUALITE_PILOTER`, règles 49 et 55) : le Founder n'a pas
+  les liens « Aller plus loin ». Le fichier d'indicateurs annoncé par Louis
+  s'ajoutera à cette section.
+- **Rien n'est supprimé** : l'onglet Qualité n'est plus listé, son composant
+  est devenu `IndicateursQualite`.
+
 ## Décisions de la nuit du 08/12 à relire
 
 > Prises seul, sans attendre, selon la consigne : « l'option la plus simple et

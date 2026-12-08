@@ -2384,10 +2384,17 @@ async function lOngletQualite(utilisateurs: Personne[]) {
     verifier("un Manager et un COSMIC FOUNDER existent dans le jeu de démonstration", false);
     return;
   }
-  const refuse = await ouvrir("/tableau-de-bord?onglet=qualite", manager);
-  verifier("un Manager qui tape l'adresse n'obtient pas l'onglet", !refuse.texte.includes("Les indicateurs qualité de votre périmètre"));
-  const ouvert = await ouvrir("/tableau-de-bord?onglet=qualite", fondateur);
-  verifier("le COSMIC FOUNDER l'obtient", ouvert.statut === 200 && ouvert.texte.includes("Les indicateurs qualité de votre périmètre"));
+  // Lot D : la qualité est une section de l'onglet Alertes ; l'ancienne adresse y ramène.
+  const ancienne = await fetch(`${BASE}/tableau-de-bord?onglet=qualite`, { headers: enTetesDe(fondateur, "mistral"), redirect: "manual" });
+  verifier(
+    "l'ancienne adresse de l'onglet Qualité ramène aux Alertes",
+    (ancienne.headers.get("location") ?? "").includes("onglet=alertes"),
+    `Statut ${ancienne.status}, vers « ${ancienne.headers.get("location")} ».`,
+  );
+  const refuse = await ouvrir("/tableau-de-bord?onglet=alertes", manager);
+  verifier("un Manager n'y lit pas les indicateurs qualité", refuse.statut === 200 && !refuse.texte.includes("Les indicateurs qualité de votre périmètre"));
+  const ouvert = await ouvrir("/tableau-de-bord?onglet=alertes", fondateur);
+  verifier("le COSMIC FOUNDER les lit", ouvert.statut === 200 && ouvert.texte.includes("Les indicateurs qualité de votre périmètre"));
   const delai = /Délai jusqu'au premier CV \(jours\)\s*(-?\d+)/.exec(ouvert.texte.replace(/&#x27;/g, "'"));
   verifier("aucun délai négatif n'est affiché", !delai || Number(delai[1]) >= 0, delai ? `Lu : ${delai[1]}.` : "");
 }
@@ -2434,11 +2441,13 @@ async function lesConseilsDeDirection(utilisateurs: Personne[]) {
     verifier("un Founder et un COSMIC FOUNDER existent dans le jeu de démonstration", false);
     return;
   }
-  // Lot 15 : la qualité est au COSMIC FOUNDER seul — le Founder n'a plus l'onglet.
-  const qualite = await ouvrir("/tableau-de-bord?onglet=qualite", directeur);
-  verifier("le Founder n'obtient pas l'onglet Qualité", !qualite.texte.includes("Les indicateurs qualité de votre périmètre"));
-  const qualiteFondateur = await ouvrir("/tableau-de-bord?onglet=qualite", fondateur);
-  verifier("le COSMIC FOUNDER l'obtient", qualiteFondateur.statut === 200 && qualiteFondateur.texte.includes("Les indicateurs qualité"));
+  // Lot D : le Founder LIT les indicateurs qualité (onglet Alertes), sans le
+  // registre ni le jugement des objectifs, qui restent au COSMIC FOUNDER.
+  const qualite = await ouvrir("/tableau-de-bord?onglet=alertes", directeur);
+  verifier("le Founder lit les indicateurs qualité", qualite.statut === 200 && qualite.texte.includes("Les indicateurs qualité de votre périmètre"));
+  verifier("sans le lien vers le registre des réclamations", !qualite.texte.includes("Registre des réclamations"));
+  const qualiteFondateur = await ouvrir("/tableau-de-bord?onglet=alertes", fondateur);
+  verifier("le COSMIC FOUNDER les lit, registre compris", qualiteFondateur.statut === 200 && qualiteFondateur.texte.includes("Registre des réclamations"));
   verifier(
     "sans le jugement des objectifs qualité",
     !/non tenu|· tenu|Aucun objectif fixé|face à vos objectifs/.test(qualite.texte),
@@ -3689,6 +3698,42 @@ async function lesActionsPrincipales(utilisateurs: Personne[]) {
  *    secondaire), « Réglages avancés » est replié, « Import » est déplié ;
  *  - un Business Manager lit « Rien à administrer », sans bloc « À faire ».
  */
+/**
+ * LOT D — L'ONGLET ALERTES : chaque bouton mène à un écran qui existe, pour
+ * un Business Manager comme pour un Founder ; et le Business Manager n'y lit
+ * pas les indicateurs qualité.
+ */
+async function lesAlertesMenentALAction(utilisateurs: Personne[]) {
+  titre("47. Onglet Alertes : chaque alerte mène à son action");
+  const fondateur = utilisateurs.find((u) => u.habilitation === "FOUNDER");
+  const bm = await unBusinessManagerSansEquipe(utilisateurs);
+  if (!fondateur || !bm) {
+    verifier("un Founder et un Business Manager existent dans le jeu de démonstration", false);
+    return;
+  }
+  for (const [qui, personne] of [["le Founder", fondateur], ["un Business Manager", bm]] as const) {
+    const page = await ouvrir("/tableau-de-bord?onglet=alertes", personne);
+    verifier(`${qui} ouvre l'onglet Alertes`, page.statut === 200, `Statut ${page.statut}.`);
+    const liens = [
+      ...new Set(
+        page.html
+          .split("data-alerte=")
+          .slice(1)
+          .map((morceau) => /href="([^"]+)"/.exec(morceau)?.[1]?.replace(/&amp;/g, "&"))
+          .filter((href): href is string => Boolean(href)),
+      ),
+    ].slice(0, 20);
+    const enPanne: string[] = [];
+    for (const href of liens) {
+      const cible = await ouvrir(href.split("#")[0], personne);
+      if (cible.statut !== 200) enPanne.push(`${href} → ${cible.statut}`);
+    }
+    verifier(`chaque bouton de ${qui} ouvre un écran (${liens.length} essayé(s))`, enPanne.length === 0, enPanne.join(" ; "));
+  }
+  const bmPage = await ouvrir("/tableau-de-bord?onglet=alertes", bm);
+  verifier("le Business Manager n'y lit pas les indicateurs qualité", !bmPage.texte.includes("Indicateurs qualité ISO 9001"));
+}
+
 async function lAdministrationRegroupee(utilisateurs: Personne[]) {
   titre("46. Administration regroupée : les 28 pages s'ouvrent toujours pour qui y avait droit");
   const parCode = new Map<string, Personne>();
@@ -3882,6 +3927,7 @@ async function main() {
     await lEspaceFinanceLisible(utilisateurs);
     await lesActionsPrincipales(utilisateurs);
     await lAdministrationRegroupee(utilisateurs);
+    await lesAlertesMenentALAction(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {

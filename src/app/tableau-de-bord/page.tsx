@@ -30,7 +30,7 @@ import { OngletBusiness } from "@/app/tableau-de-bord/onglets/business";
 import { OngletRecrutement } from "@/app/tableau-de-bord/onglets/recrutement";
 import { OngletFinance } from "@/app/tableau-de-bord/onglets/finance";
 import { OngletVariable } from "@/app/tableau-de-bord/onglets/variable";
-import { OngletQualite } from "@/app/tableau-de-bord/onglets/qualite";
+import { OngletAlertes } from "@/app/tableau-de-bord/onglets/alertes";
 import { fonctionsActives } from "@/lib/interrupteurs";
 import { aUnVariableAVoir } from "@/lib/services/variables";
 import {
@@ -73,6 +73,16 @@ export default async function PageTableauDeBord({ searchParams }: { searchParams
     estOngletTableauDeBord(valeur) && visibles.some((onglet) => onglet.valeur === valeur);
 
   const demande = premier(parametres.onglet);
+  // Lot D : l'onglet Qualité est devenu une section des Alertes.
+  if (demande === "qualite") {
+    const suite = new URLSearchParams();
+    for (const [cle, valeur] of Object.entries(parametres)) {
+      const lu = premier(valeur);
+      if (cle !== "onglet" && lu) suite.set(cle, lu);
+    }
+    const reste = suite.toString();
+    redirect(`${adresseOnglet("alertes")}${reste ? `&${reste}` : ""}#qualite`);
+  }
   if (!permis(demande)) {
     // Sans onglet, ou avec un onglet interdit : le dernier ouvert, sinon celui
     // de l'accueil, sinon le premier permis. Les autres paramètres suivent.
@@ -120,7 +130,7 @@ export default async function PageTableauDeBord({ searchParams }: { searchParams
       return <OngletFinance parametres={simples} onglets={onglets} />;
     case "variable":
       return <OngletVariable parametres={simples} onglets={onglets} />;
-    case "qualite":
-      return <OngletQualite parametres={simples} onglets={onglets} />;
+    case "alertes":
+      return <OngletAlertes parametres={simples} onglets={onglets} />;
   }
 }
