@@ -538,7 +538,7 @@ Administration › Animations : une image, un GIF ou une courte vidéo par
 - **Sans média réglé, rien** pour R+ et D+ (pas de carte vide).
 - **Réduire les animations** masque GIF, WebP et vidéo ; une image fixe
   reste. Vidéo muette, en boucle.
-- **Interrupteur `ANIMATIONS`** : allumé en recette, éteint en production.
+- **Interrupteur `ANIMATIONS`** : allumé en recette, et en production depuis l'accord de Louis du 08/12/2026 (après les lots I, J et K).
 - **Politique de sécurité du navigateur** (`src/proxy.ts`) : `blob:` ajouté à
   `img-src` et `media-src`, pour l'aperçu avant dépôt — une adresse que la
   page fabrique depuis un fichier local, jamais un domaine tiers. Sans cela,

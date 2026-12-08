@@ -80,13 +80,14 @@ export const INTERRUPTEURS = {
   // derrière cet interrupteur —, sans quoi chaque mission en cours paraît en
   // retard (EXPLOITATION § 4.3).
   // Lot G (08/12/2026) : les animations de R+, D+ et ouverture de compte,
-  // déposées par les Founders. Allumé en recette pour que Louis les essaie ;
-  // en production, sur son accord.
+  // déposées par les Founders ; au lot K, le R+ et l'ouverture diffusés à
+  // tous, et les sons. Allumé en production sur l'accord de Louis du
+  // 08/12/2026.
   ANIMATIONS: {
     libelle: "Animations : image, GIF ou vidéo au R+, au D+ et à l'ouverture d'un compte",
     chantier: "Lot G",
     recette: true,
-    production: false,
+    production: true,
   },
   QUALITE_ISO: {
     libelle: "Qualité ISO 9001 : registre des réclamations, suivi de mission, satisfaction, prestataires, dossier d'audit",
