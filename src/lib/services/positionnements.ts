@@ -72,6 +72,7 @@ import { creerMissionDuRPlus } from "@/lib/services/missions";
 import { listerConsultants } from "@/lib/services/consultants";
 import { fonctionActive } from "@/lib/interrupteurs";
 import { addDays } from "date-fns";
+import { motsTrouves, type TextesLus } from "@/lib/recherche-profils";
 import { recalculerStatutBesoin } from "@/lib/services/besoins";
 import {
   exigerDroitSurFiche,
@@ -594,6 +595,73 @@ export type Suggestion = {
   intercontrat: { depuis: Date | null } | null;
 };
 
+/**
+ * Lot « Recherche de profils par l'IA » : ce qui se lit au-delà de la fiche,
+ * et pour QUI — un candidat EN PROCESS ou un consultant EN INTERCONTRAT
+ * (décision de Louis du 08/12/2026). Un candidat en veille reste trouvé par
+ * ses compétences et son poste seulement.
+ */
+export const STATUTS_TEXTES_LUS = ["EN_PROCESS"] as const;
+
+/** Les commentaires lus d'un profil, au plus : les plus récents. */
+const COMMENTAIRES_LUS_MAX = 20;
+
+/**
+ * La sélection Prisma des textes lus d'un candidat : son dernier CV lu, ses
+ * notes, ses comptes rendus d'entretien et ses échanges. Écrite une fois —
+ * le calcul et l'envoi à Claude la relisent.
+ */
+export const SELECTION_TEXTES_LUS = {
+  notes: true,
+  documents: {
+    where: { type: "CV", ...ACTIF, fichierEffaceLe: null, texteCv: { not: null } },
+    orderBy: { creeLe: "desc" },
+    take: 1,
+    select: { texteCv: true },
+  },
+  entretiens: {
+    where: { ...ACTIF },
+    orderBy: { dateEntretien: "desc" },
+    take: COMMENTAIRES_LUS_MAX,
+    select: { compteRendu: true, dateEntretien: true },
+  },
+  activites: {
+    where: { ...ACTIF },
+    orderBy: { dateActivite: "desc" },
+    take: COMMENTAIRES_LUS_MAX,
+    select: { sujet: true, compteRendu: true, dateActivite: true },
+  },
+} satisfies Prisma.CandidatSelect;
+
+type FicheAvecTextes = Prisma.CandidatGetPayload<{ select: typeof SELECTION_TEXTES_LUS }>;
+
+/** Les textes lus d'une fiche : les notes d'abord, puis le plus récent. */
+export function textesLusDe(fiche: FicheAvecTextes): TextesLus {
+  const dates = [
+    ...fiche.entretiens.map((e) => ({ texte: e.compteRendu, le: e.dateEntretien })),
+    ...fiche.activites.map((a) => ({
+      texte: [a.sujet, a.compteRendu].filter((t) => t?.trim()).join(" : "),
+      le: a.dateActivite,
+    })),
+  ].sort((a, b) => b.le.getTime() - a.le.getTime());
+  return {
+    cv: fiche.documents[0]?.texteCv || null,
+    commentaires: [fiche.notes ?? "", ...dates.map((d) => d.texte)].map((t) => t.trim()).filter(Boolean),
+  };
+}
+
+/** Une clause « un de ces mots dans le CV lu ou un commentaire ». */
+function clauseTextesLus(mots: readonly string[]): Prisma.CandidatWhereInput {
+  return {
+    OR: mots.flatMap((mot): Prisma.CandidatWhereInput[] => [
+      { notes: contientTexte(mot) },
+      { documents: { some: { type: "CV", ...ACTIF, fichierEffaceLe: null, texteCv: contientTexte(mot) } } },
+      { entretiens: { some: { ...ACTIF, compteRendu: contientTexte(mot) } } },
+      { activites: { some: { ...ACTIF, OR: [{ sujet: contientTexte(mot) }, { compteRendu: contientTexte(mot) }] } } },
+    ]),
+  };
+}
+
 /** Lot 19 : le décompte complet, et les meilleurs profils. */
 export type Correspondances = {
   /** Tous les profils qui correspondent — c'est le nombre annoncé. */
@@ -605,21 +673,21 @@ export type Correspondances = {
 /** Nombre de suggestions de l'ancienne carte (et de l'API) : au-delà, la liste ne fait plus gagner de temps. */
 const SUGGESTIONS_MAX = 8;
 /**
- * Lot 19 : les profils montrés sur un besoin. Vingt, parce que c'est la
- * présélection que l'IA du lot 20 reclassera — jamais plus.
+ * Les profils montrés sur un besoin, et la présélection que Claude
+ * reclasse : quarante depuis le lot « Recherche de profils par l'IA »
+ * (vingt au lot 19), les consultants en intercontrat d'abord.
  */
-export const PROFILS_MAX = 20;
+export const PROFILS_MAX = 40;
 /** Plafond de la présélection en base, avant le classement en mémoire. */
 const PRESELECTION_MAX = 300;
 /** Score minimal : une compétence du besoin au moins. */
 const SCORE_MINIMAL = 10;
 /**
- * LOT 19 — L'INTERCONTRAT PASSE DEVANT À SCORE PROCHE (décision de Louis,
- * 07/12/2026) : un salarié sans mission coûte chaque jour. Il compte déjà
- * « disponible » (5 points) ; le bonus de 4 s'y ajoute, et les deux restent
- * SOUS une compétence (10) — il départage la disponibilité, la séniorité ou
- * le tarif, jamais une compétence de moins (un test le vérifie). À score
- * égal, l'intercontrat d'abord.
+ * L'INTERCONTRAT EST UNE PRIORITÉ ABSOLUE (décision de Louis du 08/12/2026,
+ * qui remplace celle du lot 19 — « devant à score proche ») : un consultant
+ * en intercontrat qui correspond passe devant TOUS les autres, quel que soit
+ * leur score, et l'écran le montre dans une section à part. Entre eux, le
+ * score les départage ; le bonus reste dans le score.
  */
 const BONUS_INTERCONTRAT = 4;
 
@@ -704,7 +772,26 @@ export async function lireCorrespondances(
         ...(intercontrats.size > 0 ? [{ id: { in: [...intercontrats.keys()] } }] : []),
       ],
       positionnements: { none: { besoinId } },
-      AND: [{ OR: mots.flatMap((mot) => [{ competences: contientTexte(mot) }, { titre: contientTexte(mot) }]) }],
+      AND: [
+        {
+          OR: [
+            ...mots.flatMap((mot) => [{ competences: contientTexte(mot) }, { titre: contientTexte(mot) }]),
+            // Le CV et les commentaires, pour un candidat en process ou un
+            // consultant en intercontrat seulement.
+            {
+              AND: [
+                {
+                  OR: [
+                    { statut: { in: [...STATUTS_TEXTES_LUS] } },
+                    ...(intercontrats.size > 0 ? [{ id: { in: [...intercontrats.keys()] } }] : []),
+                  ],
+                },
+                clauseTextesLus(mots),
+              ],
+            },
+          ],
+        },
+      ],
     },
     take: PRESELECTION_MAX,
     orderBy: { id: "asc" },
@@ -719,6 +806,7 @@ export async function lireCorrespondances(
       pretentionTjm: true,
       statut: true,
       proprietaireId: true,
+      ...SELECTION_TEXTES_LUS,
       _count: { select: { documents: { where: { type: "CV", ...ACTIF, fichierEffaceLe: null } } } },
     },
   });
@@ -733,11 +821,21 @@ export async function lireCorrespondances(
   const classes = candidats
     .map((candidat): Suggestion => {
       const pretentionVisible = remunerationRecrutementVisible(contexte, visibilite, candidat, candidat);
-      const texte = normaliser(`${candidat.competences ?? ""} ${candidat.titre ?? ""}`);
-      const trouves = mots.filter((mot) => texte.includes(mot)).length;
       const enIntercontrat = intercontrats.has(candidat.id);
+      const lit = enIntercontrat || (STATUTS_TEXTES_LUS as readonly string[]).includes(candidat.statut);
+      const { surLaFiche, dansLesTextes } = motsTrouves(
+        mots,
+        `${candidat.competences ?? ""} ${candidat.titre ?? ""}`,
+        lit ? textesLusDe(candidat) : null,
+      );
+      const trouves = surLaFiche + dansLesTextes;
 
-      const raisons = [`${trouves} compétence${trouves > 1 ? "s" : ""} sur ${mots.length}`];
+      const raisons = [
+        `${trouves} compétence${trouves > 1 ? "s" : ""} sur ${mots.length}` +
+          (dansLesTextes > 0
+            ? ` (dont ${dansLesTextes} ${dansLesTextes > 1 ? "lues" : "lue"} dans le CV ou les commentaires)`
+            : ""),
+      ];
       let score = trouves * 10;
 
       if (enIntercontrat) {
@@ -783,9 +881,9 @@ export async function lireCorrespondances(
     .filter((suggestion) => suggestion.score >= SCORE_MINIMAL)
     .sort(
       (a, b) =>
-        b.score - a.score ||
-        // À score égal, l'intercontrat d'abord, puis un ordre stable.
+        // L'intercontrat d'abord, quel que soit le score (décision du 08/12/2026).
         Number(!!b.intercontrat) - Number(!!a.intercontrat) ||
+        b.score - a.score ||
         a.candidat.nom.localeCompare(b.candidat.nom, "fr") ||
         a.candidat.id.localeCompare(b.candidat.id),
     );

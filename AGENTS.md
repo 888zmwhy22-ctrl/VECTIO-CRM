@@ -2442,6 +2442,17 @@ décision, pas paraphraser le *quoi* du code.
     jamais. « Positionner » envoie le CV (étape « CV envoyé »), par le
     service ordinaire. `tests/services/correspondances-besoin.test.ts` ;
     `npm run test:ecrans` (contrôle 38).
+    **DEPUIS LE LOT « RECHERCHE DE PROFILS PAR L'IA »** (décisions de Louis
+    du 08/12/2026, qui remplacent « devant à score proche ») : l'intercontrat
+    est une PRIORITÉ ABSOLUE — en tête quel que soit le score, dans une
+    section à part à l'écran, et après le reclassement de Claude
+    (`intercontratsDabord`). `PROFILS_MAX` vaut 40. Pour un candidat
+    EN PROCESS et un consultant EN INTERCONTRAT (`STATUTS_TEXTES_LUS`), le
+    calcul lit aussi le texte du CV (`Document.texteCv`, lu au dépôt par
+    `rangerFichierCandidat`, ou après coup par `lireLesCvDejaDeposes`,
+    Administration › IA, `ACTIVER_CLAUDE` ; vidé à l'anonymisation) et les
+    commentaires — notes, comptes rendus d'entretien, échanges
+    (`SELECTION_TEXTES_LUS`, `motsTrouves`, `src/lib/recherche-profils.ts`).
 
 60. **Claude rédige un brouillon et ordonne une présélection ; Louis
     l'allume, un plafond l'arrête** (lot 20, décisions de Louis du
@@ -2469,7 +2480,13 @@ décision, pas paraphraser le *quoi* du code.
       (`besoinSansClient`) ; pour les profils, des NUMÉROS (titre, séniorité,
       compétences, disponibilité, intercontrat) — ni nom ni rémunération ;
       pour une réunion, la transcription SANS COORDONNÉES (`sansCoordonnees` :
-      ni email, ni numéro, ni profil en ligne).
+      ni email, ni numéro, ni profil en ligne) ;
+      pour les profils d'un besoin, depuis le lot « Recherche de profils par
+      l'IA », un extrait du CV (`cvPourIa`) et des commentaires
+      (`commentairesPourIa`) : ni coordonnées, ni montant (`sansMontants`),
+      les personnes et entreprises CONNUES du CRM et les noms précédés d'une
+      civilité remplacés (`remplacerNomsConnus`). Le coût de chaque appel est
+      rendu à l'écran (`consigner` le renvoie).
     - **CLAUDE PROPOSE, LE BM ÉCRIT** (règle 24) : `redigerDossierParIa` rend
       un brouillon que l'éditeur ordinaire relit ; rien n'est gardé, le
       trigramme est recalculé, une fuite d'identité ou un niveau de langue

@@ -144,7 +144,9 @@ export async function rechercherCandidatsPositionnables(
  * Lot 20 : Claude ordonne la présélection d'un besoin. RIEN N'EST ÉCRIT :
  * l'ordre revient à la carte, qui le montre tant qu'elle est ouverte.
  */
-export async function reclasserAvecClaude(besoinId: string): Promise<ResultatService<{ profils: ProfilReclasse[] }>> {
+export async function reclasserAvecClaude(
+  besoinId: string,
+): Promise<ResultatService<{ profils: ProfilReclasse[]; cout: string | null }>> {
   return appelerService(
     async () => reclasserProfilsParIa(besoinId, await contexteCourant()),
     "Claude n'a pas pu reclasser les profils.",

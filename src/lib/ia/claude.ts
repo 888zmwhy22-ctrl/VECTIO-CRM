@@ -195,9 +195,13 @@ export function serviceIaClaude(appelant?: Anthropic): ServiceIa {
       }
     },
 
-    /** Lot 20 : l'ordre de la présélection d'un besoin. Court : 30 secondes, un second essai. */
+    /**
+     * Lot 20 : l'ordre de la présélection d'un besoin. Quarante profils, CV et
+     * commentaires compris depuis le lot « Recherche de profils par l'IA » :
+     * 90 secondes, un second essai.
+     */
     async reclasserProfils(demande: DemandeReclassement): Promise<ResultatReclassement> {
-      const client = clientAnthropic(appelant, { timeout: 30_000, maxRetries: 1 });
+      const client = clientAnthropic(appelant, { timeout: 90_000, maxRetries: 1 });
       if (!client) return { succes: false, message: SANS_CLE };
       try {
         const reponse = await client.messages.parse({

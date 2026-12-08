@@ -91,6 +91,7 @@ export function CandidatsPositionnes({
   // Rien n'est gardé : recharger la page rend l'ordre du calcul.
   const [ordreClaude, setOrdreClaude] = useState<Map<string, string | null> | null>(null);
   const [messageClaude, setMessageClaude] = useState<string | null>(null);
+  const [coutClaude, setCoutClaude] = useState<string | null>(null);
   const [reclassement, demarrerReclassement] = useTransition();
   const profils = ordreClaude
     ? [...suggestions].sort(
@@ -107,7 +108,63 @@ export function CandidatsPositionnes({
         return;
       }
       setOrdreClaude(new Map(resultat.donnees.profils.map((p) => [p.candidatId, p.raison])));
+      setCoutClaude(resultat.donnees.cout);
     });
+  }
+  // Décision de Louis du 08/12/2026 : l'intercontrat est une priorité
+  // absolue, dans une section à part, en premier. Le service les rend déjà en
+  // tête ; l'écran les sépare.
+  const enIntercontrat = profils.filter((p) => p.intercontrat);
+  const autresProfils = profils.filter((p) => !p.intercontrat);
+
+  function ligneProfil(suggestion: SuggestionAffichee) {
+    return (
+      <li key={suggestion.candidat.id} data-profil className="flex items-center justify-between gap-3 px-5 py-3">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href={`/candidats/${suggestion.candidat.id}`}
+              className="text-sm font-medium text-texte transition-colors hover:text-marque-texte"
+            >
+              {nomComplet(suggestion.candidat.prenom, suggestion.candidat.nom)}
+            </Link>
+            {suggestion.intercontrat ? (
+              <Badge ton="attention" petit>
+                {suggestion.intercontrat.depuis
+                  ? `Intercontrat depuis le ${formaterDate(suggestion.intercontrat.depuis)}`
+                  : "Intercontrat"}
+              </Badge>
+            ) : null}
+            {suggestion.candidat.titre ? (
+              <span className="text-xs text-texte-doux">{suggestion.candidat.titre}</span>
+            ) : null}
+          </div>
+          <p className="mt-0.5 truncate text-xs text-texte-doux" title={suggestion.raisons.join(" · ")}>
+            {suggestion.raisons.join(" · ")}
+          </p>
+          {ordreClaude?.get(suggestion.candidat.id) ? (
+            <p className="mt-0.5 text-xs text-texte" data-raison-claude>
+              Claude : {ordreClaude.get(suggestion.candidat.id)}
+            </p>
+          ) : null}
+        </div>
+        <Bouton
+          type="button"
+          taille="sm"
+          variante="principal"
+          disabled={enCours}
+          title={
+            suggestion.aUnCv
+              ? "Envoie son CV au client : il passe en « CV envoyé »."
+              : "Son CV manque : vous pourrez le joindre au moment de l'envoi."
+          }
+          onClick={() => presenter(suggestion.candidat.id, "SHOOTE")}
+        >
+          <Plus className="size-3.5" />
+          Positionner
+        </Bouton>
+      </li>
+    );
   }
   const router = useRouter();
   const [enCours, demarrer] = useTransition();
@@ -235,8 +292,8 @@ export function CandidatsPositionnes({
               totalCorrespondances === 0
                 ? "Aucun candidat du vivier ni consultant en intercontrat ne cite une compétence de ce besoin."
                 : ordreClaude
-                  ? "Reclassés par Claude pour ce besoin, sur les profils anonymes. Recharger la page rend l'ordre du calcul."
-                  : "Par les compétences du besoin, puis la disponibilité, la séniorité et le tarif ; à score proche, l'intercontrat d'abord."
+                  ? `Reclassés par Claude pour ce besoin, sur les profils anonymes${coutClaude ? ` · coût de cet appel : ${coutClaude}` : ""}. Recharger la page rend l'ordre du calcul.`
+                  : "L'intercontrat d'abord, puis par les compétences du besoin — fiche, CV et commentaires —, la disponibilité, la séniorité et le tarif."
             }
             action={
               claude && suggestions.length > 1 ? (
@@ -248,7 +305,7 @@ export function CandidatsPositionnes({
                   disabled={reclassement || !claude.configure}
                   title={
                     claude.configure
-                      ? "Claude ordonne ces profils pour ce besoin. Il ne reçoit ni nom ni rémunération."
+                      ? "Claude ordonne ces profils pour ce besoin, CV et commentaires compris. Il ne reçoit ni nom, ni coordonnées, ni rémunération."
                       : "Claude n'est pas configuré sur cette installation."
                   }
                   data-reclasser-claude
@@ -264,58 +321,27 @@ export function CandidatsPositionnes({
               {messageClaude}
             </p>
           ) : null}
-          {suggestions.length > 0 ? (
-            <ul className="divide-y divide-bordure">
-              {(tousLesProfils ? profils : profils.slice(0, PROFILS_D_EMBLEE)).map((suggestion) => (
-                <li key={suggestion.candidat.id} data-profil className="flex items-center justify-between gap-3 px-5 py-3">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Link
-                        href={`/candidats/${suggestion.candidat.id}`}
-                        className="text-sm font-medium text-texte transition-colors hover:text-marque-texte"
-                      >
-                        {nomComplet(suggestion.candidat.prenom, suggestion.candidat.nom)}
-                      </Link>
-                      {suggestion.intercontrat ? (
-                        <Badge ton="attention" petit>
-                          {suggestion.intercontrat.depuis
-                            ? `Intercontrat depuis le ${formaterDate(suggestion.intercontrat.depuis)}`
-                            : "Intercontrat"}
-                        </Badge>
-                      ) : null}
-                      {suggestion.candidat.titre ? (
-                        <span className="text-xs text-texte-doux">{suggestion.candidat.titre}</span>
-                      ) : null}
-                    </div>
-                    <p className="mt-0.5 truncate text-xs text-texte-doux" title={suggestion.raisons.join(" · ")}>
-                      {suggestion.raisons.join(" · ")}
-                    </p>
-                    {ordreClaude?.get(suggestion.candidat.id) ? (
-                      <p className="mt-0.5 text-xs text-texte" data-raison-claude>
-                        Claude : {ordreClaude.get(suggestion.candidat.id)}
-                      </p>
-                    ) : null}
-                  </div>
-                  <Bouton
-                    type="button"
-                    taille="sm"
-                    variante="principal"
-                    disabled={enCours}
-                    title={
-                      suggestion.aUnCv
-                        ? "Envoie son CV au client : il passe en « CV envoyé »."
-                        : "Son CV manque : vous pourrez le joindre au moment de l'envoi."
-                    }
-                    onClick={() => presenter(suggestion.candidat.id, "SHOOTE")}
-                  >
-                    <Plus className="size-3.5" />
-                    Positionner
-                  </Bouton>
-                </li>
-              ))}
-            </ul>
+          {enIntercontrat.length > 0 ? (
+            <section data-section-intercontrat aria-label="Consultants en intercontrat">
+              <h3 className="border-b border-bordure bg-surface-basse px-5 py-2 text-xs font-semibold text-texte">
+                En intercontrat · {enIntercontrat.length} — à proposer en premier
+              </h3>
+              <ul className="divide-y divide-bordure">{enIntercontrat.map(ligneProfil)}</ul>
+            </section>
           ) : null}
-          {!tousLesProfils && suggestions.length > PROFILS_D_EMBLEE ? (
+          {autresProfils.length > 0 ? (
+            <section aria-label="Autres profils">
+              {enIntercontrat.length > 0 ? (
+                <h3 className="border-y border-bordure bg-surface-basse px-5 py-2 text-xs font-semibold text-texte">
+                  Autres profils · {autresProfils.length}
+                </h3>
+              ) : null}
+              <ul className="divide-y divide-bordure">
+                {(tousLesProfils ? autresProfils : autresProfils.slice(0, PROFILS_D_EMBLEE)).map(ligneProfil)}
+              </ul>
+            </section>
+          ) : null}
+          {!tousLesProfils && autresProfils.length > PROFILS_D_EMBLEE ? (
             <button
               type="button"
               onClick={() => setTousLesProfils(true)}

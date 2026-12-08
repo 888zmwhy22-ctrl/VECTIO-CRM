@@ -278,6 +278,9 @@ describe("règle 9 — tout champ d'un objet journalisé est suivi par le journa
     // « Ancien utilisateur n°X » : la ligne ANONYMISATION en dit déjà tout.
     "numeroAnonyme",
     "fichierEffaceLe",
+    // Lot « Recherche de profils par l'IA » : le texte LU dans un CV, dérivé
+    // du fichier, jamais saisi — une donnée technique, comme une clé externe.
+    "texteCv",
     // Horodatages d'étape : posés automatiquement au changement d'étape, que
     // le journal trace déjà.
     "propositionLe",

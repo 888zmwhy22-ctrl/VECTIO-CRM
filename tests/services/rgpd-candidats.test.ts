@@ -263,6 +263,8 @@ describe("anonymisation", () => {
     expect(await db.document.findUniqueOrThrow({ where: { id: document.id } })).toMatchObject({
       nomFichier: "document-anonymise",
       fichierEffaceLe: MAINTENANT,
+      // Lot « Recherche de profils par l'IA » : le texte lu part avec le fichier.
+      texteCv: null,
     });
     // Refusé pour l'anonymisation, pas pour un droit : le lecteur est fondateur.
     expect(attendreEchec(await documents.lireDocument(document.id, contexteDe("lecteur-rgpd"))).message).toContain(
