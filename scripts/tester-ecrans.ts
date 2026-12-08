@@ -1356,7 +1356,7 @@ async function lesBesoinsEnColonnes(utilisateurs: Personne[]) {
     }
     return vus;
   };
-  const COLONNES = ["Besoin ouvert", "Shooté", "RT", "R+", "Démarré (D+)", "Perdu / abandonné"];
+  const COLONNES = ["Besoin ouvert", "CV envoyé au client", "RT", "R+", "Démarré (D+)", "Perdu / abandonné"];
 
   /** Chaque colonne du HTML : son nombre annoncé et ses cartes. */
   const colonnesDe = (html: string) =>
@@ -3422,7 +3422,18 @@ async function claudeResteEteint(utilisateurs: Personne[]) {
   const besoin = await db.besoin.findFirst({ orderBy: ORDRE_FIXE, where: { archiveLe: null, statut: { in: ["OUVERT", "SHOOTE"] } }, select: { id: true } });
   if (besoin) {
     const fiche = await ouvrir(`/besoins/${besoin.id}`, fondateur);
-    verifier("la fiche d'un besoin ne propose pas « Reclasser avec Claude »", fiche.statut === 200 && !fiche.html.includes("data-reclasser-claude"), `Statut ${fiche.statut}.`);
+    verifier("la fiche d'un besoin ne propose pas « Chercher avec Claude »", fiche.statut === 200 && !fiche.html.includes("data-reclasser-claude"), `Statut ${fiche.statut}.`);
+    // Lot I : sans le bouton, une phrase dit pourquoi ; au COSMIC FOUNDER, où l'allumer.
+    verifier(
+      "la fiche dit pourquoi Claude n'est pas proposé, et au COSMIC FOUNDER où l'allumer",
+      fiche.html.includes("data-claude-indisponible") && fiche.html.includes('href="/administration/ia"'),
+    );
+    const vueDirecteur = await ouvrir(`/besoins/${besoin.id}`, directeur);
+    verifier(
+      "un Founder lit pourquoi, sans le lien d'administration",
+      vueDirecteur.statut !== 200 || (vueDirecteur.html.includes("data-claude-indisponible") && !vueDirecteur.html.includes('href="/administration/ia"')),
+      `Statut ${vueDirecteur.statut}.`,
+    );
   }
   const candidat = await db.candidat.findFirst({ orderBy: ORDRE_FIXE, where: { archiveLe: null, anonymiseLe: null }, select: { id: true } });
   if (candidat) {
@@ -3745,6 +3756,39 @@ async function lesAlertesMenentALAction(utilisateurs: Personne[]) {
   verifier("le Business Manager n'y lit pas les indicateurs qualité", !bmPage.texte.includes("Indicateurs qualité ISO 9001"));
 }
 
+async function laFicheBesoinLisible(utilisateurs: Personne[]) {
+  titre("48. Fiche besoin : le bandeau, une ligne par candidat, les refusés en bas (lot I)");
+  const fondateur = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  if (!fondateur) return verifier("un COSMIC FOUNDER existe dans le jeu de démonstration", false);
+  const besoins = await db.besoin.findMany({
+    orderBy: ORDRE_FIXE,
+    where: { archiveLe: null, positionnements: { some: { archiveLe: null } } },
+    select: { id: true, statut: true, positionnements: { where: { archiveLe: null }, select: { etape: true } } },
+    take: 8,
+  });
+  verifier("au moins un besoin de la démonstration a des candidats (sinon ce contrôle ne prouve rien)", besoins.length > 0);
+  for (const besoin of besoins) {
+    const page = await ouvrir(`/besoins/${besoin.id}`, fondateur);
+    const bandeau = page.html.indexOf("data-bandeau-besoin");
+    const suivi = page.html.indexOf("data-suivi-candidats");
+    verifier(
+      `besoin ${besoin.id} : le bandeau (statut, phrase, TJM) vient avant le suivi des candidats`,
+      page.statut === 200 && bandeau >= 0 && suivi > bandeau && page.html.includes(`data-statut-besoin="${besoin.statut}"`) && page.html.includes("data-phrase-statut"),
+      `Statut ${page.statut}.`,
+    );
+    const etapes = [...page.html.matchAll(/data-positionnement="([A-Z_]+)"/g)].map((m) => m[1]);
+    verifier(`besoin ${besoin.id} : une ligne par candidat`, etapes.length === besoin.positionnements.length, `${etapes.length} ligne(s) pour ${besoin.positionnements.length}.`);
+    const premierRefus = etapes.indexOf("REFUSE");
+    verifier(
+      `besoin ${besoin.id} : les refusés sont en bas`,
+      premierRefus === -1 || etapes.slice(premierRefus).every((e) => e === "REFUSE"),
+      etapes.join(" → "),
+    );
+    verifier(`besoin ${besoin.id} : chaque ligne dit quand l'étape a été faite`, (page.html.match(/data-etape-faite/g) ?? []).length === etapes.length);
+    verifier(`besoin ${besoin.id} : on n'y lit plus « Shooté »`, !page.texte.includes("Shooté"));
+  }
+}
+
 async function lAdministrationRegroupee(utilisateurs: Personne[]) {
   titre("46. Administration regroupée : les 29 pages s'ouvrent toujours pour qui y avait droit");
   const parCode = new Map<string, Personne>();
@@ -3939,6 +3983,7 @@ async function main() {
     await lesActionsPrincipales(utilisateurs);
     await lAdministrationRegroupee(utilisateurs);
     await lesAlertesMenentALAction(utilisateurs);
+    await laFicheBesoinLisible(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {

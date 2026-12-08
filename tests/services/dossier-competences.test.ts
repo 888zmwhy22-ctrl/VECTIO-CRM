@@ -201,8 +201,15 @@ describe("l'anonymat et la mise en page", () => {
     expect(formationTientEnPage1(Array.from({ length: 12 }, () => "x".repeat(200)), [{}, {}, {}], [{}, {}, {}, {}])).toBe(false);
   });
 
-  it("le nom du fichier porte le trigramme, jamais le nom", () => {
-    expect(nomFichierDossier("Data Engineer / GCP", "C_FE")).toBe("Vectio dossier Data Engineer GCP C_FE.docx");
+  it("le nom du fichier : TRIGRAMME_BESOIN, majuscules, sans accent ni espace ; sans besoin, le trigramme seul", () => {
+    expect(nomFichierDossier("L_DU", "DevOps")).toBe("L_DU_DEVOPS.docx");
+    expect(nomFichierDossier("C_FE", "Développeur / Data Engineer")).toBe("C_FE_DEVELOPPEUR-DATA-ENGINEER.docx");
+    expect(nomFichierDossier("C_FE", null)).toBe("C_FE.docx");
+    // Jamais un nom, ni une espace, ni un accent.
+    expect(nomFichierDossier("C_FE", "Ingénieur réseau sécurité très expérimenté et polyvalent")).not.toMatch(/[ éè]/);
+    expect(nomFichierDossier("C_FE", "Ingénieur réseau sécurité très expérimenté et polyvalent").length).toBeLessThanOrEqual(
+      "C_FE_".length + 30 + ".docx".length,
+    );
   });
 });
 
@@ -269,7 +276,8 @@ describe("le service", () => {
     // L'écran ne décide pas du trigramme.
     const { document } = attendreReussite(await genererDossierCompetences({ ...demande, dossier: { ...preparation.dossier, trigramme: "Camille" } }, contexteDUn(bm)));
     expect(document.type).toBe("DOSSIER_COMPETENCES");
-    expect(document.nomFichier).toBe("Vectio dossier Data Engineer C_FE.docx");
+    // Lot I : sans besoin, le trigramme seul ; l'intitulé de l'écran est ignoré.
+    expect(document.nomFichier).toBe("C_FE.docx");
     expect(document.modeleVersionId).not.toBeNull();
     expect(document.candidatId).toBe(candidat.id);
   });

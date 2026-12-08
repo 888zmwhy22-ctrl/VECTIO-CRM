@@ -77,6 +77,11 @@ beforeEach(async () => {
     db.bilanAnnuel.deleteMany(),
     db.entretienParcours.deleteMany(),
     db.formation.deleteMany(),
+    // Lot I : ce que Claude a rendu, gardé, avant le CV, le besoin et le
+    // candidat qu'il désigne (`Restrict`).
+    db.rechercheProfilsIaLigne.deleteMany(),
+    db.rechercheProfilsIa.deleteMany(),
+    db.dossierCompetencesIa.deleteMany(),
     db.document.deleteMany(),
     // Les ouvertures de compte avant les missions ET les comptes : elles
     // pointent vers le compte en `Restrict`, volontairement — aucune donnée

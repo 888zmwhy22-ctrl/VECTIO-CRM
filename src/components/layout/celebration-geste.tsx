@@ -2,7 +2,7 @@
 
 /**
  * =============================================================================
- *  La célébration d'un R+ ou d'un D+ (lot G, décision de Louis du 08/12/2026)
+ *  La célébration d'un geste — R+, D+, RT, RH+, palier (lots G et I, décision de Louis du 08/12/2026)
  * =============================================================================
  *  Le média choisi dans Administration › Animations, montré à l'AUTEUR du
  *  geste, juste après qu'il a réussi. Rien n'est diffusé aux autres écrans :
@@ -25,9 +25,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { X } from "lucide-react";
 import { MediaAnimation } from "@/components/layout/media-animation";
-import { adresseAnimation, EVENEMENT_CELEBRATION, type AnimationsActives, type Celebration } from "@/lib/animations";
-
-const DUREE_MS = { R_PLUS: 4000, D_PLUS: 5000 } as const;
+import {
+  adresseAnimation,
+  EVENEMENT_CELEBRATION,
+  PRESENTATION_CELEBRATION,
+  type AnimationsActives,
+  type Celebration,
+} from "@/lib/animations";
 
 type Affichee = Celebration & { cle: number; enCoin: boolean };
 
@@ -48,7 +52,7 @@ export function CelebrationGeste({ actif, animations }: { actif: boolean; animat
     const ecouter = (evenement: Event) => {
       const recue = (evenement as CustomEvent<Celebration>).detail;
       if (!recue || !animations[recue.evenement]) return;
-      setCourante({ ...recue, cle: Date.now(), enCoin: recue.evenement === "R_PLUS" || saisieEnCours() });
+      setCourante({ ...recue, cle: Date.now(), enCoin: PRESENTATION_CELEBRATION[recue.evenement].enCoin || saisieEnCours() });
     };
     window.addEventListener(EVENEMENT_CELEBRATION, ecouter);
     return () => window.removeEventListener(EVENEMENT_CELEBRATION, ecouter);
@@ -56,7 +60,7 @@ export function CelebrationGeste({ actif, animations }: { actif: boolean; animat
 
   useEffect(() => {
     if (!courante) return;
-    const delai = setTimeout(fermer, DUREE_MS[courante.evenement]);
+    const delai = setTimeout(fermer, PRESENTATION_CELEBRATION[courante.evenement].dureeMs);
     const surTouche = (evenement: KeyboardEvent) => {
       if (evenement.key === "Escape") fermer();
     };
@@ -96,7 +100,7 @@ export function CelebrationGeste({ actif, animations }: { actif: boolean; animat
       <span
         aria-hidden
         className="annonce-duree absolute bottom-0 left-0 h-1 bg-succes"
-        style={{ animationDuration: `${DUREE_MS[courante.evenement]}ms` }}
+        style={{ animationDuration: `${PRESENTATION_CELEBRATION[courante.evenement].dureeMs}ms` }}
       />
     </div>
   );

@@ -28,8 +28,7 @@ import {
   languesEnTexte,
   lireFormationsEditees,
   lireLanguesEditees,
-  type ExperienceDossier,
-} from "@/lib/dossier-competences";
+  type ExperienceDossier, nomFichierDossier } from "@/lib/dossier-competences";
 import { genererDossier } from "./actions";
 
 type ExperienceEditee = ExperienceDossier & { cle: number };
@@ -166,7 +165,6 @@ export function EditeurDossier({
   const [formations, setFormations] = useState(formationsEnTexte(d));
   // Une clé stable par expérience : déplacer un bloc ne doit pas mêler les saisies.
   const [experiences, setExperiences] = useState<ExperienceEditee[]>(d.experiences.map((e, cle) => ({ ...e, cle })));
-  const [intitule, setIntitule] = useState(preparation.intitule);
   const [entite, setEntite] = useState(preparation.societeParDefaut ?? "");
   const [pitch, setPitch] = useState(preparation.pitch);
   const [erreur, setErreur] = useState<string | null>(null);
@@ -190,7 +188,6 @@ export function EditeurDossier({
         candidatId,
         besoinId: preparation.besoinId ?? undefined,
         entite,
-        intitule,
         dossier: {
           poste,
           anneesExperience: anciennete,
@@ -250,9 +247,10 @@ export function EditeurDossier({
                 messageVide="Aucun modèle de dossier déposé : Administration › Modèles de documents."
               />
             </ChampFormulaire>
-            <ChampFormulaire id="intitule" libelle="Intitulé du dossier" erreurs={z("intitule")} aide={`Le fichier s'appellera « Vectio dossier ${intitule || "…"} ${d.trigramme}.docx ».`} className="sm:col-span-2">
-              <Champ id="intitule" value={intitule} onChange={(e) => setIntitule(e.target.value)} />
-            </ChampFormulaire>
+            <p className="self-end text-xs text-texte-doux sm:col-span-2" data-nom-fichier-dossier>
+              Le fichier s&apos;appellera <strong className="text-texte">{nomFichierDossier(d.trigramme, besoinChoisi?.titre ?? null)}</strong> : le
+              trigramme, puis l&apos;intitulé court du besoin.
+            </p>
           </div>
         </Carte>
 

@@ -2127,6 +2127,8 @@ export type ResultatAction =
        * l'écran de l'AUTEUR annonce lui-même, sans attendre le flux en direct.
        */
       annonce?: AnnonceOuverture;
+      /** Lot I : le palier de consultants en mission que ce D+ fait atteindre, pour son animation. */
+      palier?: number;
     }
   | {
       succes: false;

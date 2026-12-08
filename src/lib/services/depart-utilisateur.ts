@@ -101,6 +101,10 @@ export const REFERENCES_A_UN_UTILISATEUR: readonly Reference[] = [
   // une pièce RH à conserver — il interdit la suppression, comme une trace.
   { modele: "Document", colonne: "utilisateurId", libelle: "document(s) de son dossier", compter: (id) => db.document.count({ where: { utilisateurId: id } }) },
   { modele: "Animation", colonne: "deposeParId", libelle: "animation(s) déposée(s)", compter: (id) => db.animation.count({ where: { deposeParId: id } }) },
+  // Lot I : l'étape d'un candidat sur un besoin, et ce qu'on a demandé à Claude.
+  { modele: "Positionnement", colonne: "etapeParId", libelle: "étape(s) de positionnement", compter: (id) => db.positionnement.count({ where: { etapeParId: id } }) },
+  { modele: "RechercheProfilsIa", colonne: "faiteParId", libelle: "recherche(s) de profils par Claude", compter: (id) => db.rechercheProfilsIa.count({ where: { faiteParId: id } }) },
+  { modele: "DossierCompetencesIa", colonne: "creeParId", libelle: "dossier(s) rédigé(s) par Claude", compter: (id) => db.dossierCompetencesIa.count({ where: { creeParId: id } }) },
   { modele: "ModeleDocumentVersion", colonne: "deposeParId", libelle: "modèle(s) de document déposé(s)", compter: (id) => db.modeleDocumentVersion.count({ where: { deposeParId: id } }) },
   // Hors l'histoire de SA PROPRE fiche : se connecter une première fois
   // écrit une ligne (le rattachement au compte Microsoft) dont la personne

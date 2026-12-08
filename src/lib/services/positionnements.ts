@@ -334,13 +334,18 @@ export async function positionnerCandidat(
     );
   }
 
+  const creeLe = new Date();
   const positionnement = await db.$transaction(async (transaction) => {
     const cree = await transaction.positionnement.create({
       data: {
         ...analyse.data,
         // Le CV part à la création (c'est le « shooté » des indicateurs) ;
         // le RT a sa date à lui, posée ici s'il est fait d'emblée.
-        rtLe: analyse.data.etape === "RT" ? new Date() : null,
+        rtLe: analyse.data.etape === "RT" ? creeLe : null,
+        // Qui a fait l'étape affichée, et quand : la fiche besoin le dit
+        // sur chaque ligne (lot I).
+        etapeLe: creeLe,
+        etapeParId: contexte.utilisateurId,
         proprietaireId: analyse.data.proprietaireId ?? contexte.utilisateurId,
       },
     });
@@ -433,6 +438,9 @@ export async function changerEtapePositionnement(
       where: { id },
       data: {
         etape,
+        // L'étape change : on note quand et par qui (lot I). Un simple
+        // complément (TJM, date) sur la même étape ne la redate pas.
+        ...(etape !== actuel.etape ? { etapeLe: maintenant, etapeParId: contexte.utilisateurId } : {}),
         tjmVendu,
         demarragePrevuLe,
         // Revenir sur un refus efface son motif : il ne décrit plus la situation.
@@ -667,6 +675,13 @@ export type Correspondances = {
   total: number;
   /** Les `PROFILS_MAX` premiers, dans l'ordre de classement. */
   profils: Suggestion[];
+  /**
+   * Lot I : des profils ÉLIGIBLES (vivier ou intercontrat, non positionnés)
+   * que les règles n'ont pas retenus — demandés par `options.horsRegles` :
+   * ceux qu'une recherche de Claude a classés (`ids`), et, pour que Claude
+   * lise toujours vingt CV, les plus récents de la base (`complement`).
+   */
+  horsRegles: Suggestion[];
 };
 
 /** Nombre de suggestions de l'ancienne carte (et de l'API) : au-delà, la liste ne fait plus gagner de temps. */
@@ -731,7 +746,7 @@ export async function lireCorrespondances(
   besoinId: string,
   contexte: Contexte,
   maintenant = new Date(),
-  options: { intercontrats?: Map<string, Date | null> } = {},
+  options: { intercontrats?: Map<string, Date | null>; horsRegles?: { ids?: readonly string[]; complement?: number } } = {},
 ): Promise<ResultatService<Correspondances>> {
   const besoin = await db.besoin.findUnique({
     where: { id: besoinId },
@@ -755,7 +770,8 @@ export async function lireCorrespondances(
   // Sans compétences renseignées, l'intitulé du besoin sert de repli : mieux
   // vaut des suggestions approximatives qu'aucune.
   const mots = motsCles(besoin.competences).length > 0 ? motsCles(besoin.competences) : motsCles(besoin.titre);
-  if (mots.length === 0) return reussite({ total: 0, profils: [] });
+  const demandeHorsRegles = Boolean(options.horsRegles?.ids?.length || options.horsRegles?.complement);
+  if (mots.length === 0 && !demandeHorsRegles) return reussite({ total: 0, profils: [], horsRegles: [] });
 
   // Lot 19 : les consultants en intercontrat entrent dans la présélection.
   // Un consultant EN MISSION n'y entre jamais : il n'est pas au vivier
@@ -765,21 +781,41 @@ export async function lireCorrespondances(
     ? (options.intercontrats ?? (await consultantsEnIntercontrat(maintenant)))
     : new Map<string, Date | null>();
 
-  const candidats = await db.candidat.findMany({
+  // QUI PEUT ÊTRE PROPOSÉ, écrit une fois : les règles et le hors-règles
+  // de Claude (lot I) partent du même ensemble.
+  const eligible = {
+    ...ACTIF,
+    anonymiseLe: null,
+    optOut: false,
+    // En process ou en veille : un candidat écarté ou désisté n'est pas
+    // suggéré, un consultant ne l'est qu'en intercontrat.
+    OR: [
+      { statut: { in: ["EN_PROCESS", "EN_VEILLE"] } },
+      // Le calcul d'occupation fait foi, pas le statut saisi : une
+      // consultante revenue « en veille » après sa mission reste salariée
+      // sans mission (vu sur le jeu de démonstration).
+      ...(intercontrats.size > 0 ? [{ id: { in: [...intercontrats.keys()] } }] : []),
+    ],
+    positionnements: { none: { besoinId } },
+  } satisfies Prisma.CandidatWhereInput;
+  const selection = {
+    id: true,
+    prenom: true,
+    nom: true,
+    titre: true,
+    competences: true,
+    seniorite: true,
+    disponibleLe: true,
+    pretentionTjm: true,
+    statut: true,
+    proprietaireId: true,
+    ...SELECTION_TEXTES_LUS,
+    _count: { select: { documents: { where: { type: "CV" as const, ...ACTIF, fichierEffaceLe: null } } } },
+  } satisfies Prisma.CandidatSelect;
+
+  const candidats = mots.length === 0 ? [] : await db.candidat.findMany({
     where: {
-      ...ACTIF,
-      anonymiseLe: null,
-      optOut: false,
-      // En process ou en veille : un candidat écarté ou désisté n'est pas
-      // suggéré, un consultant ne l'est qu'en intercontrat.
-      OR: [
-        { statut: { in: ["EN_PROCESS", "EN_VEILLE"] } },
-        // Le calcul d'occupation fait foi, pas le statut saisi : une
-        // consultante revenue « en veille » après sa mission reste salariée
-        // sans mission (vu sur le jeu de démonstration).
-        ...(intercontrats.size > 0 ? [{ id: { in: [...intercontrats.keys()] } }] : []),
-      ],
-      positionnements: { none: { besoinId } },
+      ...eligible,
       AND: [
         {
           OR: [
@@ -803,20 +839,7 @@ export async function lireCorrespondances(
     },
     take: PRESELECTION_MAX,
     orderBy: { id: "asc" },
-    select: {
-      id: true,
-      prenom: true,
-      nom: true,
-      titre: true,
-      competences: true,
-      seniorite: true,
-      disponibleLe: true,
-      pretentionTjm: true,
-      statut: true,
-      proprietaireId: true,
-      ...SELECTION_TEXTES_LUS,
-      _count: { select: { documents: { where: { type: "CV", ...ACTIF, fichierEffaceLe: null } } } },
-    },
+    select: selection,
   });
 
   // Disponible « à temps » : avant le démarrage du besoin, ou sous 30 jours
@@ -826,8 +849,7 @@ export async function lireCorrespondances(
   // Lot 15 : la prétention ne se montre qu'à qui voit les rémunérations en
   // recrutement ; les autres lisent seulement qu'elle est compatible.
   const visibilite = await visibiliteFinanciereDe(contexte);
-  const classes = candidats
-    .map((candidat): Suggestion => {
+  const noter = (candidat: (typeof candidats)[number]): Suggestion => {
       const pretentionVisible = remunerationRecrutementVisible(contexte, visibilite, candidat, candidat);
       const enIntercontrat = intercontrats.has(candidat.id);
       const lit = enIntercontrat || (STATUTS_TEXTES_LUS as readonly string[]).includes(candidat.statut);
@@ -885,7 +907,9 @@ export async function lireCorrespondances(
         raisons,
         intercontrat: enIntercontrat ? { depuis: intercontrats.get(candidat.id) ?? null } : null,
       };
-    })
+  };
+  const classes = candidats
+    .map(noter)
     .filter((suggestion) => suggestion.score >= SCORE_MINIMAL)
     .sort(
       (a, b) =>
@@ -896,7 +920,31 @@ export async function lireCorrespondances(
         a.candidat.id.localeCompare(b.candidat.id),
     );
 
-  return reussite({ total: classes.length, profils: classes.slice(0, PROFILS_MAX) });
+  const profils = classes.slice(0, PROFILS_MAX);
+
+  // Lot I : le hors-règles, sur le MÊME ensemble éligible — un candidat
+  // positionné, opposé, anonymisé ou parti en mission depuis n'y revient pas.
+  let horsRegles: Suggestion[] = [];
+  if (demandeHorsRegles) {
+    const dejaLa = new Set(profils.map((p) => p.candidat.id));
+    const ids = (options.horsRegles?.ids ?? []).filter((id) => !dejaLa.has(id));
+    const demandes = ids.length
+      ? await db.candidat.findMany({ where: { ...eligible, id: { in: ids } }, select: selection, orderBy: { id: "asc" } })
+      : [];
+    const manquent = Math.max(0, (options.horsRegles?.complement ?? 0) - profils.length - demandes.length);
+    const recents = manquent
+      ? await db.candidat.findMany({
+          where: { ...eligible, id: { notIn: [...dejaLa, ...ids] } },
+          select: selection,
+          orderBy: [{ modifieLe: "desc" }, { id: "asc" }],
+          take: manquent,
+        })
+      : [];
+    const parId = new Map(demandes.map((c) => [c.id, c]));
+    horsRegles = [...ids.flatMap((id) => (parId.has(id) ? [noter(parId.get(id)!)] : [])), ...recents.map(noter)];
+  }
+
+  return reussite({ total: classes.length, profils, horsRegles });
 }
 
 /**

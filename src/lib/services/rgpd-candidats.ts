@@ -404,6 +404,12 @@ export async function anonymiserCandidat(
       // Le texte lu d'un CV part avec son fichier (lot « Recherche de profils »).
       data: { nomFichier: "document-anonymise", fichierEffaceLe: maintenant, texteCv: null },
     });
+    // Lot I : ce que Claude a écrit sur cette personne part aussi — le
+    // dossier rédigé (sous trigramme, mais c'est son parcours) et ses raisons
+    // dans une recherche de profils. Les lignes restent : rang et date
+    // servent encore au besoin, sans rien dire d'elle.
+    await transaction.dossierCompetencesIa.updateMany({ where: { candidatId: id }, data: { contenu: "{}" } });
+    await transaction.rechercheProfilsIaLigne.updateMany({ where: { candidatId: id }, data: { raison: null, manque: null } });
     await transaction.accordDemarrage.updateMany({
       where: { id: { in: idsAccords }, motif: { not: null } },
       data: { motif: "Motif anonymisé" },

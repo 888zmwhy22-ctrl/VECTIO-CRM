@@ -15,6 +15,7 @@
  * =============================================================================
  */
 
+import { palierAtteintAuDPlus } from "@/lib/services/animations";
 import { lireOuvertureDeLaMission } from "@/lib/services/ouvertures";
 import { versAnnonce } from "@/lib/annonce-ouverture";
 import { revalidatePath } from "next/cache";
@@ -129,7 +130,13 @@ export async function demarrerAvecPieces(missionId: string, donnees: FormData): 
   revalidatePath(`/candidats/${resultat.donnees.candidatId}`);
   // L'auteur voit son annonce sans dépendre du flux en direct.
   const ouverture = await lireOuvertureDeLaMission(missionId, await contexteCourant());
-  return { succes: true, id: resultat.donnees.id, ...(ouverture ? { annonce: versAnnonce(ouverture) } : {}) };
+  const palier = await palierAtteintAuDPlus(missionId);
+  return {
+    succes: true,
+    id: resultat.donnees.id,
+    ...(ouverture ? { annonce: versAnnonce(ouverture) } : {}),
+    ...(palier ? { palier } : {}),
+  };
 }
 
 export async function demanderAccord(missionId: string): Promise<ResultatAction> {

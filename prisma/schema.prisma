@@ -474,6 +474,12 @@ model Utilisateur {
   campagnesFlunter       CampagneFlunter[]
   appelsFlunterInconnus  AppelFlunterInconnu[]
 
+  /// Lot I : qui a mis un positionnement à son étape, qui a lancé une recherche
+  /// de profils ou une rédaction de dossier par Claude.
+  positionnementsEtape  Positionnement[]       @relation("EtapePositionnement")
+  recherchesProfilsIa   RechercheProfilsIa[]   @relation("RechercheProfilsIa")
+  dossiersCompetencesIa DossierCompetencesIa[] @relation("DossierCompetencesIa")
+
   @@index([actif])
   /// Le calcul du périmètre descend la pyramide niveau par niveau : une
   /// requête `responsableId IN (…)` par niveau, qui doit être indexée.
@@ -1004,6 +1010,10 @@ model Besoin {
   /// Lot « Documents de mission » : la PTC générée depuis ce besoin.
   documents       Document[]       @relation("DocumentBesoin")
 
+  /// Lot I : ce que Claude a rendu pour ce besoin, gardé.
+  recherchesProfilsIa   RechercheProfilsIa[]
+  dossiersCompetencesIa DossierCompetencesIa[]
+
   @@index([statut])
   @@index([compteId])
   @@index([proprietaireId])
@@ -1250,6 +1260,10 @@ model Candidat {
   /// Lot « Intelligence de compte » : son parcours passé, structuré.
   experiences        ExperienceCandidat[]
 
+  /// Lot I : sa place et ce qu'en a dit Claude, et ses dossiers rédigés par Claude.
+  lignesRechercheIa     RechercheProfilsIaLigne[]
+  dossiersCompetencesIa DossierCompetencesIa[]
+
   @@unique([email])
   @@unique([cleTelephone])
   @@unique([cleLinkedin])
@@ -1358,6 +1372,12 @@ model Positionnement {
 
   /// La mission née de ce R+ (au plus une, voir `Mission.positionnementId`).
   mission Mission?
+
+  /// Lot I : quand il est arrivé à son étape actuelle, et qui l'y a mis
+  /// (inconnu pour une étape franchie avant le 08/12/2026, sauf le CV envoyé).
+  etapeLe    DateTime?
+  etapeParId String?
+  etapePar   Utilisateur? @relation("EtapePositionnement", fields: [etapeParId], references: [id], onDelete: SetNull)
 
   @@unique([besoinId, candidatId])
   @@index([etape])
@@ -1473,6 +1493,9 @@ model Document {
   /// Q3b : un bilan signé ou le compte rendu d'un entretien de parcours.
   bilansSignes       BilanAnnuel[]       @relation("BilanDocumentSigne")
   entretiensParcours EntretienParcours[] @relation("EntretienParcoursDocument")
+
+  /// Lot I : les dossiers que Claude a rédigés depuis ce CV.
+  dossiersCompetencesIa DossierCompetencesIa[]
 
   @@index([compteId, type])
   @@index([utilisateurId, type])
@@ -5260,6 +5283,68 @@ model Animation {
   retireLe DateTime?
   creeLe   DateTime  @default(now())
 
+  /// Lot I : le titre donné par qui l'a déposée (« Billet de 100 »).
+  titre String?
+
   @@index([evenement])
   @@map("animations")
+}
+
+/// Lot I (décision de Louis du 08/12/2026) : la recherche de profils par
+/// Claude se fait UNE fois par besoin, tant que ses compétences, sa
+/// description et sa séniorité n'ont pas changé (`empreinte`). Modèle
+/// TECHNIQUE, comme `appels_ia` : ni archivé, ni journalisé — on garde ce
+/// qu'un service extérieur a répondu, ce n'est la saisie de personne.
+model RechercheProfilsIa {
+  id               String       @id @default(cuid())
+  besoinId         String
+  besoin           Besoin       @relation(fields: [besoinId], references: [id], onDelete: Restrict)
+  empreinte        String
+  faiteParId       String?
+  faitePar         Utilisateur? @relation("RechercheProfilsIa", fields: [faiteParId], references: [id], onDelete: SetNull)
+  coutMicrodollars Int?
+  faiteLe          DateTime     @default(now())
+
+  lignes RechercheProfilsIaLigne[]
+
+  @@unique([besoinId, empreinte])
+  @@map("recherches_profils_ia")
+}
+
+/// Une place dans l'ordre de Claude. Raison et manque se vident à
+/// l'anonymisation du candidat (`rgpd-candidats.ts`).
+model RechercheProfilsIaLigne {
+  id          String             @id @default(cuid())
+  rechercheId String
+  recherche   RechercheProfilsIa @relation(fields: [rechercheId], references: [id], onDelete: Restrict)
+  candidatId  String
+  candidat    Candidat           @relation(fields: [candidatId], references: [id], onDelete: Restrict)
+  rang        Int
+  raison      String?
+  manque      String?
+
+  @@unique([rechercheId, candidatId])
+  @@index([candidatId])
+  @@map("recherches_profils_ia_lignes")
+}
+
+/// Lot I : le dossier de compétences que Claude a rédigé, gardé — un par CV et
+/// par besoin (index uniques PARTIELS de la migration). `contenu` est le texte
+/// JSON du brouillon, sous trigramme (aucun type `Json` natif, règle 2),
+/// relu par un schéma Zod. Vidé à l'anonymisation du candidat.
+model DossierCompetencesIa {
+  id           String       @id @default(cuid())
+  candidatId   String
+  candidat     Candidat     @relation(fields: [candidatId], references: [id], onDelete: Restrict)
+  besoinId     String?
+  besoin       Besoin?      @relation(fields: [besoinId], references: [id], onDelete: Restrict)
+  cvDocumentId String
+  cvDocument   Document     @relation(fields: [cvDocumentId], references: [id], onDelete: Restrict)
+  contenu      String
+  creeParId    String?
+  creePar      Utilisateur? @relation("DossierCompetencesIa", fields: [creeParId], references: [id], onDelete: SetNull)
+  creeLe       DateTime     @default(now())
+
+  @@index([candidatId])
+  @@map("dossiers_competences_ia")
 }

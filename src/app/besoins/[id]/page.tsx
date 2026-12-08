@@ -1,5 +1,10 @@
 /**
- * Fiche d'un besoin client : conditions, suivi des échanges et tâches.
+ * Fiche d'un besoin client (refaite au lot I, « Business first ») : un BM la
+ * comprend en trois secondes. En haut, un bandeau lisible sans défiler — le
+ * statut en clair avec sa phrase, le client et les conditions. Dessous, le
+ * suivi des candidats, une ligne chacun. Puis les profils proposés. Plus bas,
+ * la description, la PTF, les tâches et les échanges. Rien n'a été retiré :
+ * clôture, interlocuteurs, pilotage, notes et journal sont dans la colonne.
  */
 
 import Link from "next/link";
@@ -27,7 +32,10 @@ import { infosEntite, lireEntite } from "@/lib/entite";
 import { JournalModifications } from "@/components/journal/journal-modifications";
 import { lireJournalReserve } from "@/lib/services/journal";
 import { lireBesoin, lireFicheBesoin } from "@/lib/services/besoins";
-import { lireCorrespondances, suggererCandidats } from "@/lib/services/positionnements";
+import { suggererCandidats } from "@/lib/services/positionnements";
+import { lireProfilsDuBesoin } from "@/lib/services/ia";
+import { aLaPermission } from "@/lib/services/droits";
+import { tarifDuBesoin } from "@/lib/business";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 import { fonctionActive } from "@/lib/interrupteurs";
 import { candidatsPourPtc, lirePtfDuBesoin } from "@/lib/services/documents-mission";
@@ -85,14 +93,26 @@ export default async function FicheBesoin({
     lireFicheBesoin(id, { archives: afficherArchives }, contexte),
     listerOptionsUtilisateurs(),
     lireJournalReserve("BESOIN", id, contexte),
-    // Lot 19 : allumé, le décompte complet et les vingt premiers profils.
+    // Lot 19 : allumé, le décompte complet et les premiers profils ; lot I,
+    // avec la recherche de Claude GARDÉE sur le besoin, déjà rangée.
     fonctionActive("CORRESPONDANCE_BESOIN")
-      ? lireCorrespondances(id, contexte)
-      : suggererCandidats(id, contexte).then((r) => (r.succes ? { ...r, donnees: { total: null, profils: r.donnees } } : r)),
+      ? lireProfilsDuBesoin(id, contexte)
+      : suggererCandidats(id, contexte).then((r) =>
+          r.succes ? { ...r, donnees: { total: null, profils: r.donnees, recherche: null } } : r,
+        ),
     // Lot 20 : Claude reclasse-t-il les profils ? Activé par le COSMIC FOUNDER.
     etatActivationClaude(),
   ]);
-  const claudeProfils = activation.profils;
+  // Lot I : « Chercher avec Claude » se montre dès que la case « Détection
+  // des profils » est cochée ET la clé posée. Sinon, une phrase dit pourquoi,
+  // et à qui peut l'allumer, où.
+  const pourquoiPasClaude = activation.profils
+    ? null
+    : !activation.bascules.profils && !activation.clePosee
+      ? "la case « Détection des profils » est décochée et la clé de Claude n'est pas posée sur cette installation."
+      : !activation.bascules.profils
+        ? "la case « Détection des profils » est décochée."
+        : "la clé de Claude n'est pas posée sur cette installation.";
 
   // Inexistant ou hors périmètre : la même réponse dans les deux cas.
   // Confirmer l'existence d'un besoin qu'on n'a pas le droit de voir serait
@@ -113,6 +133,21 @@ export default async function FicheBesoin({
   const seniorite = lireReferentiel(SENIORITES, besoin.seniorite);
   const teletravail = lireReferentiel(TELETRAVAIL, besoin.teletravail);
   const entiteDuBesoin = infosEntite(lireEntite(besoin.entite));
+  const competences = (besoin.competences ?? "")
+    .split(/[,;\n]/)
+    .map((c) => c.trim())
+    .filter(Boolean);
+  const tarif = tarifDuBesoin({ tjmMin: besoin.tjmMin, tjmMax: besoin.tjmMax });
+  const actif = STATUTS_BESOIN_ACTIFS.includes(besoin.statut);
+  const claude =
+    suggestions.succes && suggestions.donnees.total !== null
+      ? {
+          disponible: activation.profils,
+          pourquoi: pourquoiPasClaude,
+          ouAllumer: !activation.profils && aLaPermission(contexte, "ACTIVER_CLAUDE") ? "/administration/ia" : null,
+          recherche: suggestions.donnees.recherche,
+        }
+      : null;
 
   const tachesOuvertes = besoin.taches.filter(
     (t) => t.statut === "A_FAIRE" && t.archiveLe === null,
@@ -125,9 +160,6 @@ export default async function FicheBesoin({
         titre={besoin.titre}
         sousTitre={
           <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <Badge ton={statut.ton} petit title={statut.aide}>
-              {statut.libelle}
-            </Badge>
             <Badge ton={entiteDuBesoin.ton} petit title="Entité porteuse">
               {entiteDuBesoin.libelle}
             </Badge>
@@ -136,12 +168,6 @@ export default async function FicheBesoin({
                 Priorité {priorite.libelle.toLowerCase()}
               </Badge>
             ) : null}
-            <Link
-              href={`/comptes/${besoin.compte.id}`}
-              className="text-marque-texte transition-colors hover:text-marque-texte-fort"
-            >
-              {besoin.compte.nom}
-            </Link>
           </span>
         }
         actions={
@@ -152,7 +178,7 @@ export default async function FicheBesoin({
               {/* BOUTONS QUI SAUTENT AUX YEUX (08/12/2026) : sur un besoin
                   qu'on staffe encore, le geste attendu est d'y positionner
                   quelqu'un — la carte des profils qui correspondent. */}
-              {STATUTS_BESOIN_ACTIFS.includes(besoin.statut) && suggestions.succes && suggestions.donnees.total !== null ? (
+              {actif && suggestions.succes && suggestions.donnees.total !== null ? (
                 <ActionPrincipale href="#profils">Positionner un candidat</ActionPrincipale>
               ) : null}
             </>
@@ -170,237 +196,276 @@ export default async function FicheBesoin({
         </div>
       ) : null}
 
-      <div className="grid gap-6 p-8 lg:grid-cols-3">
-        {/* ------------------------------------------------------------------ */}
-        <div className="space-y-6 lg:col-span-2">
-          {besoin.description ? (
-            <Carte>
-              <EnTeteCarte titre="Description" />
-              <div className="p-5">
-                <p className="text-sm leading-relaxed whitespace-pre-wrap text-texte-doux">
-                  {besoin.description}
-                </p>
-              </div>
-            </Carte>
-          ) : null}
-
-          <CandidatsPositionnes
-            besoinId={besoin.id}
-            positionnements={besoin.positionnements}
-            suggestions={suggestions.succes ? suggestions.donnees.profils : []}
-            totalCorrespondances={suggestions.succes ? suggestions.donnees.total : null}
-            claude={claudeProfils ? { configure: true } : null}
-            // On ne staffe ni un besoin archivé, ni un besoin terminé.
-            lectureSeule={besoin.archiveLe !== null || !STATUTS_BESOIN_ACTIFS.includes(besoin.statut)}
-          />
-
-          <JournalActivite
-            activites={besoin.activites}
-            rattachements={{ besoinId: besoin.id, compteId: besoin.compte.id }}
-            utilisateurs={utilisateurs}
-            nombreArchives={besoin._count.activites}
-            lectureSeule={besoin.archiveLe !== null}
-          />
-
-          {besoin.notes ? (
-            <Carte>
-              <EnTeteCarte titre="Notes" />
-              <div className="p-5">
-                <p className="text-sm leading-relaxed whitespace-pre-wrap text-texte-doux">
-                  {besoin.notes}
-                </p>
-              </div>
-            </Carte>
-          ) : null}
-
-          {/* --- Journal des modifications --- */}
-          {journal ? <JournalModifications evenements={journal.evenements} total={journal.total} /> : null}
-        </div>
-
-        {/* ------------------------------------------------------------------ */}
-        <div className="space-y-6">
-          {(candidatsPtc?.succes && candidatsPtc.donnees.length > 0) || ptfs.length > 0 ? (
-            <Carte data-ptf-besoin>
-              <EnTeteCarte titre="PTF" sousTitre="Proposition technique et financière : générée depuis le modèle de la société, rangée sous le besoin." />
-              {ptfs.length > 0 ? (
-                <ul className="divide-y divide-bordure border-b border-bordure">
-                  {ptfs.map((ptf) => (
-                    <li key={ptf.id} className="flex flex-wrap items-center gap-2 px-5 py-2.5 text-sm">
-                      <a href={`/documents/${ptf.id}`} className="font-semibold text-marque-texte hover:underline">
-                        {ptf.nomFichier}
-                      </a>
-                      {ptf.statut ? (
-                        <Badge ton={lireReferentiel(STATUTS_DOCUMENT, ptf.statut).ton} petit>
-                          {lireReferentiel(STATUTS_DOCUMENT, ptf.statut).libelle}
-                        </Badge>
-                      ) : null}
-                      <span className="text-xs text-texte-doux">{ptf.genere ? "générée" : "déposée"} le {formaterDate(ptf.creeLe)}</span>
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-              {candidatsPtc?.succes && candidatsPtc.donnees.length > 0 ? (
-                <div className="p-5">
-                  <GenererDocument type="PTC" ficheId={besoin.id} libelle="La PTF" candidats={candidatsPtc.donnees} />
-                </div>
-              ) : null}
-            </Carte>
-          ) : null}
-
-          {/* --- Tâches --- */}
-          <Carte>
-            <EnTeteCarte
-              titre="À faire"
-              sousTitre={
-                tachesOuvertes.length > 0
-                  ? `${tachesOuvertes.length} tâche${tachesOuvertes.length > 1 ? "s" : ""} en cours`
-                  : undefined
-              }
-              action={<LienArchives nombre={besoin._count.taches} />}
-            />
-            <ListeTaches
-              taches={besoin.taches}
-              masquerRattachement
-              messageVide="Aucune tâche sur ce besoin"
-            />
-          </Carte>
-
-          {/* --- Conditions --- */}
-          <Carte>
-            <EnTeteCarte titre="Conditions" />
-            <div className="divide-y divide-bordure px-5 py-1">
-              <LigneInfo libelle="TJM">
-                {besoin.tjmMin || besoin.tjmMax ? (
-                  <span className="font-semibold tabular-nums">
-                    {besoin.tjmMin ? formaterNombre(besoin.tjmMin) : "?"} –{" "}
-                    {besoin.tjmMax ? formaterNombre(besoin.tjmMax) : "?"} € / jour
-                  </span>
-                ) : (
-                  <Vide />
-                )}
-              </LigneInfo>
-              <LigneInfo libelle="Séniorité">
-                {besoin.seniorite ? (
-                  <Badge ton={seniorite.ton} petit>{seniorite.libelle}</Badge>
-                ) : (
-                  <Vide />
-                )}
-              </LigneInfo>
-              <LigneInfo libelle="Compétences">
-                {besoin.competences ?? <Vide />}
-              </LigneInfo>
-              <LigneInfo libelle="Démarrage">
-                {besoin.dateDebut ? formaterDate(besoin.dateDebut) : <Vide />}
-              </LigneInfo>
-              <LigneInfo libelle="Durée">
-                {besoin.dureeMois ? `${besoin.dureeMois} mois` : <Vide />}
-              </LigneInfo>
-              <LigneInfo libelle="Lieu">{besoin.lieu ?? <Vide />}</LigneInfo>
-              <LigneInfo libelle="Télétravail">
-                {besoin.teletravail ? (
-                  <Badge ton={teletravail.ton} petit>{teletravail.libelle}</Badge>
-                ) : (
-                  <Vide />
-                )}
-              </LigneInfo>
-            </div>
-          </Carte>
-
-          {/* --- Pipeline (lot 10a) : le statut se calcule ; seule la
-              clôture se décide, avec son motif. --- */}
-          <Carte>
-            <EnTeteCarte
-              titre="Pipeline"
-              sousTitre="Ouvert → Shooté → RT → R+ → D+ : l'étape suit les CV envoyés, les RT et les missions."
-            />
-            <div className="space-y-3 px-5 py-4">
-              {besoin.motifCloture ? (
-                <p className="text-sm text-danger">
-                  {statut.libelle} : {lireReferentiel(MOTIFS_CLOTURE_BESOIN, besoin.motifCloture).libelle}
-                  {besoin.commentaireCloture ? (
-                    <span className="text-texte-doux"> — {besoin.commentaireCloture}</span>
-                  ) : null}
-                  {besoin.clotureLe ? (
-                    <span className="text-xs text-texte-faible"> · le {formaterDate(besoin.clotureLe)}</span>
-                  ) : null}
-                </p>
-              ) : null}
-              {besoin.archiveLe ? null : <ClotureBesoin besoinId={besoin.id} statut={besoin.statut} />}
-            </div>
-          </Carte>
-
-          {/* --- Interlocuteurs --- */}
-          <Carte>
-            <EnTeteCarte
-              titre="Interlocuteurs"
-              action={
+      <div className="space-y-6 p-8">
+        {/* --- LE BANDEAU (lot I) : tout ce qu'il faut savoir, sans défiler. --- */}
+        <Carte data-bandeau-besoin>
+          <div className="flex flex-wrap items-start justify-between gap-4 border-b border-bordure px-5 py-4">
+            <div className="min-w-0">
+              <p className="flex flex-wrap items-center gap-2" data-statut-besoin={besoin.statut}>
+                <Badge ton={statut.ton}>
+                  {statut.libelle}
+                </Badge>
                 <Link
-                  href={`/contacts/nouveau?compte=${besoin.compte.id}`}
-                  className="flex items-center gap-1 text-xs text-marque-texte transition-colors hover:text-marque-texte-fort"
+                  href={`/comptes/${besoin.compte.id}`}
+                  className="text-sm font-semibold text-marque-texte transition-colors hover:text-marque-texte-fort"
                 >
-                  <Plus className="size-3" />
-                  Ajouter
+                  {besoin.compte.nom}
                 </Link>
-              }
-            />
-            <div className="space-y-2 p-5">
-              <Link
-                href={`/comptes/${besoin.compte.id}`}
-                className="group flex items-center gap-3 rounded-lg border border-bordure bg-surface-haute px-3 py-2.5 transition-colors hover:border-bordure-forte"
-              >
-                <Building2 className="size-4 shrink-0 text-texte-doux" />
-                <div className="min-w-0">
-                  <p className="truncate text-sm text-texte transition-colors group-hover:text-marque-texte">
-                    {besoin.compte.nom}
-                  </p>
-                  <p className="truncate text-xs text-texte-doux">
-                    {besoin.compte.secteur ?? "Secteur non renseigné"}
-                  </p>
-                </div>
-              </Link>
+              </p>
+              <p className="mt-1.5 text-sm text-texte" data-phrase-statut>
+                {statut.aide}
+              </p>
+              {besoin.motifCloture ? (
+                <p className="mt-1 text-sm text-danger">
+                  Motif : {lireReferentiel(MOTIFS_CLOTURE_BESOIN, besoin.motifCloture).libelle}
+                  {besoin.commentaireCloture ? <span className="text-texte-doux"> — {besoin.commentaireCloture}</span> : null}
+                  {besoin.clotureLe ? <span className="text-xs text-texte-faible"> · le {formaterDate(besoin.clotureLe)}</span> : null}
+                </p>
+              ) : null}
+            </div>
+            <div className="text-right">
+              <p className="text-xs text-texte-doux">TJM</p>
+              <p className="text-xl font-bold tabular-nums text-texte" data-tjm-besoin>
+                {besoin.tjmMin || besoin.tjmMax
+                  ? `${besoin.tjmMin ? formaterNombre(besoin.tjmMin) : "?"} – ${besoin.tjmMax ? formaterNombre(besoin.tjmMax) : "?"} €`
+                  : "—"}
+              </p>
+              <p className="text-xs text-texte-doux">par jour</p>
+            </div>
+          </div>
+          <dl className="grid gap-x-6 gap-y-3 px-5 py-4 text-sm sm:grid-cols-3 lg:grid-cols-6">
+            <div>
+              <dt className="text-xs text-texte-doux">Démarrage</dt>
+              <dd className="font-semibold text-texte">{besoin.dateDebut ? formaterDate(besoin.dateDebut) : <Vide />}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-texte-doux">Durée</dt>
+              <dd className="font-semibold text-texte">{besoin.dureeMois ? `${besoin.dureeMois} mois` : <Vide />}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-texte-doux">Lieu</dt>
+              <dd className="font-semibold text-texte">{besoin.lieu ?? <Vide />}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-texte-doux">Télétravail</dt>
+              <dd className="font-semibold text-texte">{besoin.teletravail ? teletravail.libelle : <Vide />}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-texte-doux">Séniorité</dt>
+              <dd className="font-semibold text-texte">{besoin.seniorite ? seniorite.libelle : <Vide />}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-texte-doux">Pilote</dt>
+              <dd className="font-semibold text-texte">
+                {besoin.proprietaire ? nomComplet(besoin.proprietaire.prenom, besoin.proprietaire.nom) : <Vide />}
+              </dd>
+            </div>
+            <div className="sm:col-span-3 lg:col-span-6">
+              <dt className="text-xs text-texte-doux">Compétences</dt>
+              <dd className="mt-1 flex flex-wrap gap-1.5">
+                {competences.length > 0 ? (
+                  competences.map((c) => (
+                    <Badge key={c} ton="neutre" petit>
+                      {c}
+                    </Badge>
+                  ))
+                ) : (
+                  <Vide />
+                )}
+              </dd>
+            </div>
+          </dl>
+        </Carte>
 
-              {besoin.contact ? (
+        {/* --- Juste dessous : le suivi des candidats, puis les profils. --- */}
+        <CandidatsPositionnes
+          besoinId={besoin.id}
+          positionnements={besoin.positionnements}
+          suggestions={suggestions.succes ? suggestions.donnees.profils : []}
+          totalCorrespondances={suggestions.succes ? suggestions.donnees.total : null}
+          claude={claude}
+          tarifDuBesoin={tarif}
+          // On ne staffe ni un besoin archivé, ni un besoin terminé.
+          lectureSeule={besoin.archiveLe !== null || !actif}
+        />
+
+        <div className="grid gap-6 lg:grid-cols-3">
+          {/* ---------------------------------------------------------------- */}
+          <div className="space-y-6 lg:col-span-2">
+            {besoin.description ? (
+              <Carte>
+                <EnTeteCarte titre="Description" />
+                <div className="p-5">
+                  <p className="text-sm leading-relaxed whitespace-pre-wrap text-texte-doux">{besoin.description}</p>
+                </div>
+              </Carte>
+            ) : null}
+
+            <JournalActivite
+              activites={besoin.activites}
+              rattachements={{ besoinId: besoin.id, compteId: besoin.compte.id }}
+              utilisateurs={utilisateurs}
+              nombreArchives={besoin._count.activites}
+              lectureSeule={besoin.archiveLe !== null}
+            />
+
+            {besoin.notes ? (
+              <Carte>
+                <EnTeteCarte titre="Notes" />
+                <div className="p-5">
+                  <p className="text-sm leading-relaxed whitespace-pre-wrap text-texte-doux">{besoin.notes}</p>
+                </div>
+              </Carte>
+            ) : null}
+
+            {/* --- Journal des modifications --- */}
+            {journal ? <JournalModifications evenements={journal.evenements} total={journal.total} /> : null}
+          </div>
+
+          {/* ---------------------------------------------------------------- */}
+          <div className="space-y-6">
+            {(candidatsPtc?.succes && candidatsPtc.donnees.length > 0) || ptfs.length > 0 ? (
+              <Carte data-ptf-besoin>
+                <EnTeteCarte titre="PTF" sousTitre="Proposition technique et financière : générée depuis le modèle de la société, rangée sous le besoin." />
+                {ptfs.length > 0 ? (
+                  <ul className="divide-y divide-bordure border-b border-bordure">
+                    {ptfs.map((ptf) => (
+                      <li key={ptf.id} className="flex flex-wrap items-center gap-2 px-5 py-2.5 text-sm">
+                        <a href={`/documents/${ptf.id}`} className="font-semibold text-marque-texte hover:underline">
+                          {ptf.nomFichier}
+                        </a>
+                        {ptf.statut ? (
+                          <Badge ton={lireReferentiel(STATUTS_DOCUMENT, ptf.statut).ton} petit>
+                            {lireReferentiel(STATUTS_DOCUMENT, ptf.statut).libelle}
+                          </Badge>
+                        ) : null}
+                        <span className="text-xs text-texte-doux">{ptf.genere ? "générée" : "déposée"} le {formaterDate(ptf.creeLe)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+                {candidatsPtc?.succes && candidatsPtc.donnees.length > 0 ? (
+                  <div className="p-5">
+                    <GenererDocument type="PTC" ficheId={besoin.id} libelle="La PTF" candidats={candidatsPtc.donnees} />
+                  </div>
+                ) : null}
+              </Carte>
+            ) : null}
+
+            {/* --- Tâches --- */}
+            <Carte>
+              <EnTeteCarte
+                titre="À faire"
+                sousTitre={
+                  tachesOuvertes.length > 0
+                    ? `${tachesOuvertes.length} tâche${tachesOuvertes.length > 1 ? "s" : ""} en cours`
+                    : undefined
+                }
+                action={<LienArchives nombre={besoin._count.taches} />}
+              />
+              <ListeTaches
+                taches={besoin.taches}
+                masquerRattachement
+                messageVide="Aucune tâche sur ce besoin"
+              />
+            </Carte>
+
+            {/* --- Pipeline (lot 10a) : le statut se calcule ; seule la
+                clôture se décide, avec son motif. --- */}
+            <Carte>
+              <EnTeteCarte
+                titre="Pipeline"
+                sousTitre="Ouvert → CV envoyé au client → RT → R+ → D+ : l'étape suit les CV envoyés, les RT et les missions. Seuls « Perdu » et « Abandonné » se décident."
+              />
+              <div className="space-y-3 px-5 py-4">
+                {besoin.motifCloture ? (
+                  <p className="text-sm text-danger">
+                    {statut.libelle} : {lireReferentiel(MOTIFS_CLOTURE_BESOIN, besoin.motifCloture).libelle}
+                    {besoin.commentaireCloture ? (
+                      <span className="text-texte-doux"> — {besoin.commentaireCloture}</span>
+                    ) : null}
+                    {besoin.clotureLe ? (
+                      <span className="text-xs text-texte-faible"> · le {formaterDate(besoin.clotureLe)}</span>
+                    ) : null}
+                  </p>
+                ) : null}
+                {besoin.archiveLe ? null : <ClotureBesoin besoinId={besoin.id} statut={besoin.statut} />}
+              </div>
+            </Carte>
+
+            {/* --- Interlocuteurs --- */}
+            <Carte>
+              <EnTeteCarte
+                titre="Interlocuteurs"
+                action={
+                  <Link
+                    href={`/contacts/nouveau?compte=${besoin.compte.id}`}
+                    className="flex items-center gap-1 text-xs text-marque-texte transition-colors hover:text-marque-texte-fort"
+                  >
+                    <Plus className="size-3" />
+                    Ajouter
+                  </Link>
+                }
+              />
+              <div className="space-y-2 p-5">
                 <Link
-                  href={`/contacts/${besoin.contact.id}`}
+                  href={`/comptes/${besoin.compte.id}`}
                   className="group flex items-center gap-3 rounded-lg border border-bordure bg-surface-haute px-3 py-2.5 transition-colors hover:border-bordure-forte"
                 >
-                  <Avatar
-                    texte={initiales(besoin.contact.prenom, besoin.contact.nom)}
-                    taille="sm"
-                  />
+                  <Building2 className="size-4 shrink-0 text-texte-doux" />
                   <div className="min-w-0">
                     <p className="truncate text-sm text-texte transition-colors group-hover:text-marque-texte">
-                      {nomComplet(besoin.contact.prenom, besoin.contact.nom)}
+                      {besoin.compte.nom}
                     </p>
                     <p className="truncate text-xs text-texte-doux">
-                      Demandeur · {besoin.contact.intitulePoste ?? "Poste non renseigné"}
+                      {besoin.compte.secteur ?? "Secteur non renseigné"}
                     </p>
                   </div>
                 </Link>
-              ) : (
-                <p className="flex items-center gap-2 px-1 text-xs text-texte-faible">
-                  <UserRound className="size-3.5" />
-                  Aucun demandeur identifié.
-                </p>
-              )}
-            </div>
-          </Carte>
 
-          {/* --- Pilotage --- */}
-          <Carte>
-            <EnTeteCarte titre="Pilotage" />
-            <div className="divide-y divide-bordure px-5 py-1">
-              <LigneInfo libelle="Pilote">
-                {besoin.proprietaire
-                  ? nomComplet(besoin.proprietaire.prenom, besoin.proprietaire.nom)
-                  : <Vide />}
-              </LigneInfo>
-              <LigneInfo libelle="Créé le">{formaterDateHeure(besoin.creeLe)}</LigneInfo>
-              <LigneInfo libelle="Modifié le">
-                {formaterDateHeure(besoin.modifieLe)}
-              </LigneInfo>
-            </div>
-          </Carte>
+                {besoin.contact ? (
+                  <Link
+                    href={`/contacts/${besoin.contact.id}`}
+                    className="group flex items-center gap-3 rounded-lg border border-bordure bg-surface-haute px-3 py-2.5 transition-colors hover:border-bordure-forte"
+                  >
+                    <Avatar
+                      texte={initiales(besoin.contact.prenom, besoin.contact.nom)}
+                      taille="sm"
+                    />
+                    <div className="min-w-0">
+                      <p className="truncate text-sm text-texte transition-colors group-hover:text-marque-texte">
+                        {nomComplet(besoin.contact.prenom, besoin.contact.nom)}
+                      </p>
+                      <p className="truncate text-xs text-texte-doux">
+                        Demandeur · {besoin.contact.intitulePoste ?? "Poste non renseigné"}
+                      </p>
+                    </div>
+                  </Link>
+                ) : (
+                  <p className="flex items-center gap-2 px-1 text-xs text-texte-faible">
+                    <UserRound className="size-3.5" />
+                    Aucun demandeur identifié.
+                  </p>
+                )}
+              </div>
+            </Carte>
+
+            {/* --- Pilotage --- */}
+            <Carte>
+              <EnTeteCarte titre="Pilotage" />
+              <div className="divide-y divide-bordure px-5 py-1">
+                <LigneInfo libelle="Pilote">
+                  {besoin.proprietaire
+                    ? nomComplet(besoin.proprietaire.prenom, besoin.proprietaire.nom)
+                    : <Vide />}
+                </LigneInfo>
+                <LigneInfo libelle="Créé le">{formaterDateHeure(besoin.creeLe)}</LigneInfo>
+                <LigneInfo libelle="Modifié le">
+                  {formaterDateHeure(besoin.modifieLe)}
+                </LigneInfo>
+              </div>
+            </Carte>
+          </div>
         </div>
       </div>
     </>

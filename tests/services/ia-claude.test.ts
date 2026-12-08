@@ -20,7 +20,7 @@ import type { ServiceIa } from "@/lib/ia/extraction";
 import { besoinSansClient, pseudonymiserCv } from "@/lib/dossier-competences";
 import { HABILITATIONS_INITIALES } from "@/lib/habilitations-initiales";
 import { basculerClaude, dossierCompetencesOuvert, etatActivationClaude } from "@/lib/services/activation-claude";
-import { lireConsommationIa, reclasserProfilsParIa, redigerDossierParIa } from "@/lib/services/ia";
+import { lireConsommationIa, lireProfilsDuBesoin, reclasserProfilsParIa, redigerDossierParIa } from "@/lib/services/ia";
 import { deposerDocument } from "@/lib/services/documents";
 import { CV_CAMILLE_FERRAND } from "../cv/cv-dossier";
 import { docxAvecTexte } from "../cv/fabriquer-cv";
@@ -106,6 +106,12 @@ function fauxClaude(dossier?: Partial<DossierIa>) {
     },
   };
   return { service, recus };
+}
+
+async function lireCorrespondancesTotal(besoinId: string, qui: { id: string }) {
+  const { lireCorrespondances } = await import("@/lib/services/positionnements");
+  const lu = await lireCorrespondances(besoinId, contexteDUn(qui as never), MAINTENANT);
+  return lu.succes ? { ...lu, donnees: lu.donnees.total } : lu;
 }
 
 async function candidatAvecCv() {
@@ -262,8 +268,10 @@ describe("Claude rédige le dossier de compétences", () => {
     expect(redige.pitch).toContain("C_FE");
     expect(redige.aVerifier).toContain("Anglais : niveau « professionnel » estimé par Claude, le CV ne le précise pas.");
 
-    // Rien n'est écrit, sauf la ligne du journal des appels.
+    // Aucun document n'est écrit : la rédaction est GARDÉE à part (lot I),
+    // avec la ligne du journal des appels.
     expect(await db.document.count()).toBe(documentsAvant);
+    expect(await db.dossierCompetencesIa.count({ where: { candidatId: candidat.id } })).toBe(1);
     const appel = await db.appelIa.findFirstOrThrow();
     expect(appel).toMatchObject({ sujet: "Rédaction d'un dossier de compétences", objetId: candidat.id, succes: true, coutMicrodollars: 60_000 });
   });
@@ -275,6 +283,57 @@ describe("Claude rédige le dossier de compétences", () => {
     await reglages({ claudeDossierActif: true });
     const redige = attendreReussite(await redigerDossierParIa({ candidatId: candidat.id }, contexteDUn(bm), service, MAINTENANT));
     expect(redige.aVerifier.some((point) => point.includes("texte de présentation"))).toBe(true);
+  });
+
+  it("lot I : Claude n'est appelé qu'une fois par candidat, puis une fois par couple candidat + besoin", async () => {
+    const { bm, candidat } = await candidatAvecCv();
+    const { service, recus } = fauxClaude();
+    poserLaCle();
+    await reglages({ claudeDossierActif: true });
+
+    const premier = attendreReussite(await redigerDossierParIa({ candidatId: candidat.id }, contexteDUn(bm), service, MAINTENANT));
+    const second = attendreReussite(await redigerDossierParIa({ candidatId: candidat.id }, contexteDUn(bm), service, MAINTENANT));
+    // Le second clic relit ce qui est gardé : aucun appel, le même brouillon.
+    expect(recus.dossier).toHaveLength(1);
+    expect(await db.appelIa.count()).toBe(1);
+    expect(second.dossier).toEqual(premier.dossier);
+    expect(second.pitch).toBe(premier.pitch);
+
+    // Avec un besoin : un nouvel appel, une seule fois lui aussi.
+    const compte = await creerCompte("Orion Industrie");
+    const besoin = await db.besoin.create({ data: { titre: "DevOps", compteId: compte.id, entite: "mistral", proprietaireId: bm.id } });
+    attendreReussite(await redigerDossierParIa({ candidatId: candidat.id, besoinId: besoin.id }, contexteDUn(bm), service, MAINTENANT));
+    attendreReussite(await redigerDossierParIa({ candidatId: candidat.id, besoinId: besoin.id }, contexteDUn(bm), service, MAINTENANT));
+    expect(recus.dossier).toHaveLength(2);
+    expect(await db.dossierCompetencesIa.count({ where: { candidatId: candidat.id } })).toBe(2);
+  });
+
+  it("lot I : un nouveau CV déposé fait relire Claude", async () => {
+    const { bm, candidat } = await candidatAvecCv();
+    const { service, recus } = fauxClaude();
+    poserLaCle();
+    await reglages({ claudeDossierActif: true });
+    attendreReussite(await redigerDossierParIa({ candidatId: candidat.id }, contexteDUn(bm), service, MAINTENANT));
+
+    const cv = await docxAvecTexte([...CV_CAMILLE_FERRAND, "Nouvelle mission en 2026"]);
+    attendreReussite(await deposerDocument({ candidatId: candidat.id, type: "CV" }, { nom: "cv2.docx", tailleOctets: cv.byteLength, contenu: cv }, contexteDUn(bm)));
+    attendreReussite(await redigerDossierParIa({ candidatId: candidat.id }, contexteDUn(bm), service, MAINTENANT));
+    expect(recus.dossier).toHaveLength(2);
+  });
+
+  it("lot I : l'anonymisation du candidat vide ce que Claude a rédigé", async () => {
+    const { bm, candidat } = await candidatAvecCv();
+    const { service } = fauxClaude();
+    poserLaCle();
+    await reglages({ claudeDossierActif: true });
+    attendreReussite(await redigerDossierParIa({ candidatId: candidat.id }, contexteDUn(bm), service, MAINTENANT));
+    const avant = await db.dossierCompetencesIa.findFirstOrThrow({ where: { candidatId: candidat.id } });
+    expect(avant.contenu).toContain("FROMAGERIES");
+    const { anonymiserCandidat } = await import("@/lib/services/rgpd-candidats");
+    const fondateur = await creerUtilisateur("COSMIC_FOUNDER");
+    attendreReussite(await anonymiserCandidat(candidat.id, contexteDUn(fondateur), MAINTENANT));
+    const apres = await db.dossierCompetencesIa.findFirstOrThrow({ where: { candidatId: candidat.id } });
+    expect(apres.contenu).toBe("{}");
   });
 
   it("plafond atteint : aucun appel ne part, le refus est consigné", async () => {
@@ -375,8 +434,10 @@ describe("Claude reclasse les profils d'un besoin", () => {
     expect(premier.cv ?? null).toBeNull();
     expect(Object.keys(premier)).not.toContain("commentaires");
     expect(second.cv).toContain(competence);
-    // Le faux Claude inverse l'ordre : l'intercontrat reste pourtant en tête.
-    expect(reclasse.profils[0].candidatId).toBe(consultant.id);
+    // Le faux Claude inverse l'ordre : à l'écran, l'intercontrat reste en tête.
+    expect(reclasse.profils).toHaveLength(2);
+    const affiches = attendreReussite(await lireProfilsDuBesoin(besoin.id, contexteDUn(fondateur), MAINTENANT));
+    expect(affiches.profils[0].candidat.id).toBe(consultant.id);
     expect(reclasse.cout).toBe("0,02 $");
   });
 
@@ -400,10 +461,71 @@ describe("Claude reclasse les profils d'un besoin", () => {
     const reclasse = attendreReussite(await reclasserProfilsParIa(besoin.id, contexteDUn(fondateur), service, MAINTENANT));
 
     expect(recus.reclassement[0].profils).toHaveLength(20);
-    expect(reclasse.profils).toHaveLength(25);
-    expect(reclasse.profils.map((p) => p.candidatId)).toContain(enVeille.id);
-    expect(reclasse.profils.slice(0, 20).every((p) => p.raison && p.manque?.startsWith("Manque"))).toBe(true);
-    expect(reclasse.profils.slice(20).every((p) => p.raison === null && p.manque === null)).toBe(true);
+    expect(reclasse.profils).toHaveLength(20);
+    // À l'écran : les vingt de Claude avec leur raison, les suivants à la suite, par les règles.
+    const affiches = attendreReussite(await lireProfilsDuBesoin(besoin.id, contexteDUn(fondateur), MAINTENANT));
+    expect(affiches.profils).toHaveLength(25);
+    expect(affiches.profils.map((p) => p.candidat.id)).toContain(enVeille.id);
+    expect(affiches.profils.slice(0, 20).every((p) => p.avis?.raison && p.avis.manque?.startsWith("Manque"))).toBe(true);
+    expect(affiches.profils.slice(20).every((p) => p.avis === null)).toBe(true);
+  });
+
+  it("lot I : une seule recherche par besoin, gardée et montrée à tous avec sa date", async () => {
+    const { besoin, ids } = await besoinAvecProfils();
+    const fondateur = await creerUtilisateur("COSMIC_FOUNDER");
+    const bm = await creerUtilisateur("FOUNDER");
+    const { service, recus } = fauxClaude();
+    poserLaCle();
+    await reglages({ claudeProfilsActif: true });
+
+    attendreReussite(await reclasserProfilsParIa(besoin.id, contexteDUn(fondateur), service, MAINTENANT));
+    // Un second clic, de qui que ce soit : refusé, sans appel.
+    const refus = attendreEchec(await reclasserProfilsParIa(besoin.id, contexteDUn(bm), service, MAINTENANT));
+    expect(refus.message).toContain("déjà cherché");
+    expect(recus.reclassement).toHaveLength(1);
+
+    // Un autre lecteur voit le même ordre, les mêmes raisons et la date.
+    const vu = attendreReussite(await lireProfilsDuBesoin(besoin.id, contexteDUn(bm), MAINTENANT));
+    expect(vu.recherche).toMatchObject({ aJour: true });
+    expect(vu.recherche?.faiteLe).toBeInstanceOf(Date);
+    expect(vu.profils.map((p) => p.avis?.raison)).toEqual(["Raison 3", "Raison 2", "Raison 1"]);
+    expect(vu.profils.map((p) => p.candidat.id)).toEqual([...ids].reverse());
+
+    // Un candidat arrivé depuis : sous ceux de Claude, sans avis.
+    const competence = (await db.besoin.findUniqueOrThrow({ where: { id: besoin.id } })).competences ?? "";
+    const nouveau = await creerCandidatEnBase({ nom: "Durand", competences: competence });
+    const apres = attendreReussite(await lireProfilsDuBesoin(besoin.id, contexteDUn(bm), MAINTENANT));
+    expect(apres.profils.at(-1)).toMatchObject({ candidat: { id: nouveau.id }, avis: null });
+
+    // Le besoin change (compétences) : une nouvelle recherche redevient possible.
+    await db.besoin.update({ where: { id: besoin.id }, data: { competences: `${competence}, Kafka` } });
+    expect(attendreReussite(await lireProfilsDuBesoin(besoin.id, contexteDUn(bm), MAINTENANT)).recherche?.aJour).toBe(false);
+    attendreReussite(await reclasserProfilsParIa(besoin.id, contexteDUn(bm), service, MAINTENANT));
+    expect(recus.reclassement).toHaveLength(2);
+    // Changer le titre ne compte pas : seules compétences, description et séniorité.
+    await db.besoin.update({ where: { id: besoin.id }, data: { titre: "Autre titre" } });
+    attendreEchec(await reclasserProfilsParIa(besoin.id, contexteDUn(bm), service, MAINTENANT));
+    expect(recus.reclassement).toHaveLength(2);
+  });
+
+  it("lot I : zéro profil par les règles, Claude lit quand même les candidats de la base", async () => {
+    const compte = await creerCompte("Orion Industrie");
+    const besoin = await db.besoin.create({
+      data: { titre: "Introuvable", compteId: compte.id, competences: `rien${Math.random().toString(36).slice(2, 8)}`, entite: "mistral" },
+    });
+    const fondateur = await creerUtilisateur("COSMIC_FOUNDER");
+    const { service, recus } = fauxClaude();
+    poserLaCle();
+    await reglages({ claudeProfilsActif: true });
+
+    // Base vide : refus clair, aucun appel.
+    expect(attendreEchec(await reclasserProfilsParIa(besoin.id, contexteDUn(fondateur), service, MAINTENANT)).message).toContain("Aucun candidat");
+    expect(recus.reclassement).toHaveLength(0);
+
+    await creerCandidatEnBase({ nom: "Martin", competences: "Java", statut: "EN_PROCESS" });
+    expect(attendreReussite(await lireCorrespondancesTotal(besoin.id, fondateur))).toBe(0);
+    attendreReussite(await reclasserProfilsParIa(besoin.id, contexteDUn(fondateur), service, MAINTENANT));
+    expect(recus.reclassement[0].profils).toHaveLength(1);
   });
 
   it("refuse tant que Claude n'est pas activé pour les profils", async () => {

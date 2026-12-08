@@ -4,17 +4,16 @@
  * =============================================================================
  *  Candidats positionnés sur un besoin — CV envoyé, RT, R+, refus
  * =============================================================================
- *  Quatre colonnes : CV envoyés (lot 10a), présentés (RT), retenus (R+),
- *  refusés. Chaque carte porte la suite sur place :
+ *  Lot I (refonte de la fiche besoin) : une LIGNE par candidat — son nom, son
+ *  étape avec sa date et qui l'a faite, le tarif proposé, le bouton du geste
+ *  suivant. Les refusés passent en bas, grisés, avec leur motif.
  *    - un CV envoyé passe en RT quand le client reçoit le candidat ;
- *    - R+ demande le TJM vendu et la date de démarrage prévue (ce qu'il
- *      faudra au lot 5 pour créer la mission) ;
+ *    - R+ demande le TJM vendu et la date de démarrage prévue ;
  *    - un refus demande son motif.
  *  Le service vérifie les mêmes règles : l'écran ne fait que les annoncer.
  *
- *  Sous les colonnes, deux façons de positionner : chercher un candidat, ou
- *  piocher dans les suggestions calculées pour ce besoin — et pour chacun,
- *  envoyer son CV ou le présenter directement en RT.
+ *  Dessous, « Profils proposés » : le calcul par les règles, et le résultat
+ *  de Claude GARDÉ sur le besoin (une recherche par besoin, lot I).
  * =============================================================================
  */
 
@@ -45,10 +44,19 @@ export type PositionnementAffiche = {
   id: string;
   etape: string;
   motifRefus: string | null;
+  commentaireRefus?: string | null;
   tjmVendu: number | null;
   demarragePrevuLe: Date | null;
+  /** Lot I : quand l'étape affichée a été faite, et par qui. */
+  etapeLe?: Date | null;
+  creeLe?: Date | null;
+  etapePar?: { prenom: string; nom: string } | null;
+  mission?: { id: string; statut: string } | null;
   candidat: { id: string; prenom: string; nom: string; titre: string | null };
 };
+
+/** Ordre des lignes : l'affaire la plus avancée d'abord, les refus en bas. */
+const RANG_ETAPE: Record<string, number> = { R_PLUS: 0, RT: 1, SHOOTE: 2, REFUSE: 3 };
 
 export type SuggestionAffichee = {
   candidat: { id: string; prenom: string; nom: string; titre: string | null };
@@ -56,15 +64,22 @@ export type SuggestionAffichee = {
   raisons: string[];
   /** Lot 19 : un consultant salarié sans mission, et depuis quand. */
   intercontrat?: { depuis: Date | null } | null;
+  /** Lot I : ce que Claude en a dit, gardé sur le besoin. */
+  avis?: { raison: string | null; manque: string | null } | null;
 };
 
-/** Lot 20 : la place d'un profil dans l'ordre de Claude ; un absent va à la fin. */
-type AvisClaude = { raison: string | null; manque: string | null };
-
-function indexDans(ordre: Map<string, AvisClaude>, id: string): number {
-  const index = [...ordre.keys()].indexOf(id);
-  return index === -1 ? ordre.size : index;
-}
+/**
+ * Lot I : la recherche de Claude GARDÉE sur le besoin, et ce que l'écran peut
+ * en faire. `disponible` : la case « Détection des profils » cochée ET la clé
+ * posée ; sinon `pourquoi` le dit, et `ouAllumer` mène qui le peut à
+ * Administration › IA.
+ */
+export type ClaudeDuBesoin = {
+  disponible: boolean;
+  pourquoi: string | null;
+  ouAllumer: string | null;
+  recherche: { faiteLe: Date; faitePar: string | null; cout: string | null; aJour: boolean } | null;
+};
 
 /** Lot 19 : les profils montrés d'emblée ; « Voir les N » déplie le reste. */
 const PROFILS_D_EMBLEE = 5;
@@ -75,6 +90,7 @@ export function CandidatsPositionnes({
   suggestions,
   totalCorrespondances = null,
   claude = null,
+  tarifDuBesoin = null,
   lectureSeule,
 }: {
   besoinId: string;
@@ -85,24 +101,24 @@ export function CandidatsPositionnes({
    * correspondent. `null` : l'ancienne carte « Candidats suggérés ».
    */
   totalCorrespondances?: number | null;
-  /** Lot 20 : `null` = fonction éteinte ; sinon, Claude est-il configuré ? */
-  claude?: { configure: boolean } | null;
+  /** Lot I : `null` = la carte des profils est éteinte ; sinon, ce que Claude peut faire. */
+  claude?: ClaudeDuBesoin | null;
+  /** Le tarif du besoin, montré quand aucun TJM n'est encore négocié. */
+  tarifDuBesoin?: number | null;
   lectureSeule: boolean;
 }) {
   const [tousLesProfils, setTousLesProfils] = useState(false);
-  // Lot 20 : l'ordre de Claude et ses raisons, tant que la carte est ouverte.
-  // Rien n'est gardé : recharger la page rend l'ordre du calcul.
-  const [ordreClaude, setOrdreClaude] = useState<Map<string, AvisClaude> | null>(null);
   const [messageClaude, setMessageClaude] = useState<string | null>(null);
-  const [coutClaude, setCoutClaude] = useState<string | null>(null);
   const [reclassement, demarrerReclassement] = useTransition();
-  const profils = ordreClaude
-    ? [...suggestions].sort(
-        (a, b) => indexDans(ordreClaude, a.candidat.id) - indexDans(ordreClaude, b.candidat.id),
-      )
-    : suggestions;
+  // Lot I : l'ordre et les raisons de Claude sont GARDÉS sur le besoin et
+  // arrivent du serveur, déjà rangés. L'écran n'ordonne plus rien.
+  const profils = suggestions;
+  const rechercheClaude = claude?.recherche ?? null;
+  // Le bouton : Claude disponible, et aucune recherche à jour pour ce besoin
+  // — quel que soit le nombre de profils, zéro compris.
+  const peutChercher = Boolean(claude?.disponible) && !(rechercheClaude?.aJour ?? false);
 
-  function reclasser() {
+  function chercherAvecClaude() {
     setMessageClaude(null);
     demarrerReclassement(async () => {
       const resultat = await reclasserAvecClaude(besoinId);
@@ -110,10 +126,12 @@ export function CandidatsPositionnes({
         setMessageClaude(`${resultat.message} L'ordre du calcul reste affiché.`);
         return;
       }
-      setOrdreClaude(new Map(resultat.donnees.profils.map((p) => [p.candidatId, { raison: p.raison, manque: p.manque }])));
-      setCoutClaude(resultat.donnees.cout);
+      router.refresh();
     });
   }
+  const lignes = [...positionnements].sort(
+    (a, b) => (RANG_ETAPE[a.etape] ?? 9) - (RANG_ETAPE[b.etape] ?? 9),
+  );
   // Décision de Louis du 08/12/2026 : l'intercontrat est une priorité
   // absolue, dans une section à part, en premier. Le service les rend déjà en
   // tête ; l'écran les sépare.
@@ -145,14 +163,14 @@ export function CandidatsPositionnes({
           <p className="mt-0.5 truncate text-xs text-texte-doux" title={suggestion.raisons.join(" · ")}>
             {suggestion.raisons.join(" · ")}
           </p>
-          {ordreClaude?.get(suggestion.candidat.id)?.raison ? (
+          {suggestion.avis?.raison ? (
             <p className="mt-0.5 text-xs text-texte" data-raison-claude>
-              Claude : {ordreClaude.get(suggestion.candidat.id)?.raison}
+              Claude : {suggestion.avis.raison}
             </p>
           ) : null}
-          {ordreClaude?.get(suggestion.candidat.id)?.manque ? (
+          {suggestion.avis?.manque ? (
             <p className="mt-0.5 text-xs text-texte-doux" data-manque-claude>
-              Manque : {ordreClaude.get(suggestion.candidat.id)?.manque}
+              Manque : {suggestion.avis.manque}
             </p>
           ) : null}
         </div>
@@ -195,6 +213,7 @@ export function CandidatsPositionnes({
         return;
       }
       setBlocage(null);
+      if (etape === "RT") celebrer({ evenement: "RT", titre: "RT !", detail: null });
       router.refresh();
     });
   }
@@ -204,7 +223,7 @@ export function CandidatsPositionnes({
       {/* L'ancre que vise « Positionner un candidat » de la bulle d'actions. */}
       <Carte id="positionner" className="scroll-mt-20">
         <EnTeteCarte
-          titre="Candidats positionnés"
+          titre="Suivi des candidats"
           sousTitre={
             positionnements.length > 0
               ? // Le total compte tous les CV partis, quelle que soit leur
@@ -255,29 +274,30 @@ export function CandidatsPositionnes({
           </div>
         ) : null}
 
-        {positionnements.length > 0 ? (
-          <div className="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-4">
-            {ETAPES_POSITIONNEMENT.map((etape) => {
-              const dansEtape = positionnements.filter((p) => p.etape === etape.valeur);
-              return (
-                <section key={etape.valeur} className="flex min-w-0 flex-col gap-2">
-                  <header className="flex items-center justify-between px-1">
-                    <Badge ton={etape.ton} petit title={etape.aide}>
-                      {etape.libelle}
-                    </Badge>
-                    <span className="text-xs text-texte-faible tabular-nums">{dansEtape.length}</span>
-                  </header>
-                  {dansEtape.map((positionnement) => (
-                    <CartePositionnement
-                      key={positionnement.id}
-                      positionnement={positionnement}
-                      lectureSeule={lectureSeule}
-                      besoinId={besoinId}
-                    />
-                  ))}
-                </section>
-              );
-            })}
+        {lignes.length > 0 ? (
+          <div role="table" aria-label="Suivi des candidats" data-suivi-candidats>
+            <div
+              role="row"
+              className="hidden grid-cols-[minmax(0,2fr)_minmax(0,2fr)_minmax(0,1fr)_minmax(0,2fr)] gap-3 border-b border-bordure bg-surface-basse px-5 py-2 text-xs font-semibold text-texte-doux md:grid"
+            >
+              <span role="columnheader">Candidat</span>
+              <span role="columnheader">Étape</span>
+              <span role="columnheader">Tarif proposé</span>
+              <span role="columnheader" className="text-right">
+                Geste suivant
+              </span>
+            </div>
+            <ul className="divide-y divide-bordure">
+              {lignes.map((positionnement) => (
+                <LignePositionnement
+                  key={positionnement.id}
+                  positionnement={positionnement}
+                  lectureSeule={lectureSeule}
+                  besoinId={besoinId}
+                  tarifDuBesoin={tarifDuBesoin}
+                />
+              ))}
+            </ul>
           </div>
         ) : null}
 
@@ -292,39 +312,59 @@ export function CandidatsPositionnes({
             titre={
               <span className="flex items-center gap-2">
                 <Sparkles className="size-4 text-marque-texte" />
+                Profils proposés ·{" "}
                 {totalCorrespondances === 0
-                  ? "Aucun profil ne correspond"
+                  ? "aucun ne correspond"
                   : `${totalCorrespondances} profil${totalCorrespondances > 1 ? "s correspondent" : " correspond"}`}
               </span>
             }
             sousTitre={
-              totalCorrespondances === 0
+              totalCorrespondances === 0 && profils.length === 0
                 ? "Aucun candidat du vivier ni consultant en intercontrat ne cite une compétence de ce besoin."
-                : ordreClaude
-                  ? `Claude a lu les CV, sans nom ni coordonnées, des vingt premiers et les a reclassés pour ce besoin${coutClaude ? ` · coût de cet appel : ${coutClaude}` : ""}. Recharger la page rend l'ordre du calcul.`
-                  : "L'intercontrat d'abord, puis par les compétences du besoin — fiche, CV et commentaires —, la disponibilité, la séniorité et le tarif."
+                : "L'intercontrat d'abord, puis par les compétences du besoin — fiche, CV et commentaires —, la disponibilité, la séniorité et le tarif."
             }
             action={
-              claude && suggestions.length > 1 ? (
+              claude && peutChercher ? (
                 <Bouton
                   type="button"
                   taille="sm"
-                  variante="secondaire"
-                  onClick={reclasser}
-                  disabled={reclassement || !claude.configure}
-                  title={
-                    claude.configure
-                      ? "Claude ordonne ces profils pour ce besoin, sur leur fiche et un extrait de leur CV. Il ne reçoit ni nom, ni coordonnées, ni rémunération, ni commentaire."
-                      : "Claude n'est pas configuré sur cette installation."
-                  }
+                  variante="principal"
+                  onClick={chercherAvecClaude}
+                  disabled={reclassement}
+                  title="Claude lit les CV, sans nom ni coordonnées, et classe les profils pour ce besoin. Il ne reçoit ni nom, ni coordonnées, ni rémunération, ni commentaire. Une seule fois par besoin."
                   data-reclasser-claude
                 >
                   {reclassement ? <Loader2 className="size-3.5 animate-spin" /> : <Sparkles className="size-3.5" />}
-                  {reclassement ? "Claude reclasse…" : "Reclasser avec Claude"}
+                  {reclassement ? "Claude cherche…" : "Chercher avec Claude"}
                 </Bouton>
               ) : undefined
             }
           />
+          {claude ? (
+            rechercheClaude ? (
+              <p className="border-b border-bordure px-5 py-2 text-xs text-texte-doux" data-recherche-claude>
+                Claude a cherché le {formaterDate(rechercheClaude.faiteLe)}
+                {rechercheClaude.faitePar ? ` (à la demande de ${rechercheClaude.faitePar})` : ""}
+                {rechercheClaude.cout ? ` · coût : ${rechercheClaude.cout}` : ""}. Son classement et ses raisons sont
+                gardés ; les candidats arrivés depuis suivent, par les règles.
+                {rechercheClaude.aJour
+                  ? " Il cherchera de nouveau si les compétences, la description ou la séniorité du besoin changent."
+                  : " Le besoin a changé depuis : une nouvelle recherche est possible."}
+              </p>
+            ) : !claude.disponible && claude.pourquoi ? (
+              <p className="border-b border-bordure px-5 py-2 text-xs text-texte-doux" data-claude-indisponible>
+                Chercher avec Claude n&apos;est pas possible : {claude.pourquoi}
+                {claude.ouAllumer ? (
+                  <>
+                    {" "}
+                    <Link href={claude.ouAllumer} className="font-semibold text-marque-texte hover:underline">
+                      Administration › IA
+                    </Link>
+                  </>
+                ) : null}
+              </p>
+            ) : null
+          ) : null}
           {messageClaude ? (
             <p role="alert" className="border-b border-bordure px-5 py-2 text-xs text-danger">
               {messageClaude}
@@ -414,14 +454,16 @@ export function CandidatsPositionnes({
 
 type Saisie = "R_PLUS" | "REFUSE" | null;
 
-function CartePositionnement({
+function LignePositionnement({
   positionnement,
   lectureSeule,
   besoinId,
+  tarifDuBesoin,
 }: {
   positionnement: PositionnementAffiche;
   lectureSeule: boolean;
   besoinId: string;
+  tarifDuBesoin: number | null;
 }) {
   const router = useRouter();
   const [enCours, demarrer] = useTransition();
@@ -457,7 +499,7 @@ function CartePositionnement({
     { etapeVisee, saisie: saisie ?? "", tjm, demarrage, motif, commentaire },
     manques.length > 0,
   );
-  const carte = useDefilerALaReprise<HTMLElement>(brouillonApplique);
+  const carte = useDefilerALaReprise<HTMLLIElement>(brouillonApplique);
 
   function enregistrer(etape: string, details: Parameters<typeof changerEtapePositionnement>[2] = {}) {
     setErreur(null);
@@ -477,6 +519,10 @@ function CartePositionnement({
       if (etape === "R_PLUS") {
         celebrer({ evenement: "R_PLUS", titre: "R+ !", detail: nomComplet(positionnement.candidat.prenom, positionnement.candidat.nom) });
       }
+      // Lot I : un CV envoyé qui passe en RT (pas un retour au RT après un R+).
+      if (etape === "RT" && positionnement.etape === "SHOOTE") {
+        celebrer({ evenement: "RT", titre: "RT !", detail: nomComplet(positionnement.candidat.prenom, positionnement.candidat.nom) });
+      }
       router.refresh();
     });
   }
@@ -493,62 +539,116 @@ function CartePositionnement({
     ? lireReferentiel(MOTIFS_REFUS, positionnement.motifRefus).libelle
     : null;
 
-  return (
-    <article ref={carte} className="rounded-lg border border-bordure bg-surface-haute p-2.5">
-      <Link
-        href={`/candidats/${positionnement.candidat.id}`}
-        className="block truncate text-sm font-medium text-texte transition-colors hover:text-marque-texte"
-      >
-        {nomComplet(positionnement.candidat.prenom, positionnement.candidat.nom)}
-      </Link>
-      {positionnement.candidat.titre ? (
-        <p className="truncate text-xs text-texte-doux">{positionnement.candidat.titre}</p>
-      ) : null}
-      {/* Lot E : le dossier de compétences, orienté vers ce besoin. Toujours
-          visible ; fermé, la page dit comment l'ouvrir. */}
-      <Link
-        href={`/candidats/${positionnement.candidat.id}/dossier-competences?besoin=${encodeURIComponent(besoinId)}`}
-        className="text-xs text-marque-texte hover:underline"
-        data-dossier-competences
-      >
-        Dossier de compétences
-      </Link>
-      {positionnement.etape === "R_PLUS" ? (
-        <p className="text-xs text-succes tabular-nums">
-          {positionnement.tjmVendu ? `${formaterNombre(positionnement.tjmVendu)} € / jour` : null}
-          {positionnement.demarragePrevuLe ? ` · démarrage le ${formaterDate(positionnement.demarragePrevuLe)}` : null}
-        </p>
-      ) : null}
-      {motifAffiche ? <p className="mt-1 text-xs text-danger">{motifAffiche}</p> : null}
+  const etape = lireReferentiel(ETAPES_POSITIONNEMENT, positionnement.etape);
+  const refuse = positionnement.etape === "REFUSE";
+  const dateEtape = positionnement.etapeLe ?? positionnement.creeLe ?? null;
+  // Le tarif négocié au R+ ; avant, celui du besoin, dit comme tel.
+  const tarif = positionnement.tjmVendu ?? tarifDuBesoin;
+  const mission = positionnement.mission ?? null;
+  const boutonPrincipal =
+    "inline-flex h-8 items-center gap-1.5 rounded-lg bg-marque px-3 text-xs font-semibold text-sur-marque transition-colors hover:bg-marque-survol disabled:opacity-60";
+  const boutonSecondaire =
+    "inline-flex h-8 items-center rounded-lg border border-bordure px-2.5 text-xs text-texte-doux transition-colors hover:text-texte";
 
-      {lectureSeule ? null : (
-        <div className="mt-2 flex flex-wrap gap-1.5 text-xs">
-          {positionnement.etape === "SHOOTE" ? (
+  return (
+    <li
+      ref={carte}
+      role="row"
+      data-positionnement={positionnement.etape}
+      className={`px-5 py-3 ${refuse ? "bg-surface-basse text-texte-faible" : ""}`}
+    >
+      <div className="grid items-center gap-3 md:grid-cols-[minmax(0,2fr)_minmax(0,2fr)_minmax(0,1fr)_minmax(0,2fr)]">
+        <div role="cell" className="min-w-0">
+          <Link
+            href={`/candidats/${positionnement.candidat.id}`}
+            className={`block truncate text-sm font-semibold transition-colors hover:text-marque-texte ${refuse ? "text-texte-doux" : "text-texte"}`}
+          >
+            {nomComplet(positionnement.candidat.prenom, positionnement.candidat.nom)}
+          </Link>
+          <p className="truncate text-xs text-texte-doux">
+            {positionnement.candidat.titre ? `${positionnement.candidat.titre} · ` : ""}
+            {/* Lot E : le dossier de compétences, orienté vers ce besoin. */}
+            <Link
+              href={`/candidats/${positionnement.candidat.id}/dossier-competences?besoin=${encodeURIComponent(besoinId)}`}
+              className="text-marque-texte hover:underline"
+              data-dossier-competences
+            >
+              Dossier de compétences
+            </Link>
+          </p>
+        </div>
+
+        <div role="cell" className="min-w-0 text-xs">
+          <Badge ton={refuse ? "neutre" : etape.ton} petit title={etape.aide}>
+            {etape.libelle}
+          </Badge>
+          <p className="mt-0.5 text-texte-doux" data-etape-faite>
+            {dateEtape ? `le ${formaterDate(dateEtape)}` : null}
+            {positionnement.etapePar ? ` par ${nomComplet(positionnement.etapePar.prenom, positionnement.etapePar.nom)}` : null}
+          </p>
+          {refuse && motifAffiche ? (
+            <p className="mt-0.5 text-texte-doux" data-motif-refus>
+              Motif : {motifAffiche}
+              {positionnement.commentaireRefus ? ` — ${positionnement.commentaireRefus}` : ""}
+            </p>
+          ) : null}
+          {positionnement.etape === "R_PLUS" && positionnement.demarragePrevuLe ? (
+            <p className="mt-0.5 text-texte-doux">démarrage prévu le {formaterDate(positionnement.demarragePrevuLe)}</p>
+          ) : null}
+        </div>
+
+        <div role="cell" className="text-sm tabular-nums" data-tarif-propose>
+          {tarif ? (
             <>
-              <button type="button" disabled={enCours} onClick={() => enregistrer("RT")} className="rounded border border-marque-texte/30 px-1.5 py-0.5 text-marque-texte hover:bg-marque/10">
-                Passer en RT
-              </button>
-              <button type="button" onClick={() => setSaisie("REFUSE")} className="rounded border border-danger/30 px-1.5 py-0.5 text-danger hover:bg-danger-doux">
+              <span className={refuse ? "" : "font-semibold text-texte"}>{formaterNombre(tarif)} €</span>
+              <span className="text-xs text-texte-doux"> / jour</span>
+              {positionnement.tjmVendu ? null : <p className="text-xs text-texte-faible">tarif du besoin</p>}
+            </>
+          ) : (
+            <span className="text-xs text-texte-faible">à négocier</span>
+          )}
+        </div>
+
+        <div role="cell" className="flex flex-wrap items-center justify-end gap-1.5">
+          {lectureSeule ? null : positionnement.etape === "SHOOTE" ? (
+            <>
+              <button type="button" onClick={() => setSaisie("REFUSE")} className={boutonSecondaire}>
                 Refus
+              </button>
+              <button type="button" disabled={enCours} onClick={() => enregistrer("RT")} className={boutonPrincipal} data-geste-suivant>
+                Passer en RT
               </button>
             </>
           ) : positionnement.etape === "RT" ? (
             <>
-              <button type="button" onClick={() => setSaisie("R_PLUS")} className="rounded border border-succes/30 px-1.5 py-0.5 text-succes hover:bg-succes-doux">
-                R+
-              </button>
-              <button type="button" onClick={() => setSaisie("REFUSE")} className="rounded border border-danger/30 px-1.5 py-0.5 text-danger hover:bg-danger-doux">
+              <button type="button" onClick={() => setSaisie("REFUSE")} className={boutonSecondaire}>
                 Refus
               </button>
+              <button type="button" onClick={() => setSaisie("R_PLUS")} className={boutonPrincipal} data-geste-suivant>
+                Obtenir le R+
+              </button>
+            </>
+          ) : positionnement.etape === "R_PLUS" ? (
+            <>
+              {mission && mission.statut === "A_DEMARRER" ? null : (
+                <button type="button" disabled={enCours} onClick={() => enregistrer("RT")} className={boutonSecondaire}>
+                  Revenir au RT
+                </button>
+              )}
+              {mission ? (
+                <Link href={`/missions/${mission.id}`} className={boutonPrincipal} data-geste-suivant>
+                  {mission.statut === "A_DEMARRER" ? "Faire le D+" : "Voir la mission"}
+                </Link>
+              ) : null}
             </>
           ) : (
-            <button type="button" disabled={enCours} onClick={() => enregistrer("RT")} className="rounded border border-bordure px-1.5 py-0.5 text-texte-doux hover:text-texte">
+            <button type="button" disabled={enCours} onClick={() => enregistrer("RT")} className={boutonSecondaire}>
               Revenir au RT
             </button>
           )}
           {enCours ? <Loader2 className="size-3.5 animate-spin text-marque-texte" /> : null}
         </div>
-      )}
+      </div>
 
       {saisie === "R_PLUS" ? (
         <div className="mt-2 space-y-1.5 rounded-md border border-succes/25 bg-succes/[0.05] p-2">
@@ -630,7 +730,7 @@ function CartePositionnement({
           </span>
         </div>
       ) : null}
-    </article>
+    </li>
   );
 }
 

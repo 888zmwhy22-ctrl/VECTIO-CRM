@@ -2033,7 +2033,9 @@ décision, pas paraphraser le *quoi* du code.
     - **LE TRIGRAMME, JAMAIS LE NOM** : il se RECALCULE au serveur, et un
       nom, un email ou un numéro du candidat resté dans le texte fait
       REFUSER la génération (`fuitesDIdentite`). Le fichier s'appelle
-      « Vectio dossier <intitulé> <trigramme>.docx » ; les entreprises sont
+      TRIGRAMME_BESOIN (`nomFichierDossier` : « L_DU_DEVOPS.docx »,
+      majuscules, sans accent ni espace, mots du titre du besoin reliés par
+      « - », 30 signes au plus) ; sans besoin, « L_DU.docx » (lot I) ; les entreprises sont
       en majuscules ; le pied de page porte le BM qui génère (Mon profil).
     - **LE MOTEUR CLONE LES PARAGRAPHES DU MODÈLE** (`src/lib/documents/dossier-docx.ts`,
       portage de `docx_builder`) : il ne clone JAMAIS la barre décorative,
@@ -2042,9 +2044,17 @@ décision, pas paraphraser le *quoi* du code.
       modèle est un type de `modeles_documents` (règle 47), déposé par
       société ; le dépôt refuse un modèle sans ses rubriques
       (`analyserModeleDossier`) et signale celles qui manquent sans bloquer.
-    - **RIEN N'EST GARDÉ DU BROUILLON** : ni le dossier corrigé, ni le texte
-      de présentation. Seul le .docx généré se range, dans le dossier du
-      candidat (et du besoin choisi), comme un document généré.
+    - **RIEN N'EST GARDÉ DU BROUILLON DU BM** : ni le dossier corrigé à la
+      main. Seul le .docx généré se range, dans le dossier du candidat (et du
+      besoin choisi), comme un document généré.
+    - **CE QUE CLAUDE A RÉDIGÉ EST GARDÉ, POUR NE L'APPELER QU'UNE FOIS**
+      (lot I, décision de Louis du 08/12/2026, `dossiers_competences_ia`) :
+      une rédaction par CV et par besoin (aucun besoin compris), contenu en
+      TEXTE JSON relu par Zod (`lireDossierRedigeGarde`, trigramme
+      recalculé), pitch compris. `redigerDossierParIa` la rend sans appel ;
+      seul un NOUVEAU CV déposé (autre `cvDocumentId`) fait relire Claude.
+      Index uniques PARTIELS de la migration ; vidée (« {} ») à
+      l'anonymisation, rendue par l'export RGPD.
 
 49. **Un conseil de direction ne s'adresse qu'à la direction** (lot 11c,
     décisions D1 et D2 de Louis, `docs/PLAN-BIBLIOTHEQUE-DOCUMENTAIRE.md`).
@@ -2506,7 +2516,17 @@ décision, pas paraphraser le *quoi* du code.
     présélection porte sur TOUTE la base (en process, en veille,
     intercontrat ; `PRESELECTION_MAX` 2 000) et Claude lit le CV complet des
     `PROFILS_POUR_CLAUDE` (20) premiers, dit pourquoi et ce qui manque ; les
-    suivants gardent l'ordre des règles, à la suite. Environ 0,20 $ le clic
+    suivants gardent l'ordre des règles, à la suite. **DEPUIS LE LOT I, UNE
+    SEULE RECHERCHE PAR BESOIN** (`recherches_profils_ia` et ses lignes) :
+    ordre, raison et « Manque » sont GARDÉS et montrés à tous avec leur date
+    (`lireProfilsDuBesoin`, `services/ia.ts`) ; un second appel est refusé
+    tant que l'EMPREINTE du besoin (`empreinteDuBesoin` : compétences,
+    description, séniorité) n'a pas changé. Les candidats arrivés depuis
+    suivent, par les règles. Quand les règles trouvent moins de vingt
+    profils (zéro compris), Claude lit aussi les candidats éligibles les plus
+    récents (`horsRegles.complement`) ; le bouton « Chercher avec Claude » se
+    montre dès que Claude est disponible, sinon une phrase dit pourquoi
+    (et au COSMIC FOUNDER où l'allumer). Environ 0,20 $ le clic
     au plus. Pour un candidat EN PROCESS ou EN VEILLE et un consultant EN
     INTERCONTRAT (`STATUTS_TEXTES_LUS`), le
     calcul lit aussi le texte du CV (`Document.texteCv`, lu au dépôt par
@@ -2784,16 +2804,21 @@ décision, pas paraphraser le *quoi* du code.
     `ANIMATIONS`, décision de Louis du 08/12/2026). Administration ›
     Animations (`GERER_ANIMATIONS`, les deux Founders) : une image, un GIF ou
     une courte vidéo MP4 (5 Mo au plus, poids affiché, aperçu avant
-    d'enregistrer) par événement — R+, D+, ouverture de compte
-    (`EVENEMENTS_ANIMATION`). Le média est en base (`animations`), contrôlé
+    d'enregistrer) par événement — RT, R+, RH+ (contrat signé), D+, palier
+    de consultants en mission (5, 10, 15…, `palierAtteintAuDPlus`),
+    ouverture de compte (`EVENEMENTS_ANIMATION`). **UNE ANIMATION PAR
+    ÉVÉNEMENT, AVEC UN TITRE** (lot I) : « Nouvelle animation » choisit un
+    événement LIBRE ; `deposerAnimation` refuse s'il en a déjà une —
+    « Supprimer » (confirmé) la retire d'abord. Le média est en base (`animations`), contrôlé
     par `verifierMediaAnimation` (`src/lib/animations.ts` : taille,
-    extension, signature, programme déguisé) ; en déposer un RETIRE le
-    précédent (`retireLe`), au journal (objet `ANIMATION`), rien ne se
-    supprime. `lireAnimationsActives` (sans contenu) alimente le gabarit ;
+    extension, signature, programme déguisé) ; « Supprimer » la RETIRE
+    (`retireLe`), au journal (objet `ANIMATION`) : elle ne s'affiche plus,
+    rien ne se supprime en base. `lireAnimationsActives` (sans contenu) alimente le gabarit ;
     `/animations/[id]` sert le média à qui est connecté (un retiré, à qui
     gère seulement).
-    - **R+ ET D+ À L'AUTEUR SEUL** (`celebrer`, `CelebrationGeste`) : R+ sobre
-      dans le coin, D+ au centre sur un voile léger, dans le coin si une
+    - **À L'AUTEUR SEUL** (`celebrer`, `CelebrationGeste`,
+      `PRESENTATION_CELEBRATION`) : RT et R+ sobres dans le coin ; RH+, D+ et
+      palier au centre sur un voile léger, dans le coin si une
       saisie est en cours. Un D+ qui ouvre le compte ne montre que l'annonce
       d'ouverture, qui reçoit le média en plein écran (pas dans le bandeau).
       Sans média réglé, rien ne s'affiche.

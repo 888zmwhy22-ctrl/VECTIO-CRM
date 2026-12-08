@@ -12,25 +12,27 @@ import { appelerService } from "@/lib/actions-serveur";
 import { contexteCourant } from "@/lib/utilisateur-courant";
 import type { ResultatAction } from "@/lib/validations";
 
-export async function deposer(evenement: string, _precedent: ResultatAction | null, donnees: FormData): Promise<ResultatAction> {
+export async function deposer(_precedent: ResultatAction | null, donnees: FormData): Promise<ResultatAction> {
+  const evenement = donnees.get("evenement");
+  const titre = donnees.get("titre");
   const fichier = donnees.get("fichier");
   if (!(fichier instanceof File) || fichier.size === 0) {
     return { succes: false, message: "Aucun fichier sélectionné.", erreurs: { fichier: ["Choisissez une image, un GIF ou une vidéo MP4."] } };
   }
   const resultat = await appelerService(
     async () =>
-      deposerAnimation({ evenement }, { nom: fichier.name, tailleOctets: fichier.size, contenu: await fichier.arrayBuffer() }, await contexteCourant()),
+      deposerAnimation({ evenement, titre }, { nom: fichier.name, tailleOctets: fichier.size, contenu: await fichier.arrayBuffer() }, await contexteCourant()),
     "L'animation n'a pas pu être enregistrée.",
   );
   if (!resultat.succes) return resultat;
   // Le gabarit lit les animations actives : tous les écrans les reçoivent.
   revalidatePath("/", "layout");
-  return { succes: true, id: resultat.donnees.id, message: "Animation enregistrée." };
+  return { succes: true, id: resultat.donnees.id, message: "Animation créée." };
 }
 
 export async function retirer(id: string): Promise<ResultatAction> {
-  const resultat = await appelerService(async () => retirerAnimation(id, await contexteCourant()), "L'animation n'a pas pu être retirée.");
+  const resultat = await appelerService(async () => retirerAnimation(id, await contexteCourant()), "L'animation n'a pas pu être supprimée.");
   if (!resultat.succes) return resultat;
   revalidatePath("/", "layout");
-  return { succes: true, id, message: "Animation retirée." };
+  return { succes: true, id, message: "Animation supprimée." };
 }
