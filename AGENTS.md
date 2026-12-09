@@ -736,8 +736,12 @@ décision, pas paraphraser le *quoi* du code.
       colonne ne dit qui a fait chaque étape d'un positionnement
       (`etapeParId`, lot I, ne garde que la dernière) : d'où le porteur.
       Chaque fait porte la SOURCE du candidat : le tableau « Par source »
-      (`tableauParSource`, pur) les regroupe sans requête à lui. Le bloc
-      Recrutement et le tableau « Mon équipe » le relisent ; les « no go »
+      (`tableauParSource`, pur) les regroupe sans requête à lui. Depuis le
+      10/12/2026, « Par source » et « Par origine » ont QUITTÉ le tableau de
+      bord pour la page Indicateurs qualité (`lireOriginesEtSources`,
+      `services/origines-et-sources.ts`, lecture des indicateurs qualité,
+      mois choisi, une ligne par source ou origine). Le bloc Recrutement et le
+      tableau « Mon équipe » relisent les mêmes faits ; les « no go »
       passent par `lireMotifsNoGo` (`tableau-recrutement.ts`).
 
     - Les **filtres de tableau de bord** (ingénieur d'affaires, agence,
@@ -2395,10 +2399,17 @@ décision, pas paraphraser le *quoi* du code.
         dont une mission EN COURS OU À DÉMARRER est dans son périmètre
         (`visibiliteFinanciere`), et le TJM vendu d'une mission de son
         périmètre (`chiffresDeMissionVisibles`).
-      **LA FINANCE D'UNE MISSION EST AUX FOUNDERS** (décision de Louis du
-      08/12/2026) : coût journalier (mission et avenants), marge, HNO,
-      bandeau de CA et de marge de l'onglet Missions, marge de « CA du mois »
-      d'un compte et de `lireChiffres`, coût calculé de la fiche consultant —
+      **AUCUN CHIFFRE FINANCIER DANS LES MISSIONS, POUR PERSONNE** (décision
+      de Louis du 10/12/2026, qui remplace « aux Founders ») : ni bandeau de
+      CA ou de marge dans l'onglet Missions, ni coût ni marge sur la fiche
+      mission, ni « CA du mois » sur la fiche compte, ni coût calculé sur la
+      fiche consultant — Founders compris. Restent « Missions en cours » et le
+      TJM vendu ; la finance vit dans Finance (CA estimé) et Direction (marge,
+      EBITDA, occupation, charges). Les SAISIES restent sous la règle
+      d'avant : le champ du coût dans le formulaire d'une mission et les HNO,
+      aux Founders. **LA FINANCE D'UNE MISSION EST AUX FOUNDERS** (décision de
+      Louis du 08/12/2026) : coût journalier (mission et avenants), HNO,
+      marge de `lireChiffres` —
       `financeDeMissionVisible` / `voitLaFinanceDesMissions`
       (`visibilite.ts`), la permission de la page Direction (`VOIR_DIRECTION`)
       EN PLUS des chiffres de la mission. `masquerChiffres` rend
@@ -2876,8 +2887,7 @@ décision, pas paraphraser le *quoi* du code.
       des lignes ; absent sans n-1. Un clic ouvre la personne SEULE
       (`equipe=seul-<id>`, `PREFIXE_PERSONNE_SEULE`) ; le service refuse
       toute personne hors de la cascade, sauf portée « groupe ». En dessous :
-      « Par source » (09/12/2026 : sourcés, RT, R+, D+ par outil — une ligne
-      par source active, même à zéro), chiffres de l'équipe (`lireChiffres`),
+      chiffres de l'équipe (`lireChiffres`),
       « no go » des entretiens menés par les personnes affichées, et la
       grille « Détail par semaine ». Une case de « Mon équipe » sans objectif
       montre le chiffre seul, jamais un anneau vide. Les
@@ -3330,6 +3340,40 @@ décision, pas paraphraser le *quoi* du code.
       celle d'une visite médicale se calculent à l'affichage. Les pièces
       (comptes rendus, audits, registre des risques) restent dans SharePoint :
       le CRM n'en garde qu'un lien.
+
+77. **Un seul langage visuel : les cartes de l'onglet Missions** (décision
+    de Louis du 10/12/2026). `CarteChiffre`, `CADRE_CARTE_CHIFFRE`,
+    `TitreSection` et `SelecteurSegmente` (`src/components/ui/carte-chiffre.tsx`) :
+    carte blanche aux coins arrondis, libellé en petites capitales, petite
+    icône teintée, grand chiffre, sous-titre gris ; un choix à plusieurs
+    positions (période, société, vue) est un sélecteur segmenté de LIENS, la
+    période vit dans l'adresse. Missions, Finance, Direction et Objectifs les
+    partagent ; un nouvel écran de chiffres aussi, jamais une carte refaite à
+    la main.
+
+    - **OBJECTIFS** : le même sens partout, R+ → RT → CV envoyés → Besoins →
+      RDV → P+ → Calls (`ETAPES_BANDEAU` = `COLONNES_CASCADE`), bandeau
+      société et « Mon périmètre » ; le taux d'une étape à la suivante est sur
+      la flèche (`TRANSITION_ENTRE`). Semaine, Mois, Trimestre, Année changent
+      objectifs ET faits (une année = la somme de ses mois) ; en vue Semaine,
+      pas de « Cette semaine ». Le tableau : une ligne par personne, « fait /
+      objectif » par colonne, aucun texte technique.
+    - **« MON ÉQUIPE »** : une arborescence (`arborescence`, `src/lib/arborescence.ts`,
+      pur) — guides verticaux fins et coudes, manager mis en avant, chiffres
+      alignés à droite dans une largeur fixe.
+    - **L'ORGANIGRAMME DESSINÉ** (Administration › Organigramme) : un arbre
+      par société (`arbresParSociete`, `src/lib/organigramme.ts`, pur), une
+      bulle par personne EN POSTE, sous son responsable de la même société ;
+      la racine d'un arbre est qui n'a pas de responsable dans cette société ;
+      le COSMIC FOUNDER est au Groupe d'office (règle 32) ; ma branche
+      d'abord ; une équipe de plus de six (`SEUIL_REPLI`) s'ouvre repliée
+      (`<details>`). Traits en CSS (`.organigramme-rangee`, `globals.css`,
+      jeton `bordure-forte`). Chaque bulle mène à sa ligne de
+      « Rattachements », où restent les gestes (responsable, agence,
+      délégation de signature).
+    - `tests/organigramme.test.ts`, `tests/arborescence.test.ts`,
+      `tests/services/objectifs-cascade.test.ts` ; `npm run test:ecrans`
+      (contrôles 52, 56, 62 et 65), chacun éprouvé dans les deux sens.
 
 ## Avant de livrer
 
