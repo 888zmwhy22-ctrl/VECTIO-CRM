@@ -2353,6 +2353,18 @@ export const schemaTableauBesoins = z.object({
 });
 
 /** LOT 10b — Une case de la grille d'activité : qui, quoi, quelle semaine. */
+/**
+ * 09/12/2026 — Le DÉTAIL d'une carte ou d'une case de « Mon équipe » : les
+ * filtres du tableau (mêmes personnes, même période), le bloc, l'indicateur,
+ * et, pour une ligne de « Mon équipe », la personne.
+ */
+export const schemaDetailTableauDeBord = schemaTableauDeBord.extend({
+  bloc: z.enum(["BUSINESS", "RECRUTEMENT"]),
+  indicateur: z.string().trim().min(1).max(32),
+  personneId: z.string().trim().max(64).optional().nullable(),
+  prospectsSeulement: z.boolean().optional(),
+});
+
 export const schemaCaseTableauDeBord = z.object({
   personneId: z.string().trim().min(1, "Pour qui ?"),
   indicateur: z.enum(["COLD_CALL", "P_PLUS", "RDV_PLANIFIE", "RDV", "BESOIN", "SHOOTE", "RT", "R_PLUS", "D_PLUS"]),

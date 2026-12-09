@@ -291,7 +291,7 @@ describe("tableau de bord : « Sourcés » par « Sourcé par », le reste par l
 
     const parSource = (await lire(founder)).parSource;
     const ligne = (code: string) => parSource.find((l) => l.code === code)?.compte;
-    expect(ligne("MALT")).toMatchObject({ SOURCE: 2, RT: 2, R_PLUS: 0, D_PLUS: 0 });
+    expect(ligne("MALT")).toMatchObject({ SOURCE: 2, RT: 2, R_PLUS: 0, RH_PLUS: 0 });
     expect(ligne("LINKEDIN")).toMatchObject({ SOURCE: 1, RT: 1 });
     // Une ancienne source qui a des faits apparaît ; une active sans fait aussi, à zéro.
     expect(ligne("JOBBOARD")).toMatchObject({ SOURCE: 1, RT: 1 });

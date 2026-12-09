@@ -3043,6 +3043,47 @@ décision, pas paraphraser le *quoi* du code.
       (contrôle 56 : filtre « Sourcé par » dans les deux sens, puces sans
       « Job board », administration aux Founders seuls, total « Par source »
       = carte « Candidats sourcés »).
+    - **LE BLOC RECRUTEMENT PARLE DU CANDIDAT** (09/12/2026, règle 73) :
+      « Candidats en RT », « Candidats R+ » et « RH+ » — le RH+ (la
+      signature, `rhPlusLe`, étape `RH_PLUS`) remplace le D+, qui reste au
+      Business.
+
+73. **Un tableau de bord propre : le détail dans un tiroir, « Mon équipe »
+    sans défilement** (décision de Louis du 09/12/2026).
+
+    - **PLUS DE « NOUVEAU CANDIDAT » SUR LE TABLEAU DE BORD** : il reste sur
+      la page Candidats et dans la bulle (règle 71).
+    - **DEUX VOCABULAIRES** : le bloc Business garde RT, R+, D+ ; le bloc
+      Recrutement, « Mon équipe » (vue Recrutement) et « Par source » disent
+      « Candidats en RT », « Candidats R+ », « RH+ »
+      (`LIBELLES_RECRUTEMENT`, `COLONNES_RECRUTEMENT`, `COLONNES_PAR_SOURCE`).
+      Le RH+ compte les candidats à l'étape RH+ dont `rhPlusLe` tombe dans
+      la période, attribués à qui suit le candidat (`lireEvenementsRecrutement`).
+      Un candidat ramené avant le RH+ n'est plus compté.
+    - **« MON ÉQUIPE » : une bascule Business | Recrutement**
+      (`src/app/tableau-de-bord/mon-equipe.tsx`), une ligne par personne,
+      sept chiffres au plus (`COLONNES_EQUIPE_BUSINESS` : sans les ETP, qui
+      restent sur leur carte), « Total équipe » en bas, aucun défilement de
+      côté (`table-fixed`).
+    - **LE DÉTAIL S'OUVRE DANS UN TIROIR** (`TiroirDetail`,
+      `src/components/pilotage/tiroir-detail.tsx`) : un `<dialog>` natif
+      ouvert par `showModal`, donc dans la couche supérieure — ni
+      `createPortal` ni `top-full` (règle 28) —, collé à droite, sans faire
+      défiler la page. Croix, Échap ou clic à côté le ferment. Carte, case
+      de « Mon équipe » et case de la grille « Détail par semaine » l'ouvrent ;
+      plus aucun bloc « Détail de la case » en bas de page.
+    - **LE DÉTAIL COMPTE CE QUE LA CASE AFFICHE** (règle 21) :
+      `lireDetailTableau` (`services/tableau-de-bord.ts`) passe par la MÊME
+      résolution que le tableau (`resoudreVue` : mêmes personnes, même
+      période, même portée), puis relit `lireDetailIndicateur` (Business) ou
+      `lireEvenementsRecrutement` (Recrutement). Une personne hors du
+      tableau est refusée. Un candidat que l'on ne voit pas (`filtreVivier`)
+      est compté SANS nom ni lien ; un besoin que l'on ne voit pas
+      (`filtreBesoins`) n'est pas nommé. 200 lignes au plus, le total dit le
+      reste. Le bouton « Ouvrir le point hebdo » vise la personne et la
+      dernière semaine écoulée de la période, s'il existe un point.
+    - `tests/services/detail-tableau-de-bord.test.ts` ; `npm run test:ecrans`
+      (contrôle 57).
 
 ## Avant de livrer
 

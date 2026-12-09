@@ -59,8 +59,9 @@ async function parcoursComplet(porteurId: string, intervieweurId: string, quand 
   const compte = await creerCompte(`Client ${porteurId.slice(-4)} ${Math.random()}`);
   const besoin = await creerBesoinEnBase({ compteId: compte.id, proprietaireId: porteurId, entite });
   // Sourcé ET suivi par le même (le cas courant) ; « Sourcé par » distinct est éprouvé à part.
-  const candidat = await creerCandidatEnBase({ proprietaireId: porteurId, sourceParId: porteurId });
-  await db.candidat.update({ where: { id: candidat.id }, data: { creeLe: quand } });
+  const candidat = await creerCandidatEnBase({ proprietaireId: porteurId, sourceParId: porteurId, etape: "RH_PLUS" });
+  // 09/12/2026 : le bloc Recrutement compte le RH+ (le candidat a signé), pas le D+.
+  await db.candidat.update({ where: { id: candidat.id }, data: { creeLe: quand, rhPlusLe: quand } });
   await db.entretien.create({
     data: { candidatId: candidat.id, niveau: 1, dateEntretien: quand, intervieweurId, compteRendu: "RAS", avis: "GO" },
   });
@@ -86,8 +87,8 @@ async function parcoursComplet(porteurId: string, intervieweurId: string, quand 
   await db.mission.update({ where: { id: mission.id }, data: { demarrageReelLe: quand } });
 }
 
-const UN_DE_CHAQUE = { SOURCE: 1, ENTRETIEN: 1, CV_ENVOYE: 1, RT: 1, R_PLUS: 1, D_PLUS: 1 };
-const RIEN = { SOURCE: 0, ENTRETIEN: 0, CV_ENVOYE: 0, RT: 0, R_PLUS: 0, D_PLUS: 0 };
+const UN_DE_CHAQUE = { SOURCE: 1, ENTRETIEN: 1, CV_ENVOYE: 1, RT: 1, R_PLUS: 1, RH_PLUS: 1 };
+const RIEN = { SOURCE: 0, ENTRETIEN: 0, CV_ENVOYE: 0, RT: 0, R_PLUS: 0, RH_PLUS: 0 };
 
 describe("le bloc Recrutement compte ce que les personnes affichées ont fait", () => {
   it("un BM ne voit que lui : le recrutement d'un collègue ne s'ajoute pas au sien", async () => {
@@ -123,13 +124,14 @@ describe("le bloc Recrutement compte ce que les personnes affichées ont fait", 
     expect(recrutement(await lire(manager))).toEqual(UN_DE_CHAQUE);
   });
 
-  it("la société borne les positionnements et les missions, pas le vivier", async () => {
+  it("la société borne les positionnements, pas le vivier (sourcés, entretiens, RH+)", async () => {
     const { bm } = await pyramide();
     await parcoursComplet(bm.id, bm.id, DANS_LE_MOIS, "consulting");
     expect(recrutement(await lire(bm, { periodicite: "MOIS", portee: "mistral" }))).toEqual({
       ...RIEN,
       SOURCE: 1,
       ENTRETIEN: 1,
+      RH_PLUS: 1,
     });
     expect(recrutement(await lire(bm, { periodicite: "MOIS", portee: "consulting" }))).toEqual(UN_DE_CHAQUE);
   });

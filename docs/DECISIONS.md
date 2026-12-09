@@ -385,6 +385,42 @@ Claude (`claudeReunionsActif`) et à `MENU_COURT` pour ses liens.
 - le reste de Claude (dossier, profils, actualités) et `Calendars.Read`
   (rendez-vous passés) ne dépendaient pas de l'analyse.
 
+### Tableau de bord propre et lisible (09/12/2026)
+
+Règle 73. `tests/services/detail-tableau-de-bord.test.ts` ; `npm run
+test:ecrans` (contrôle 57).
+
+Choix pris sans attendre :
+- « RH+ » au lieu de « D+ » dans le recrutement COMPTE autre chose : les
+  candidats signés (étape RH+, date `rhPlusLe` dans la période), plus les
+  démarrages de mission. Un candidat signé en novembre et démarré en
+  décembre compte un RH+ en novembre (Recrutement) et un D+ en décembre
+  (Business) ;
+- « Mon équipe » perd la colonne ETP (un stock, déjà sur sa carte) pour
+  tenir en sept chiffres ;
+- le détail s'ouvre aussi depuis les cartes du haut (toute l'équipe ou la
+  personne choisie), pas seulement depuis « Mon équipe » ; les ETP n'ont
+  pas de détail ;
+- la grille « Détail par semaine » ouvre aussi le tiroir ;
+- « Ouvrir le point hebdo » vise la dernière semaine ÉCOULÉE de la période
+  (la semaine elle-même en vue « semaine »).
+
+- [ ] Recette : tableau de bord — plus de « Nouveau candidat » ; il reste
+      sur la page Candidats et dans la bulle
+- [ ] Recette : bloc Recrutement — « Candidats en RT », « Candidats R+ »,
+      « RH+ » ; le bloc Business garde RT, R+, D+
+- [ ] Recette : « Mon équipe » — bascule « Business | Recrutement », une
+      ligne par personne, « Total équipe » en bas, rien ne défile de côté à
+      1 280 px
+- [ ] Recette : cliquer une carte, puis une case de « Mon équipe » — le
+      tiroir s'ouvre à droite sans faire défiler ; la liste (qui, quoi,
+      quand, lien vers la fiche) compte le chiffre de la case ; « Ouvrir le
+      point hebdo » ; fermer par la croix, Échap, un clic à côté
+- [ ] Recette : « Détail par semaine » — une case ouvre le même tiroir, plus
+      de bloc en bas de page
+- [ ] Recette : en Business Manager, un candidat d'un collègue en mission
+      apparaît « Un candidat hors de votre périmètre », sans lien
+
 ### Recrutement : qui a sourcé, d'où vient le candidat (09/12/2026)
 
 Règle 72. `tests/services/sources-candidat.test.ts` ; `npm run test:ecrans`

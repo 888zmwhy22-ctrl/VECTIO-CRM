@@ -4021,11 +4021,15 @@ async function laCreationParLeSourcing(utilisateurs: Personne[]) {
   );
 
   const tableau = await ouvrir("/tableau-de-bord?onglet=activite", fondateur);
+  // 09/12/2026 (décision de Louis) : plus de « Nouveau candidat » sur le
+  // tableau de bord — il reste sur la page Candidats et dans la bulle.
   verifier(
-    "tableau de bord : « + Nouveau candidat » dans le bloc Recrutement",
-    // L'ordre des attributs n'est pas garanti : on lit la balise entière.
-    (tableau.html.match(/<a[^>]*data-nouveau-candidat-tableau[^>]*>/)?.[0] ?? "").includes('href="/candidats/sourcing"'),
-    "Le lien manque.",
+    "tableau de bord : plus de « Nouveau candidat »",
+    tableau.statut === 200 &&
+      !tableau.html.includes("data-nouveau-candidat-tableau") &&
+      fragment(tableau.texte, "Recrutement ·").length > 0 &&
+      !fragment(tableau.texte, "Recrutement ·", "Par source").includes("Nouveau candidat"),
+    "Le tableau de bord mène encore au sourcing.",
   );
 
   const page = await ouvrir("/candidats/sourcing", fondateur);
@@ -4165,6 +4169,59 @@ async function leSourcingParPersonneEtParSource(utilisateurs: Personne[]) {
     tableau.html.includes("data-tableau-par-source") && carte !== undefined && carte === total,
     `Carte ${carte ?? "absente"}, total ${total ?? "absent"}.`,
   );
+}
+
+/**
+ * 57. UN TABLEAU DE BORD PROPRE ET LISIBLE (décision de Louis du 09/12/2026).
+ * Des invariants : chaque carte d'activité s'ouvre en détail (le tiroir),
+ * plus aucun bloc « Détail de la case » en bas ; le bloc Recrutement dit
+ * « Candidats en RT », « Candidats R+ », « RH+ » et jamais « D+ » ; « Mon
+ * équipe » a sa bascule Business | Recrutement, huit colonnes au plus et
+ * aucun défilement de côté.
+ */
+async function leTableauDeBordLisible(utilisateurs: Personne[]) {
+  titre("57. Tableau de bord lisible : tiroir de détail, vocabulaire du recrutement, « Mon équipe » sans défilement");
+  const fondateur = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  if (!fondateur) {
+    verifier("un COSMIC FOUNDER pour ouvrir les écrans", false, "Aucun dans la démo.");
+    return;
+  }
+  const page = await ouvrir("/tableau-de-bord?onglet=activite", fondateur);
+  verifier("le tableau de bord s'ouvre", page.statut === 200, `Statut ${page.statut}.`);
+
+  const ouvrables = [...page.html.matchAll(/data-ouvre-detail="([^"]+)"/g)].map((m) => m[1]);
+  for (const attendu of ["BUSINESS:P_PLUS", "BUSINESS:RT", "BUSINESS:D_PLUS", "RECRUTEMENT:SOURCE", "RECRUTEMENT:RH_PLUS"]) {
+    verifier(`la carte ${attendu} s'ouvre en détail`, ouvrables.includes(attendu), `Ouvrables : ${ouvrables.slice(0, 12).join(", ")}…`);
+  }
+  verifier("les ETP n'ouvrent rien (un stock)", !ouvrables.includes("BUSINESS:ETP"), "La carte ETP s'ouvre.");
+  verifier("plus de bloc « Détail de la case » en bas de page", !page.texte.includes("Détail de la case"), "Le bloc est encore là.");
+
+  const recrutement = fragment(page.texte, "Recrutement ·", "Par source");
+  verifier(
+    "bloc Recrutement : « Candidats en RT », « Candidats R+ », « RH+ »",
+    ["Candidats en RT", "Candidats R+", "RH+"].every((mot) => recrutement.includes(mot)),
+    `Lu : ${recrutement.slice(0, 200)}`,
+  );
+  verifier("bloc Recrutement : jamais « D+ »", recrutement.length > 0 && !/(^|[^H])D\+/.test(recrutement), "« D+ » apparaît dans le recrutement.");
+  const business = fragment(page.texte, "Business ·", "Recrutement ·");
+  verifier("bloc Business : garde RT, R+, D+", ["RT", "R+", "D+"].every((mot) => business.includes(mot)), "Un libellé business manque.");
+
+  // La carte n'est pas forcément une <section> : on part de son attribut.
+  const debut = page.html.search(/<[a-z]+[^>]*data-tableau-equipe/);
+  const equipe = debut < 0 ? "" : (page.html.slice(debut).match(/^[\s\S]*?<\/table>/)?.[0] ?? "");
+  if (!equipe) {
+    verifier("« Mon équipe » affiché pour le COSMIC FOUNDER", false, "Le tableau manque.");
+    return;
+  }
+  const entetes = (equipe.match(/<thead[\s\S]*?<\/thead>/)?.[0].match(/<th\b/g) ?? []).length;
+  verifier("« Mon équipe » : huit colonnes au plus (le nom et sept chiffres)", entetes > 1 && entetes <= 8, `${entetes} colonnes.`);
+  verifier(
+    "« Mon équipe » : la bascule Business | Recrutement",
+    equipe.includes('data-vue="BUSINESS"') && equipe.includes('data-vue="RECRUTEMENT"'),
+    "La bascule manque.",
+  );
+  verifier("« Mon équipe » : aucun défilement de côté", !equipe.includes("overflow-x-auto") && !equipe.includes("min-w-max"), "Le tableau défile encore.");
+  verifier("« Mon équipe » : chaque case de personne s'ouvre en détail", /data-ouvre-detail="BUSINESS:[A-Z_]+:[^"]+"/.test(equipe), "Aucune case ouvrable.");
 }
 
 async function leTableauDeBordParPersonne(utilisateurs: Personne[]) {
@@ -4542,6 +4599,7 @@ async function main() {
     await leTableauDeBordParPersonne(utilisateurs);
     await laCreationParLeSourcing(utilisateurs);
     await leSourcingParPersonneEtParSource(utilisateurs);
+    await leTableauDeBordLisible(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
