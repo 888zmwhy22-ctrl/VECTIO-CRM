@@ -74,6 +74,19 @@ import {
 } from "@/lib/objectifs-mensuels";
 import { estUneSemaine, moisDeLaSemaine, propositionDeLaSemaine, semainesDuMois } from "@/lib/objectifs-hebdo";
 import {
+  calculerCascadePersonne,
+  COLONNES_CASCADE,
+  deduireEntonnoir,
+  estColonneCascade,
+  retenirTaux,
+  type CelluleCascade,
+  type ColonneCascade,
+  type SaisieCascade,
+  type TauxSociete,
+  type ValeurCascade,
+} from "@/lib/objectifs-cascade";
+import { lireTauxDesSocietes, societeDesTaux } from "@/lib/services/taux-entonnoir";
+import {
   ECHELLES_SAISIE_OBJECTIF,
   indicateurAPeriodicite,
   indicateurAvecProspects,
@@ -85,7 +98,7 @@ import {
   type PeriodiciteObjectif,
 } from "@/lib/referentiels";
 import { nomComplet } from "@/lib/utils";
-import { schemaObjectif, schemaPeriodeObjectifs, schemaReconductionObjectifs } from "@/lib/validations";
+import { schemaObjectif, schemaPartPerso, schemaPeriodeObjectifs, schemaReconductionObjectifs } from "@/lib/validations";
 import {
   echec,
   echecDroit,
@@ -187,7 +200,14 @@ const fractionOuNull = (n: bigint | null, d: bigint | null): Fraction | null =>
  * Un objectif annuel chargé : ses versions de rythme (l'ancien modèle, encore
  * lu pour les mois sans ligne) et ses lignes mensuelles (lot 16).
  */
-type LigneMensuelle = { id: string; valeur: bigint | null; prospectsSeulement: boolean; fixePar: string | null };
+type LigneMensuelle = {
+  id: string;
+  valeur: bigint | null;
+  /** Objectifs en cascade (09/12/2026) : la part perso choisie, vide = proposée. */
+  partPerso: bigint | null;
+  prospectsSeulement: boolean;
+  fixePar: string | null;
+};
 type ObjectifCharge = ObjectifCalcul<VersionStockee> & {
   id: string;
   mensuels: Map<number, LigneMensuelle>;
@@ -238,6 +258,7 @@ async function chargerObjectifs(
           {
             id: mensuel.id,
             valeur: mensuel.valeur,
+            partPerso: mensuel.partPerso,
             prospectsSeulement: mensuel.prospectsSeulement,
             fixePar: mensuel.fixePar ? nomComplet(mensuel.fixePar.prenom, mensuel.fixePar.nom) : null,
           },
@@ -249,6 +270,7 @@ async function chargerObjectifs(
           {
             id: semaine.id,
             valeur: semaine.valeur,
+            partPerso: semaine.partPerso,
             prospectsSeulement: semaine.prospectsSeulement,
             fixePar: semaine.fixePar ? nomComplet(semaine.fixePar.prenom, semaine.fixePar.nom) : null,
           },
@@ -301,9 +323,18 @@ export type ObjectifDePeriode = {
   fixePar: string | null;
   /**
    * Lot C : une semaine sans objectif saisi PROPOSE l'objectif du mois ÷ ses
-   * semaines, arrondi au-dessus. Vrai : la cible est cette proposition.
+   * semaines, arrondi au-dessus. Objectifs en cascade : une étape de
+   * l'entonnoir déduite du R+ est aussi proposée. Vrai : la cible est une
+   * proposition du CRM.
    */
   proposee?: boolean;
+  /**
+   * OBJECTIFS EN CASCADE (09/12/2026) : la PART PERSO, saisie ou proposée,
+   * pour une colonne de l'entonnoir. Absente pour les autres indicateurs
+   * (ETP, D+, qualité), dont la part reste « objectif − somme des N-1 ».
+   */
+  partPerso?: Fraction | null;
+  persoProposee?: boolean;
 };
 
 /**
@@ -323,6 +354,8 @@ export async function lireObjectifsSurPeriodes(p: {
   periodes: readonly { debut: string; fin: string }[];
   indicateurs?: readonly string[];
   calendrier?: Calendrier;
+  /** Pour les taux réels de l'entonnoir (six derniers mois clos). */
+  maintenant?: Date;
 }): Promise<ObjectifDePeriode[][]> {
   if (p.periodes.length === 0) return [];
   const decoupes = p.periodes.map(({ debut, fin }) => moisEntiersDe(debut, fin));
@@ -332,15 +365,35 @@ export async function lireObjectifsSurPeriodes(p: {
   const cal = p.calendrier ?? (await lireCalendrier());
   const premier = p.periodes.reduce((min, periode) => (periode.debut < min ? periode.debut : min), p.periodes[0].debut);
   const dernier = p.periodes.reduce((max, periode) => (periode.fin > max ? periode.fin : max), p.periodes[0].fin);
-  const parCle = await chargerObjectifs(p.utilisateurIds, anneesEntre(premier, dernier));
+
+  // OBJECTIFS EN CASCADE : la part perso d'une personne dépend du périmètre
+  // de ses N-1 directs — on les lit aussi.
+  const veutCascade = !p.indicateurs || p.indicateurs.some(estColonneCascade);
+  const arbre = veutCascade ? await chargerArbreCascade() : null;
+  const demandes = new Set(p.utilisateurIds);
+  const lus = arbre
+    ? [...new Set([...p.utilisateurIds, ...p.utilisateurIds.flatMap((id) => arbre.n1.get(id) ?? [])])]
+    : [...p.utilisateurIds];
+  const parCle = await chargerObjectifs(lus, anneesEntre(premier, dernier));
+  const cascade = arbre
+    ? await preparerCascade({ parCle, arbre, demandes: p.utilisateurIds, cal, maintenant: p.maintenant })
+    : null;
+  const veutColonne = (indicateur: ColonneCascade) => !p.indicateurs || p.indicateurs.includes(indicateur);
 
   return decoupes.map((mois, rang) => {
     const resultat: ObjectifDePeriode[] = [];
     const lundi = semaines[rang];
-    if (mois === null && lundi !== null) return objectifsDeLaSemaine(parCle, lundi, p.indicateurs, cal);
+    if (mois === null && lundi !== null) {
+      const autres = objectifsDeLaSemaine(parCle, lundi, p.indicateurs, cal).filter(
+        (objectif) => demandes.has(objectif.utilisateurId) && !estColonneCascade(objectif.indicateur),
+      );
+      return [...autres, ...(cascade ? cascade.semaine(lundi).filter((o) => veutColonne(o.indicateur as ColonneCascade)) : [])];
+    }
     if (mois === null) return resultat;
     for (const [cle, objectifs] of parCle) {
       const [utilisateurId, indicateur] = cle.split("|");
+      if (!demandes.has(utilisateurId)) continue;
+      if (cascade && estColonneCascade(indicateur)) continue;
       if (p.indicateurs && !p.indicateurs.includes(indicateur)) continue;
       const lus = new Map<number, ReturnType<typeof objectifDuMois>>();
       const lire = (m: Mois) => {
@@ -365,8 +418,179 @@ export async function lireObjectifsSurPeriodes(p: {
         fixePar: retenu?.fixePar ?? null,
       });
     }
+    if (cascade) resultat.push(...cascade.surMois(mois).filter((o) => veutColonne(o.indicateur as ColonneCascade)));
     return resultat;
   });
+}
+
+// -----------------------------------------------------------------------------
+//  La cascade de l'entonnoir (objectifs en cascade, 09/12/2026)
+// -----------------------------------------------------------------------------
+
+/** La somme de plusieurs mois ; proposée dès qu'un mois l'est. `null` si aucun. */
+function cumulerCascade(valeurs: readonly (ValeurCascade | null)[]): ValeurCascade | null {
+  const presentes = valeurs.filter((v): v is ValeurCascade => v !== null);
+  if (presentes.length === 0) return null;
+  return {
+    valeur: presentes.reduce((somme, v) => somme + v.valeur, BigInt(0)),
+    proposee: presentes.some((v) => v.proposee),
+  };
+}
+
+/** L'organigramme actif : N-1 directs et sociétés de chacun. */
+type ArbreCascade = {
+  n1: Map<string, string[]>;
+  societes: Map<string, string[]>;
+};
+
+async function chargerArbreCascade(): Promise<ArbreCascade> {
+  const personnes = await db.utilisateur.findMany({
+    where: { actif: true, anonymiseLe: null },
+    select: { id: true, responsableId: true, societes: { select: { societeCode: true } } },
+  });
+  const n1 = new Map<string, string[]>();
+  for (const personne of personnes) {
+    if (!personne.responsableId) continue;
+    n1.set(personne.responsableId, [...(n1.get(personne.responsableId) ?? []), personne.id]);
+  }
+  return { n1, societes: new Map(personnes.map((personne) => [personne.id, personne.societes.map((s) => s.societeCode)])) };
+}
+
+/**
+ * Prépare la cascade des personnes DEMANDÉES : par mois (somme des mois pour
+ * un trimestre ou une année) et par semaine (la saisie, sinon le mois ÷ ses
+ * semaines, arrondi au-dessus). Les taux ne se lisent que s'il y a au moins
+ * un objectif de l'entonnoir à décliner.
+ */
+async function preparerCascade(p: {
+  parCle: Map<string, ObjectifCharge[]>;
+  arbre: ArbreCascade;
+  demandes: readonly string[];
+  cal: Calendrier;
+  maintenant?: Date;
+}) {
+  const aDesObjectifs = [...p.parCle.keys()].some((cle) => estColonneCascade(cle.split("|")[1]));
+  const societeDe = (id: string) => societeDesTaux(p.arbre.societes.get(id) ?? []);
+  const taux = aDesObjectifs
+    ? await lireTauxDesSocietes(
+        [...new Set([...p.parCle.keys()].map((cle) => societeDe(cle.split("|")[0])))],
+        { maintenant: p.maintenant },
+      )
+    : new Map<string, TauxSociete>();
+  const tauxDe = (id: string): TauxSociete => taux.get(societeDe(id)) ?? retenirTaux({}, null);
+
+  const ligne = (id: string, colonne: string, m: Mois) =>
+    p.parCle.get(`${id}|${colonne}`)?.find((o) => o.annee === m.annee) ?? null;
+
+  /** Ce qui est saisi pour une personne, un mois : périmètre et part perso. */
+  const saisiesDuMois = (id: string, m: Mois) =>
+    Object.fromEntries(
+      COLONNES_CASCADE.map((colonne) => {
+        const objectif = ligne(id, colonne, m);
+        if (!objectif) return [colonne, { perimetre: null, perso: null }];
+        return [
+          colonne,
+          {
+            perimetre: objectifDuMois(objectif, colonne, m.mois, p.cal)?.valeur ?? null,
+            perso: objectif.mensuels.get(m.mois)?.partPerso ?? null,
+          },
+        ];
+      }),
+    ) as Record<ColonneCascade, SaisieCascade>;
+
+  const fixeParDuMois = (id: string, colonne: ColonneCascade, m: Mois) => {
+    const objectif = ligne(id, colonne, m) ?? ligne(id, "R_PLUS", m);
+    return objectif?.mensuels.get(m.mois)?.fixePar ?? null;
+  };
+
+  const memo = new Map<string, Record<ColonneCascade, CelluleCascade>>();
+  const cascadeDuMois = (id: string, m: Mois) => {
+    const cle = `${id}|${rangDuMois(m)}`;
+    if (!memo.has(cle)) {
+      const n1 = (p.arbre.n1.get(id) ?? []).map((enfant) =>
+        deduireEntonnoir(
+          Object.fromEntries(COLONNES_CASCADE.map((c) => [c, saisiesDuMois(enfant, m)[c].perimetre])),
+          tauxDe(enfant),
+        ),
+      );
+      memo.set(cle, calculerCascadePersonne({ saisies: saisiesDuMois(id, m), n1, taux: tauxDe(id) }));
+    }
+    return memo.get(cle)!;
+  };
+
+  const versObjectif = (
+    id: string,
+    colonne: ColonneCascade,
+    perimetre: ValeurCascade,
+    perso: ValeurCascade | null,
+    fixePar: string | null,
+    saisie: { valeur: number; echelle: string } | null,
+  ): ObjectifDePeriode => ({
+    utilisateurId: id,
+    indicateur: colonne,
+    // Les anciennes cibles « prospects seulement » sont reprises comme
+    // cibles TOTALES (décision du 09/12/2026) : l'entonnoir compte tout.
+    prospectsSeulement: false,
+    cible: enFraction(perimetre.valeur),
+    saisie,
+    fixePar,
+    proposee: perimetre.proposee,
+    partPerso: perso ? enFraction(perso.valeur) : null,
+    persoProposee: perso?.proposee ?? false,
+  });
+
+  return {
+    surMois(mois: readonly Mois[]): ObjectifDePeriode[] {
+      const resultat: ObjectifDePeriode[] = [];
+      for (const id of p.demandes) {
+        for (const colonne of COLONNES_CASCADE) {
+          const cellules = mois.map((m) => cascadeDuMois(id, m)[colonne]);
+          const perimetre = cumulerCascade(cellules.map((c) => c.perimetre));
+          const perso = cumulerCascade(cellules.map((c) => c.perso));
+          if (!perimetre) continue;
+          resultat.push(versObjectif(id, colonne, perimetre, perso, fixeParDuMois(id, colonne, mois[mois.length - 1]), null));
+        }
+      }
+      return resultat;
+    },
+    semaine(lundi: string): ObjectifDePeriode[] {
+      const m = moisDeLaSemaine(lundi);
+      const nombre = semainesDuMois(m).length;
+      const resultat: ObjectifDePeriode[] = [];
+      for (const id of p.demandes) {
+        const sansN1 = (p.arbre.n1.get(id) ?? []).length === 0;
+        for (const colonne of COLONNES_CASCADE) {
+          const duMois = cascadeDuMois(id, m)[colonne];
+          const saisie = ligne(id, colonne, m)?.hebdomadaires.get(lundi) ?? null;
+          const perimetre: ValeurCascade | null =
+            saisie?.valeur !== null && saisie?.valeur !== undefined
+              ? { valeur: saisie.valeur, proposee: false }
+              : duMois.perimetre
+                ? { valeur: propositionDeLaSemaine(duMois.perimetre.valeur, nombre), proposee: true }
+                : null;
+          if (!perimetre) continue;
+          const perso: ValeurCascade | null = sansN1
+            ? perimetre
+            : saisie?.partPerso !== null && saisie?.partPerso !== undefined
+              ? { valeur: saisie.partPerso, proposee: false }
+              : duMois.perso
+                ? { valeur: propositionDeLaSemaine(duMois.perso.valeur, nombre), proposee: true }
+                : null;
+          resultat.push(
+            versObjectif(
+              id,
+              colonne,
+              perimetre,
+              perso,
+              saisie?.fixePar ?? fixeParDuMois(id, colonne, m),
+              perimetre.proposee ? null : { valeur: Number(perimetre.valeur), echelle: "SEMAINE" },
+            ),
+          );
+        }
+      }
+      return resultat;
+    },
+  };
 }
 
 /**
@@ -424,6 +648,7 @@ export async function lireObjectifsSurPeriode(p: {
   fin: string;
   indicateurs?: readonly string[];
   calendrier?: Calendrier;
+  maintenant?: Date;
 }): Promise<ObjectifDePeriode[]> {
   const [resultat] = await lireObjectifsSurPeriodes({ ...p, periodes: [{ debut: p.debut, fin: p.fin }] });
   return resultat ?? [];
@@ -701,6 +926,134 @@ async function ecrireSemaine(
     await journaliserCreation(transaction, "OBJECTIF_HEBDO", creee.id, contexte);
     return creee.id;
   });
+}
+
+/**
+ * OBJECTIFS EN CASCADE (09/12/2026) : CHOISIR SA PART PERSO sur une colonne
+ * de l'entonnoir — au mois (ou jusqu'en décembre), ou à la semaine. On ne
+ * la choisit que pour soi, et seulement si l'on a des N-1 : sans équipe, le
+ * périmètre EST la part perso, et c'est le N+1 qui le fixe. Elle ne change
+ * jamais le total du périmètre. Vide, elle redevient une proposition.
+ *
+ * Écrite sur la ligne du mois ; si la ligne n'existe pas encore, elle naît
+ * avec l'objectif de périmètre en vigueur (l'ancien rythme arrondi, origine
+ * ARRONDI), pour qu'une part perso n'efface pas un objectif.
+ */
+export async function fixerPartPerso(
+  entree: unknown,
+  contexte: Contexte,
+  maintenant = new Date(),
+): Promise<ResultatService<{ id: string } | null>> {
+  const analyse = schemaPartPerso.safeParse(entree);
+  if (!analyse.success) return echecValidation(analyse.error);
+  const refusPermission = exigerPermission(contexte, "FIXER_OBJECTIFS");
+  if (refusPermission) return refusPermission;
+  const moi = contexte.utilisateurId;
+  if (!moi) return echecDroit("Personne n'est connecté.");
+
+  const { periodicite, debutPeriode, indicateur } = analyse.data;
+  if (periodicite !== "MOIS" && periodicite !== "SEMAINE") {
+    return echec("Une part perso se choisit au mois ou à la semaine.");
+  }
+  if (!estDebutDePeriode(debutPeriode, periodicite)) return echec("La date de début ne commence pas la période demandée.");
+  const equipe = await db.utilisateur.count({ where: { responsableId: moi, actif: true } });
+  if (equipe === 0) {
+    return echec("Sans équipe, votre objectif est votre part perso : c'est votre responsable qui le fixe.");
+  }
+  let valeur: bigint | null = null;
+  if (analyse.data.cible !== null) {
+    if (!/^\d{1,9}$/.test(analyse.data.cible)) {
+      return echec("Un objectif est un nombre entier : par exemple 8.", { cible: ["Nombre entier attendu."] });
+    }
+    valeur = BigInt(analyse.data.cible);
+  }
+
+  if (periodicite === "SEMAINE") {
+    if (cleJour(bornesPeriode(debutPeriode, "SEMAINE").fin) < cleJour(maintenant)) {
+      return echec("Cette semaine est passée : son objectif ne change plus.");
+    }
+    const { annee } = moisDeLaSemaine(debutPeriode);
+    const charges = await chargerObjectifs([moi], [annee]);
+    const existant = charges.get(`${moi}|${indicateur}`)?.find((o) => o.annee === annee) ?? null;
+    const ligne = existant?.hebdomadaires.get(debutPeriode);
+    if (ligne && ligne.partPerso === valeur) return reussite({ id: ligne.id });
+    if (!ligne && valeur === null) return reussite(null);
+    const id = await db.$transaction(async (transaction) => {
+      const objectifId = existant?.id ?? (await creerObjectifAnnuel(transaction, moi, annee, indicateur, contexte));
+      const donnees = { partPerso: valeur, partPersoFixeeParId: moi };
+      if (ligne) {
+        const avant = await transaction.objectifHebdomadaire.findUniqueOrThrow({ where: { id: ligne.id } });
+        const apres = await transaction.objectifHebdomadaire.update({ where: { id: ligne.id }, data: donnees });
+        await journaliserModification(transaction, "OBJECTIF_HEBDO", ligne.id, avant, apres, contexte);
+        return ligne.id;
+      }
+      const creee = await transaction.objectifHebdomadaire.create({
+        data: { objectifId, semaine: debutPeriode, valeur: null, ...donnees },
+      });
+      await journaliserCreation(transaction, "OBJECTIF_HEBDO", creee.id, contexte);
+      return creee.id;
+    });
+    signalerActivite();
+    return reussite({ id });
+  }
+
+  const premier = moisDuJour(debutPeriode);
+  const vises = analyse.data.jusquALaFinDeLAnnee
+    ? moisDeLAnnee(premier.annee).filter((m) => m.mois >= premier.mois)
+    : [premier];
+  const moisCourant = moisDuJour(cleJour(maintenant));
+  const ouverts = vises.filter((m) => rangDuMois(m) >= rangDuMois(moisCourant));
+  if (ouverts.length === 0) return echec("Cette période est passée : son objectif ne change plus.");
+
+  const [charges, cal] = await Promise.all([chargerObjectifs([moi], [premier.annee]), lireCalendrier()]);
+  const existant = charges.get(`${moi}|${indicateur}`)?.find((o) => o.annee === premier.annee) ?? null;
+  const aEcrire = ouverts.filter((m) => {
+    const ligne = existant?.mensuels.get(m.mois);
+    return ligne ? ligne.partPerso !== valeur : valeur !== null;
+  });
+  if (aEcrire.length === 0) return reussite(existant ? { id: existant.id } : null);
+
+  const id = await db.$transaction(async (transaction) => {
+    const objectifId = existant?.id ?? (await creerObjectifAnnuel(transaction, moi, premier.annee, indicateur, contexte));
+    for (const m of aEcrire) {
+      const ligne = existant?.mensuels.get(m.mois);
+      const donnees = { partPerso: valeur, partPersoFixeeParId: moi };
+      if (ligne) {
+        const avant = await transaction.objectifMensuel.findUniqueOrThrow({ where: { id: ligne.id } });
+        const apres = await transaction.objectifMensuel.update({ where: { id: ligne.id }, data: donnees });
+        await journaliserModification(transaction, "OBJECTIF_MENSUEL", ligne.id, avant, apres, contexte);
+        continue;
+      }
+      // La ligne naît avec l'objectif de périmètre en vigueur : l'ancien
+      // rythme arrondi s'il y en a un, sinon rien (une étape proposée).
+      const enVigueur = existant ? objectifDuMois(existant, indicateur, m.mois, cal) : null;
+      const creee = await transaction.objectifMensuel.create({
+        data: {
+          objectifId,
+          mois: m.mois,
+          valeur: enVigueur?.valeur ?? null,
+          origine: enVigueur ? "ARRONDI" : "SAISIE",
+          ...donnees,
+        },
+      });
+      await journaliserCreation(transaction, "OBJECTIF_MENSUEL", creee.id, contexte);
+    }
+    return objectifId;
+  });
+  signalerActivite();
+  return reussite({ id });
+}
+
+async function creerObjectifAnnuel(
+  transaction: Parameters<Parameters<typeof db.$transaction>[0]>[0],
+  utilisateurId: string,
+  annee: number,
+  indicateur: string,
+  contexte: Contexte,
+): Promise<string> {
+  const cree = await transaction.objectifAnnuel.create({ data: { utilisateurId, annee, indicateur } });
+  await journaliserCreation(transaction, "OBJECTIF_ANNUEL", cree.id, contexte);
+  return cree.id;
 }
 
 /**

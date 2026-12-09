@@ -20,6 +20,9 @@ import { notFound } from "next/navigation";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { BoutonLien } from "@/components/ui/primitives";
 import { lireObjectifs } from "@/lib/services/objectifs";
+import { lireCascade } from "@/lib/services/objectifs-cascade";
+import { estIndicateurQualite } from "@/lib/referentiels";
+import { EcranCascade } from "@/app/pilotage/objectifs/cascade-objectifs";
 import { clePeriode, periodeSuivante } from "@/lib/periodes";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 import { PERIODICITES_OBJECTIF, type PeriodiciteObjectif } from "@/lib/referentiels";
@@ -31,7 +34,7 @@ export const dynamic = "force-dynamic";
 export default async function PageObjectifs({
   searchParams,
 }: {
-  searchParams: Promise<{ periodicite?: string; debut?: string }>;
+  searchParams: Promise<{ periodicite?: string; debut?: string; personne?: string; societe?: string }>;
 }) {
   const parametres = await searchParams;
   // Lot C : la semaine a de nouveau ses objectifs, indépendants du mois.
@@ -45,19 +48,47 @@ export default async function PageObjectifs({
     : clePeriode(new Date(), periodicite);
 
   const contexte = await contexteLecture();
-  const resultat = await lireObjectifs({ periodicite, debutPeriode: debutDemande }, contexte);
-  if (!resultat.succes) notFound();
-  const donnees = resultat.donnees;
+  const [resultat, cascade] = await Promise.all([
+    lireObjectifs({ periodicite, debutPeriode: debutDemande }, contexte),
+    lireCascade(
+      { periodicite, debutPeriode: debutDemande, personne: parametres.personne ?? null, societe: parametres.societe ?? null },
+      contexte,
+    ),
+  ]);
+  if (!resultat.succes || !cascade.succes) notFound();
+  // « Autres objectifs » (décision de Louis du 09/12/2026) : l'ETP en
+  // mission et les objectifs qualité, comme avant. Les colonnes de
+  // l'entonnoir sont dans la cascade ; le D+ n'est plus à l'écran (ses
+  // valeurs restent en base et se lisent toujours ailleurs).
+  const autres = (indicateur: string) => indicateur === "ETP" || estIndicateurQualite(indicateur);
+  const donnees = {
+    ...resultat.donnees,
+    indicateurs: resultat.donnees.indicateurs.filter(autres),
+    saisissables: resultat.donnees.saisissables.filter(autres),
+    objectifs: resultat.donnees.objectifs.filter((o) => autres(o.indicateur)),
+    alertes: resultat.donnees.alertes.filter((o) => autres(o.indicateur)),
+  };
 
-  const lien = (p: PeriodiciteObjectif, debut: string) => `/pilotage/objectifs?periodicite=${p}&debut=${debut}`;
+  const suite = [
+    parametres.personne ? `&personne=${encodeURIComponent(parametres.personne)}` : "",
+    parametres.societe ? `&societe=${encodeURIComponent(parametres.societe)}` : "",
+  ].join("");
+  const lien = (p: PeriodiciteObjectif, debut: string) => `/pilotage/objectifs?periodicite=${p}&debut=${debut}${suite}`;
+  const lienSociete = (code: string | null) =>
+    `/pilotage/objectifs?periodicite=${periodicite}&debut=${donnees.debutPeriode}${
+      parametres.personne ? `&personne=${encodeURIComponent(parametres.personne)}` : ""
+    }${code ? `&societe=${code}` : ""}`;
+  const base = `/pilotage/objectifs?periodicite=${periodicite}&debut=${donnees.debutPeriode}${
+    parametres.societe ? `&societe=${encodeURIComponent(parametres.societe)}` : ""
+  }`;
   const maintenant = { SEMAINE: "Cette semaine", MOIS: "Ce mois-ci", TRIMESTRE: "Ce trimestre", ANNEE: "Cette année" };
 
   return (
     <>
       <EnTetePage
         filAriane={[{ libelle: "Tableau de bord", href: "/tableau-de-bord" }, { libelle: "Objectifs" }]}
-        titre="Fixer les objectifs"
-        sousTitre={`${donnees.libelle} — l'objectif de votre périmètre, et sa répartition en cascade.`}
+        titre="Objectifs"
+        sousTitre={`${donnees.libelle} — l'objectif de chaque société, puis celui de votre périmètre et sa répartition.`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {peutExporter(contexte) ? <BoutonsExport quoi="OBJECTIFS" titre={`Objectifs — ${donnees.libelle}`} /> : null}
@@ -86,7 +117,30 @@ export default async function PageObjectifs({
       />
 
       <div className="space-y-6 p-4 sm:p-8">
-        <GrilleObjectifs donnees={donnees} />
+        {cascade.donnees.societes.length > 1 ? (
+          <nav aria-label="Société" className="flex flex-wrap gap-2">
+            <BoutonLien href={lienSociete(null)} taille="sm" variante={cascade.donnees.societeFiltree ? "fantome" : "secondaire"}>
+              Toutes les sociétés
+            </BoutonLien>
+            {cascade.donnees.societes.map((societe) => (
+              <BoutonLien
+                key={societe.code}
+                href={lienSociete(societe.code)}
+                taille="sm"
+                variante={cascade.donnees.societeFiltree === societe.code ? "secondaire" : "fantome"}
+              >
+                {societe.nom}
+              </BoutonLien>
+            ))}
+          </nav>
+        ) : null}
+        <EcranCascade donnees={cascade.donnees} base={base} />
+        <section aria-labelledby="autres-objectifs" className="space-y-3">
+          <h2 id="autres-objectifs" className="text-base font-semibold text-texte">
+            Autres objectifs
+          </h2>
+          <GrilleObjectifs donnees={donnees} />
+        </section>
       </div>
     </>
   );

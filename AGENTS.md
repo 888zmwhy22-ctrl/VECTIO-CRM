@@ -1426,14 +1426,32 @@ décision, pas paraphraser le *quoi* du code.
       marge est en centimes, d'ETP en centièmes (règle 27), toujours un
       multiple entier (règle 38). Une cible vidée garde la ligne du mois,
       valeur vide : l'historique est le journal.
-    - **LA PART D'UNE PERSONNE N'EST JAMAIS STOCKÉE** (correction du
-      12/11/2026) : l'objectif de qui a des n-1 porte sur son périmètre, et
-      sa part = objectif − somme attribuée à ses n-1 DIRECTS
-      (`repartirObjectifs`, pure). Stockée, elle contredirait la somme au
-      premier changement. L'alerte ne crie que sur une part NÉGATIVE. On ne
-      somme que ce qui se compare (« prospects seulement » contre total). Le
-      suivi relit les chiffres là où ils se calculent (`indicateurs.ts`,
-      `lireChiffresFinanciers`) : périmètre contre objectif, soi contre part.
+    - **OBJECTIFS EN CASCADE** (décision de Louis du 09/12/2026, qui
+      remplace « la part n'est jamais stockée ») : à chaque niveau,
+      objectif du PÉRIMÈTRE = MA PART PERSO + somme des périmètres de mes
+      N-1. La valeur stockée (`objectifs_mensuels.valeur`, `…_hebdomadaires`)
+      reste le périmètre, fixé par le N+1 seul (`refusFixation`) ; la PART
+      PERSO (`partPerso`) se CHOISIT par la personne elle-même, si elle a
+      des N-1 (`fixerPartPerso`, 0 permis). Vide, elle est PROPOSÉE : le
+      reste, jamais sous zéro. Sans N-1, la part perso EST le périmètre.
+      Rien ne bloque : « 3 R+ non répartis » (orange) ou « 2 R+ au-dessus
+      de l'objectif » (bleu), `etatRepartition` (`src/lib/objectifs-cascade.ts`,
+      pur). Les Founders fixent l'objectif de chaque SOCIÉTÉ
+      (`objectifs_societes`, `fixerObjectifSociete`, jamais le Groupe),
+      comparé à la somme de ses TÊTES (`tetesDeLaSociete`). Les réalisations
+      se lisent là où elles se calculent (`indicateurs.ts`) : soi contre sa
+      part perso, l'équipe contre le périmètre.
+    - **L'ENTONNOIR SE DÉDUIT DU R+** (`deduireEntonnoir`) : RT, CV envoyés,
+      besoins, RDV, P+ et calls sont PROPOSÉS, arrondis au-dessus, par les
+      TAUX de la société (`taux_entonnoir`, `fixerTauxEntonnoir`, Founders,
+      journalisés) — sinon le taux RÉEL des six derniers mois clos (5 faits
+      au moins, `services/taux-entonnoir.ts`), sinon `TAUX_PAR_DEFAUT`. Une
+      valeur SAISIE n'est jamais recalculée : changer un taux ne change que
+      les propositions. Grisée tant qu'elle est proposée, noire une fois
+      saisie. P+ et RDV comptent TOUS les rendez-vous : un ancien objectif
+      « prospects seulement » se relit comme un total. L'écran
+      (`lireCascade`, `cascade-objectifs.tsx`) n'affiche plus le D+ (gardé
+      en base) ; ETP et qualité restent dans « Autres objectifs ».
     - **LES ETP EN MISSION** (`lireEtpEnMission`) comptent des PERSONNES
       (lot 16) : une personne en mission = 1, temps partiel compris, au
       dernier jour de la période — AUJOURD'HUI pour la période en cours —,

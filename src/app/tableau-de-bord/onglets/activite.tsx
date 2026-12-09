@@ -68,10 +68,12 @@ function detailsDe(jauge: Jauge) {
   const lire = (valeur: number) => formaterValeurIndicateur(jauge.unite, valeur);
   if (jauge.dontProspects !== null) lignes.push(`dont ${jauge.dontProspects} prospect${jauge.dontProspects > 1 ? "s" : ""}`);
   if (jauge.reparti !== null && jauge.part !== null) {
+    // Objectifs en cascade (09/12/2026) : plus de « réparti · ta part »,
+    // que personne ne comprenait. Ma part perso, et ce que j'en ai fait.
     lignes.push(
-      `réparti ${lire(jauge.reparti)} · ta part ${lire(jauge.part)}${
-        jauge.realisePersonnel !== null ? ` (toi : ${lire(jauge.realisePersonnel)})` : ""
-      }`,
+      jauge.realisePersonnel !== null
+        ? `ma part perso : ${lire(jauge.realisePersonnel)} / ${lire(jauge.part)}`
+        : `ma part perso : ${lire(jauge.part)}`,
     );
   }
   if (jauge.etp) {

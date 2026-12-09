@@ -443,12 +443,14 @@ describe("la répartition en cascade, juste à chaque échelle", () => {
 
     attendreReussite(await fixer(ctx, objectif(autreDirecteur.id, { cible: "3" })));
     expect((await lire(ctx, "MOIS", "2026-01-01")).alertes).toEqual([
-      expect.objectContaining({ utilisateurId: founder.id, indicateur: "P_PLUS", cible: 5, reparti: 7, part: -2, depasse: true }),
+      // Objectifs en cascade (09/12/2026) : la part perso proposée ne descend
+      // jamais sous zéro ; le dépassement (« 2 au-dessus ») se dit quand même.
+      expect.objectContaining({ utilisateurId: founder.id, indicateur: "P_PLUS", cible: 5, reparti: 7, part: 0, depasse: true }),
     ]);
     expect((await lire(ctx)).alertes).toEqual([expect.objectContaining({ utilisateurId: founder.id })]);
   });
 
-  it("ne somme pas un objectif « prospects » avec un objectif total, et le dit", async () => {
+  it("reprend un ancien objectif « prospects » comme un objectif total (09/12/2026)", async () => {
     const { founder, directeur } = await pyramide();
     const ctx = contexteDUn(founder);
 
@@ -456,7 +458,9 @@ describe("la répartition en cascade, juste à chaque échelle", () => {
     attendreReussite(await fixer(ctx, objectif(directeur.id, { cible: "9", prospectsSeulement: true })));
 
     const sien = (await lire(ctx, "MOIS", "2026-01-01")).objectifs.find((o) => o.utilisateurId === founder.id)!;
-    expect([sien.reparti, sien.part, sien.nonComparables]).toEqual([0, 5, 1]);
+    // L'entonnoir compte tous les P+ : l'ancienne cible « prospects » du
+    // directeur se somme avec les autres, et dépasse les 5 de son N+1.
+    expect([sien.reparti, sien.part, sien.nonComparables, sien.depasse]).toEqual([9, 0, 0, true]);
   });
 
   it("montre à chacun à qui il peut attribuer, et rien sur une période passée", async () => {

@@ -400,19 +400,23 @@ model Utilisateur {
 
   /// Lot 10a : ses objectifs, ceux qu'elle a fixés, ceux qu'elle a retirés,
   /// et le réglage général qu'elle a modifié en dernier.
-  objectifs                Objectif[]              @relation("ObjectifDe")
-  objectifsFixes           Objectif[]              @relation("ObjectifFixePar")
-  objectifsArchives        Objectif[]              @relation("ArchivageObjectif")
-  parametresModifies       ParametresPilotage[]    @relation("ParametresModifiesPar")
-  objectifsAnnuels         ObjectifAnnuel[]        @relation("ObjectifAnnuelDe")
-  rythmesFixes             RythmeObjectif[]        @relation("RythmeFixePar")
-  objectifsMensuelsFixes   ObjectifMensuel[]       @relation("ObjectifMensuelFixePar")
-  objectifsHebdoFixes      ObjectifHebdomadaire[]  @relation("ObjectifHebdomadaireFixePar")
-  chargesMensuellesSaisies ChargesMensuelles[]     @relation("ChargesMensuellesSaisiesPar")
-  postesChargesCrees       PosteCharge[]           @relation("PosteChargeCreePar")
-  montantsChargesSaisis    MontantCharge[]         @relation("MontantChargeSaisiPar")
-  calendriersModifies      CalendrierAnnee[]       @relation("CalendrierModifiePar")
-  modelesRgpdModifies      ModeleInformationRgpd[] @relation("ModeleRgpdModifiePar")
+  objectifs                  Objectif[]              @relation("ObjectifDe")
+  objectifsFixes             Objectif[]              @relation("ObjectifFixePar")
+  objectifsArchives          Objectif[]              @relation("ArchivageObjectif")
+  parametresModifies         ParametresPilotage[]    @relation("ParametresModifiesPar")
+  objectifsAnnuels           ObjectifAnnuel[]        @relation("ObjectifAnnuelDe")
+  rythmesFixes               RythmeObjectif[]        @relation("RythmeFixePar")
+  objectifsMensuelsFixes     ObjectifMensuel[]       @relation("ObjectifMensuelFixePar")
+  objectifsHebdoFixes        ObjectifHebdomadaire[]  @relation("ObjectifHebdomadaireFixePar")
+  partsPersoMensuellesFixees ObjectifMensuel[]       @relation("ObjectifMensuelPartPersoFixeePar")
+  partsPersoHebdoFixees      ObjectifHebdomadaire[]  @relation("ObjectifHebdomadairePartPersoFixeePar")
+  objectifsSocietesFixes     ObjectifSociete[]       @relation("ObjectifSocieteFixePar")
+  tauxEntonnoirFixes         TauxEntonnoir[]         @relation("TauxEntonnoirFixePar")
+  chargesMensuellesSaisies   ChargesMensuelles[]     @relation("ChargesMensuellesSaisiesPar")
+  postesChargesCrees         PosteCharge[]           @relation("PosteChargeCreePar")
+  montantsChargesSaisis      MontantCharge[]         @relation("MontantChargeSaisiPar")
+  calendriersModifies        CalendrierAnnee[]       @relation("CalendrierModifiePar")
+  modelesRgpdModifies        ModeleInformationRgpd[] @relation("ModeleRgpdModifiePar")
 
   /// Lot 10f : ses points hebdo, et les gestes faits sur ceux des autres.
   pointsHebdo                PointHebdo[] @relation("PointHebdoDe")
@@ -3024,6 +3028,8 @@ model Societe {
   modelesDocuments   ModeleDocument[]          @relation("SocieteModeleDocument")
   enquetesInternes   EnqueteInterne[]          @relation("SocieteEnqueteInterne")
   saisiesIndicateurs SaisieIndicateurQualite[] @relation("SocieteSaisieIndicateur")
+  objectifsSociete   ObjectifSociete[]         @relation("SocieteObjectif")
+  tauxEntonnoir      TauxEntonnoir[]           @relation("SocieteTauxEntonnoir")
 
   @@map("societes")
 }
@@ -3318,6 +3324,16 @@ model ObjectifMensuel {
   /// `ORIGINES_OBJECTIF_MENSUEL` : SAISIE | ARRONDI.
   origine            String  @default("SAISIE")
 
+  /// OBJECTIFS EN CASCADE (décision de Louis du 09/12/2026, qui remplace
+  /// « la part n'est jamais stockée ») : `valeur` est l'objectif du
+  /// PÉRIMÈTRE, fixé par le N+1 ; `partPerso` est la part que la personne
+  /// garde pour elle, qu'elle choisit (0 permis). Vide = proposée par le CRM
+  /// (`src/lib/objectifs-cascade.ts`). Sans N-1, elle n'a pas de sens : le
+  /// périmètre EST la part perso.
+  partPerso           BigInt?
+  partPersoFixeeParId String?
+  partPersoFixeePar   Utilisateur? @relation("ObjectifMensuelPartPersoFixeePar", fields: [partPersoFixeeParId], references: [id], onDelete: SetNull)
+
   fixeParId String?
   fixePar   Utilisateur? @relation("ObjectifMensuelFixePar", fields: [fixeParId], references: [id], onDelete: SetNull)
 
@@ -3351,11 +3367,74 @@ model ObjectifHebdomadaire {
   fixeParId String?
   fixePar   Utilisateur? @relation("ObjectifHebdomadaireFixePar", fields: [fixeParId], references: [id], onDelete: SetNull)
 
+  /// OBJECTIFS EN CASCADE (décision de Louis du 09/12/2026, qui remplace
+  /// « la part n'est jamais stockée ») : `valeur` est l'objectif du
+  /// PÉRIMÈTRE, fixé par le N+1 ; `partPerso` est la part que la personne
+  /// garde pour elle, qu'elle choisit (0 permis). Vide = proposée par le CRM
+  /// (`src/lib/objectifs-cascade.ts`). Sans N-1, elle n'a pas de sens : le
+  /// périmètre EST la part perso.
+  partPerso           BigInt?
+  partPersoFixeeParId String?
+  partPersoFixeePar   Utilisateur? @relation("ObjectifHebdomadairePartPersoFixeePar", fields: [partPersoFixeeParId], references: [id], onDelete: SetNull)
+
   creeLe    DateTime @default(now())
   modifieLe DateTime @updatedAt
 
   @@unique([objectifId, semaine])
   @@map("objectifs_hebdomadaires")
+}
+
+/// L'OBJECTIF D'UNE SOCIÉTÉ, PAR MOIS (objectifs en cascade, 09/12/2026) :
+/// fixé par les Founders, c'est l'objectif de périmètre du haut de l'arbre de
+/// la société. Le R+ se saisit ; les autres étapes de l'entonnoir sont
+/// PROPOSÉES par les taux (`taux_entonnoir`) tant qu'on ne les saisit pas.
+/// Vide = de nouveau proposé (R+ vide : pas d'objectif). Journalisé (objet
+/// `OBJECTIF_SOCIETE`), rien ne se supprime.
+model ObjectifSociete {
+  id String @id @default(cuid())
+
+  societeCode String
+  societe     Societe @relation("SocieteObjectif", fields: [societeCode], references: [code], onDelete: Restrict)
+
+  annee      Int
+  mois       Int
+  /// `COLONNES_CASCADE` (src/lib/objectifs-cascade.ts).
+  indicateur String
+  valeur     BigInt?
+
+  fixeParId String?
+  fixePar   Utilisateur? @relation("ObjectifSocieteFixePar", fields: [fixeParId], references: [id], onDelete: SetNull)
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  @@unique([societeCode, annee, mois, indicateur])
+  @@map("objectifs_societes")
+}
+
+/// UN TAUX DE TRANSFORMATION DE L'ENTONNOIR, PAR SOCIÉTÉ (objectifs en
+/// cascade) : en POUR MILLE (règle 27), « 300 » = 30 % des RT deviennent des
+/// R+. Sans ligne (ou vidé), le taux RÉEL des six derniers mois clos, sinon
+/// la valeur par défaut (`TAUX_PAR_DEFAUT`). Journalisé (`TAUX_ENTONNOIR`).
+model TauxEntonnoir {
+  id String @id @default(cuid())
+
+  societeCode String
+  societe     Societe @relation("SocieteTauxEntonnoir", fields: [societeCode], references: [code], onDelete: Restrict)
+
+  /// `TRANSITIONS_ENTONNOIR` : RT_R_PLUS, CV_RT, BESOIN_CV, RDV_BESOIN,
+  /// P_PLUS_RDV, CALL_RDV.
+  transition String
+  pourMille  Int?
+
+  fixeParId String?
+  fixePar   Utilisateur? @relation("TauxEntonnoirFixePar", fields: [fixeParId], references: [id], onDelete: SetNull)
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  @@unique([societeCode, transition])
+  @@map("taux_entonnoir")
 }
 
 /// LE LUNDI DE PENTECÔTE, ANNÉE PAR ANNÉE : beaucoup d'entreprises en font

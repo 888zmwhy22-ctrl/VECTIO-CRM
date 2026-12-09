@@ -11,6 +11,7 @@
 
 import { revalidatePath } from "next/cache";
 import * as serviceObjectifs from "@/lib/services/objectifs";
+import * as serviceCascade from "@/lib/services/objectifs-cascade";
 import { contexteCourant } from "@/lib/utilisateur-courant";
 import { appelerService } from "@/lib/actions-serveur";
 import type { ResultatAction } from "@/lib/validations";
@@ -58,4 +59,53 @@ export async function reconduireAnneePrecedente(annee: number): Promise<Resultat
             .filter(Boolean)
             .join(", ") + ".",
   };
+}
+
+// -----------------------------------------------------------------------------
+//  Objectifs en cascade (09/12/2026)
+// -----------------------------------------------------------------------------
+
+/** La part perso que l'on garde pour soi, sur une colonne de l'entonnoir. */
+export async function fixerPartPerso(entree: {
+  periodicite: string;
+  debutPeriode: string;
+  indicateur: string;
+  cible: string;
+  jusquALaFinDeLAnnee?: boolean;
+}): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => serviceObjectifs.fixerPartPerso(entree, await contexteCourant()),
+    "La part perso n'a pas pu être enregistrée.",
+  );
+  if (!resultat.succes) return resultat;
+  revalidatePath("/pilotage/objectifs");
+  return { succes: true, id: resultat.donnees?.id ?? "" };
+}
+
+/** L'objectif d'une société (Founders). */
+export async function fixerObjectifSociete(entree: {
+  societe: string;
+  debutPeriode: string;
+  indicateur: string;
+  cible: string;
+  jusquALaFinDeLAnnee?: boolean;
+}): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => serviceCascade.fixerObjectifSociete(entree, await contexteCourant()),
+    "L'objectif de la société n'a pas pu être enregistré.",
+  );
+  if (!resultat.succes) return resultat;
+  revalidatePath("/pilotage/objectifs");
+  return { succes: true, id: "" };
+}
+
+/** Un taux de l'entonnoir d'une société (Founders), en pourcentage. */
+export async function fixerTauxEntonnoir(entree: { societe: string; transition: string; pourcentage: string }): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => serviceCascade.fixerTauxEntonnoir(entree, await contexteCourant()),
+    "Le taux n'a pas pu être enregistré.",
+  );
+  if (!resultat.succes) return resultat;
+  revalidatePath("/pilotage/objectifs");
+  return { succes: true, id: "" };
 }

@@ -1065,6 +1065,44 @@ Choix pris sans attendre :
       l'alerte paraît 30 jours avant la prochaine
 - [ ] Recette : exporter l'Excel en Founder et vérifier qu'aucun nom n'y figure
 
+### Objectifs en cascade (09/12/2026)
+
+Règle 33 (remplacée). `tests/services/objectifs-cascade.test.ts` ;
+`npm run test:ecrans` (contrôle 62). Migration ADDITIVE
+`20261231190000_objectifs_cascade` : deux colonnes (`partPerso`,
+`partPersoFixeeParId`) et deux tables (`objectifs_societes`,
+`taux_entonnoir`). Bilan de reprise, en lecture seule :
+`scripts/sql/bilan-objectifs-cascade.sql`.
+
+Choix pris sans attendre (questions restées sans réponse) :
+- l'objectif d'une société se compare à la somme de ses TÊTES (personnes
+  dont le responsable n'est pas dans cette société). Limite connue : une
+  tête rattachée à deux sociétés compte dans les deux.
+- P+ et RDV comptent tous les rendez-vous : les anciens objectifs
+  « prospects seulement » sont repris comme des totaux.
+- taux par défaut, tant que ni saisie ni six mois réels (5 faits au moins) :
+  calls → RDV 5 % · P+ tenus en RDV 80 % · RDV → besoin 30 % · besoin → CV
+  200 % (2 CV par besoin) · CV → RT 40 % · RT → R+ 30 %.
+- ce qui n'est pas repris tel quel : rien n'est perdu. Les objectifs existants
+  deviennent l'objectif du périmètre, la part perso est proposée (le calcul
+  d'avant). Le D+ quitte l'écran (gardé en base, lu ailleurs). CA et marge
+  n'avaient déjà plus d'objectif.
+- le badge de répartition ne se montre pas tant qu'une colonne n'est faite
+  que de propositions.
+
+- [ ] Recette : en COSMIC FOUNDER, Objectifs — fixer les R+ et les calls de
+      Mistral et de Consulting ; les autres étapes se proposent en gris ;
+      cliquer un taux (flèche) et le changer : les gris bougent, pas les noirs
+- [ ] Recette : dans « Mon périmètre », fixer le R+ de chaque N-1, choisir
+      sa part perso ; lire « Tout réparti », puis « non répartis » et
+      « au-dessus » en changeant une valeur
+- [ ] Recette : cliquer un N-1 ouvre sa répartition ; « Remonter d'un niveau »
+- [ ] Recette : « voir comme » un BM sans équipe — son objectif seul, le
+      bandeau de sa société en lecture, rien à modifier
+- [ ] Recette : tableau de bord, « Moi » puis « Moi + mon équipe » : « 3 sur 6 »
+      lit la part perso puis le périmètre
+- [ ] Recette : lancer `scripts/sql/bilan-objectifs-cascade.sql` sur la recette
+
 ## Décisions de la nuit du 08/12 à relire
 
 > Prises seul, sans attendre, selon la consigne : « l'option la plus simple et

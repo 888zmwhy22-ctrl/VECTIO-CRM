@@ -15,6 +15,7 @@
  * =============================================================================
  */
 
+import { COLONNES_CASCADE, TRANSITIONS_ENTONNOIR, type TransitionEntonnoir } from "@/lib/objectifs-cascade";
 import { erreurSiret, MESSAGES_SIRET, normaliserNumero } from "@/lib/siret";
 import { z } from "zod";
 import {
@@ -2432,6 +2433,39 @@ export const schemaObjectif = z.object({
   jusquALaFinDeLAnnee: z.preprocess(
     (valeur) => valeur === true || valeur === "true" || valeur === "on",
     z.boolean(),
+  ),
+});
+
+/**
+ * OBJECTIFS EN CASCADE (09/12/2026) : la PART PERSO que l'on garde pour soi,
+ * sur une colonne de l'entonnoir, au mois (ou jusqu'en décembre) ou à la
+ * semaine. Vide = de nouveau proposée par le CRM.
+ */
+export const schemaPartPerso = schemaObjectif
+  .pick({ periodicite: true, debutPeriode: true, cible: true, jusquALaFinDeLAnnee: true })
+  .extend({ indicateur: z.enum(COLONNES_CASCADE) });
+
+/** L'objectif d'une SOCIÉTÉ sur une colonne de l'entonnoir, au mois. */
+export const schemaObjectifSociete = schemaObjectif
+  .pick({ debutPeriode: true, cible: true, jusquALaFinDeLAnnee: true })
+  .extend({ societe: z.string().trim().min(1, "Quelle société ?"), indicateur: z.enum(COLONNES_CASCADE) });
+
+/** Un taux de l'entonnoir, tapé en POURCENTAGE (« 30 », « 2,5 »). Vide = taux réel ou par défaut. */
+export const schemaTauxEntonnoir = z.object({
+  societe: z.string().trim().min(1, "Quelle société ?"),
+  transition: z.enum(TRANSITIONS_ENTONNOIR.map((t) => t.valeur) as [TransitionEntonnoir, ...TransitionEntonnoir[]]),
+  pourcentage: z.preprocess(
+    (valeur) =>
+      valeur === undefined || valeur === null || (typeof valeur === "string" && valeur.trim() === "")
+        ? null
+        : typeof valeur === "number"
+          ? String(valeur)
+          : valeur,
+    z
+      .string()
+      .trim()
+      .regex(/^\d{1,5}([.,]\d)?$/, "Un pourcentage, par exemple 30 ou 2,5.")
+      .nullable(),
   ),
 });
 

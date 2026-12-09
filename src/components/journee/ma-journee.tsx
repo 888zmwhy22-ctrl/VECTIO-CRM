@@ -570,7 +570,7 @@ export async function MaJournee({
                         <span className="text-texte">{ligne.libelle}</span>
                         <span className="text-texte-doux tabular-nums">
                           {ligne.realise} / {ligne.cible}
-                          {ligne.reparti > 0 ? <span className="text-texte-faible"> · ta part</span> : null}
+                          {ligne.reparti > 0 ? <span className="text-texte-faible"> · ma part perso</span> : null}
                         </span>
                       </div>
                       <div role="presentation" className="h-1.5 overflow-hidden rounded-full bg-piste">
