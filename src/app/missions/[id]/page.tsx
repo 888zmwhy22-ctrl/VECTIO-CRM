@@ -6,8 +6,6 @@
 import { FormulaireMission } from "@/app/missions/[id]/formulaire-mission";
 import { cleJour } from "@/lib/periodes";
 import { aLaPermission } from "@/lib/services/droits";
-import { lireCoutEtMargeMission } from "@/lib/services/pilotage";
-import { euros } from "@/lib/baremes";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
@@ -93,11 +91,10 @@ export default async function FicheMission({
   // Lot 11b : contrats et vigilance, seulement si la fonction est allumée
   // (règle 40) — le service le revérifie de lui-même.
   const contratsActifs = fonctionActive("CONTRATS_VIGILANCE");
-  const [fiche, journal, manques, coutEtMarge, contrats, vigilance] = await Promise.all([
+  const [fiche, journal, manques, contrats, vigilance] = await Promise.all([
     lireFicheMission(id, contexte),
     lireJournalReserve("MISSION", id, contexte),
     lireDemarrage(id, contexte),
-    lireCoutEtMargeMission(id, contexte),
     contratsActifs ? lireContrats({ source: "MISSION", id }, contexte) : null,
     contratsActifs ? lireVigilance(id, contexte) : null,
   ]);
@@ -156,9 +153,7 @@ export default async function FicheMission({
               sousTitre={
                 mission.chiffresMasques
                   ? "Vous voyez cette mission par un accès partagé à son compte : ses chiffres restent à sa société."
-                  : mission.financeMasquee
-                    ? "Ce qui est vendu. Le coût et la marge sont réservés aux Founders."
-                    : "Ce qui est vendu, ce que cela coûte."
+                  : "Ce qui est vendu, et quand."
               }
             />
             {/* Corrections terrain V1, point 7 : la mission se corrige. Le
@@ -193,41 +188,9 @@ export default async function FicheMission({
               <LigneInfo libelle="TJM vendu">
                 {mission.tjmVendu === null ? <Reserve /> : `${formaterNombre(mission.tjmVendu)} €`}
               </LigneInfo>
-              {/* Corrections terrain V1, point 8 : le coût se CALCULE (salaire et
-                  paramètres financiers, ou TJM d'achat) quand il n'est pas saisi,
-                  et ne se montre qu'à qui voit le salaire (règle 19). */}
-              {/* Coût et marge : la finance de la mission, aux Founders (08/12/2026). */}
-              {mission.financeMasquee ? null : (
-                <>
-              <LigneInfo libelle="Coût journalier">
-                {mission.chiffresMasques || !coutEtMarge ? (
-                  <Reserve />
-                ) : coutEtMarge.cout ? (
-                  <span className="text-right">
-                    {euros(coutEtMarge.cout.centimes)}
-                    <span className="block text-xs text-texte-faible">
-                      {coutEtMarge.saisi
-                        ? "saisi sur la mission"
-                        : coutEtMarge.cout.origine === "SALAIRE"
-                          ? `calculé : salaire et paramètres du ${formaterDate(coutEtMarge.cout.detail.dateEffetParametres)}`
-                          : "calculé : son TJM d'achat"}
-                    </span>
-                  </span>
-                ) : coutEtMarge.reserve ? (
-                  <Reserve />
-                ) : (
-                  <span className="text-right text-texte-doux">Non calculable : {coutEtMarge.raison}</span>
-                )}
-              </LigneInfo>
-              <LigneInfo libelle="Marge">
-                {mission.chiffresMasques || !coutEtMarge || !coutEtMarge.cout ? (
-                  coutEtMarge && !coutEtMarge.cout && !coutEtMarge.reserve ? <Vide /> : <Reserve />
-                ) : (
-                  `${euros(coutEtMarge.marge.parJourCentimes)} par jour · ${coutEtMarge.marge.pourcent ?? "—"} %`
-                )}
-              </LigneInfo>
-                </>
-              )}
+              {/* Ni coût ni marge sur la fiche, Founders compris (décision de
+                  Louis du 10/12/2026) : la marge se lit dans Direction. Le coût
+                  saisi se corrige encore dans « Modifier », pour qui en a le droit. */}
               <LigneInfo libelle="Démarrage prévu">
                 {formaterDate(mission.demarragePrevuLe)}
               </LigneInfo>

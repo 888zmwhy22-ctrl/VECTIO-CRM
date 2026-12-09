@@ -3938,48 +3938,54 @@ async function lesCelebrationsJusquAuClic(utilisateurs: Personne[]) {
 }
 
 /**
- * 52. LA FINANCE DES MISSIONS EST AUX FOUNDERS (décision de Louis du
- * 08/12/2026) : le Business Manager garde le TJM vendu de sa mission, sans
- * bandeau de CA ni de marge, sans coût ni marge sur la fiche mission, sans
- * marge sur la fiche compte ; un Founder voit tout.
+ * 52. AUCUN CHIFFRE FINANCIER DANS LES MISSIONS (décision de Louis du
+ * 10/12/2026, qui remplace « la finance des missions est aux Founders ») :
+ * ni bandeau de CA ou de marge, ni coût ni marge sur la fiche mission, ni
+ * « CA du mois » sur la fiche compte, ni coût calculé sur la fiche
+ * consultant — POUR TOUT LE MONDE, Founders compris. Le TJM vendu reste, et
+ * « Missions en cours ». Les HNO (une saisie, pas un agrégat) restent aux
+ * Founders. La finance vit dans Finance et Direction.
  */
 async function laFinanceDesMissionsAuxFounders(utilisateurs: Personne[]) {
-  titre("52. Missions : coût, marge et totaux aux Founders ; le Business Manager garde le TJM vendu");
+  titre("52. Missions : aucun CA, aucune marge, aucun coût, pour personne ; le TJM vendu reste");
   const fondateur = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
   const managers = new Set(utilisateurs.filter((u) => u.habilitation === "MANAGER").map((u) => u.id));
   const mission = await db.mission.findFirst({
     where: { archiveLe: null, supprimeLe: null, statut: "EN_COURS", proprietaireId: { in: [...managers] } },
     orderBy: ORDRE_FIXE,
-    select: { id: true, compteId: true, tjmVendu: true, proprietaireId: true },
+    select: { id: true, compteId: true, candidatId: true, tjmVendu: true, proprietaireId: true },
   });
   const bm = utilisateurs.find((u) => u.id === mission?.proprietaireId);
   if (!fondateur || !mission || !bm) return verifier("une mission en cours portée par un Business Manager existe dans le jeu de démonstration", false);
 
-  const listeBm = await ouvrir("/missions?statut=EN_COURS&portee=groupe", bm);
-  verifier("la liste s'ouvre pour le Business Manager", listeBm.statut === 200, `Statut ${listeBm.statut}.`);
-  verifier("sans bandeau « Chiffre d'affaires » ni « Marge »", !listeBm.texte.includes("Chiffre d'affaires") && !/\nMarge\n/.test(listeBm.texte));
-  verifier("sans marge sur les lignes, avec le TJM vendu", !/marge \d/.test(listeBm.texte) && listeBm.texte.includes("TJM vendu"));
-  const listeFondateur = await ouvrir("/missions?statut=EN_COURS&portee=groupe", fondateur);
-  verifier("un Founder voit le bandeau et les marges", listeFondateur.texte.includes("Chiffre d'affaires") && /\nMarge\n/.test(listeFondateur.texte));
-
+  for (const [qui, lecteur] of [["le Business Manager", bm], ["un Founder", fondateur]] as const) {
+    const liste = await ouvrir("/missions?statut=EN_COURS&portee=groupe", lecteur);
+    verifier(`liste des missions pour ${qui} : « Missions en cours » et le TJM vendu`, liste.statut === 200 && liste.texte.includes("Missions en cours") && liste.texte.includes("TJM vendu"), `Statut ${liste.statut}.`);
+    verifier(
+      `liste des missions pour ${qui} : ni « Chiffre d'affaires » ni « Marge »`,
+      !liste.texte.includes("Chiffre d'affaires") && !/\nMarge\n/.test(liste.texte) && !/marge \d/i.test(liste.texte),
+    );
+    const fiche = await ouvrir(`/missions/${mission.id}`, lecteur);
+    verifier(
+      `fiche mission pour ${qui} : le TJM vendu, ni coût ni marge affichés`,
+      fiche.statut === 200 && fiche.texte.includes("TJM vendu") && !/\nMarge\n/.test(fiche.texte) && !fiche.html.includes("data-marge-mission"),
+      `Statut ${fiche.statut}.`,
+    );
+    const compte = await ouvrir(`/comptes/${mission.compteId}`, lecteur);
+    verifier(`fiche compte pour ${qui} : plus de « CA du mois »`, compte.statut === 200 && !compte.texte.includes("CA du mois") && !/marge \d/i.test(compte.texte), `Statut ${compte.statut}.`);
+    const consultant = await ouvrir(`/consultants/${mission.candidatId}`, lecteur);
+    verifier(
+      `fiche consultant pour ${qui} : ni coût calculé ni marge par mission`,
+      consultant.statut === 200 && !consultant.texte.includes("Coût journalier calculé") && !/marge \d/i.test(consultant.texte),
+      `Statut ${consultant.statut}.`,
+    );
+  }
   const ficheBm = await ouvrir(`/missions/${mission.id}`, bm);
-  verifier(
-    "fiche mission du Business Manager : le TJM vendu, ni coût ni marge, ni HNO",
-    ficheBm.statut === 200 &&
-      ficheBm.texte.includes("TJM vendu") &&
-      !ficheBm.texte.includes("Coût journalier") &&
-      !/\nMarge\n/.test(ficheBm.texte) &&
-      !ficheBm.html.includes("Ajouter des HNO"),
-    `Statut ${ficheBm.statut}.`,
-  );
   const ficheFondateur = await ouvrir(`/missions/${mission.id}`, fondateur);
   verifier(
-    "la même fiche pour un Founder : coût, marge et HNO",
-    ficheFondateur.texte.includes("Coût journalier") && /\nMarge\n/.test(ficheFondateur.texte) && ficheFondateur.html.includes("Ajouter des HNO"),
+    "les HNO (une saisie) restent aux Founders, jamais au Business Manager",
+    !ficheBm.html.includes("Ajouter des HNO") && ficheFondateur.html.includes("Ajouter des HNO"),
   );
-
-  const compteBm = await ouvrir(`/comptes/${mission.compteId}`, bm);
-  verifier("fiche compte du Business Manager : pas de marge dans « CA du mois »", compteBm.statut === 200 && !/marge \d/.test(compteBm.texte), `Statut ${compteBm.statut}.`);
 }
 
 /**

@@ -67,7 +67,6 @@ import { listerCollaborateursAQuiAttribuer } from "@/lib/services/perimetre";
 import { aLaPermission, peutReattribuer } from "@/lib/services/droits";
 import { BoutonAttribution } from "@/app/comptes/attribution";
 import { contexteLecture } from "@/lib/utilisateur-courant";
-import { formaterValeurIndicateur } from "@/lib/rythme";
 import {
   STATUTS_COMPTE,
   TYPES_COMPTE,
@@ -935,19 +934,11 @@ function BandeResume({ resume }: { resume: ResumeCompte }) {
       detail: `${resume.rtEnCours} RT en cours${resume.missions.length > enMission ? ` · ${resume.missions.length - enMission} à démarrer` : ""}`,
       ton: "text-texte",
     },
-    {
-      libelle: "CA du mois",
-      valeur: resume.caDuMois ? formaterValeurIndicateur("CENTIMES", resume.caDuMois.caRealiseCentimes) : "—",
-      detail: resume.caDuMois
-        ? resume.caDuMois.margePourcent !== null
-          ? `marge ${resume.caDuMois.margePourcent.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} %`
-          : "réalisé, d'après les CRA"
-        : "réservé à la société qui suit ce compte",
-      ton: "text-texte",
-    },
+    // « CA du mois » a quitté la fiche (10/12/2026) : la finance vit dans
+    // Finance et Direction, nulle part ailleurs.
   ];
   return (
-    <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+    <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-3">
       {cases.map((c) => (
         <div key={c.libelle} className="flex flex-col gap-0.5 rounded-xl border border-bordure bg-surface px-4 py-3">
           <span className={TITRE_BANDE}>{c.libelle}</span>
