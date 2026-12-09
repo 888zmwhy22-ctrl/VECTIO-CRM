@@ -56,11 +56,15 @@ export function FormulaireHabilitation({
   habilitation,
   permissionsDeLAuteur,
   porteeDeLAuteur,
+  permissionsReservees = [],
 }: {
   habilitation?: HabilitationAffichee;
   /** Ce que porte la personne qui compose : le reste est grisé. */
   permissionsDeLAuteur: string[];
   porteeDeLAuteur: string;
+  /** Les cases réservées au créateur du CRM (règle 61) : grisées, et le
+   *  survol dit pourquoi. */
+  permissionsReservees?: readonly string[];
 }) {
   const router = useRouter();
   const [enCours, demarrerTransition] = useTransition();
@@ -180,7 +184,9 @@ export function FormulaireHabilitation({
                       title={
                         permise
                           ? undefined
-                          : "Votre propre habilitation ne porte pas cette permission : vous ne pouvez pas l'accorder."
+                          : permissionsReservees.includes(permission.valeur)
+                            ? "Permission réservée : seul le créateur du CRM l'accorde."
+                            : "Votre propre habilitation ne porte pas cette permission : vous ne pouvez pas l'accorder."
                       }
                     >
                       <input

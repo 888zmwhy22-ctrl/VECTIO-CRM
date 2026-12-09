@@ -4829,6 +4829,7 @@ async function main() {
     await lesIndicateursQualite(utilisateurs);
     await lesObjectifsEnCascade(utilisateurs);
     await lEtoileDuCreateur(utilisateurs);
+    await lesPermissionsReservees(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
@@ -4919,6 +4920,70 @@ async function lEtoileDuCreateur(utilisateurs: Personne[]) {
         !page.html.includes("data-etoile-createur") && !page.html.includes("★"),
       );
     }
+  }
+}
+
+/**
+ * 64. LES PERMISSIONS RÉSERVÉES (09/12/2026, règle 61). Un Admin CRM gère le
+ * Founder et le Business Manager livrés, mais une habilitation renommée qui
+ * porte une permission réservée ne s'attribue, ne se modifie ni ne se
+ * duplique que par le créateur — et l'écran le dit. Les cases réservées de
+ * « Composer une habilitation » sont grisées pour l'Admin CRM, pas pour le
+ * créateur. Le contrôle prête Admin CRM à un Business Manager le temps de
+ * l'ouvrir, puis rend tout tel quel.
+ */
+async function lesPermissionsReservees(utilisateurs: Personne[]) {
+  titre("64. Permissions réservées : l'Admin CRM gère Founder et BM, pas un super-admin renommé");
+  const fiche = await db.utilisateur.findFirst({ where: { createurDuCrm: true, actif: true }, select: { id: true }, orderBy: { id: "asc" } });
+  const createur = utilisateurs.find((u) => u.id === fiche?.id);
+  const bm = await unBusinessManagerSansEquipe(utilisateurs);
+  const adminCrm = await db.habilitation.findFirst({ where: { code: "ADMIN_CRM" }, select: { id: true }, orderBy: { id: "asc" } });
+  if (!createur || !bm || !adminCrm) {
+    return verifier("un compte créateur, un Business Manager et l'habilitation Admin CRM existent dans la démo", false);
+  }
+  const avant = await db.utilisateur.findUniqueOrThrow({ where: { id: bm.id }, select: { habilitationId: true } });
+  const support = await db.habilitation.create({
+    data: {
+      nom: `Support renommé (contrôle 64) ${Date.now()}`,
+      portee: "GROUPE",
+      permissions: { create: [{ permission: "PROSPECTION_VOIR" }, { permission: "VOIR_JOURNAL" }] },
+    },
+    select: { id: true },
+  });
+  try {
+    await db.utilisateur.update({ where: { id: bm.id }, data: { habilitationId: adminCrm.id } });
+    const pourLAdmin = await ouvrir("/administration/habilitations", bm);
+    verifier("l'écran des habilitations s'ouvre pour un Admin CRM", pourLAdmin.statut === 200, `Statut ${pourLAdmin.statut}.`);
+    const carte = (html: string, cle: string) => {
+      const debut = html.indexOf(`data-habilitation="${cle}"`);
+      return debut < 0 ? "" : html.slice(debut, debut + 400);
+    };
+    for (const code of ["FOUNDER", "MANAGER"]) {
+      const bloc = carte(pourLAdmin.html, code);
+      verifier(
+        `…${code} y reste attribuable, sans mention réservée`,
+        bloc.includes('data-reservee-au-createur="non"') && bloc.includes('data-attribuable="oui"'),
+      );
+    }
+    const blocSupport = carte(pourLAdmin.html, support.id);
+    verifier(
+      "…le super-admin renommé y est réservé au créateur, et non attribuable",
+      blocSupport.includes('data-reservee-au-createur="oui"') && blocSupport.includes('data-attribuable="non"'),
+    );
+    verifier("…l'écran dit pourquoi", pourLAdmin.texte.includes("seul le créateur du CRM la modifie, la duplique ou l"));
+    verifier("…et grise les cases réservées", pourLAdmin.html.includes("Permission réservée : seul le créateur du CRM l"));
+
+    const pourLeCreateur = await ouvrir("/administration/habilitations", createur);
+    const blocCreateur = carte(pourLeCreateur.html, support.id);
+    verifier(
+      "pour le créateur, le même super-admin est attribuable, sans mention réservée",
+      blocCreateur.includes('data-reservee-au-createur="non"') && blocCreateur.includes('data-attribuable="oui"'),
+    );
+    verifier("…et aucune case n'est grisée comme réservée", !pourLeCreateur.html.includes("Permission réservée : seul le créateur"));
+  } finally {
+    await db.utilisateur.update({ where: { id: bm.id }, data: { habilitationId: avant.habilitationId } });
+    await db.permissionHabilitation.deleteMany({ where: { habilitationId: support.id } });
+    await db.habilitation.delete({ where: { id: support.id } });
   }
 }
 

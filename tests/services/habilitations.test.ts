@@ -9,7 +9,7 @@ import {
   listerHabilitations,
   modifierHabilitation,
 } from "@/lib/services/habilitations";
-import { attendreEchec, attendreReussite, contexteDe, contexteDUn, creerUtilisateur } from "../outils";
+import { attendreEchec, attendreReussite, contexteDe, contexteDUn, creerLeCreateurDuCrm, creerUtilisateur } from "../outils";
 
 /**
  * =============================================================================
@@ -63,7 +63,7 @@ describe("composer une habilitation", () => {
     );
     expect(refus.code).toBe("DROIT");
 
-    const patron = await creerUtilisateur("COSMIC_FOUNDER");
+    const patron = await creerLeCreateurDuCrm();
     const creee = attendreReussite(await creerHabilitation(minimal(), contexteDUn(patron)));
 
     expect(creee.permissions).toEqual(["PROSPECTION_VOIR"]);
@@ -110,7 +110,7 @@ describe("composer une habilitation", () => {
   });
 
   it("refuse deux habilitations de même nom, à la casse près", async () => {
-    const patron = await creerUtilisateur("COSMIC_FOUNDER");
+    const patron = await creerLeCreateurDuCrm();
     const contexte = contexteDUn(patron);
     const premiere = attendreReussite(await creerHabilitation(minimal(), contexte));
 
@@ -123,7 +123,7 @@ describe("composer une habilitation", () => {
   });
 
   it("refuse une permission inconnue du catalogue plutôt que de l'ignorer", async () => {
-    const patron = await creerUtilisateur("COSMIC_FOUNDER");
+    const patron = await creerLeCreateurDuCrm();
 
     const refus = attendreEchec(
       await creerHabilitation(
@@ -137,7 +137,7 @@ describe("composer une habilitation", () => {
 
 describe("l'habilitation verrouillée ne se touche pas", () => {
   it("ne se modifie ni ne s'archive, même par son porteur", async () => {
-    const patron = await creerUtilisateur("COSMIC_FOUNDER");
+    const patron = await creerLeCreateurDuCrm();
     const contexte = contexteDUn(patron);
     const verrouillee = await db.habilitation.findFirstOrThrow({
       where: { verrouillee: true },
@@ -161,7 +161,7 @@ describe("l'habilitation verrouillée ne se touche pas", () => {
   });
 
   it("une copie porte exactement les mêmes permissions que l'originale", async () => {
-    const patron = await creerUtilisateur("COSMIC_FOUNDER");
+    const patron = await creerLeCreateurDuCrm();
     const contexte = contexteDUn(patron);
     const source = attendreReussite(
       await creerHabilitation(
@@ -178,7 +178,7 @@ describe("l'habilitation verrouillée ne se touche pas", () => {
   });
 
   it("dupliquer ne contourne pas le garde-fou des permissions", async () => {
-    const patron = await creerUtilisateur("COSMIC_FOUNDER");
+    const patron = await creerLeCreateurDuCrm();
     const large = attendreReussite(
       await creerHabilitation(
         minimal({ permissions: ["PROSPECTION_VOIR", "FINANCE_VOIR_COUTS"] }),
@@ -200,7 +200,7 @@ describe("l'habilitation verrouillée ne se touche pas", () => {
 
 describe("modifier une habilitation", () => {
   it("écrit la différence de permissions au journal, pas la liste entière", async () => {
-    const patron = await creerUtilisateur("COSMIC_FOUNDER");
+    const patron = await creerLeCreateurDuCrm();
     const contexte = contexteDUn(patron);
     const habilitation = attendreReussite(
       await creerHabilitation(
@@ -242,7 +242,7 @@ describe("modifier une habilitation", () => {
     // L'IMAGE EN MIROIR DE L'ÉLÉVATION DE DROITS : vider une habilitation
     // qu'on ne pourrait pas composer de zéro couperait l'accès de ses
     // porteurs. Le refus est le même.
-    const patron = await creerUtilisateur("COSMIC_FOUNDER");
+    const patron = await creerLeCreateurDuCrm();
     const large = attendreReussite(
       await creerHabilitation(
         minimal({ permissions: ["PROSPECTION_VOIR", "FINANCE_VOIR_COUTS"] }),
@@ -265,7 +265,7 @@ describe("modifier une habilitation", () => {
 
 describe("archiver une habilitation", () => {
   it("refuse tant que quelqu'un la porte, accepte après réaffectation", async () => {
-    const patron = await creerUtilisateur("COSMIC_FOUNDER");
+    const patron = await creerLeCreateurDuCrm();
     const contexte = contexteDUn(patron);
     const habilitation = attendreReussite(await creerHabilitation(minimal(), contexte));
 
@@ -307,7 +307,7 @@ describe("archiver une habilitation", () => {
   });
 
   it("archiver deux fois ne laisse qu'une trace", async () => {
-    const patron = await creerUtilisateur("COSMIC_FOUNDER");
+    const patron = await creerLeCreateurDuCrm();
     const contexte = contexteDUn(patron);
     const habilitation = attendreReussite(await creerHabilitation(minimal(), contexte));
 

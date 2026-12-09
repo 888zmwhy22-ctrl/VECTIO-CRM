@@ -334,6 +334,10 @@ export const CATALOGUE_MANQUES = {
   // 09/12/2026 (section 5.3) : Admin CRM se donne, se retire et se modifie par
   // le créateur seul, comme on désactive, fait partir ou anonymise qui la porte.
   ADMIN_CRM_RESERVE: refus("Seul le créateur du CRM attribue, modifie ou retire Admin CRM."),
+  // 09/12/2026 (règle 61) : une habilitation qui porte une permission réservée
+  // — hors du socle livré de Founder et Business Manager — se compose, se
+  // modifie, se duplique et s'attribue par le créateur seul.
+  PERMISSIONS_RESERVEES: refus("Cette habilitation porte des permissions réservées : seul le créateur du CRM la compose, la modifie, la duplique ou l'attribue."),
   MISSION_CLOSE: refus("Une mission terminée ou annulée est close : son historique reste, rien ne s'y rattache plus."),
   // Attribuer un compte à quelqu'un qui n'est pas de sa société (règle 32).
   COMPTE_AUTRE_SOCIETE: {

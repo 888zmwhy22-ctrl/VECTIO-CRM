@@ -596,8 +596,10 @@ peut :
 **Jérémy, en Admin CRM** :
 
 - gère **tous les autres** utilisateurs et habilitations : invite, modifie,
-  désactive, organise un départ ; compose, modifie et attribue Founder,
-  Business Manager et toute habilitation nouvelle ;
+  désactive, organise un départ ; attribue et modifie Founder et Business
+  Manager dans les limites de ce qu'ils portent d'origine ; compose,
+  modifie et attribue toute habilitation **sans permission réservée**
+  (ci-dessous) ;
 - **ne peut pas s'auto-attribuer** Admin CRM. C'est déjà vrai pour toute
   habilitation : personne ne change la sienne ;
 - **ne peut ni donner ni retirer** Admin CRM à qui que ce soit, ni toucher à
@@ -633,6 +635,44 @@ secours, en base, le peut.
   modifier, et à désactiver un autre porteur ;
 - il réussit sur un Founder et un Business Manager ;
 - Louis réussit sur tout.
+
+#### La faille fermée : les permissions réservées (codé le 09/12/2026)
+
+Protéger le NOM « Admin CRM » ne suffisait pas : Admin CRM porte tout le
+catalogue, donc « on ne donne que ce qu'on a » (règle 15) laissait Jérémy
+composer une habilitation **renommée** avec les mêmes pouvoirs et
+l'attribuer. Décision de Louis du 09/12/2026 : une liste de **permissions
+réservées**, et **seul le compte créateur** compose, modifie, duplique ou
+attribue une habilitation qui en porte une.
+
+La liste (`PERMISSIONS_RESERVEES`, `src/lib/permissions.ts`), en libellés :
+
+| Famille | Permissions |
+|---|---|
+| Finance | Voir la finance · Voir la Direction · Saisir CRA, factures et charges · Saisir les coûts et les TJM d'achat · Ouvrir l'explorateur · Rapprocher · Synchroniser · Régler les paramètres financiers |
+| Rémunérations et variable | Voir toutes les rémunérations · … en recrutement · … de mes missions · Voir le variable de tout le monde · Gérer les postes et barèmes · Valider le variable |
+| Journal et traces | Lire le journal des modifications · Voir le journal complet · Consulter les traces d'accès |
+| Données | Supprimer définitivement · Exporter les listes et analyses · Exporter les données d'une personne · Décider des anonymisations RGPD |
+| Claude, réservations, direction | Activer Claude · Libérer les réservations · Lire les conseils de direction |
+| Les droits eux-mêmes | Gérer les habilitations · Inviter et gérer les utilisateurs · Voir comme un autre utilisateur |
+
+Il n'existe pas encore de permission MCP : elle s'ajoutera à cette liste le
+jour où le serveur MCP en aura une.
+
+**L'exception qui laisse Jérémy gérer Founder et Business Manager.** Ces
+deux habilitations livrées portent d'origine des permissions de la liste
+(finance, rémunérations, export, suppression pour le Founder ; rémunérations
+pour le Business Manager). Elles gardent ce **socle**, lu dans le code
+(`habilitations-initiales.ts`), jamais en base : Jérémy les attribue, et les
+modifie sans dépasser ce socle. En revanche il ne les **duplique** pas (une
+copie n'a plus de code, donc plus de socle) et ne leur **ajoute** aucune
+autre permission réservée. Si Louis en ajoute une au Founder, le Founder ne
+s'attribue plus que par Louis.
+
+Le refus nomme les cases en cause et renvoie vers Louis ; l'écran des
+habilitations grise les cases réservées (« Permission réservée : seul le
+créateur du CRM l'accorde ») et dit, sur la carte, pourquoi une habilitation
+ne s'attribue pas. « On ne donne que ce qu'on a » reste en place, en dessous.
 
 ### 5.4 Compte créateur protégé et renommage
 
@@ -897,4 +937,5 @@ se touche pas.
 - [x] Compléter la commande de secours : désactiver un compte perdu et lever la protection de créateur, en base, sans SQL à la main ; et sa fiche dans EXPLOITATION (5.4.1) — codé le 09/12/2026
 - [x] Corriger EXPLOITATION section 5 : Louis est le seul COSMIC FOUNDER, par décision ; « être deux » ne vaut plus (5.4.1) — fait le 09/12/2026
 - [x] L'habilitation Admin CRM (toutes les permissions), son test « porte tout le catalogue », `refusSurAdminCrm` (Louis seul la donne, la modifie, la retire, et désactive, fait partir ou anonymise qui la porte), les règles 49, 53, 54, 55, 60, 76 et leurs tests (5.3) — codé le 09/12/2026. Précision de Louis du même jour : PAS rattachée au Groupe d'office, on la rattache à la main
+- [x] Fermer la faille d'Admin CRM : les **permissions réservées** (finance, rémunérations, variable, journal et traces, suppression, exports, RGPD, Claude, réservations, conseils de direction, habilitations, utilisateurs, « voir comme ») ne se composent, ne se modifient, ne se dupliquent et ne s'attribuent que par Louis ; Founder et Business Manager livrés restent gérables par un Admin CRM dans leur socle (5.3) — codé le 09/12/2026, **liste à valider par Louis**
 - [ ] Attribuer Admin CRM à Jérémy — geste de Louis, depuis l'écran, une fois la marque de créateur posée

@@ -37,9 +37,12 @@ import { CODE_ADMIN_CRM, libelleDAttribution } from "@/lib/habilitations-afficha
 import { estCreateurDuCrm } from "@/lib/services/compte-createur";
 import type { VueArchives } from "@/lib/referentiels";
 import { db } from "@/lib/db";
+import { habilitationInitiale } from "@/lib/habilitations-initiales";
 import {
   estPermission,
+  estPermissionReservee,
   libellePermission,
+  PERMISSIONS_RESERVEES,
   lirePortee,
   type Permission,
   type Portee,
@@ -97,6 +100,16 @@ export type HabilitationAdministree = {
    * option ; le service la revérifie de toute façon (règle 15).
    */
   attribuable: boolean;
+  /**
+   * Elle porte une permission réservée hors de son socle livré, et le lecteur
+   * n'est pas le créateur : il ne la modifie, ne la duplique ni ne l'attribue
+   * (règle 61). L'écran le DIT, plutôt que « des permissions que la vôtre n'a
+   * pas », qui serait faux pour un Admin CRM.
+   */
+  reserveeAuCreateur: boolean;
+  /** Les cases que le lecteur ne peut pas cocher ICI : les réservées hors du
+   *  socle de cette habilitation — aucune pour le créateur. */
+  casesReservees: Permission[];
 };
 
 const CHAMPS = {
@@ -190,6 +203,7 @@ export async function refusDAttribution(
     select: {
       nom: true,
       nomAffiche: true,
+      code: true,
       portee: true,
       archiveLe: true,
       verrouillee: true,
@@ -215,10 +229,10 @@ export async function refusDAttribution(
     );
   }
 
-  return refusAuDelaDeSesDroits(
-    contexte,
-    fiche.permissions.map((ligne) => ligne.permission).filter(estPermission),
-    lirePortee(fiche.portee),
+  const permissions = fiche.permissions.map((ligne) => ligne.permission).filter(estPermission);
+  return (
+    refusAuDelaDeSesDroits(contexte, permissions, lirePortee(fiche.portee)) ??
+    (await refusPermissionsReservees(fiche.code, permissions, contexte))
   );
 }
 
@@ -255,6 +269,99 @@ export async function refusSurAdminCrm(
   );
 }
 
+// -----------------------------------------------------------------------------
+//  Les permissions réservées (09/12/2026, règle 61)
+// -----------------------------------------------------------------------------
+
+/**
+ * Les habilitations LIVRÉES qu'un Admin CRM doit pouvoir gérer, bien qu'elles
+ * portent d'origine des permissions réservées (finance, rémunérations,
+ * export…). Reconnues par leur CODE, qu'aucun écran ne pose (règle 14) : une
+ * habilitation composée à l'écran n'en a jamais.
+ */
+const CODES_GERES_PAR_ADMIN = ["FOUNDER", "MANAGER"] as const;
+
+/**
+ * Ce que cette habilitation porte de RÉSERVÉ au-delà de son socle livré.
+ *
+ * LE SOCLE se lit dans le CODE (`habilitations-initiales.ts`), jamais en base :
+ * si le socle venait de la base, il suffirait de cocher une case de plus sur
+ * le Founder pour que la case devienne « d'origine ». Une habilitation sans
+ * code n'a pas de socle : toute permission réservée y est de trop.
+ */
+export function reserveesHorsSocle(
+  code: string | null | undefined,
+  permissions: readonly Permission[],
+): Permission[] {
+  const socle = new Set<Permission>(
+    code && (CODES_GERES_PAR_ADMIN as readonly string[]).includes(code)
+      ? habilitationInitiale(code).permissions.filter(estPermissionReservee)
+      : [],
+  );
+  return permissions.filter(
+    (permission) => estPermissionReservee(permission) && !socle.has(permission),
+  );
+}
+
+/**
+ * Les cases réservées qu'un lecteur ne peut pas cocher sur cette habilitation
+ * (`null` : une habilitation à composer). Le formulaire les grise ; le service
+ * refuserait de toute façon (règle 15).
+ */
+export function casesReserveesPour(code: string | null | undefined, createur: boolean): Permission[] {
+  if (createur) return [];
+  return reserveesHorsSocle(code, PERMISSIONS_RESERVEES);
+}
+
+/**
+ * LE SUPER-ADMINISTRATEUR NE SE FABRIQUE PAS (décision de Louis du
+ * 09/12/2026). Refuse, à qui n'est pas le compte créateur, de composer, de
+ * modifier, de dupliquer ou d'attribuer une habilitation qui porte une
+ * permission réservée (`PERMISSIONS_RESERVEES`) hors de son socle livré.
+ *
+ * Elle s'AJOUTE à « on ne donne que ce qu'on a » (`refusAuDelaDeSesDroits`),
+ * qu'elle ne remplace pas : Admin CRM porte tout le catalogue, donc ce premier
+ * garde-fou ne l'arrêtait jamais. Ce n'est pas le NOM qui fait un
+ * super-administrateur, ce sont ses cases.
+ *
+ * `permissions` : toutes celles EN JEU — pour une modification, l'ancienne
+ * liste ET la nouvelle, car retailler une habilitation réservée, c'est aussi
+ * la modifier.
+ */
+export async function refusPermissionsReservees(
+  code: string | null | undefined,
+  permissions: readonly Permission[],
+  contexte: Contexte,
+): Promise<EchecService | null> {
+  // Admin CRM a son propre refus, plus précis (`refusSurAdminCrm`), que
+  // chaque geste appelle aussi.
+  if (code === CODE_ADMIN_CRM) return null;
+  const enTrop = [...new Set(reserveesHorsSocle(code, permissions))];
+  if (enTrop.length === 0) return null;
+  if (await estCreateurDuCrm(contexte.utilisateurId)) return null;
+
+  const createur = await db.utilisateur.findFirst({
+    where: { createurDuCrm: true },
+    select: { prenom: true, nom: true },
+    orderBy: { id: "asc" },
+  });
+  const qui = createur ? ` (${createur.prenom} ${createur.nom})` : "";
+  const noms = enTrop.slice(0, 3).map((permission) => `« ${libellePermission(permission)} »`);
+  const reste = enTrop.length > 3 ? ` et ${enTrop.length - 3} autre(s)` : "";
+  return avecManques(
+    echecDroit(
+      `${MESSAGE_PERMISSIONS_RESERVEES} Ici : ${noms.join(", ")}${reste}. Demandez au créateur du CRM${qui}.`,
+    ),
+    await resoudreManques(
+      [manque("PERMISSIONS_RESERVEES", "l'accord du créateur du CRM")],
+      contexte,
+    ),
+  );
+}
+
+export const MESSAGE_PERMISSIONS_RESERVEES =
+  "Cette habilitation porte des permissions réservées (finance, rémunérations, journal, export, suppression, Claude, droits…) : seul le créateur du CRM la compose, la modifie, la duplique ou l'attribue.";
+
 /** Vrai si cette personne peut attribuer cette habilitation telle qu'elle est. */
 export function peutAttribuer(
   contexte: Contexte,
@@ -265,13 +372,18 @@ export function peutAttribuer(
     verrouillee?: boolean;
     code?: string | null;
   },
-  /** Le lecteur est-il le compte créateur ? Seul lui attribue Admin CRM. */
+  /** Le lecteur est-il le compte créateur ? Seul lui attribue Admin CRM et
+   *  une habilitation qui porte une permission réservée. */
   createur = false,
 ): boolean {
   if (habilitation.archiveLe) return false;
   // Jamais COSMIC FOUNDER depuis l'écran ; Admin CRM par le créateur seul.
   if (habilitation.verrouillee) return false;
   if (habilitation.code === CODE_ADMIN_CRM && !createur) return false;
+  // Une permission réservée hors du socle livré : le créateur seul.
+  if (!createur && reserveesHorsSocle(habilitation.code, habilitation.permissions).length > 0) {
+    return false;
+  }
   return (
     refusAuDelaDeSesDroits(contexte, habilitation.permissions, habilitation.portee) === null
   );
@@ -327,6 +439,11 @@ function versHabilitation(contexte: Contexte, fiche: FicheLue, createur = false)
       { portee, permissions, archiveLe: fiche.archiveLe, verrouillee: fiche.verrouillee, code: fiche.code },
       createur,
     ),
+    reserveeAuCreateur:
+      !createur &&
+      fiche.code !== CODE_ADMIN_CRM &&
+      reserveesHorsSocle(fiche.code, permissions).length > 0,
+    casesReservees: casesReserveesPour(fiche.code, createur),
   };
 }
 
@@ -465,6 +582,11 @@ export async function creerHabilitation(
   const refusPortee = refusAuDelaDeSesDroits(contexte, permissions, donnees.portee);
   if (refusPortee) return refusPortee;
 
+  // Une habilitation composée à l'écran n'a pas de code, donc pas de socle :
+  // toute permission réservée la réserve au créateur.
+  const refusReservees = await refusPermissionsReservees(null, permissions, contexte);
+  if (refusReservees) return refusReservees;
+
   if (await nomDejaPris(donnees.nom)) {
     return echecEtat("Une habilitation porte déjà ce nom.");
   }
@@ -594,6 +716,15 @@ export async function modifierHabilitation(
     lirePortee(actuelle.portee),
   );
   if (refusActuelles) return refusActuelles;
+
+  // L'ancienne liste ET la nouvelle : ajouter une permission réservée comme
+  // retailler une habilitation qui en porte, c'est l'affaire du créateur.
+  const refusReservees = await refusPermissionsReservees(
+    actuelle.code,
+    [...actuelles, ...voulues],
+    contexte,
+  );
+  if (refusReservees) return refusReservees;
 
   if (await nomDejaPris(donnees.nom, id)) {
     return echecEtat("Une habilitation porte déjà ce nom.");
