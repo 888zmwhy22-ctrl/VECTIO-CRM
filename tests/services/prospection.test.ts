@@ -123,8 +123,10 @@ describe("« à appeler » et « à rappeler »", () => {
     const lire = async (statut: FiltresBase["statut"]) =>
       (await prospection.selectionnerProspects(filtres({ statut }), ctx, { maintenant: MAINTENANT })).ordre;
 
-    expect(new Set(await lire("A_APPELER"))).toEqual(new Set([ids.aContacter]));
-    expect(await lire("A_RAPPELER")).toEqual([ids.relanceDue]);
+    // « Aujourd'hui » : la relance du jour D'ABORD, puis le jamais appelé (09/12/2026).
+    expect(await lire("AUJOURDHUI")).toEqual([ids.relanceDue, ids.aContacter]);
+    // « À relancer » : ceux qu'on a déjà essayés, relance future comprise.
+    expect(new Set(await lire("A_RELANCER"))).toEqual(new Set([ids.contacte, ids.relanceDue, ids.relanceFuture]));
     const tout = await lire("TOUS");
     expect(tout).not.toContain(ids.oppose);
     // Les deux contacts du client restent AFFICHÉS, jamais dans l'ordre d'appel.

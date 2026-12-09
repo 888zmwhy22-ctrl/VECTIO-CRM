@@ -15,7 +15,7 @@ const jourCourt = (date: Date) => format(date, "dd/MM");
 
 export function AvantAppelCarte({ contactId, avant }: { contactId: string; avant: AvantAppel }) {
   return (
-    <section aria-label="Avant d'appeler" data-avant-appel="" className="flex flex-col gap-3 rounded-xl border border-bordure bg-surface-basse p-4">
+    <section aria-label="Avant d'appeler" data-avant-appel="" className="flex flex-col gap-2 rounded-xl border border-bordure bg-surface-basse px-4 py-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="flex items-center gap-2 text-sm font-bold text-texte">
           <History aria-hidden className="size-4 text-marque-texte" />

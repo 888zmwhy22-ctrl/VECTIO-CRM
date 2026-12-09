@@ -19,6 +19,7 @@ import {
   ORDRES_COMPTES_PROSPECTION,
   PORTEES_PROSPECTION,
   SENIORITES,
+  STATUTS_SELECTION_ANCIENS,
   STATUTS_SELECTION_PROSPECTION,
   type MetierProspect,
   type OrdreComptesProspection,
@@ -51,7 +52,7 @@ export const FILTRES_PAR_DEFAUT: FiltresBase = {
   compteId: null,
   localisation: null,
   seniorites: [],
-  statut: "A_APPELER_ET_RAPPELER",
+  statut: "AUJOURDHUI",
   comptes: "CLIENTS_DABORD",
   listeId: null,
   porteurId: null,
@@ -98,6 +99,16 @@ function connues<T extends string>(valeurs: string[], referentiel: readonly { va
   return [...new Set(valeurs)].filter((v): v is T => referentiel.some((entree) => entree.valeur === v));
 }
 
+/**
+ * « À appeler » : une valeur d'aujourd'hui, ou une ancienne traduite — un
+ * filtre enregistré avant le 09/12/2026 s'ouvre sur le bouton qui lui
+ * correspond, et ce que l'écran montre est ce qui s'applique.
+ */
+function lireStatut(valeur: string | null): StatutSelectionProspection {
+  const ancienne = valeur ? STATUTS_SELECTION_ANCIENS[valeur] : undefined;
+  return ancienne ?? parmi(valeur, STATUTS_SELECTION_PROSPECTION, FILTRES_PAR_DEFAUT.statut);
+}
+
 /** Convertit `URLSearchParams` (côté client) en la forme que Next donne aux pages. */
 export function brutDe(parametres: URLSearchParams): Brut {
   const brut: Record<string, string[]> = {};
@@ -118,7 +129,7 @@ export function lireFiltresBase(brut: Brut): FiltresBase {
     compteId: une(brut, p.compteId),
     localisation: une(brut, p.localisation),
     seniorites: connues(toutes(brut, p.seniorites), SENIORITES),
-    statut: parmi(une(brut, p.statut), STATUTS_SELECTION_PROSPECTION, FILTRES_PAR_DEFAUT.statut),
+    statut: lireStatut(une(brut, p.statut)),
     comptes: parmi(une(brut, p.comptes), ORDRES_COMPTES_PROSPECTION, FILTRES_PAR_DEFAUT.comptes),
     listeId: une(brut, p.listeId),
     porteurId: une(brut, p.porteurId),
@@ -151,6 +162,25 @@ export function versParametres(filtres: FiltresBase): URLSearchParams {
 /** Les critères, en texte d'adresse (« metier=DATA_IA&… »), sans « ? ». */
 export function versRequete(filtres: FiltresBase): string {
   return versParametres(filtres).toString();
+}
+
+/**
+ * Combien de critères de « Plus de filtres » s'écartent du défaut : tout sauf
+ * la liste, « À appeler » et la recherche, qui restent visibles. Le bouton le
+ * dit, pour qu'un filtre replié ne s'oublie jamais (09/12/2026).
+ */
+export function filtresCachesActifs(filtres: FiltresBase): number {
+  const d = FILTRES_PAR_DEFAUT;
+  return [
+    filtres.portee !== d.portee,
+    filtres.metiers.length > 0,
+    filtres.secteurs.length > 0,
+    !!filtres.compteId,
+    !!filtres.localisation,
+    filtres.seniorites.length > 0,
+    filtres.comptes !== d.comptes,
+    !!filtres.porteurId,
+  ].filter(Boolean).length;
 }
 
 /** Vrai si aucun critère ne s'écarte du défaut. */

@@ -2,20 +2,24 @@
 
 /**
  * =============================================================================
- *  La carte centrale du mode appel (lot 10c, maquette ModeAppel.dc.html)
+ *  La carte du contact en cours, mode appel (lot 10c, refondue le 09/12/2026)
  * =============================================================================
- *  UN SEUL FORMULAIRE, UN SEUL BOUTON : « Enregistrer et contact suivant ».
- *  Le résultat choisi déplie les deux ou trois champs qu'il exige, et rien
- *  d'autre — la date d'un rappel, la date et le lieu d'un rendez-vous, le
- *  besoin en trois champs. Tout part au service en une fois, qui écrit dans
- *  une transaction (`services/appels.ts`).
+ *  UN CLIC = UN RÉSULTAT ENREGISTRÉ, PUIS LE CONTACT SUIVANT (décision de
+ *  Louis du 09/12/2026). Répondeur, Ne répond pas, Pas intéressé et Rappeler
+ *  partent dès le clic, avec la note rapide et la date de relance déjà
+ *  saisies au-dessus ; « RDV pris » et « Besoin détecté » déplient les deux
+ *  ou trois champs qu'ils exigent, puis s'enregistrent. Le service écrit tout
+ *  dans une transaction (`services/appels.ts`) et l'action renvoie à la
+ *  session, qui charge le suivant.
  *
- *  L'information du contact se corrige pendant l'appel, dans le même envoi :
- *  c'est le moment où on l'apprend.
+ *  RACCOURCIS (hors d'un champ de saisie) : 1 à 6 pour les résultats, S pour
+ *  « suivant sans appeler », ↑ et ↓ pour remonter ou descendre la liste.
  * =============================================================================
  */
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { useRouter } from "next/navigation";
 import { ArrowRight } from "lucide-react";
 import { Bouton } from "@/components/ui/primitives";
 import { ISSUES_APPEL } from "@/lib/referentiels";
@@ -25,45 +29,95 @@ import { cn } from "@/lib/utils";
 const CHAMP =
   "h-10 rounded-lg border border-bordure bg-surface-basse px-3 text-sm text-texte placeholder:text-texte-faible focus:border-marque focus:outline-none";
 
+/** Les résultats qui demandent des champs de plus avant d'être enregistrés. */
+const A_COMPLETER = new Set(["RDV_PRIS", "BESOIN"]);
+
+/** Vrai si la frappe vise un champ de saisie : un raccourci ne doit pas voler une lettre. */
+function dansUnChamp(cible: EventTarget | null): boolean {
+  if (!(cible instanceof HTMLElement)) return false;
+  return cible.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(cible.tagName) || !!cible.closest("[role=combobox],[role=listbox]");
+}
+
 export function CarteAppel({
   contactId,
   information,
   action,
   rappelPropose,
+  adresseSuivant,
+  adressePrecedent,
+  adresseSuivantDansLaListe,
 }: {
   contactId: string;
   information: string | null;
   action: (etat: ResultatAction | null, donnees: FormData) => Promise<ResultatAction>;
   /** « Demain 9 h 30 », au format d'un champ date-heure. */
   rappelPropose: string;
+  /** « Suivant sans appeler » (S) : le contact revient en fin de session. */
+  adresseSuivant: string | null;
+  /** ↑ et ↓ : la ligne au-dessus et au-dessous dans la liste. */
+  adressePrecedent: string | null;
+  adresseSuivantDansLaListe: string | null;
 }) {
+  const router = useRouter();
+  const formulaire = useRef<HTMLFormElement>(null);
   const [etat, soumettre, enCours] = useActionState(action, null);
   const [issue, setIssue] = useState<string>("");
+  const [rappelLe, setRappelLe] = useState("");
   const erreur = etat && !etat.succes ? etat : null;
   // React remet un formulaire à zéro après chaque envoi, même refusé : on
   // repart de ce qui avait été saisi.
   const saisi = (nom: string) => erreur?.valeurs?.[nom];
 
+  /** Un résultat : enregistré tout de suite, sauf s'il demande des champs. */
+  function choisir(valeur: string) {
+    if (enCours) return;
+    // « Rappeler » sans date prend la proposition (demain 9 h 30) : un clic suffit.
+    const date = valeur === "RAPPELER" && !rappelLe ? rappelPropose : rappelLe;
+    flushSync(() => {
+      setIssue(valeur);
+      setRappelLe(date);
+    });
+    if (!A_COMPLETER.has(valeur)) formulaire.current?.requestSubmit();
+  }
+
+  // Les raccourcis clavier, posés sur la fenêtre le temps que la carte vit.
+  const choisirRef = useRef(choisir);
+  useEffect(() => {
+    choisirRef.current = choisir;
+  });
+  useEffect(() => {
+    function surTouche(evenement: KeyboardEvent) {
+      if (evenement.metaKey || evenement.ctrlKey || evenement.altKey || dansUnChamp(evenement.target)) return;
+      const rang = Number(evenement.key);
+      if (Number.isInteger(rang) && rang >= 1 && rang <= ISSUES_APPEL.length) {
+        evenement.preventDefault();
+        choisirRef.current(ISSUES_APPEL[rang - 1].valeur);
+      } else if ((evenement.key === "s" || evenement.key === "S") && adresseSuivant) {
+        evenement.preventDefault();
+        router.push(adresseSuivant, { scroll: false });
+      } else if (evenement.key === "ArrowDown" && adresseSuivantDansLaListe) {
+        evenement.preventDefault();
+        router.push(adresseSuivantDansLaListe, { scroll: false });
+      } else if (evenement.key === "ArrowUp" && adressePrecedent) {
+        evenement.preventDefault();
+        router.push(adressePrecedent, { scroll: false });
+      }
+    }
+    window.addEventListener("keydown", surTouche);
+    return () => window.removeEventListener("keydown", surTouche);
+  }, [router, adresseSuivant, adresseSuivantDansLaListe, adressePrecedent]);
+
   return (
-    <form action={soumettre} className="flex flex-col gap-5">
+    <form ref={formulaire} action={soumettre} className="flex flex-col gap-3" data-carte-appel={contactId}>
       <input type="hidden" name="contactId" value={contactId} />
       <input type="hidden" name="issue" value={issue} />
 
-      <label className="flex flex-col gap-1.5">
-        <span className="text-xs font-bold tracking-wider text-texte-doux uppercase">Information</span>
-        <textarea
-          name="information"
-          rows={2}
-          defaultValue={saisi("information") ?? information ?? ""}
-          placeholder="Ce qu'il faut retenir de cette personne : un projet, un départ, un rappel…"
-          className="resize-y rounded-lg border border-bordure bg-surface-basse p-3 text-sm text-texte placeholder:text-texte-faible focus:border-marque focus:outline-none"
-        />
-      </label>
-
-      <fieldset className="flex flex-col gap-2.5">
-        <legend className="mb-2.5 text-xs font-bold tracking-wider text-texte-doux uppercase">Résultat de l&apos;appel</legend>
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-          {ISSUES_APPEL.map((entree) => {
+      <fieldset className="flex flex-col gap-2">
+        <legend className="mb-1.5 text-xs font-bold tracking-wider text-texte-doux uppercase">
+          Résultat — un clic enregistre et passe au suivant (touches 1 à 6)
+        </legend>
+        <div className="grid grid-cols-3 gap-2">
+          {ISSUES_APPEL.map((entree, index) => {
             const choisi = entree.valeur === issue;
             const fort = entree.valeur === "RDV_PRIS" || entree.valeur === "BESOIN";
             return (
@@ -71,9 +125,12 @@ export function CarteAppel({
                 key={entree.valeur}
                 type="button"
                 aria-pressed={choisi}
-                onClick={() => setIssue(entree.valeur)}
+                aria-keyshortcuts={String(index + 1)}
+                data-issue={entree.valeur}
+                disabled={enCours}
+                onClick={() => choisir(entree.valeur)}
                 className={cn(
-                  "h-13 rounded-xl border text-sm font-bold transition-colors",
+                  "relative flex h-11 items-center justify-center rounded-xl border px-2 text-center text-sm leading-tight font-bold transition-colors disabled:opacity-60",
                   choisi
                     ? entree.valeur === "RDV_PRIS"
                       ? "border-transparent bg-succes text-fond"
@@ -88,11 +145,35 @@ export function CarteAppel({
                 )}
               >
                 {entree.libelle}
+                <kbd className="absolute top-0.5 right-1.5 text-xs font-semibold opacity-60">{index + 1}</kbd>
               </button>
             );
           })}
         </div>
       </fieldset>
+
+      <div className="flex flex-wrap gap-3">
+        <label className="flex min-w-[10rem] flex-[2_1_10rem] flex-col gap-1 text-xs font-semibold text-texte-doux">
+          Note rapide
+          <input
+            name="note"
+            maxLength={2000}
+            defaultValue={saisi("note")}
+            placeholder="Ce qu'il a dit, ce qu'il faut retenir…"
+            className={CHAMP}
+          />
+        </label>
+        <label className="flex flex-[1_1_11rem] flex-col gap-1 text-xs font-semibold text-texte-doux">
+          Relancer le
+          <input
+            type="datetime-local"
+            name="rappelLe"
+            value={rappelLe}
+            onChange={(e) => setRappelLe(e.target.value)}
+            className={CHAMP}
+          />
+        </label>
+      </div>
 
       {issue === "RDV_PRIS" ? (
         <div className="flex flex-wrap items-end gap-3 rounded-xl border border-succes/40 bg-succes/5 p-4">
@@ -101,15 +182,16 @@ export function CarteAppel({
           </span>
           <label className="flex flex-col gap-1 text-xs font-semibold text-texte-doux">
             Date et heure
-            <input type="datetime-local" name="rdvLe" required defaultValue={saisi("rdvLe")} className={CHAMP} />
+            <input type="datetime-local" name="rdvLe" required autoFocus defaultValue={saisi("rdvLe")} className={CHAMP} />
           </label>
           <label className="flex flex-col gap-1 text-xs font-semibold text-texte-doux">
             Lieu
             <input name="lieu" defaultValue={saisi("lieu")} placeholder="Visio Teams, chez le client…" className={cn(CHAMP, "w-56")} />
           </label>
-          <span className="w-full text-xs text-texte-doux">
-            L&apos;invitation part depuis votre Outlook : le CRM ne lit votre agenda que pour remonter vos rendez-vous.
-          </span>
+          <Bouton type="submit" variante="principal" className="h-10" disabled={enCours}>
+            Enregistrer et suivant
+            <ArrowRight aria-hidden className="size-4" />
+          </Bouton>
         </div>
       ) : null}
 
@@ -117,7 +199,7 @@ export function CarteAppel({
         <div className="flex flex-wrap items-end gap-3 rounded-xl border border-marque/40 bg-marque/5 p-4">
           <label className="flex min-w-[16rem] flex-1 flex-col gap-1 text-xs font-semibold text-texte-doux">
             Besoin
-            <input name="besoinTitre" defaultValue={saisi("besoinTitre")} required maxLength={200} placeholder="Data Engineer senior — modernisation" className={CHAMP} />
+            <input name="besoinTitre" defaultValue={saisi("besoinTitre")} required autoFocus maxLength={200} placeholder="Data Engineer senior — modernisation" className={CHAMP} />
           </label>
           <label className="flex flex-col gap-1 text-xs font-semibold text-texte-doux">
             TJM cible (€/j)
@@ -127,34 +209,34 @@ export function CarteAppel({
             Démarrage
             <input name="besoinDebut" defaultValue={saisi("besoinDebut")} type="date" className={CHAMP} />
           </label>
-          <span className="w-full text-xs text-texte-doux">Trois champs : le reste se complète plus tard, depuis la fiche du besoin.</span>
+          <Bouton type="submit" variante="principal" className="h-10" disabled={enCours}>
+            Enregistrer et suivant
+            <ArrowRight aria-hidden className="size-4" />
+          </Bouton>
         </div>
       ) : null}
 
-      {issue === "RAPPELER" ? (
-        <div className="flex flex-wrap items-end gap-3 rounded-xl border border-bordure bg-surface-haute p-4">
-          <label className="flex flex-col gap-1 text-xs font-semibold text-texte-doux">
-            Rappeler le
-            <input type="datetime-local" name="rappelLe" required defaultValue={saisi("rappelLe") ?? rappelPropose} className={CHAMP} />
-          </label>
-          <span className="text-xs text-texte-doux">La relance apparaîtra dans « Ma journée » ce jour-là.</span>
-        </div>
-      ) : null}
+      <details className="text-sm">
+        <summary className="cursor-pointer text-xs font-semibold text-texte-doux">Information du contact (modifiable pendant l&apos;appel)</summary>
+        <textarea
+          name="information"
+          rows={2}
+          defaultValue={saisi("information") ?? information ?? ""}
+          placeholder="Ce qu'il faut retenir de cette personne : un projet, un départ…"
+          className="mt-2 w-full resize-y rounded-lg border border-bordure bg-surface-basse p-3 text-sm text-texte placeholder:text-texte-faible focus:border-marque focus:outline-none"
+        />
+      </details>
 
       {erreur ? (
         <p role="alert" className="rounded-lg border border-danger/40 bg-danger-doux px-3 py-2 text-sm text-danger">
           {erreur.message}
           {erreur.erreurs ? ` ${Object.values(erreur.erreurs).flat().join(" ")}` : ""}
         </p>
+      ) : enCours ? (
+        <p className="text-sm text-texte-doux" aria-live="polite">
+          Enregistrement…
+        </p>
       ) : null}
-
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <span className="text-sm text-texte-doux">L&apos;appel est noté automatiquement dans l&apos;historique du contact et du compte.</span>
-        <Bouton type="submit" variante="principal" className="h-12 px-6 text-base font-extrabold" disabled={!issue || enCours}>
-          {enCours ? "Enregistrement…" : "Enregistrer et contact suivant"}
-          <ArrowRight aria-hidden className="size-4" />
-        </Bouton>
-      </div>
     </form>
   );
 }

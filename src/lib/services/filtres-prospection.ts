@@ -79,7 +79,12 @@ export async function enregistrerFiltreProspection(
   if (refus) return refus;
   if (!contexte.utilisateurId) return echecDroit("Identifiez-vous pour enregistrer un filtre.");
 
-  const parametres = versRequete(lireFiltresBase(brutDe(new URLSearchParams(analyse.data.parametres))));
+  const lus = lireFiltresBase(brutDe(new URLSearchParams(analyse.data.parametres)));
+  // « MES CONTACTS » S'ENREGISTRE « moi », JAMAIS SON IDENTIFIANT (09/12/2026) :
+  // la page remplace « moi » par celui de qui l'ouvre. Figé, un filtre partagé
+  // ouvrait chez un collègue les contacts de son auteur — hors de son
+  // périmètre, donc une sélection vide, sans un mot.
+  const parametres = versRequete(lus.porteurId === contexte.utilisateurId ? { ...lus, porteurId: "moi" } : lus);
   const cree = await db.filtreProspection.create({
     data: {
       nom: analyse.data.nom,

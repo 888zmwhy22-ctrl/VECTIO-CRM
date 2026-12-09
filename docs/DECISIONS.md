@@ -385,6 +385,66 @@ Claude (`claudeReunionsActif`) et à `MENU_COURT` pour ses liens.
 - le reste de Claude (dossier, profils, actualités) et `Calendars.Read`
   (rendez-vous passés) ne dépendaient pas de l'analyse.
 
+### Mode appel simple (09/12/2026)
+
+Règle 74. `tests/services/mode-appel-simple.test.ts` ; `npm run test:ecrans`
+(contrôles 13 et 58).
+
+Ce qui était cassé dans les filtres :
+- la recherche gardait son texte après « Réinitialiser », un filtre
+  enregistré ou un lien — l'écran disait « data » quand la session ne
+  cherchait plus rien ;
+- taper dans la recherche moins d'un tiers de seconde après avoir changé un
+  autre filtre DÉFAISAIT ce filtre (le délai réappliquait les anciens
+  critères) ;
+- un filtre enregistré « Mes contacts » gardait l'identifiant de son
+  auteur : ouvert par un collègue, il montrait une session vide ;
+- une liste supprimée, restée dans un filtre enregistré, rendait une
+  session vide sans le dire ;
+- une liste + « à appeler » par défaut cachait les membres déjà appelés
+  (« ne répond pas » compris), d'où des sessions vides ;
+- la recherche ne trouvait ni le métier (département) ni le secteur.
+
+Choix pris sans attendre :
+- « À relancer » contient AUSSI les relances futures (on veut voir qui l'on
+  a promis de rappeler) ; « Aujourd'hui » n'y met que celles arrivées à
+  terme ;
+- un contact « contacté » sans relance est « à relancer » ; « intéressé »,
+  « pas intéressé », « injoignable » n'y sont pas ;
+- « Réinitialiser » retire aussi la liste ;
+- la colonne des comptes et le panneau de droite ont disparu ; « Pour
+  accrocher », le compte et les listes du contact sont repliés dans la
+  carte ; « À enrichir » est replié sous la liste ;
+- la date de relance se pose aussi pour un répondeur ou un « ne répond pas »
+  (facultative) ; « Rappeler » sans date prend demain 9 h 30 ;
+- « RDV pris » et « Besoin détecté » ouvrent leurs champs puis
+  « Enregistrer et suivant » ;
+- 500 lignes au plus dans la liste ; au-delà, l'écran le dit.
+
+Flunter, pour plus tard (rien de codé) : rien ne bloque. La liste est
+l'unité d'envoi (une campagne par liste ET par personne,
+`CampagneFlunter`), et `ContactFlunter` relie déjà chaque contact à son
+identifiant Flunter, donc un retour peut viser la bonne fiche. Il manque la
+lecture des coordonnées enrichies chez Flunter ; elle ne remplira que les
+champs vides (règle 5), 500 contacts par envoi.
+
+- [ ] Recette : Mode appel à 1 280 px — la page ne défile pas ; à gauche la
+      liste (nom et poste, entreprise, téléphone, résultat, tentatives,
+      relance), qui défile seule ; à droite la carte
+- [ ] Recette : trois filtres visibles (Liste, À appeler, recherche) ;
+      « Plus de filtres » replié, avec le nombre de critères cachés
+- [ ] Recette : « Aujourd'hui » montre les relances du jour en tête, puis
+      les jamais appelés ; « À relancer » ceux déjà essayés
+- [ ] Recette : un clic sur « Répondeur » (ou la touche 1) enregistre et
+      charge le suivant ; la ligne appelée passe en fin, grisée, avec son
+      résultat ; S, ↑ et ↓ changent de contact
+- [ ] Recette : note rapide et date de relance d'un appel — la note est sur
+      l'appel, la relance apparaît dans la colonne « Relance »
+- [ ] Recette : taper une recherche, puis « Réinitialiser » — le champ se
+      vide ; ouvrir un filtre enregistré « Mes contacts » d'un collègue — ce
+      sont VOS contacts
+- [ ] Recette : une liste de 200 contacts — tout tient, la liste défile seule
+
 ### Tableau de bord propre et lisible (09/12/2026)
 
 Règle 73. `tests/services/detail-tableau-de-bord.test.ts` ; `npm run

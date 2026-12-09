@@ -7,13 +7,17 @@
  *  12/11/2026) — voir `lireSessionAppel`. Sans heure de début, la page la
  *  pose et se recharge : c'est l'instant où la session commence.
  *
- *  Trois colonnes : les comptes de la session et ce qui y reste, la carte du
- *  contact en cours, et à droite ce qu'il faut savoir avant de décrocher.
+ *  UN SEUL ÉCRAN EN DEUX PARTIES (décision de Louis du 09/12/2026, « simple
+ *  comme mon ancien fichier Excel ») : à gauche LA LISTE des gens à appeler,
+ *  une ligne par personne, qui défile seule ; à droite la carte du contact en
+ *  cours — historique, téléphone en gros, résultats en un clic, note rapide,
+ *  date de relance. Un résultat enregistré charge le suivant. La page, elle,
+ *  ne défile pas : tout tient dans l'écran.
  *
- *  LOT 18 : la base de prospection a quitté le menu (sa page a été supprimée
- *  au lot 0, le 08/12/2026 ; son adresse redirige ici). Ses critères (le même composant, la même adresse), ses listes et
- *  son export arrivent ici, au-dessus de la session. Changer un critère
- *  réécrit l'adresse sans `depuis` : c'est une nouvelle session.
+ *  Trois filtres visibles (« Liste », « À appeler », la recherche) ; les
+ *  autres, les filtres enregistrés, les listes et l'export sont repliés dans
+ *  « Plus de filtres ». Changer un critère réécrit l'adresse sans `depuis` :
+ *  c'est une nouvelle session — mais les appelés du jour restent grisés.
  * =============================================================================
  */
 
@@ -21,7 +25,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { Metadata } from "next";
 import { addDays, format, setHours, setMinutes } from "date-fns";
-import { ChevronLeft, ChevronRight, Download, ListChecks, ListPlus, Mail, PartyPopper, Phone, SlidersHorizontal } from "lucide-react";
+import { ChevronLeft, ChevronRight, Mail, PartyPopper, Phone } from "lucide-react";
 import { GestionListes } from "@/app/contacts/[id]/gestion-listes";
 import { db } from "@/lib/db";
 import { peutExporter } from "@/lib/services/exports";
@@ -36,18 +40,18 @@ import { relireAvantAffichage } from "@/lib/services/flunter-envoi";
 import { listerAppelsInconnus } from "@/lib/services/flunter-inconnus";
 import { Badge } from "@/components/ui/badge";
 import { BoutonLien, Carte, EtatVide, ActionEtatVide } from "@/components/ui/primitives";
+import { ListeAppel } from "./liste-appel";
 import { lireFiltresBase, PORTEUR_NON_ATTRIBUES, resoudreMoi, versRequete, type FiltresBase } from "@/lib/filtres-prospection";
 import {
   ISSUES_APPEL,
   libelle,
   METIERS_PROSPECT,
-  ORDRES_COMPTES_PROSPECTION,
   SENIORITES,
-  TYPES_ACTIVITE,
+  STATUTS_SELECTION_PROSPECTION,
 } from "@/lib/referentiels";
 import { lireOptionsFiltresProspection, lireSessionAppel } from "@/lib/services/prospection";
 import { contexteLecture } from "@/lib/utilisateur-courant";
-import { cn, formaterDate, initiales, nomComplet } from "@/lib/utils";
+import { cn, initiales, nomComplet } from "@/lib/utils";
 import { enregistrerAppel } from "../actions";
 import { CarteAppel } from "./carte-appel";
 import { FiltresProspection } from "../filtres";
@@ -61,16 +65,17 @@ function un(valeur: string | string[] | undefined): string | undefined {
   return Array.isArray(valeur) ? valeur[0] : valeur;
 }
 
-/** Ce que la session appelle, en une ligne : « Data & IA · Île-de-France · décideurs ». */
-function resumeDesCriteres(filtres: FiltresBase): string {
+/** Ce que la session appelle, en une ligne : « Aujourd'hui · Data & IA · Île-de-France ». */
+function resumeDesCriteres(filtres: FiltresBase, nomListe: string | null): string {
   const morceaux = [
+    libelle(STATUTS_SELECTION_PROSPECTION, filtres.statut),
+    nomListe ? `Liste « ${nomListe} »` : null,
     filtres.porteurId === PORTEUR_NON_ATTRIBUES ? "Non attribués" : filtres.porteurId ? "Mes contacts" : null,
     ...filtres.metiers.map((m) => libelle(METIERS_PROSPECT, m)),
     ...filtres.secteurs,
     filtres.localisation,
     ...filtres.seniorites.map((s) => libelle(SENIORITES, s)),
     filtres.recherche ? `« ${filtres.recherche} »` : null,
-    libelle(ORDRES_COMPTES_PROSPECTION, filtres.comptes),
   ].filter(Boolean);
   return morceaux.join(" · ");
 }
@@ -78,7 +83,12 @@ function resumeDesCriteres(filtres: FiltresBase): string {
 export default async function ModeAppelPage({ searchParams }: { searchParams: Promise<Parametres> }) {
   const brut = await searchParams;
   const contexte = await contexteLecture();
-  const filtres = resoudreMoi(lireFiltresBase(brut), contexte.utilisateurId);
+  const lus = resoudreMoi(lireFiltresBase(brut), contexte.utilisateurId);
+  // UNE LISTE QUI N'EXISTE PLUS NE FILTRE PAS EN SILENCE (09/12/2026) : un
+  // filtre enregistré sur une liste supprimée rendait une session vide, et le
+  // filtre « Liste » affichait « Toutes les listes ».
+  const listeConnue = lus.listeId ? await db.liste.findUnique({ where: { id: lus.listeId }, select: { id: true, nom: true } }) : null;
+  const filtres: FiltresBase = lus.listeId && !listeConnue ? { ...lus, listeId: null } : lus;
   const requete = versRequete(filtres);
   const depuisBrut = un(brut.depuis);
   const contactDemande = un(brut.contact) ?? null;
@@ -120,145 +130,99 @@ export default async function ModeAppelPage({ searchParams }: { searchParams: Pr
   const adresseBase = "/tableau-de-bord?onglet=journee";
   // Lot 12 : l'export reste aux Founders (EXPORTER_DONNEES) ; le service décide.
   const exporter = peutExporter(contexte);
-  const progression = session.total > 0 ? Math.round((session.traites / session.total) * 100) : 0;
   const courant = session.courant;
   // Aide à l'appel (interrupteur `AIDE_APPEL`) : le panneau « Pour accrocher ».
   const aide = courant && fonctionActive("AIDE_APPEL") ? await lireAideAppel(courant.id, contexte) : null;
   // « Avant d'appeler » (08/12/2026) : tentatives et derniers échanges, avant le numéro.
   const avant = courant ? await lireAvantAppel(courant.id, contexte) : null;
   const rappelPropose = format(setMinutes(setHours(addDays(new Date(), 1), 9), 30), "yyyy-MM-dd'T'HH:mm");
+  const resume = resumeDesCriteres(filtres, listeConnue?.nom ?? null);
+
+  // Charger une ligne : l'adresse de la session, le contact en plus.
+  const adresseContact = (id: string) => {
+    const p = new URLSearchParams(requete);
+    p.set("depuis", depuis.toISOString());
+    if (passes.length > 0) p.set("passes", passes.join(","));
+    p.set("contact", id);
+    return `/prospection/appel?${p.toString()}`;
+  };
+  const rang = courant ? session.lignes.findIndex((ligne) => ligne.id === courant.id) : -1;
+  const voisine = (decalage: number) => {
+    const ligne = rang >= 0 ? session.lignes[rang + decalage] : undefined;
+    return ligne ? adresseContact(ligne.id) : null;
+  };
+  const adresseSuivantSansAppeler =
+    courant && session.suivantId ? adresseAvecPasses([...passes.filter((id) => id !== courant.id), courant.id]) : null;
+  const telephone = courant ? courant.mobile || courant.telephone || null : null;
 
   return (
     <>
-      <header className="flex shrink-0 flex-wrap items-center gap-4 border-b border-bordure bg-surface-basse px-8 py-4">
-        <Link href="/tableau-de-bord?onglet=journee" className="inline-flex items-center gap-1.5 text-sm text-marque-texte hover:text-marque-texte-fort">
+      <header className="flex shrink-0 flex-wrap items-center gap-x-5 gap-y-2 border-b border-bordure bg-surface-basse px-6 py-3">
+        <Link href="/tableau-de-bord?onglet=journee" className="inline-flex items-center gap-1 text-sm text-marque-texte hover:text-marque-texte-fort">
           <ChevronLeft aria-hidden className="size-4" />
           Ma journée
         </Link>
         <div className="flex min-w-0 flex-col">
-          <span className="text-xs text-texte-doux">Session d&apos;appels</span>
-          <h1 className="truncate text-base font-bold text-texte">
-            {resumeDesCriteres(filtres)} · {session.comptes.length} compte{session.comptes.length > 1 ? "s" : ""}
-          </h1>
+          <h1 className="text-base font-bold text-texte">Mode appel</h1>
+          <span className="truncate text-xs text-texte-doux" data-resume-session="">{resume}</span>
         </div>
-        <div className="flex min-w-[12rem] max-w-[22rem] flex-1 flex-col gap-1.5">
-          <div className="flex justify-between text-xs text-texte-doux">
-            <span>
-              {session.position ? `Contact ${session.position} sur ${session.total}` : `${session.total} contacts`}
-            </span>
-            <span>{session.traites} traité{session.traites > 1 ? "s" : ""}</span>
-          </div>
-          <span role="presentation" className="h-2 overflow-hidden rounded bg-bordure">
-            <span className="block h-full bg-marque" style={{ width: `${progression}%` }} />
-          </span>
-        </div>
-        <div className="ml-auto flex gap-5">
-          <Compteur valeur={session.compteurs.appels} libelle="appels" />
+        <span className="text-sm text-texte-doux" data-position-session="">
+          {session.position ? `Contact ${session.position} sur ${session.total}` : `${session.total} contact${session.total > 1 ? "s" : ""}`}
+        </span>
+        <div className="ml-auto flex items-center gap-5">
+          <Compteur valeur={session.compteurs.appels} libelle="appels aujourd'hui" />
           <Compteur valeur={session.compteurs.decroches} libelle="décrochés" />
           <Compteur valeur={session.compteurs.rdv} libelle={`RDV posé${session.compteurs.rdv > 1 ? "s" : ""}`} ton="text-succes" />
+          <BoutonLien href={adresseBase} variante="secondaire" taille="sm">
+            Terminer
+          </BoutonLien>
         </div>
-        <BoutonLien href={adresseBase} variante="secondaire">
-          Terminer la session
-        </BoutonLien>
       </header>
 
       {options ? (
-        <section aria-label="Critères de la session" className="flex flex-wrap items-start gap-3 px-8 pt-5">
-          <details open={session.total === 0} className="group min-w-0 flex-[999_1_32rem] rounded-xl border border-bordure bg-surface">
-            <summary className="flex cursor-pointer list-none flex-wrap items-center gap-3 px-4 py-3">
-              <SlidersHorizontal aria-hidden className="size-4 text-marque-texte" />
-              <span className="font-bold text-texte">Critères de la session</span>
-              <span className="min-w-0 flex-1 truncate text-xs text-texte-doux">{resumeDesCriteres(filtres)}</span>
-              <span className="text-xs font-semibold text-marque-texte">
-                <span className="group-open:hidden">Modifier</span>
-                <span className="hidden group-open:inline">Replier</span>
-              </span>
-            </summary>
-            <div id="criteres" className="flex flex-col gap-3 border-t border-bordure p-4">
-              {!session.perimetreTotal ? (
-                <div role="group" aria-label="Portée" className="flex w-fit rounded-xl border border-bordure bg-surface-basse p-1">
-                  {(["PERIMETRE", "BASE"] as const).map((portee) => {
-                    const actif = filtres.portee === portee;
-                    const cible = versRequete({ ...filtres, portee });
-                    return (
-                      <Link
-                        key={portee}
-                        href={`/prospection/appel${cible ? `?${cible}` : ""}`}
-                        aria-current={actif ? "true" : undefined}
-                        className={cn(
-                          "inline-flex h-9 items-center rounded-lg px-3.5 text-sm font-bold",
-                          actif ? "bg-marque text-sur-marque" : "text-texte-doux hover:text-texte",
-                        )}
-                      >
-                        {portee === "PERIMETRE" ? "Mon périmètre" : "Toute la base Vectio"}
-                      </Link>
-                    );
-                  })}
-                </div>
-              ) : null}
-              <FiltresProspection options={options} enregistres={enregistres} />
-              <p className="text-xs text-texte-doux">Changer un critère commence une nouvelle session.</p>
-            </div>
-          </details>
-          <div className="flex flex-wrap gap-2">
-            <BoutonLien href="/listes" className="h-11">
-              <ListChecks aria-hidden className="size-4" />
-              Listes
-            </BoutonLien>
-            <BoutonLien href="/listes/nouveau" className="h-11">
-              <ListPlus aria-hidden className="size-4" />
-              Nouvelle liste
-            </BoutonLien>
-            {exporter ? (
-              <BoutonLien className="h-11" href={`/exports/prospection?${requete}`} prefetch={false}>
-                <Download aria-hidden className="size-4" />
-                Exporter
-              </BoutonLien>
-            ) : null}
-          </div>
+        <section aria-label="Filtres" className="shrink-0 px-6 pt-3" id="criteres">
+          <FiltresProspection
+            options={options}
+            enregistres={enregistres}
+            perimetreTotal={session.perimetreTotal}
+            adresseExport={exporter ? `/exports/prospection?${requete}` : null}
+          />
         </section>
       ) : null}
 
-      <div className="flex flex-wrap items-start gap-5 px-8 py-6 pb-28">
-        <section aria-label="Comptes de la session" className="max-w-[18rem] flex-[1_1_15rem]">
-          <Carte className="overflow-hidden">
-            <div className="flex flex-col gap-0.5 border-b border-bordure px-4 py-3.5">
-              <span className="font-bold text-texte">Comptes de la session</span>
-              <span className="text-xs text-texte-doux">{resumeDesCriteres(filtres)}</span>
-            </div>
-            {session.comptes.map((compte) => {
-              const enCours = compte.id === (courant?.compteId ?? null) && !!courant;
-              const total = compte.restants + compte.traites;
-              return (
-                <div key={compte.id ?? "sans-compte"} className={cn("flex flex-col gap-1.5 border-b border-bordure/60 px-4 py-3", enCours && "bg-marque/10")}>
-                  <div className="flex items-center gap-2">
-                    <span className="min-w-0 truncate text-sm font-bold text-texte">{compte.nom}</span>
-                    {compte.id ? <Badge petit ton={compte.client ? "succes" : "neutre"}>{compte.client ? "Client" : "Prospect"}</Badge> : null}
-                    <span className={cn("ml-auto shrink-0 text-xs font-bold", compte.restants === 0 ? "text-succes" : "text-texte-doux")}>
-                      {compte.restants === 0 ? "terminé" : `${compte.restants} restant${compte.restants > 1 ? "s" : ""}`}
-                    </span>
-                  </div>
-                  <span role="presentation" className="h-1.5 overflow-hidden rounded bg-bordure">
-                    <span className="block h-full bg-marque" style={{ width: `${total > 0 ? Math.round((compte.traites / total) * 100) : 0}%` }} />
-                  </span>
-                </div>
-              );
-            })}
-            <a href="#criteres" className="block px-4 py-3 text-sm font-semibold text-marque-texte hover:text-marque-texte-fort">
-              Changer les critères
-            </a>
-          </Carte>
+      {/* LA PAGE NE DÉFILE PAS : chaque moitié défile seule. */}
+      {/* `pb-16` : la bulle d'actions, fixée en bas à droite, ne cache pas les résultats. */}
+      <div className="flex min-h-0 flex-1 flex-col gap-4 px-6 pt-3 pb-16 lg:flex-row" data-mode-appel-deux-parties="">
+        <section
+          aria-label="Les gens à appeler"
+          className="flex max-h-[60vh] min-h-0 flex-col overflow-hidden rounded-xl border border-bordure bg-surface lg:max-h-none lg:w-[54%] lg:shrink-0"
+        >
+          <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-bordure px-3 py-2 text-xs text-texte-doux">
+            <span className="text-sm font-bold text-texte">À appeler · {session.restants.length}</span>
+            <span>{session.traites} appelé{session.traites > 1 ? "s" : ""} aujourd&apos;hui</span>
+            <span className="ml-auto">↑ ↓ pour changer de ligne</span>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto" data-defilement-liste="">
+            <ListeAppel
+              courantId={courant?.id ?? null}
+              tronquee={session.lignesTronquees}
+              lignes={session.lignes.map((ligne) => ({
+                ...ligne,
+                relanceLe: ligne.relanceLe ? ligne.relanceLe.toISOString() : null,
+                href: adresseContact(ligne.id),
+              }))}
+            />
+          </div>
           {session.aEnrichir.length > 0 ? (
             // Lot E : sans numéro, on ne peut pas appeler — ils sortent de la
             // file et attendent ici qu'on complète leur fiche.
-            <Carte className="mt-4 overflow-hidden" data-a-enrichir={session.aEnrichir.length}>
-              <div className="flex flex-col gap-0.5 border-b border-bordure px-4 py-3">
-                <span className="font-bold text-texte">À enrichir · {session.aEnrichir.length}</span>
-                <span className="text-xs text-texte-doux">Sans numéro : sortis de la file, ajoutez un numéro pour les appeler.</span>
-              </div>
-              <ul className="max-h-72 overflow-y-auto">
+            <details className="shrink-0 border-t border-bordure" data-a-enrichir={session.aEnrichir.length}>
+              <summary className="cursor-pointer px-3 py-2 text-xs font-semibold text-texte-doux">
+                À enrichir · {session.aEnrichir.length} sans numéro
+              </summary>
+              <ul className="max-h-40 overflow-y-auto">
                 {session.aEnrichir.map((contact) => (
-                  <li key={contact.id} className="border-b border-bordure/60 px-4 py-2 text-sm last:border-b-0">
+                  <li key={contact.id} className="border-t border-bordure/60 px-3 py-1.5 text-sm">
                     <Link href={`/contacts/${contact.id}/modifier`} className="font-semibold text-marque-texte hover:text-marque-texte-fort">
                       {contact.nom}
                     </Link>
@@ -266,28 +230,28 @@ export default async function ModeAppelPage({ searchParams }: { searchParams: Pr
                   </li>
                 ))}
               </ul>
-            </Carte>
+            </details>
           ) : null}
           {inconnus.succes && inconnus.donnees.total > 0 ? (
             <Link
               href="/utilisateur/connexions#appels-inconnus"
               data-lien-appels-inconnus=""
-              className="block rounded-lg border border-bordure bg-surface px-4 py-3 text-sm font-semibold text-marque-texte hover:text-marque-texte-fort"
+              className="block shrink-0 border-t border-bordure px-3 py-2 text-xs font-semibold text-marque-texte hover:text-marque-texte-fort"
             >
               {inconnus.donnees.total} appel(s) Flunter vers des contacts inconnus : créer les fiches
             </Link>
           ) : null}
         </section>
 
-        {courant ? (
-          <section aria-label="Contact en cours" className="min-w-0 flex-[999_1_28rem]">
-            <Carte className="flex flex-col gap-5 border-marque/40 p-6">
-              <div className="flex flex-wrap items-start gap-4">
-                <span aria-hidden className="flex size-14 items-center justify-center rounded-2xl bg-attention-doux text-lg font-extrabold text-attention">
+        <section aria-label={courant ? "Contact en cours" : "Session terminée"} className="min-h-0 min-w-0 flex-1 overflow-y-auto">
+          {courant ? (
+            <Carte className="flex flex-col gap-3 border-marque/40 p-4">
+              <div className="flex items-start gap-3">
+                <span aria-hidden className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-attention-doux text-base font-extrabold text-attention">
                   {initiales(courant.prenom, courant.nom)}
                 </span>
-                <div className="flex min-w-[14rem] flex-1 flex-col gap-1">
-                  <Link href={`/contacts/${courant.id}`} className="text-2xl font-extrabold tracking-tight text-texte hover:text-marque-texte">
+                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <Link href={`/contacts/${courant.id}`} className="truncate text-xl font-extrabold tracking-tight text-texte hover:text-marque-texte">
                     {nomComplet(courant.prenom, courant.nom)}
                   </Link>
                   <span className="text-sm text-texte-doux">
@@ -302,75 +266,62 @@ export default async function ModeAppelPage({ searchParams }: { searchParams: Pr
                     ) : null}
                     {courant.localisation ?? courant.compte?.ville ? ` · ${courant.localisation ?? courant.compte?.ville}` : ""}
                   </span>
-                  <span className="text-xs text-texte-doux">
-                    {courant.dernierEchange
-                      ? `Dernier échange : ${formaterDate(courant.dernierEchange.dateActivite)} (${libelle(TYPES_ACTIVITE, courant.dernierEchange.type).toLowerCase()})`
-                      : "Jamais contacté"}
-                    {courant.relance ? ` · relance prévue le ${formaterDate(courant.relance.echeanceLe)}` : ""}
-                  </span>
                 </div>
-                <Badge ton={courant.client ? "succes" : "neutre"}>{courant.client ? "Compte client" : "Prospect"}</Badge>
+                <Badge ton={courant.client ? "succes" : "neutre"}>{courant.client ? "Client" : "Prospect"}</Badge>
               </div>
 
               {session.dejaAppele ? (
                 <p className="rounded-lg border border-attention/40 bg-attention-doux px-3 py-2 text-sm text-attention">
-                  Déjà appelé dans cette session ({libelle(ISSUES_APPEL, session.dejaAppele).toLowerCase()}). Un nouvel
+                  Déjà appelé aujourd&apos;hui ({libelle(ISSUES_APPEL, session.dejaAppele).toLowerCase()}). Un nouvel
                   enregistrement consignera un second appel.
                 </p>
               ) : null}
 
+              {/* L'historique : tentatives, trois derniers échanges, « Chez … ». */}
               {avant?.succes ? <AvantAppelCarte contactId={courant.id} avant={avant.donnees} /> : null}
 
-              <div className="flex flex-wrap gap-3">
-                {courant.mobile ?? courant.telephone ? (
+              <div className="flex flex-wrap items-stretch gap-3">
+                {telephone ? (
                   <a
-                    href={`tel:${(courant.mobile ?? courant.telephone)!.replace(/\s/g, "")}`}
-                    className="flex flex-[1_1_16rem] items-center gap-3.5 rounded-xl bg-marque px-5 py-4 text-sur-marque hover:bg-marque-survol"
+                    href={`tel:${telephone.replace(/\s/g, "")}`}
+                    data-telephone-appel=""
+                    className="flex flex-[3_1_15rem] items-center gap-3 rounded-xl bg-marque px-4 py-2 text-sur-marque hover:bg-marque-survol"
                   >
                     <Phone aria-hidden className="size-6" />
                     <span className="flex flex-col">
                       <span className="text-xs opacity-90">{courant.mobile ? "Mobile" : "Téléphone"}</span>
-                      <span className="text-2xl font-extrabold tracking-wide">{courant.mobile ?? courant.telephone}</span>
+                      <span className="text-2xl leading-tight font-extrabold tracking-wide whitespace-nowrap">{telephone}</span>
                     </span>
                   </a>
                 ) : (
                   // Un état vide offre le bouton qui le lève (08/12/2026).
-                  <span className="flex flex-[1_1_16rem] flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-bordure-forte px-5 py-4 text-sm text-texte-doux" data-etat-vide-action>
+                  <span className="flex flex-[1_1_16rem] flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-bordure-forte px-5 py-3 text-sm text-texte-doux" data-etat-vide-action>
                     Aucun numéro : ajoutez-le pour pouvoir l&apos;appeler.
                     <BoutonLien href={`/contacts/${courant.id}/modifier`} taille="sm">
                       Compléter la fiche
                     </BoutonLien>
                   </span>
                 )}
-                {courant.email ? (
-                  <a
-                    href={`mailto:${courant.email}`}
-                    className="flex min-w-0 flex-[1_1_14rem] items-center gap-3 rounded-xl border border-bordure bg-surface-haute px-5 py-4 text-texte hover:border-bordure-forte"
-                  >
-                    <Mail aria-hidden className="size-5 shrink-0" />
-                    <span className="flex min-w-0 flex-col">
-                      <span className="text-xs text-texte-doux">Email</span>
-                      <span className="truncate font-semibold">{courant.email}</span>
-                    </span>
-                  </a>
-                ) : null}
-              </div>
-
-              {/* Lot E : « Suivant » toujours offert — passer sans rien consigner ;
-                  le contact revient en fin de session. */}
-              {session.suivantId ? (
-                <div className="flex justify-end">
-                  <BoutonLien
-                    href={adresseAvecPasses([...passes.filter((id) => id !== courant.id), courant.id])}
-                    taille="sm"
-                    variante="secondaire"
-                    data-passer-au-suivant=""
-                  >
-                    Suivant sans appeler
-                    <ChevronRight aria-hidden className="size-4" />
-                  </BoutonLien>
+                <div className="flex flex-[1_1_8rem] flex-col justify-center gap-2">
+                  {courant.email ? (
+                    <a
+                      href={`mailto:${courant.email}`}
+                      className="flex min-w-0 items-center gap-2 rounded-xl border border-bordure bg-surface-haute px-3 py-2 text-sm text-texte hover:border-bordure-forte"
+                    >
+                      <Mail aria-hidden className="size-4 shrink-0" />
+                      <span className="truncate">{courant.email}</span>
+                    </a>
+                  ) : null}
+                  {/* Lot E : passer sans rien consigner ; le contact revient en fin de session. */}
+                  {adresseSuivantSansAppeler ? (
+                    <BoutonLien href={adresseSuivantSansAppeler} taille="sm" variante="secondaire" data-passer-au-suivant="" aria-keyshortcuts="S">
+                      Suivant
+                      <kbd className="rounded border border-bordure px-1 text-xs">S</kbd>
+                      <ChevronRight aria-hidden className="size-4" />
+                    </BoutonLien>
+                  ) : null}
                 </div>
-              ) : null}
+              </div>
 
               {/* La clé fait repartir le formulaire de zéro à chaque contact. */}
               <CarteAppel
@@ -379,29 +330,35 @@ export default async function ModeAppelPage({ searchParams }: { searchParams: Pr
                 information={courant.notes}
                 action={enregistrerAppel.bind(null, adresseSession)}
                 rappelPropose={rappelPropose}
+                adresseSuivant={adresseSuivantSansAppeler}
+                adressePrecedent={voisine(-1)}
+                adresseSuivantDansLaListe={voisine(1)}
               />
 
-              <div className="flex flex-col gap-3 border-t border-bordure pt-4">
-                <div className="flex items-center justify-between gap-3">
-                  <span className="text-sm font-bold text-texte">Listes de prospection</span>
-                  <Link href="/listes/nouveau" className="text-xs text-marque-texte hover:text-marque-texte-fort">
-                    Nouvelle liste
-                  </Link>
+              <details className="border-t border-bordure pt-3">
+                <summary className="cursor-pointer text-sm font-bold text-texte">Listes de prospection</summary>
+                <div className="mt-3 flex flex-col gap-2">
+                  <GestionListes
+                    key={courant.id}
+                    contactId={courant.id}
+                    optOut={courant.optOut}
+                    listes={listes.map((liste) => ({
+                      ...liste,
+                      present: courant.listes.some((l) => l.listeId === liste.id),
+                    }))}
+                  />
                 </div>
-                <GestionListes
-                  key={courant.id}
-                  contactId={courant.id}
-                  optOut={courant.optOut}
-                  listes={listes.map((liste) => ({
-                    ...liste,
-                    present: courant.listes.some((l) => l.listeId === liste.id),
-                  }))}
-                />
-              </div>
+              </details>
+
+              <details className="border-t border-bordure pt-3" data-contexte-compte="">
+                <summary className="cursor-pointer text-sm font-bold text-texte">Pour accrocher · le compte</summary>
+                <div className="mt-3 flex flex-col gap-4">
+                  {aide?.succes ? <PourAccrocher aide={aide.donnees} /> : null}
+                  <ContexteProspect prospect={courant} sansAccroche={!!aide?.succes} />
+                </div>
+              </details>
             </Carte>
-          </section>
-        ) : (
-          <section aria-label="Session terminée" className="min-w-0 flex-[999_1_28rem]">
+          ) : (
             <Carte>
               <EtatVide
                 icone={<PartyPopper aria-hidden className="size-5" />}
@@ -410,27 +367,14 @@ export default async function ModeAppelPage({ searchParams }: { searchParams: Pr
                   session.total === 0
                     ? session.aEnrichir.length > 0
                       ? `Les contacts de cette sélection n'ont pas de numéro : complétez-les (« À enrichir »), ou élargissez les critères.`
-                      : "Élargissez les critères ci-dessus."
+                      : "Élargissez les critères ci-dessus : « À appeler · Tous », une autre liste, ou « Réinitialiser »."
                     : `${session.compteurs.appels} appel${session.compteurs.appels > 1 ? "s" : ""}, ${session.compteurs.decroches} décroché${session.compteurs.decroches > 1 ? "s" : ""}, ${session.compteurs.rdv} RDV posé${session.compteurs.rdv > 1 ? "s" : ""}.`
                 }
-                action={
-                  <ActionEtatVide href={adresseBase}>
-                    Retour à Ma journée
-                  </ActionEtatVide>
-                }
+                action={<ActionEtatVide href={adresseBase}>Retour à Ma journée</ActionEtatVide>}
               />
             </Carte>
-          </section>
-        )}
-
-        {courant ? (
-          <aside aria-label="Contexte du compte" className="max-w-[20rem] flex-[1_1_16rem]">
-            <div className="flex flex-col gap-4">
-              {aide?.succes ? <PourAccrocher aide={aide.donnees} /> : null}
-              <ContexteProspect prospect={courant} sansAccroche={!!aide?.succes} />
-            </div>
-          </aside>
-        ) : null}
+          )}
+        </section>
       </div>
     </>
   );

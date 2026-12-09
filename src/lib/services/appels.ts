@@ -101,6 +101,8 @@ export async function enregistrerResultatAppel(
       sens: "SORTANT",
       sujet: `Appel — ${issue.libelle.replace("…", "")}`,
       dateActivite: enTexte(maintenant),
+      // La note rapide du mode appel (09/12/2026).
+      ...(donnees.note ? { compteRendu: donnees.note } : {}),
       contactId: contact.id,
       compteId: contact.compteId,
       issueAppel: issue.valeur,
@@ -158,7 +160,9 @@ export async function enregistrerResultatAppel(
   }
 
   let relance: Awaited<ReturnType<typeof preparerCreationTache>> | null = null;
-  if (donnees.issue === "RAPPELER" && donnees.rappelLe) {
+  // 09/12/2026 : une date de relance vaut pour tout résultat, sauf « Pas
+  // intéressé » — on ne relance pas qui a dit non.
+  if (donnees.rappelLe && donnees.issue !== "PAS_INTERESSE") {
     if (donnees.rappelLe <= maintenant) return echec("La date de rappel doit être à venir.");
     relance = await preparerCreationTache(
       {

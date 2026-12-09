@@ -3085,6 +3085,50 @@ décision, pas paraphraser le *quoi* du code.
     - `tests/services/detail-tableau-de-bord.test.ts` ; `npm run test:ecrans`
       (contrôle 57).
 
+74. **Le mode appel, simple comme un fichier Excel** (décision de Louis du
+    09/12/2026, qui complète la règle 58).
+
+    - **TROIS FILTRES VISIBLES** : « Liste », « À appeler » (Aujourd'hui /
+      À relancer / Tous, `STATUTS_SELECTION_PROSPECTION`) et la recherche
+      libre (nom, poste, MÉTIER — le département —, ville, entreprise et son
+      SECTEUR). Le reste — portée, métier, secteur, entreprise, localisation,
+      séniorité, comptes, « Suivis par », filtres enregistrés, listes,
+      export — est dans « Plus de filtres », replié, qui dit combien de
+      critères il cache (`filtresCachesActifs`). Les anciennes valeurs
+      (`A_APPELER`, `A_RAPPELER`, `A_APPELER_ET_RAPPELER`) se RELISENT
+      (`STATUTS_SELECTION_ANCIENS`), jamais proposées : un filtre enregistré
+      avant s'ouvre sur son bouton (règle 14).
+    - **« AUJOURD'HUI »** = une relance arrivée à terme (retard compris), ou
+      un jamais appelé (« À contacter » sans relance future) ; **« À
+      RELANCER »** = une relance prévue à n'importe quelle date, ou « ne
+      répond pas » / « contacté » sans suite. `clauseStatut`
+      (`services/prospection.ts`), seule définition.
+    - **L'ORDRE D'APPEL EST À PLAT** (`ordreDAppel`) : relances du jour,
+      puis jamais appelés, puis les autres, quelle que soit l'entreprise ;
+      « Clients d'abord » ne départage qu'à rang égal. Les comptes regroupés
+      (`comptes`) restent pour l'export et l'intelligence de compte.
+    - **UN ÉCRAN EN DEUX PARTIES** qui ne défile pas : à gauche LA LISTE
+      (`ListeAppel`, `decrireLignesAppel` dans `services/liste-appel.ts` :
+      nom, poste, entreprise, téléphone, dernier résultat, tentatives,
+      relance ; 500 lignes au plus, dit), seule à défiler ; à droite la
+      carte. Les appelés DU JOUR (depuis minuit, pas depuis le début de la
+      session) restent en fin de liste, grisés avec leur résultat.
+    - **UN CLIC ENREGISTRE ET PASSE AU SUIVANT** (`CarteAppel`) : répondeur,
+      ne répond pas, pas intéressé, rappeler (date proposée si vide) ; RDV et
+      besoin demandent leurs champs. Touches 1 à 6, S (suivant sans appeler),
+      ↑ ↓ (ligne précédente / suivante), jamais dans un champ. La NOTE
+      RAPIDE est le compte rendu de l'appel ; la date de relance vaut pour
+      tout résultat sauf « Pas intéressé ».
+    - **CE QUI ÉTAIT CASSÉ** (à ne pas réintroduire) : la recherche gardait
+      son texte quand l'adresse changeait, et son délai réappliquait les
+      anciens critères ; un filtre enregistré « Mes contacts » figeait
+      l'identifiant de son auteur (il s'enregistre `moi`,
+      `enregistrerFiltreProspection`) ; une liste disparue filtrait en
+      silence (la page l'ignore) ; une liste + le statut par défaut cachait
+      ses membres déjà appelés.
+    - `tests/services/mode-appel-simple.test.ts` ; `npm run test:ecrans`
+      (contrôles 13 et 58).
+
 ## Avant de livrer
 
 ```bash

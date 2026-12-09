@@ -2771,12 +2771,35 @@ export type PorteeProspection = (typeof PORTEES_PROSPECTION)[number]["valeur"];
  * ouverte arrivée à échéance. Un contact dont la relance est fixée plus tard
  * n'est PAS « à appeler » : on lui a dit quand on rappellerait.
  */
+/**
+ * « À APPELER », le filtre du mode appel (décision de Louis du 09/12/2026).
+ * Trois boutons : les relances du jour et les jamais appelés, puis ceux qu'on
+ * a déjà essayés, puis tout le monde. Les anciennes valeurs (« A_APPELER »,
+ * « A_RAPPELER », « A_APPELER_ET_RAPPELER ») restent LUES dans les filtres
+ * enregistrés et les liens (`STATUTS_SELECTION_ANCIENS`), jamais proposées.
+ */
 export const STATUTS_SELECTION_PROSPECTION = [
-  { valeur: "A_APPELER_ET_RAPPELER", libelle: "À appeler + à rappeler", ton: "neutre" },
-  { valeur: "A_APPELER", libelle: "À appeler", ton: "neutre" },
-  { valeur: "A_RAPPELER", libelle: "À rappeler aujourd'hui", ton: "attention" },
-  { valeur: "TOUS", libelle: "Tous les statuts", ton: "neutre", aide: "Opposés au démarchage exceptés (règle 4)." },
+  {
+    valeur: "AUJOURDHUI",
+    libelle: "Aujourd'hui",
+    ton: "attention",
+    aide: "Les relances du jour (et en retard), puis ceux qu'on n'a jamais appelés.",
+  },
+  {
+    valeur: "A_RELANCER",
+    libelle: "À relancer",
+    ton: "neutre",
+    aide: "Déjà essayés : une relance prévue, ou « ne répond pas » / « contacté » sans suite.",
+  },
+  { valeur: "TOUS", libelle: "Tous", ton: "neutre", aide: "Opposés au démarchage exceptés (règle 4)." },
 ] as const satisfies readonly EntreeReferentiel<string>[];
+
+/** Les valeurs d'avant le 09/12/2026, et ce qu'elles deviennent. */
+export const STATUTS_SELECTION_ANCIENS: Readonly<Record<string, "AUJOURDHUI" | "A_RELANCER">> = {
+  A_APPELER_ET_RAPPELER: "AUJOURDHUI",
+  A_APPELER: "AUJOURDHUI",
+  A_RAPPELER: "A_RELANCER",
+};
 
 export type StatutSelectionProspection = (typeof STATUTS_SELECTION_PROSPECTION)[number]["valeur"];
 

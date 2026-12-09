@@ -747,6 +747,13 @@ export const schemaResultatAppel = z
     issue: parmiReferentiel(ISSUES_APPEL),
     /** La colonne « Information » du contact. ABSENTE = inchangée. */
     information: z.string().max(4000, "4 000 caractères maximum.").optional(),
+    /** La note rapide de l'appel (09/12/2026) : le compte rendu de l'échange. */
+    note: z.preprocess(normaliserVide, z.string().max(2000, "2 000 caractères maximum.").optional()),
+    /**
+     * La relance : exigée pour « Rappeler », facultative pour un répondeur, un
+     * « ne répond pas », un RDV ou un besoin (09/12/2026), ignorée pour « Pas
+     * intéressé » — on ne relance pas qui a dit non.
+     */
     rappelLe: dateHeureOptionnelle,
     rdvLe: dateHeureOptionnelle,
     lieu: texteOptionnel,

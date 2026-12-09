@@ -1235,12 +1235,9 @@ async function laBaseEtLeModeAppel(utilisateurs: Personne[]) {
 
   const MODE_APPEL_SEUL = MODE_APPEL_SEUL_TOUJOURS;
   const EXPORTS = fonctionsActives().has("EXPORTS");
-  // Les « N restants » de la colonne des comptes, additionnés.
-  const sommeDesRestants = (texte: string) =>
-    [...fragment(texte, "Comptes de la session", "Changer les critères").matchAll(/(\d+)\s*restants?/g)].reduce(
-      (n, m) => n + Number(m[1]),
-      0,
-    );
+  // Les lignes de LA LISTE de la session (09/12/2026 : la colonne des comptes
+  // a laissé place à une ligne par personne, appelés du jour compris).
+  const sommeDesRestants = (html: string) => (html.match(/data-ligne-appel="/g) ?? []).length;
 
   for (const lecteur of lecteurs) {
     if (MODE_APPEL_SEUL) {
@@ -1270,9 +1267,9 @@ async function laBaseEtLeModeAppel(utilisateurs: Personne[]) {
         }
         const n = nombreSession(session.texte);
         verifier(
-          `${lecteur.prenom} (${lecteur.habilitation}) : la session${criteres ? " filtrée" : ""} (${n}) est la somme des restants de ses comptes`,
-          n >= 0 && sommeDesRestants(session.texte) === n,
-          `Session : ${n} ; restants : ${sommeDesRestants(session.texte)}.`,
+          `${lecteur.prenom} (${lecteur.habilitation}) : la session${criteres ? " filtrée" : ""} (${n}) a une ligne par personne dans sa liste`,
+          n >= 0 && sommeDesRestants(session.html) === n,
+          `Session : ${n} ; lignes : ${sommeDesRestants(session.html)}.`,
         );
         verifier(
           `${lecteur.prenom} : le menu ne propose plus la base de prospection`,
@@ -2982,11 +2979,11 @@ async function pasDeDoubleAppel(utilisateurs: Personne[]) {
   // La recherche ne retient que ce contact : la session en compte un, ou aucun.
   // On lit le décompte, pas le nom — l'écran répète la recherche « Zephyrin… ».
   const dansLeModeAppel = async (qui: Personne) => {
-    // Une session neuve à chaque fois : ouverte avant l'appel, elle compterait
-    // le contact comme « déjà traité » au lieu de le proposer.
+    // Depuis le 09/12/2026, un appelé du jour reste dans la liste, grisé : on
+    // lit donc sa LIGNE, pas « Contact 1 sur 1 » (il n'est plus proposé).
     const depuis = encodeURIComponent(new Date().toISOString());
-    const texte = (await ouvrir(`/prospection/appel?${criteres}&depuis=${depuis}`, qui, societe)).texte;
-    return /Contact\s*1\s*sur\s*1/.test(texte) && !/Personne à appeler dans cette sélection/.test(texte);
+    const page = await ouvrir(`/prospection/appel?${criteres}&depuis=${depuis}`, qui, societe);
+    return page.html.includes(`data-ligne-appel="${contact.id}"`) && !/Personne à appeler dans cette sélection/.test(page.texte);
   };
 
   try {
@@ -4179,6 +4176,77 @@ async function leSourcingParPersonneEtParSource(utilisateurs: Personne[]) {
  * équipe » a sa bascule Business | Recrutement, huit colonnes au plus et
  * aucun défilement de côté.
  */
+async function leModeAppelSimple(utilisateurs: Personne[]) {
+  titre("58. Mode appel simple : trois filtres visibles, la liste à gauche, la carte à droite, l'ordre d'appel");
+  const bm = await unBusinessManagerSansEquipe(utilisateurs);
+  if (!bm) return verifier("un Business Manager existe dans le jeu de démonstration", false);
+  const societes = await db.utilisateurSociete.findMany({ orderBy: { societeCode: "asc" }, where: { utilisateurId: bm.id }, select: { societeCode: true } });
+  const societe = societes.map((s) => s.societeCode).find((c) => c !== "groupe") ?? "mistral";
+  const marque = `Simple${Date.now().toString(36)}`;
+  // Deux comptes : la relance du jour est chez le SECOND par l'alphabet, pour
+  // qu'un ordre regroupé par entreprise la fasse passer derrière.
+  const a = await db.compte.create({ data: { nom: `Aaa ${marque}`, entite: societe, proprietaireId: bm.id } });
+  const b = await db.compte.create({ data: { nom: `Bbb ${marque}`, entite: societe, proprietaireId: bm.id } });
+  const contact = (prenom: string, compteId: string, extra: Record<string, unknown> = {}) =>
+    db.contact.create({
+      data: { prenom, nom: marque, compteId, entite: societe, proprietaireId: bm.id, telephone: numeroDeControle(), ...extra },
+    });
+  const neuf = await contact("Nina", a.id);
+  const relance = await contact("Rémi", b.id, { statut: "NRP" });
+  const essaye = await contact("Eva", b.id, { statut: "NRP", dernierContactLe: new Date(Date.now() - 5 * 86_400_000) });
+  const tache = await db.tache.create({ data: { titre: "Rappeler", echeanceLe: new Date(), contactId: relance.id, assigneAId: bm.id } });
+  const appel = await db.activite.create({
+    data: { type: "APPEL", sujet: "Appel", issueAppel: "REPONDEUR", contactId: essaye.id, auteurId: bm.id, dateActivite: new Date() },
+  });
+  try {
+    // La session commence APRÈS l'appel d'Eva : elle reste grisée quand même.
+    const depuis = encodeURIComponent(new Date(Date.now() + 1000).toISOString());
+    const tous = await ouvrir(`/prospection/appel?statut=TOUS&q=${marque}&depuis=${depuis}`, bm, societe);
+    verifier("le Mode appel s'ouvre", tous.statut === 200, `Statut ${tous.statut}.`);
+
+    // Trois filtres visibles, le reste replié.
+    const avantPlus = tous.html.slice(0, tous.html.indexOf("data-plus-de-filtres"));
+    verifier("« Liste », « À appeler » et la recherche sont visibles", /aria-label="Liste de prospection"/.test(avantPlus) && avantPlus.includes("data-filtre-a-appeler") && avantPlus.includes("data-recherche-appel"));
+    for (const libelle of ["Aujourd&#x27;hui", "À relancer", "Tous"]) {
+      verifier(`« À appeler » propose « ${libelle.replace("&#x27;", "'")} »`, avantPlus.includes(`>${libelle}<`));
+    }
+    const plus = tous.html.slice(tous.html.indexOf("data-plus-de-filtres"));
+    verifier("« Plus de filtres » est replié, et range les autres critères", /<details(?![^>]*\sopen)[^>]*data-plus-de-filtres/.test(tous.html) && plus.includes("Métier") && plus.includes("Suivis par"));
+    verifier("l'ancienne colonne des comptes a disparu", !tous.texte.includes("Comptes de la session"));
+
+    // La liste : une ligne par personne, l'ordre d'appel, l'appelé du jour en fin et grisé.
+    const lignes = [...tous.html.matchAll(/data-ligne-appel="([^"]+)"/g)].map((m) => m[1]);
+    verifier(
+      "l'ordre : relance du jour, jamais appelé, puis l'appelé du jour — quelle que soit l'entreprise",
+      lignes.join(",") === [relance.id, neuf.id, essaye.id].join(","),
+      `Ordre lu : ${lignes.map((id) => [relance.id, neuf.id, essaye.id].indexOf(id)).join(", ")}.`,
+    );
+    verifier("l'appelé du jour est marqué avec son résultat", new RegExp(`data-ligne-appel="${essaye.id}"[^>]*data-appele-aujourdhui="REPONDEUR"`).test(tous.html));
+    verifier("la ligne en cours est surlignée", new RegExp(`data-ligne-appel="${relance.id}"[^>]*data-en-cours`).test(tous.html));
+    verifier("la carte porte les résultats en un clic et le téléphone", tous.html.includes("data-carte-appel") && tous.html.includes('data-issue="NRP"') && tous.html.includes("data-telephone-appel"));
+    verifier("deux parties qui défilent seules", tous.html.includes("data-mode-appel-deux-parties") && tous.html.includes("data-defilement-liste"));
+
+    // « Aujourd'hui » : la relance du jour et le jamais appelé, pas Eva.
+    const aujourdhui = await ouvrir(`/prospection/appel?q=${marque}&depuis=${depuis}`, bm, societe);
+    const restants = [...aujourdhui.html.matchAll(/data-ligne-appel="([^"]+)"(?![^>]*data-appele-aujourdhui)/g)].map((m) => m[1]);
+    verifier("« Aujourd'hui » : la relance du jour puis le jamais appelé", restants.join(",") === [relance.id, neuf.id].join(","), `${restants.length} restants.`);
+
+    // Un ancien lien « À rappeler » s'ouvre sur « À relancer ».
+    const ancien = await ouvrir(`/prospection/appel?statut=A_RAPPELER&q=${marque}&depuis=${depuis}`, bm, societe);
+    verifier("un ancien lien « À rappeler » s'ouvre sur « À relancer »", /data-statut="A_RELANCER"[^>]*aria-pressed="true"|aria-pressed="true"[^>]*data-statut="A_RELANCER"/.test(ancien.html));
+
+    // Une liste qui n'existe plus ne filtre pas en silence.
+    const perdue = await ouvrir(`/prospection/appel?statut=TOUS&liste=listeDisparue&q=${marque}&depuis=${depuis}`, bm, societe);
+    verifier("une liste disparue n'efface pas la session", (perdue.html.match(/data-ligne-appel="/g) ?? []).length === 3);
+  } finally {
+    const maintenant = new Date();
+    await db.activite.updateMany({ where: { id: appel.id }, data: { archiveLe: maintenant } });
+    await db.tache.updateMany({ where: { id: tache.id }, data: { archiveLe: maintenant } });
+    await db.contact.updateMany({ where: { id: { in: [neuf.id, relance.id, essaye.id] } }, data: { archiveLe: maintenant } });
+    await db.compte.updateMany({ where: { id: { in: [a.id, b.id] } }, data: { archiveLe: maintenant } });
+  }
+}
+
 async function leTableauDeBordLisible(utilisateurs: Personne[]) {
   titre("57. Tableau de bord lisible : tiroir de détail, vocabulaire du recrutement, « Mon équipe » sans défilement");
   const fondateur = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
@@ -4600,6 +4668,7 @@ async function main() {
     await laCreationParLeSourcing(utilisateurs);
     await leSourcingParPersonneEtParSource(utilisateurs);
     await leTableauDeBordLisible(utilisateurs);
+    await leModeAppelSimple(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
