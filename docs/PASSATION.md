@@ -421,8 +421,9 @@ jour (sur une branche) :
 
 ## 5. Habilitations : une habilitation « Admin CRM » et le verrou du COSMIC FOUNDER
 
-> **Proposition, rien n'est codé.** Elle se code comme un lot ordinaire, sur
-> une branche, avec ses tests dans les deux sens.
+> **Décidé par Louis le 09/12/2026, rien n'est codé.** Tout se code comme un
+> lot ordinaire, sur une branche, avec ses tests dans les deux sens. Les
+> décisions sont cochées en section 6.
 
 ### 5.1 Ce qui protège Louis aujourd'hui — et ce qui manque
 
@@ -523,17 +524,19 @@ dans **la façon de l'obtenir, de le perdre et de le protéger** :
 | Permissions | Toutes | Toutes (identiques) |
 | Nom affiché | « Founder » (voie A) | « Admin CRM » |
 | Qui la porte | Louis seul | Jérémy (et qui la recevra) |
-| S'attribue depuis l'écran | **Jamais** (décision 3) : seulement en base, par `creer-fondateur`, qui refuse tant qu'un accès fonctionne | **Oui**, par qui peut la donner (voir la décision ouverte ci-dessous) |
-| Habilitation verrouillée (ne se modifie ni ne s'archive) | Oui | Non : elle se modifie depuis l'écran des habilitations |
+| S'attribue depuis l'écran | **Jamais** (décision 3) : seulement en base, par `creer-fondateur`, qui refuse tant qu'un accès fonctionne | **Oui, par Louis seul** (décision du 09/12/2026, ci-dessous) |
+| Habilitation verrouillée (ne se modifie ni ne s'archive) | Oui | Non, mais **seul Louis** la modifie ou l'archive |
 | Rattachement au Groupe | D'office (règle 32) | À poser dans ses sociétés |
 | Modifier ses propres sociétés | Oui (règle 32) | Non, comme toute autre habilitation |
 | « Au moins un fondateur actif » | Compte | Ne compte pas : Jérémy n'est pas un « fondateur » pour ce garde-fou |
 | Geste de secours | Rouvre ou recrée cet accès | Aucun : un Admin CRM se réinvite depuis l'écran |
 | Peut toucher au compte créateur | Le créateur lui-même seulement (Louis) | Jamais |
 
-#### Une habilitation ou deux ? Recommandation : **garder les deux**
+#### Une habilitation ou deux ? **Deux** (décision de Louis du 09/12/2026)
 
-Fusionner reviendrait à donner COSMIC FOUNDER à Jérémy. Or :
+Louis garde deux habilitations distinctes : Admin CRM ≠ COSMIC FOUNDER. Les raisons :
+
+Fusionner aurait donné COSMIC FOUNDER à Jérémy. Or :
 
 1. **Ta décision 3 l'interdit depuis l'écran**, et la commande de secours
    refuse de créer un second COSMIC FOUNDER tant que le tien fonctionne. Il
@@ -575,19 +578,61 @@ Deux autres points pour le lot :
   aussi à Jérémy, **sur son poste seulement** (il n'existe pas en ligne).
   C'est cohérent avec son rôle de développeur.
 
-#### Une décision encore ouverte : qui donne Admin CRM ?
+#### Qui donne Admin CRM : Louis seul (décision du 09/12/2026)
 
-Avec toutes les permissions, la règle « on ne donne pas ce qu'on n'a pas »
-laisse Jérémy **attribuer Admin CRM à d'autres**, et modifier cette
-habilitation. Ainsi, n'importe quelle personne nommée par lui aurait demain
-tous les pouvoirs, finance et salaires compris.
+Sans règle de plus, « on ne donne pas ce qu'on n'a pas » laisserait un Admin
+CRM attribuer Admin CRM à d'autres : n'importe qui nommé par Jérémy aurait
+alors tous les pouvoirs, finance et salaires compris. Louis l'a fermé.
 
-**Recommandation** : Admin CRM ne s'attribue, ne se modifie et ne se retire
-que par le **COSMIC FOUNDER**, c'est-à-dire par toi. C'est le même mécanisme
-que ta décision 3, un cran plus bas. Jérémy invite et gère tous les autres
-(Founder, Business Manager).
+**Seul Louis** — le compte créateur, qui est aussi le seul COSMIC FOUNDER —
+peut :
 
-À trancher : section 6.
+- **attribuer** Admin CRM, à l'invitation comme sur une fiche existante ;
+- **modifier** l'habilitation Admin CRM (ses permissions, sa portée, son nom),
+  la dupliquer ou l'archiver ;
+- **retirer** Admin CRM à quelqu'un, c'est-à-dire lui donner une autre
+  habilitation.
+
+**Jérémy, en Admin CRM** :
+
+- gère **tous les autres** utilisateurs et habilitations : invite, modifie,
+  désactive, organise un départ ; compose, modifie et attribue Founder,
+  Business Manager et toute habilitation nouvelle ;
+- **ne peut pas s'auto-attribuer** Admin CRM. C'est déjà vrai pour toute
+  habilitation : personne ne change la sienne ;
+- **ne peut ni donner ni retirer** Admin CRM à qui que ce soit, ni toucher à
+  l'habilitation elle-même ;
+- ne touche jamais au compte de Louis (5.4.1).
+
+**Comment le coder** (pour le lot) : une règle écrite une fois,
+`refusSurAdminCrm`, dans `src/lib/services/habilitations.ts`. Elle est
+appelée par les mêmes portes que `refusDAttribution` :
+
+- composer, modifier, dupliquer, archiver une habilitation ;
+- inviter un utilisateur ;
+- changer l'habilitation d'une fiche.
+
+Elle refuse tout geste qui **donne, retire ou modifie** Admin CRM si
+l'auteur n'est pas le compte créateur. L'habilitation est reconnue par son
+**code** (`ADMIN_CRM`), jamais par son nom (règle 14). L'écran grise ces
+choix, mais c'est le service qui décide (règle 15), API comprise (règle 22).
+Le message dit à qui s'adresser : « Seul le créateur du CRM attribue, modifie
+ou retire Admin CRM. »
+
+**Par cohérence**, désactiver, faire partir ou anonymiser une personne qui
+porte Admin CRM suit la même règle : sinon, ce serait un moyen détourné de la
+lui retirer. Le lot l'applique ainsi.
+
+**Le revers, accepté** : si Louis est indisponible, personne ne peut retirer
+Admin CRM à Jérémy depuis l'écran. Seul le geste de secours, en base, le
+peut.
+
+**Tests du lot, dans les deux sens** :
+
+- un Admin CRM échoue à donner Admin CRM, à se la donner, à la retirer, à la
+  modifier, et à désactiver un autre porteur ;
+- il réussit sur un Founder et un Business Manager ;
+- Louis réussit sur tout.
 
 ### 5.4 Compte créateur protégé et renommage
 
@@ -832,8 +877,8 @@ se touche pas.
 **Les décisions de Louis**
 - [ ] Les règles qui changent de titulaire (4.3)
 - [x] Admin CRM : **toutes les permissions**, sans exception (utilisateurs, habilitations, organigramme, réglages, modèles, qualité, finance, salaires, variable, journal et traces, RGPD, travail commercial) ; seule limite, le verrou du compte créateur (5.3) — décidé le 09/12/2026
-- [ ] Garder deux habilitations distinctes, COSMIC FOUNDER et Admin CRM (**recommandé**), ou une seule (5.3) — à confirmer
-- [ ] Qui attribue, modifie et retire Admin CRM : **Louis seul** (recommandé) ou aussi Jérémy (5.3)
+- [x] **Deux** habilitations distinctes : Admin CRM ≠ COSMIC FOUNDER (5.3) — décidé le 09/12/2026
+- [x] Admin CRM s'attribue, se modifie et se retire par **Louis seul** (compte créateur). Jérémy gère tous les autres utilisateurs et habilitations, mais ne peut ni s'attribuer, ni donner, ni retirer Admin CRM (5.3) — décidé le 09/12/2026
 - [x] Le verrou du COSMIC FOUNDER : remplacé par le compte créateur protégé (5.4)
 - [ ] Qui fait l'export de secours mensuel de la production (1.6)
 - [x] Compte créateur protégé : **oui**, tel que décrit (5.4.1) ; si Louis perd son compte Microsoft, seul le geste de secours en base peut le désactiver (EXPLOITATION, section 5, « La procédure de secours ») — décidé le 09/12/2026
@@ -845,4 +890,4 @@ se touche pas.
 - [ ] Le compte créateur protégé, le nom d'affichage et l'étoile (5.4)
 - [ ] Compléter la commande de secours : désactiver un compte perdu et lever la protection de créateur, en base, sans SQL à la main ; et sa fiche dans EXPLOITATION (5.4.1)
 - [ ] Corriger EXPLOITATION section 5 : Louis est le seul COSMIC FOUNDER, par décision ; « être deux » ne vaut plus (5.4.1)
-- [ ] L'habilitation Admin CRM (toutes les permissions, rattachée au Groupe), son test « porte tout le catalogue », les règles 49, 53, 54, 55, 60, 76 et leurs tests, puis l'attribuer à Jérémy (5.3)
+- [ ] L'habilitation Admin CRM (toutes les permissions, rattachée au Groupe), son test « porte tout le catalogue », `refusSurAdminCrm` (Louis seul la donne, la modifie, la retire), les règles 49, 53, 54, 55, 60, 76 et leurs tests, puis l'attribuer à Jérémy (5.3)
