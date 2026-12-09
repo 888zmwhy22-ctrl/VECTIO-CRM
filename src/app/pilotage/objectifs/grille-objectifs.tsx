@@ -99,13 +99,8 @@ export function GrilleObjectifs({ donnees }: { donnees: ObjectifsDeLaPeriode }) 
     <Carte>
       <EnTeteCarte
         titre={`Objectifs — ${donnees.libelle}`}
-        sousTitre={
-          donnees.periodicite === "SEMAINE"
-            ? "Un nombre entier pour la semaine, indépendant du mois. Sans saisie, la case propose l'objectif du mois ÷ ses semaines, arrondi au-dessus : tapez une autre valeur pour la remplacer. Le mois ne change pas."
-            : donnees.periodicite === "MOIS"
-            ? "Un nombre entier par mois. Le trimestre et l'année en sont la somme. Qui a des n-1 porte l'objectif de tout son périmètre et garde le reste : sa part. Une case vidée retire l'objectif ; tout se lit au journal."
-            : "La somme des mois de la période. Les objectifs se tapent sur la vue « Mois » ; seul un niveau (ETP en mission) se fixe ici, le même pour chaque mois."
-        }
+        // Épuré (10/12/2026) : la règle de calcul ne s'explique plus à l'écran.
+        sousTitre="fait / objectif"
         action={
           peutCopier ? (
             <Bouton type="button" taille="sm" disabled={enCours} onClick={copier}>
@@ -173,10 +168,6 @@ export function GrilleObjectifs({ donnees }: { donnees: ObjectifsDeLaPeriode }) 
                   style={{ paddingLeft: `${16 + personne.profondeur * 16}px` }}
                 >
                   <span className="font-medium text-texte">{personne.nom}</span>
-                  <span className="block text-xs text-texte-faible">
-                    {personne.aDesN1 ? `Périmètre de ${personne.tailleEquipe} pers.` : "Objectif personnel"}
-                    {personne.intitulePoste ? ` · ${personne.intitulePoste}` : ""}
-                  </span>
                 </td>
                 {indicateurs.map((indicateur) => (
                   <CaseObjectif
@@ -325,32 +316,10 @@ function CaseObjectif({
         <span className="block text-xs text-texte-faible">prospects</span>
       ) : null}
 
-      {/* « 10 · réparti 4 · ta part 6 » : la part se calcule. */}
-      {objectif && objectif.aDesN1 ? (
-        <span className={cn("block text-xs whitespace-nowrap tabular-nums", negative ? "text-danger" : "text-texte-doux")}>
-          réparti {lisible(indicateur, objectif.reparti)} · part {lisible(indicateur, objectif.part)}
-          {objectif.nonComparables > 0 ? ` (${objectif.nonComparables} non comparable${objectif.nonComparables > 1 ? "s" : ""})` : ""}
-        </span>
-      ) : null}
-
-      {/* Lot C : une semaine sans objectif saisi montre une proposition, modifiable. */}
-      {objectif?.proposee ? (
-        <span className="block text-xs whitespace-nowrap text-texte-faible" data-objectif-propose>
-          proposé : mois ÷ semaines
-        </span>
-      ) : null}
-
-      {/* D'où vient la valeur, quand elle est dérivée (décision A). */}
-      {objectif?.explication ? (
-        <span className="block w-44 text-xs text-texte-faible">{objectif.explication}</span>
-      ) : null}
-
       {/* Le suivi : le périmètre face à l'objectif, soi face à sa part. */}
       {objectif && objectif.realise.perimetre !== null ? (
         <span className="block text-xs whitespace-nowrap text-texte-faible tabular-nums">
-          {objectif.aDesN1
-            ? `fait ${lisible(indicateur, objectif.realise.perimetre)}${objectif.realise.personnel !== null ? ` · toi ${lisible(indicateur, objectif.realise.personnel)}` : ""}`
-            : `fait ${lisible(indicateur, objectif.realise.perimetre)}`}
+          fait {lisible(indicateur, objectif.realise.perimetre)}
         </span>
       ) : null}
       {/* Une marge réelle incalculable n'a PAS de chiffre (décision D). */}
@@ -390,10 +359,6 @@ function DetailEtp({ personne }: { personne: Personne }) {
     <span className="block text-xs whitespace-nowrap text-texte-faible tabular-nums">
       {ent(etp.etpCentiemes)} ETP · {net >= 0 ? "+" : ""}
       {net} ({etp.demarrages} D+, {etp.fins} fin{etp.fins > 1 ? "s" : ""})
-      <span className="block">
-        {ent(etp.salariesCentiemes)} sal. · {ent(etp.freelancesCentiemes)} free.
-        {etp.nonPrecisesCentiemes > 0 ? ` · ${ent(etp.nonPrecisesCentiemes)} ?` : ""}
-      </span>
     </span>
   );
 }

@@ -32,8 +32,27 @@ export function estColonneCascade(indicateur: string): indicateur is ColonneCasc
   return (COLONNES_CASCADE as readonly string[]).includes(indicateur);
 }
 
-/** Les étapes du bandeau de société, de gauche à droite. */
-export const ETAPES_BANDEAU = ["COLD_CALL", "RDV", "BESOIN", "CV_ENVOYE", "RT", "R_PLUS"] as const;
+/**
+ * Les étapes du bandeau de société, de gauche à droite (décision de Louis du
+ * 10/12/2026) : le MÊME sens que « Mon périmètre » — R+ → RT → CV envoyés →
+ * Besoins → RDV → P+ → Calls. On lit d'abord ce qu'on vise (le R+), puis ce
+ * qu'il faut faire en amont pour l'obtenir.
+ */
+export const ETAPES_BANDEAU = COLONNES_CASCADE;
+
+/**
+ * La transition lue sur la flèche entre deux étapes VOISINES du bandeau. Entre
+ * P+ et Calls, c'est « Calls → RDV » : les calls se déduisent du RDV
+ * (`deduireEntonnoir`), pas du P+ — la flèche le dit au survol.
+ */
+export const TRANSITION_ENTRE: Partial<Record<ColonneCascade, TransitionEntonnoir>> = {
+  RT: "RT_R_PLUS",
+  CV_ENVOYE: "CV_RT",
+  BESOIN: "BESOIN_CV",
+  RDV: "RDV_BESOIN",
+  P_PLUS: "P_PLUS_RDV",
+  COLD_CALL: "CALL_RDV",
+};
 
 /**
  * Les TAUX de l'entonnoir : `vers` ÷ `de`, en POUR MILLE (règle 27). « 300 »

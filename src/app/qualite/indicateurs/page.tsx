@@ -20,6 +20,8 @@ import { Bouton, BoutonLien, Carte, Champ, EnTeteCarte } from "@/components/ui/p
 import { ListeChoix } from "@/components/ui/liste-choix";
 import { BLOCS_MGT, CODES_SAISIE_MENSUELLE, formaterValeurMgt, indicateurMgt, STATUTS_INDICATEUR } from "@/lib/indicateurs-mgt";
 import { lireIndicateursMgt } from "@/lib/services/indicateurs-mgt";
+import { lireOriginesEtSources } from "@/lib/services/origines-et-sources";
+import { TableauParOrigine, TableauParSource } from "@/components/qualite/origines-et-sources";
 import { peutExporter } from "@/lib/services/exports";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 import { SaisieMensuelle } from "@/app/qualite/indicateurs/saisie-mensuelle";
@@ -38,6 +40,8 @@ export default async function PageIndicateursQualite({
   const resultat = await lireIndicateursMgt({ societe: parametres.societe, mois: parametres.mois }, contexte);
   if (!resultat.succes) notFound();
   const tableau = resultat.donnees;
+  // « Par origine » et « Par source » (10/12/2026) : même société, même mois.
+  const origines = await lireOriginesEtSources({ societe: tableau.societe, mois: tableau.mois }, contexte);
   const requete = new URLSearchParams({ societe: tableau.societe, mois: tableau.mois });
   const lienDetail = (code: string) => `/qualite/indicateurs?${requete.toString()}&detail=${code}#detail`;
   const detail = parametres.detail ? tableau.lignes.find((ligne) => ligne.code === parametres.detail) : undefined;
@@ -153,6 +157,13 @@ export default async function PageIndicateursQualite({
             </table>
           </div>
         </Carte>
+
+        {origines.succes ? (
+          <section aria-label="D'où viennent les affaires et les candidats" className="grid gap-6 xl:grid-cols-2" data-origines-et-sources>
+            <TableauParOrigine lignes={origines.donnees.parOrigine} />
+            <TableauParSource lignes={origines.donnees.parSource} />
+          </section>
+        ) : null}
 
         {detail ? (
           <Carte id="detail" className="scroll-mt-24 overflow-hidden" data-detail-indicateur={detail.code}>

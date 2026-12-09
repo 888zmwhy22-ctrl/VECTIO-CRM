@@ -394,8 +394,10 @@ export async function lireCascade(entree: unknown, contexte: Contexte, maintenan
           pourMille: taux[t.valeur].pourMille,
           source: taux[t.valeur].source,
         })),
+        // En vue Semaine, « Cette semaine » redirait les chiffres du bandeau
+        // (décision de Louis du 10/12/2026) : il ne s'affiche qu'aux autres vues.
         semaine:
-          lundiAffiche && semaineM
+          periodicite !== "SEMAINE" && lundiAffiche && semaineM
             ? {
                 lundi: lundiAffiche,
                 rPlus: enSemaine((objectifsSemaine as typeof objectifs).R_PLUS?.valeur, semaineM),

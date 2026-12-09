@@ -4039,7 +4039,7 @@ async function laCreationParLeSourcing(utilisateurs: Personne[]) {
     tableau.statut === 200 &&
       !tableau.html.includes("data-nouveau-candidat-tableau") &&
       fragment(tableau.texte, "Recrutement ·").length > 0 &&
-      !fragment(tableau.texte, "Recrutement ·", "Par source").includes("Nouveau candidat"),
+      !fragment(tableau.texte, "Recrutement ·", "Mon équipe").includes("Nouveau candidat"),
     "Le tableau de bord mène encore au sourcing.",
   );
 
@@ -4171,15 +4171,37 @@ async function leSourcingParPersonneEtParSource(utilisateurs: Personne[]) {
     verifier("… et pas à un Business Manager", refus.statut === 404 || !refus.html.includes("data-ajouter-source"), `Statut ${refus.statut}.`);
   }
 
-  // « Par source » : son total de sourcés est la carte « Candidats sourcés ».
+  // 10/12/2026 (décision de Louis) : « Par source » et « Par origine »
+  // QUITTENT le tableau de bord pour la page Indicateurs qualité, où le total
+  // des sourcés compte les candidats créés dans le mois (« Sourcé par »).
   const tableau = await ouvrir("/tableau-de-bord?onglet=activite", fondateur);
-  const carte = tableau.html.match(/data-indicateur="SOURCE"[^>]*data-realise="(\d+)"/)?.[1];
-  const total = tableau.html.match(/<tr[^>]*data-total-par-source[^>]*>[\s\S]*?data-indicateur="SOURCE"[^>]*data-realise="(\d+)"/)?.[1];
   verifier(
-    "tableau de bord : le total « Par source » des sourcés égale la carte « Candidats sourcés »",
-    tableau.html.includes("data-tableau-par-source") && carte !== undefined && carte === total,
-    `Carte ${carte ?? "absente"}, total ${total ?? "absent"}.`,
+    "tableau de bord : ni « Par source » ni « Par origine »",
+    tableau.statut === 200 && !tableau.html.includes("data-tableau-par-source") && !tableau.html.includes("data-tableau-par-origine"),
+    "Un des deux tableaux est encore sur le tableau de bord.",
   );
+  const maintenant = new Date();
+  const mois = `${maintenant.getFullYear()}-${String(maintenant.getMonth() + 1).padStart(2, "0")}`;
+  const qualite = await ouvrir(`/qualite/indicateurs?societe=groupe&mois=${mois}`, fondateur);
+  const total = qualite.html.match(/<tr[^>]*data-total-par-source[^>]*>[\s\S]*?data-indicateur="SOURCE"[^>]*data-realise="(\d+)"/)?.[1];
+  const debutMois = new Date(maintenant.getFullYear(), maintenant.getMonth(), 1);
+  const sources = await db.candidat.count({
+    where: { sourceParId: { not: null }, creeLe: { gte: debutMois, lte: maintenant }, supprimeLe: null },
+  });
+  verifier(
+    "Indicateurs qualité : « Par origine » et « Par source » s'affichent",
+    qualite.statut === 200 && qualite.html.includes("data-tableau-par-source") && qualite.html.includes("data-tableau-par-origine"),
+    `Statut ${qualite.statut}.`,
+  );
+  verifier(
+    "…et le total des sourcés du mois retombe sur les candidats créés dans le mois",
+    total !== undefined && Number(total) <= sources && (sources === 0 || Number(total) > 0),
+    `Total ${total ?? "absent"}, candidats sourcés en base ${sources}.`,
+  );
+  if (bm) {
+    const refus = await ouvrir(`/qualite/indicateurs?mois=${mois}`, bm);
+    verifier("…et un Business Manager ne les voit pas", !refus.html.includes("data-tableau-par-source"), `Statut ${refus.statut}.`);
+  }
 }
 
 /**
@@ -4387,7 +4409,7 @@ async function leTableauDeBordLisible(utilisateurs: Personne[]) {
   verifier("les ETP n'ouvrent rien (un stock)", !ouvrables.includes("BUSINESS:ETP"), "La carte ETP s'ouvre.");
   verifier("plus de bloc « Détail de la case » en bas de page", !page.texte.includes("Détail de la case"), "Le bloc est encore là.");
 
-  const recrutement = fragment(page.texte, "Recrutement ·", "Par source");
+  const recrutement = fragment(page.texte, "Recrutement ·", "Mon équipe");
   verifier(
     "bloc Recrutement : « Candidats en RT », « Candidats R+ », « RH+ »",
     ["Candidats en RT", "Candidats R+", "RH+"].every((mot) => recrutement.includes(mot)),

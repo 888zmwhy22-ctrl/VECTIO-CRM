@@ -290,3 +290,50 @@ describe("l'entonnoir proposé et les taux de la société", () => {
     expect((await semaine()).proposee).toBe(false);
   });
 });
+
+// =============================================================================
+//  Le sens et la période (décisions de Louis du 10/12/2026)
+// =============================================================================
+
+describe("le bandeau suit le sens du tableau, et la période change les chiffres", () => {
+  const lirePeriode = async (ctx: ReturnType<typeof contexteDUn>, periodicite: string, debutPeriode: string) => {
+    const lu = await cascade.lireCascade({ periodicite, debutPeriode }, ctx, AVANT_2026);
+    if (!lu.succes) throw new Error(lu.message);
+    return lu.donnees;
+  };
+
+  it("de gauche à droite : R+ → RT → CV envoyés → Besoins → RDV → P+ → Calls, partout", async () => {
+    const { founder } = await equipe();
+    const ecran = await lirePeriode(contexteDUn(founder), "MOIS", JANVIER);
+    const attendu = ["R_PLUS", "RT", "CV_ENVOYE", "BESOIN", "RDV", "P_PLUS", "COLD_CALL"];
+    expect(ecran.colonnes.map((c) => c.colonne)).toEqual(attendu);
+    for (const bandeau of ecran.bandeaux) expect(bandeau.etapes.map((e) => e.colonne)).toEqual(attendu);
+    // Et pas l'ancien sens, des calls vers le R+.
+    expect(ecran.bandeaux[0]!.etapes[0]!.colonne).not.toBe("COLD_CALL");
+  });
+
+  it("Semaine, Mois et Année ne montrent pas le même objectif : l'année est la somme des mois", async () => {
+    const { founder } = await equipe();
+    const fixer = (debutPeriode: string, cible: string) =>
+      cascade.fixerObjectifSociete({ societe: "mistral", debutPeriode, indicateur: "R_PLUS", cible }, contexteDUn(founder), AVANT_2026);
+    attendreReussite(await fixer(JANVIER, "10"));
+    attendreReussite(await fixer("2026-02-01", "6"));
+    const rPlus = (ecran: cascade.CascadeDeLaPeriode) =>
+      ecran.bandeaux.find((b) => b.code === "mistral")!.etapes.find((e) => e.colonne === "R_PLUS")!.objectif;
+
+    expect(rPlus(await lirePeriode(contexteDUn(founder), "MOIS", JANVIER))).toBe(10);
+    expect(rPlus(await lirePeriode(contexteDUn(founder), "MOIS", "2026-02-01"))).toBe(6);
+    expect(rPlus(await lirePeriode(contexteDUn(founder), "ANNEE", JANVIER))).toBe(16);
+    expect(rPlus(await lirePeriode(contexteDUn(founder), "TRIMESTRE", JANVIER))).toBe(16);
+    // Une semaine de janvier (5 semaines) : 10 ÷ 5 = 2.
+    expect(rPlus(await lirePeriode(contexteDUn(founder), "SEMAINE", "2026-01-12"))).toBe(2);
+  });
+
+  it("« Cette semaine » ne se répète pas en vue Semaine, et reste aux autres vues", async () => {
+    const { founder } = await equipe();
+    const semaine = await lirePeriode(contexteDUn(founder), "SEMAINE", "2026-01-12");
+    expect(semaine.bandeaux.every((b) => b.semaine === null)).toBe(true);
+    const mois = await lirePeriode(contexteDUn(founder), "MOIS", JANVIER);
+    expect(mois.bandeaux.some((b) => b.semaine !== null)).toBe(true);
+  });
+});

@@ -19,6 +19,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { BoutonLien } from "@/components/ui/primitives";
+import { SelecteurSegmente } from "@/components/ui/carte-chiffre";
 import { lireObjectifs } from "@/lib/services/objectifs";
 import { lireCascade } from "@/lib/services/objectifs-cascade";
 import { estIndicateurQualite } from "@/lib/referentiels";
@@ -92,48 +93,47 @@ export default async function PageObjectifs({
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {peutExporter(contexte) ? <BoutonsExport quoi="OBJECTIFS" titre={`Objectifs — ${donnees.libelle}`} /> : null}
-            <BoutonLien href={lien(periodicite, donnees.precedente)} taille="sm">
-              ← Précédent
+            <BoutonLien href={lien(periodicite, donnees.precedente)} taille="sm" aria-label="Période précédente">
+              ←
             </BoutonLien>
             <BoutonLien href={lien(periodicite, clePeriode(new Date(), periodicite))} taille="sm">
               {maintenant[periodicite]}
             </BoutonLien>
-            <BoutonLien href={lien(periodicite, periodeSuivante(donnees.debutPeriode, periodicite))} taille="sm">
-              Suivant →
+            <BoutonLien href={lien(periodicite, periodeSuivante(donnees.debutPeriode, periodicite))} taille="sm" aria-label="Période suivante">
+              →
             </BoutonLien>
-            {/* La semaine et le mois pour saisir ; le trimestre et l'année pour lire la somme des mois. */}
-            {PERIODICITES_OBJECTIF.filter((entree) => entree.valeur !== periodicite).map((entree) => (
-              <BoutonLien
-                key={entree.valeur}
-                href={lien(entree.valeur, clePeriode(new Date(), entree.valeur))}
-                taille="sm"
-                variante="fantome"
-              >
-                {entree.libelle}
-              </BoutonLien>
-            ))}
           </div>
         }
       />
 
       <div className="space-y-6 p-4 sm:p-8">
-        {cascade.donnees.societes.length > 1 ? (
-          <nav aria-label="Société" className="flex flex-wrap gap-2">
-            <BoutonLien href={lienSociete(null)} taille="sm" variante={cascade.donnees.societeFiltree ? "fantome" : "secondaire"}>
-              Toutes les sociétés
-            </BoutonLien>
-            {cascade.donnees.societes.map((societe) => (
-              <BoutonLien
-                key={societe.code}
-                href={lienSociete(societe.code)}
-                taille="sm"
-                variante={cascade.donnees.societeFiltree === societe.code ? "secondaire" : "fantome"}
-              >
-                {societe.nom}
-              </BoutonLien>
-            ))}
-          </nav>
-        ) : null}
+        {/* Le sélecteur de période (10/12/2026) : un clic recalcule objectifs ET faits. */}
+        <div className="flex flex-wrap items-center gap-3">
+          <SelecteurSegmente
+            libelle="Période"
+            data-periodicite={periodicite}
+            options={PERIODICITES_OBJECTIF.map((entree) => ({
+              cle: entree.valeur,
+              libelle: entree.libelle,
+              href: lien(entree.valeur, clePeriode(new Date(), entree.valeur)),
+              actif: entree.valeur === periodicite,
+            }))}
+          />
+          {cascade.donnees.societes.length > 1 ? (
+            <SelecteurSegmente
+              libelle="Société"
+              options={[
+                { cle: "toutes", libelle: "Toutes les sociétés", href: lienSociete(null), actif: !cascade.donnees.societeFiltree },
+                ...cascade.donnees.societes.map((societe) => ({
+                  cle: societe.code,
+                  libelle: societe.nom,
+                  href: lienSociete(societe.code),
+                  actif: cascade.donnees.societeFiltree === societe.code,
+                })),
+              ]}
+            />
+          ) : null}
+        </div>
         <EcranCascade donnees={cascade.donnees} base={base} />
         <section aria-labelledby="autres-objectifs" className="space-y-3">
           <h2 id="autres-objectifs" className="text-base font-semibold text-texte">

@@ -110,7 +110,7 @@ import type { Calendrier } from "@/lib/calendrier";
 import { perimetreDe } from "@/lib/services/perimetre";
 import { lireMotifsNoGo } from "@/lib/services/tableau-recrutement";
 import { libelleDeSource, lireSourcesCandidat, type SourceDuCandidat } from "@/lib/services/sources-candidat";
-import { libelleDeValeur, lireListesBesoin, type ValeurDeListe } from "@/lib/services/origines-besoin";
+import { libelleDeValeur, type ValeurDeListe } from "@/lib/services/origines-besoin";
 import { ORIGINE_NON_RENSEIGNEE } from "@/lib/referentiels";
 import { lireChiffresFinanciers, lireMargeReelle, SANS_ACTIVITE } from "@/lib/services/pilotage";
 
@@ -453,7 +453,7 @@ export async function lireTableauDeBord(
   // chacun dépend de ce qu'il a réparti à SES n-1, même en « moi seul ».
   const idsObjectifs = cascadeRacine.map((ligne) => ligne.id);
 
-  const [jauges, { jauges: recrutement, parSource }, parOrigine, motifsNoGo, equipeTableau, grille] = await Promise.all([
+  const [jauges, { jauges: recrutement }, motifsNoGo, equipeTableau, grille] = await Promise.all([
     lireJauges({
       contexte,
       perimetre,
@@ -472,10 +472,8 @@ export async function lireTableauDeBord(
       calendrier,
     }),
     lireJaugesRecrutement({ perimetre, membres, debut, fin, periodicite, portee, maintenant }),
-    // 09/12/2026 : « Par origine », les mêmes faits que les cartes Business.
-    Promise.all([lireEvenementsActivite(perimetre, { debut, fin, portee }), lireListesBesoin()]).then(([evenements, listes]) =>
-      tableauParOrigine(evenements, membres, listes.origines),
-    ),
+    // « Par origine » et « Par source » vivent sur la page Indicateurs
+    // qualité depuis le 10/12/2026 (`lireOriginesEtSources`).
     lireMotifsNoGo({ intervieweurIds: perimetre.total ? membres : perimetre.utilisateurIds, debut, fin }),
     personnesEquipe.length > 0
       ? lireTableauEquipe({
@@ -556,8 +554,6 @@ export async function lireTableauDeBord(
       aLaPermission(contexte, "FIXER_OBJECTIFS") && (n1.length > 0 || !ficheMoi?.responsableId),
     jauges,
     recrutement,
-    parSource,
-    parOrigine,
     motifsNoGo,
     equipeTableau,
     grille,
