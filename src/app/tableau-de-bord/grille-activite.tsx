@@ -10,15 +10,15 @@
  *  planifié (rendez-vous pris, démarrages prévus). Tout cela arrive calculé
  *  du service : la grille n'en juge rien.
  *
- *  Un clic ouvre le détail de la case (date, compte, contact), demandé au
- *  serveur à ce moment-là — et refusé par le service pour qui n'est pas dans
+ *  Un clic ouvre le détail de la case (date, compte, contact) dans le tiroir
+ *  de droite (09/12/2026), demandé au serveur à ce moment-là — et refusé par le service pour qui n'est pas dans
  *  l'équipe, même si l'on fabriquait la demande à la main.
  * =============================================================================
  */
 
 import { useState, useTransition } from "react";
 import Link from "next/link";
-import { Loader2 } from "lucide-react";
+import { TiroirDetail } from "@/components/pilotage/tiroir-detail";
 import { cn } from "@/lib/utils";
 import type { EtatCase } from "@/lib/rythme";
 import { ETATS_POINT_HEBDO, type EtatPointHebdo } from "@/lib/referentiels";
@@ -52,11 +52,6 @@ function pourcent(taux: number): string {
   return `${Math.round(taux * 100)} %`;
 }
 
-const DATE = new Intl.DateTimeFormat("fr-FR", {
-  day: "2-digit",
-  month: "2-digit",
-});
-
 type Selection = { personneId: string; indicateur: string; semaine: string };
 
 /** L'adresse du point hebdo d'une personne pour une semaine (lot 10f). */
@@ -80,6 +75,7 @@ export function GrilleActivite({
 
   function choisir(nouvelle: Selection) {
     setSelection(nouvelle);
+    setDetail(null);
     demarrer(async () => {
       setDetail(await lireCase({ ...nouvelle, portee }));
     });
@@ -244,88 +240,52 @@ export function GrilleActivite({
         </div>
       </div>
 
-      <div
-        aria-live="polite"
-        className="flex flex-col gap-3 rounded-lg border border-bordure bg-surface-basse p-4 sm:flex-row sm:items-start"
-      >
-        <div className="flex min-w-0 flex-col gap-0.5 sm:w-64 sm:shrink-0">
-          <span className="text-xs font-semibold tracking-wider text-texte-doux uppercase">
-            Détail de la case
-          </span>
-          {selection &&
-          personneChoisie &&
-          ligneChoisie &&
-          caseChoisie &&
-          semaineChoisie ? (
-            <>
-              <span className="text-sm font-semibold text-texte">
-                {personneChoisie.nom} · {ligneChoisie.libelle}
-              </span>
-              <span className="text-xs text-texte-doux">
-                {semaineChoisie.libelle}
-                {semaineChoisie.aVenir ? " (à venir)" : ""} ·{" "}
-                {caseChoisie.valeur ?? 0}{" "}
-                {semaineChoisie.aVenir ? "planifié(s)" : "réalisé(s)"}
-                {caseChoisie.objectif !== null
-                  ? ` · objectif ${caseChoisie.objectif.toLocaleString("fr-FR")}${
-                      caseChoisie.objectifDerive ? " (dérivé du mois)" : ""
-                    }`
-                  : ""}
-                {caseChoisie.tauxTransformation !== null
-                  ? ` · taux de transformation ${pourcent(caseChoisie.tauxTransformation)}`
-                  : ""}
-              </span>
-            </>
-          ) : (
-            <span className="text-sm text-texte-doux">
-              Cliquez une case pour voir ce qu&apos;elle compte.
-            </span>
-          )}
-        </div>
-        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-          {enCours ? (
-            <Loader2
-              aria-hidden
-              className="size-4 animate-spin text-marque-texte"
-            />
-          ) : detail && !detail.succes ? (
-            <span role="alert" className="text-sm text-danger">
-              {detail.message}
-            </span>
-          ) : detail && detail.succes ? (
-            detail.lignes.length === 0 ? (
-              <span className="text-sm text-texte-doux">
-                Rien à montrer pour cette case.
-              </span>
-            ) : (
-              detail.lignes.map((ligne, index) => (
-                <Link
-                  key={`${ligne.lien}-${index}`}
-                  href={ligne.lien}
-                  className="flex gap-3 text-sm hover:text-marque-texte"
-                >
-                  <span className="w-12 shrink-0 text-texte-doux tabular-nums">
-                    {DATE.format(new Date(ligne.date))}
-                  </span>
-                  <span className="min-w-0 truncate text-texte">
-                    {[ligne.compte, ligne.contact, ligne.precision]
-                      .filter(Boolean)
-                      .join(" — ")}
-                  </span>
-                </Link>
-              ))
-            )
-          ) : null}
-        </div>
-        {selection && semaineChoisie && !semaineChoisie.aVenir && pointsHebdo.etats[selection.personneId] ? (
-          <Link
-            href={adressePoint(selection.personneId, selection.semaine)}
-            className="shrink-0 rounded-lg border border-bordure px-3 py-1.5 text-xs text-texte hover:border-marque hover:text-marque-texte"
-          >
-            Ouvrir le point hebdo · {semaineChoisie.libelle}
-          </Link>
-        ) : null}
-      </div>
+      {/* 09/12/2026 : le détail s'ouvre dans le tiroir, à droite, par-dessus
+          la page — plus de bloc « Détail de la case » en bas. */}
+      <TiroirDetail
+        contenu={
+          selection && personneChoisie && ligneChoisie && caseChoisie && semaineChoisie
+            ? (() => {
+                const titre = `${ligneChoisie.libelle} · ${personneChoisie.nom}`;
+                const sousTitre = [
+                  `${semaineChoisie.libelle}${semaineChoisie.aVenir ? " (à venir)" : ""}`,
+                  `${caseChoisie.valeur ?? 0} ${semaineChoisie.aVenir ? "planifié(s)" : "réalisé(s)"}`,
+                  caseChoisie.objectif !== null
+                    ? `objectif ${caseChoisie.objectif.toLocaleString("fr-FR")}${caseChoisie.objectifDerive ? " (dérivé du mois)" : ""}`
+                    : null,
+                  caseChoisie.tauxTransformation !== null
+                    ? `taux de transformation ${pourcent(caseChoisie.tauxTransformation)}`
+                    : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ");
+                if (enCours || !detail) return { etat: "chargement" as const, titre, sousTitre };
+                if (!detail.succes) return { etat: "erreur" as const, titre, message: detail.message };
+                return {
+                  etat: "pret" as const,
+                  titre,
+                  sousTitre,
+                  total: detail.lignes.length,
+                  lignes: detail.lignes.map((ligne) => ({
+                    date: ligne.date,
+                    qui: null,
+                    quoi: [ligne.compte, ligne.contact].filter(Boolean).join(" — ") || "—",
+                    precision: ligne.precision,
+                    lien: ligne.lien,
+                  })),
+                  pointHebdo:
+                    !semaineChoisie.aVenir && pointsHebdo.etats[selection.personneId]
+                      ? { href: adressePoint(selection.personneId, selection.semaine), libelle: semaineChoisie.libelle }
+                      : null,
+                };
+              })()
+            : null
+        }
+        surFermeture={() => {
+          setSelection(null);
+          setDetail(null);
+        }}
+      />
     </div>
   );
 }

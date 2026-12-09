@@ -32,20 +32,20 @@ import { RafraichissementEnDirect } from "@/components/pilotage/rafraichissement
 import { FiltresTableauDeBord } from "@/app/tableau-de-bord/filtres";
 import { GrilleActivite } from "@/app/tableau-de-bord/grille-activite";
 import { formaterValeurIndicateur } from "@/lib/rythme";
-import Link from "next/link";
 import {
   COLONNES_BUSINESS,
+  COLONNES_EQUIPE_BUSINESS,
   COLONNES_PAR_SOURCE,
   COLONNES_RECRUTEMENT,
   EQUIPE_TOUTE,
+  INDICATEURS_AVEC_DETAIL,
   lireTableauDeBord,
   PREFIXE_PERSONNE_SEULE,
-  type CelluleEquipe,
   type Jauge,
-  type LigneEquipe,
   type LigneParSource,
-  type TableauEquipe,
 } from "@/lib/services/tableau-de-bord";
+import { BoutonDetail, FournisseurDetail, type DemandeDetail } from "@/app/tableau-de-bord/detail-tableau";
+import { TableauMonEquipe } from "@/app/tableau-de-bord/mon-equipe";
 import { lireEtatsDesPoints } from "@/lib/services/points-hebdo";
 import { aLaPermission } from "@/lib/services/droits";
 import { semaineEcoulee } from "@/lib/point-hebdo";
@@ -248,6 +248,14 @@ export async function OngletActivite({
         }
       />
 
+      <FournisseurDetail
+        filtres={{
+          periodicite: tableau.periodicite,
+          debutPeriode: tableau.debutPeriode,
+          equipe: tableau.equipe,
+          portee: tableau.portee,
+        }}
+      >
       <div className="space-y-6 p-4 sm:p-8">
         <BandeauChallenge />
         <FiltresTableauDeBord
@@ -275,6 +283,16 @@ export async function OngletActivite({
                 jauge={jauge}
                 taux={tauxBusiness.get(jauge.indicateur) ?? null}
                 details={detailsDe(jauge)}
+                demande={
+                  INDICATEURS_AVEC_DETAIL.includes(jauge.indicateur)
+                    ? {
+                        bloc: "BUSINESS",
+                        indicateur: jauge.indicateur,
+                        prospectsSeulement: jauge.prospectsSeulement,
+                        titre: jauge.libelle,
+                      }
+                    : null
+                }
               />
             ))}
           </GrilleDeJauges>
@@ -295,18 +313,15 @@ export async function OngletActivite({
                 Sourcés (« Sourcé par »), entretiens menés, puis étapes des candidats suivis
                 {tableau.seul || !tableau.enEquipe ? "" : " par l'équipe"} · pas d&apos;objectif de recrutement à ce jour
               </span>
-              {/* 09/12/2026 : créer un candidat, c'est le sourcing éclair. */}
-              <Link
-                href="/candidats/sourcing"
-                data-nouveau-candidat-tableau
-                className="text-sm font-semibold text-marque-texte hover:text-marque-texte-fort"
-              >
-                + Nouveau candidat
-              </Link>
             </div>
             <GrilleDeJauges>
               {tableau.recrutement.map((jauge) => (
-                <CarteJauge key={jauge.indicateur} jauge={jauge} taux={tauxRecrutement.get(jauge.indicateur) ?? null} />
+                <CarteJauge
+                  key={jauge.indicateur}
+                  jauge={jauge}
+                  taux={tauxRecrutement.get(jauge.indicateur) ?? null}
+                  demande={{ bloc: "RECRUTEMENT", indicateur: jauge.indicateur, titre: jauge.libelle }}
+                />
               ))}
             </GrilleDeJauges>
           </Carte>
@@ -316,10 +331,15 @@ export async function OngletActivite({
 
         {tableau.equipeTableau ? (
           <TableauMonEquipe
-            tableau={tableau.equipeTableau}
+            lignes={tableau.equipeTableau.lignes.map((ligne) => ({
+              ...ligne,
+              href: adresseDe(`${PREFIXE_PERSONNE_SEULE}${ligne.id}`),
+            }))}
+            total={tableau.equipeTableau.total}
+            colonnesBusiness={COLONNES_EQUIPE_BUSINESS}
+            colonnesRecrutement={COLONNES_RECRUTEMENT}
             avecRecrutement={voitRecrutement}
             selection={tableau.seul ? tableau.racine.id : null}
-            adresseDe={(id) => adresseDe(`${PREFIXE_PERSONNE_SEULE}${id}`)}
             adresseEquipe={adresseDe(EQUIPE_TOUTE)}
           />
         ) : null}
@@ -388,6 +408,7 @@ export async function OngletActivite({
           <div className="mt-3">{grilleActivite}</div>
         </details>
       </div>
+      </FournisseurDetail>
     </>
   );
 }
@@ -406,13 +427,15 @@ function CarteJauge({
   jauge,
   taux,
   details,
+  demande,
 }: {
   jauge: Jauge;
   taux: { taux: number | null; depuis: string | null } | null;
   details?: ReactNode;
+  /** 09/12/2026 : un clic ouvre le détail dans le tiroir. */
+  demande?: DemandeDetail | null;
 }) {
-  return (
-    <div data-indicateur={jauge.indicateur} data-realise={jauge.realise ?? ""} data-cible={jauge.cible ?? ""}>
+  const carte = (
       <JaugeRonde
         libelle={jauge.libelle}
         // Une marge réelle incalculable n'affiche PAS de chiffre.
@@ -443,13 +466,23 @@ function CarteJauge({
           ) : null
         }
       />
+  );
+  return (
+    <div data-indicateur={jauge.indicateur} data-realise={jauge.realise ?? ""} data-cible={jauge.cible ?? ""}>
+      {demande ? (
+        <BoutonDetail demande={demande} libelle={`${jauge.libelle} : ${jauge.realise ?? "—"}, voir le détail`}>
+          {carte}
+        </BoutonDetail>
+      ) : (
+        carte
+      )}
     </div>
   );
 }
 
 /**
  * « PAR SOURCE » (09/12/2026) : pour chaque outil, combien de sourcés, de
- * RT, de R+ et de D+ sur la période — pour voir quel outil rapporte
+ * candidats en RT, de candidats R+ et de RH+ sur la période — pour voir quel outil rapporte
  * vraiment. Les mêmes faits que les cartes, regroupés par la source du
  * candidat.
  */
@@ -461,7 +494,7 @@ function TableauParSource({ lignes }: { lignes: LigneParSource[] }) {
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="text-sm font-semibold text-texte">Par source · quel outil rapporte vraiment</h2>
         <span className="text-xs text-texte-doux">
-          Sourcés comptés par « Sourcé par » ; RT, R+ et D+ par qui suit le candidat
+          Sourcés comptés par « Sourcé par » ; candidats en RT, R+ et RH+ par qui suit le candidat
         </span>
       </div>
       <div className="overflow-x-auto">
@@ -503,119 +536,6 @@ function TableauParSource({ lignes }: { lignes: LigneParSource[] }) {
               ))}
             </tr>
           </tfoot>
-        </table>
-      </div>
-    </Carte>
-  );
-}
-
-/** Une case : le réalisé, et « sur N » quand un objectif existe. */
-function CaseEquipe({ cellule, unite }: { cellule: CelluleEquipe; unite: "NOMBRE" | "CENTIEMES" }) {
-  return (
-    <td className="px-2 py-2 text-right tabular-nums" data-realise={cellule.realise} data-cible={cellule.cible ?? ""}>
-      <span className="font-semibold text-texte">{formaterValeurIndicateur(unite, cellule.realise, true)}</span>
-      {cellule.cible !== null ? (
-        <span className="text-xs text-texte-doux"> sur {formaterValeurIndicateur(unite, cellule.cible, true)}</span>
-      ) : null}
-    </td>
-  );
-}
-
-/**
- * « MON ÉQUIPE » : une ligne par personne, SES chiffres, et le total. Un
- * clic sur un nom filtre le tableau de bord sur elle seule.
- */
-function TableauMonEquipe({
-  tableau,
-  avecRecrutement,
-  selection,
-  adresseDe,
-  adresseEquipe,
-}: {
-  tableau: TableauEquipe;
-  avecRecrutement: boolean;
-  selection: string | null;
-  adresseDe: (id: string) => string;
-  adresseEquipe: string;
-}) {
-  const unite = (indicateur: string) => (indicateur === "ETP" ? "CENTIEMES" : "NOMBRE") as "NOMBRE" | "CENTIEMES";
-  const cellules = (ligne: Omit<LigneEquipe, "id" | "nom" | "profondeur">) => (
-    <>
-      {COLONNES_BUSINESS.map(({ indicateur }) => (
-        <CaseEquipe key={`b-${indicateur}`} cellule={ligne.business[indicateur]} unite={unite(indicateur)} />
-      ))}
-      {avecRecrutement
-        ? COLONNES_RECRUTEMENT.map(({ indicateur }) => (
-            <CaseEquipe key={`r-${indicateur}`} cellule={ligne.recrutement[indicateur]} unite="NOMBRE" />
-          ))
-        : null}
-    </>
-  );
-  return (
-    <Carte aria-label="Mon équipe" data-tableau-equipe className="p-4 sm:p-5">
-      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-sm font-semibold text-texte">Mon équipe · une ligne par personne</h2>
-        <span className="text-xs text-texte-doux">
-          Ses propres chiffres · cliquez un nom pour voir son tableau de bord ·{" "}
-          <Link href={adresseEquipe} className="text-marque-texte hover:underline">
-            revenir à toute l&apos;équipe
-          </Link>
-        </span>
-      </div>
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-max text-sm">
-          <thead>
-            <tr className="text-xs text-texte-doux">
-              <th />
-              <th colSpan={COLONNES_BUSINESS.length} className="border-b border-bordure px-2 pb-1 text-left font-semibold uppercase">
-                Business
-              </th>
-              {avecRecrutement ? (
-                <th colSpan={COLONNES_RECRUTEMENT.length} className="border-b border-bordure px-2 pb-1 text-left font-semibold uppercase">
-                  Recrutement
-                </th>
-              ) : null}
-            </tr>
-            <tr className="text-xs text-texte-doux">
-              <th className="px-2 py-1 text-left font-semibold">Personne</th>
-              {COLONNES_BUSINESS.map((colonne) => (
-                <th key={`b-${colonne.indicateur}`} className="px-2 py-1 text-right font-semibold">
-                  {colonne.libelle}
-                </th>
-              ))}
-              {avecRecrutement
-                ? COLONNES_RECRUTEMENT.map((colonne) => (
-                    <th key={`r-${colonne.indicateur}`} className="px-2 py-1 text-right font-semibold">
-                      {colonne.libelle}
-                    </th>
-                  ))
-                : null}
-            </tr>
-          </thead>
-          <tbody>
-            {tableau.lignes.map((ligne) => (
-              <tr
-                key={ligne.id}
-                data-personne={ligne.id}
-                className={ligne.id === selection ? "border-t border-bordure bg-marque/10" : "border-t border-bordure"}
-              >
-                <td className="px-2 py-2">
-                  <Link
-                    href={adresseDe(ligne.id)}
-                    className="font-medium text-marque-texte hover:underline"
-                    style={{ paddingLeft: `${Math.min(ligne.profondeur, 4) * 0.75}rem` }}
-                  >
-                    {ligne.nom}
-                  </Link>
-                </td>
-                {cellules(ligne)}
-              </tr>
-            ))}
-            <tr className="border-t-2 border-bordure-forte font-semibold" data-total-equipe>
-              <td className="px-2 py-2 text-texte">Total équipe</td>
-              {cellules(tableau.total)}
-            </tr>
-          </tbody>
         </table>
       </div>
     </Carte>

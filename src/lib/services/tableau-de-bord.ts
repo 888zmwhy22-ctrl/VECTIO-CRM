@@ -43,7 +43,7 @@ import {
 import { fr } from "date-fns/locale";
 import { db } from "@/lib/db";
 import { ENTITES, PORTEE_GROUPE, type Portee } from "@/lib/entite";
-import { intersection, type Perimetre } from "@/lib/perimetre";
+import { filtreBesoins, filtreVivier, intersection, type Perimetre } from "@/lib/perimetre";
 import {
   bornesPeriode,
   cleJour,
@@ -71,7 +71,8 @@ import {
   type MotDEtat,
 } from "@/lib/rythme";
 import { nomComplet } from "@/lib/utils";
-import { schemaCaseTableauDeBord, schemaTableauDeBord } from "@/lib/validations";
+import { schemaCaseTableauDeBord, schemaDetailTableauDeBord, schemaTableauDeBord } from "@/lib/validations";
+import { semaineEcoulee } from "@/lib/point-hebdo";
 import {
   echec,
   echecDroit,
@@ -317,23 +318,31 @@ export type CaseGrille = {
   tauxTransformation: number | null;
 };
 
-export async function lireTableauDeBord(
-  entree: unknown,
+/**
+ * QUI ET QUELLE PÉRIODE regarde le tableau : écrit une fois, pour le tableau
+ * et pour le DÉTAIL d'une case (09/12/2026) — sans quoi le détail pourrait
+ * lister d'autres personnes que celles que la carte compte.
+ */
+async function resoudreVue(
+  donnees: {
+    periodicite?: PeriodiciteObjectif | null;
+    debutPeriode?: string | null;
+    equipe?: string | null;
+    portee?: string | null;
+  },
   contexte: Contexte,
-  maintenant = new Date(),
+  maintenant: Date,
 ) {
-  const analyse = schemaTableauDeBord.safeParse(entree ?? {});
-  if (!analyse.success) return echecValidation(analyse.error);
-  const periodicite: PeriodiciteObjectif = analyse.data.periodicite ?? "MOIS";
+  const periodicite: PeriodiciteObjectif = donnees.periodicite ?? "MOIS";
   // LOT E : n'importe quel jour mène à SA période (« la semaine du 3 mars »),
   // passée comprise ; une clé illisible ramène à la période en cours.
   const debutPeriode =
-    analyse.data.debutPeriode && estDebutDePeriode(analyse.data.debutPeriode, periodicite)
-      ? analyse.data.debutPeriode
-      : analyse.data.debutPeriode && estCleJour(analyse.data.debutPeriode)
-        ? clePeriode(dateDeCle(analyse.data.debutPeriode), periodicite)
+    donnees.debutPeriode && estDebutDePeriode(donnees.debutPeriode, periodicite)
+      ? donnees.debutPeriode
+      : donnees.debutPeriode && estCleJour(donnees.debutPeriode)
+        ? clePeriode(dateDeCle(donnees.debutPeriode), periodicite)
         : clePeriode(maintenant, periodicite);
-  const portee = lirePorteeDemandee(analyse.data.portee, contexte);
+  const portee = lirePorteeDemandee(donnees.portee, contexte);
   const moi = contexte.utilisateurId;
   if (!moi) return reussite(null);
 
@@ -351,7 +360,7 @@ export async function lireTableauDeBord(
 
   // LE FILTRE « ÉQUIPE » : moi seul, moi et toute ma cascade, une personne et
   // sa cascade, ou une personne SEULE (`seul-<id>`, depuis « Mon équipe »).
-  const demande = analyse.data.equipe ?? EQUIPE_TOUTE;
+  const demande = donnees.equipe ?? EQUIPE_TOUTE;
   let racine = moi;
   let seul = false;
   if (demande === EQUIPE_MOI) seul = true;
@@ -371,13 +380,8 @@ export async function lireTableauDeBord(
   const enEquipe = !seul && membres.length > 1;
 
   const { debut, fin } = bornesPeriode(debutPeriode, periodicite);
-  const calendrier = await lireCalendrier();
-  const prorata = prorataEcoule(debut, fin, maintenant, calendrier);
   // LES CHIFFRES DES MEMBRES, dans MON périmètre : croiser, jamais élargir.
   const perimetre = intersection(perimetreChiffres, membres);
-  // Les objectifs se lisent sur toute la cascade de la racine : la part de
-  // chacun dépend de ce qu'il a réparti à SES n-1, même en « moi seul ».
-  const idsObjectifs = cascadeRacine.map((ligne) => ligne.id);
 
   // MON ÉQUIPE : une ligne par personne sous moi — tout le monde pour une
   // portée « groupe » —, ses PROPRES chiffres. Ne dépend pas du filtre
@@ -388,6 +392,63 @@ export async function lireTableauDeBord(
   const personnesEquipe = (
     voitToutLeMonde ? racinesDuGroupe.flatMap((fiche) => pyramide.cascade(fiche.id)) : maCascade
   ).filter((ligne) => ligne.id !== moi);
+
+  return reussite({
+    moi,
+    periodicite,
+    debutPeriode,
+    portee,
+    pyramide,
+    perimetreChiffres,
+    maCascade,
+    voitToutLeMonde,
+    racine,
+    seul,
+    cascadeRacine,
+    membres,
+    enEquipe,
+    debut,
+    fin,
+    perimetre,
+    personnesEquipe,
+  });
+}
+
+export async function lireTableauDeBord(
+  entree: unknown,
+  contexte: Contexte,
+  maintenant = new Date(),
+) {
+  const analyse = schemaTableauDeBord.safeParse(entree ?? {});
+  if (!analyse.success) return echecValidation(analyse.error);
+  const vue = await resoudreVue(analyse.data, contexte, maintenant);
+  if (!vue.succes) return vue;
+  if (!vue.donnees) return reussite(null);
+  const {
+    moi,
+    periodicite,
+    debutPeriode,
+    portee,
+    pyramide,
+    perimetreChiffres,
+    maCascade,
+    voitToutLeMonde,
+    racine,
+    seul,
+    cascadeRacine,
+    membres,
+    enEquipe,
+    debut,
+    fin,
+    perimetre,
+    personnesEquipe,
+  } = vue.donnees;
+
+  const calendrier = await lireCalendrier();
+  const prorata = prorataEcoule(debut, fin, maintenant, calendrier);
+  // Les objectifs se lisent sur toute la cascade de la racine : la part de
+  // chacun dépend de ce qu'il a réparti à SES n-1, même en « moi seul ».
+  const idsObjectifs = cascadeRacine.map((ligne) => ligne.id);
 
   const [jauges, { jauges: recrutement, parSource }, motifsNoGo, equipeTableau, grille] = await Promise.all([
     lireJauges({
@@ -773,14 +834,19 @@ function cumulEtp(parPersonne: Map<string | null, EtpEnMission>, ids: readonly s
 //  Le recrutement et « Mon équipe » (tableau de bord par personne, 09/12/2026)
 // -----------------------------------------------------------------------------
 
-/** Les libellés du bloc Recrutement, dans l'ordre de l'entonnoir. */
+/**
+ * Les libellés du bloc Recrutement, dans l'ordre de l'entonnoir. LE
+ * VOCABULAIRE NE SE CONFOND PAS AVEC LE BUSINESS (décision de Louis du
+ * 09/12/2026) : « Candidats en RT », « Candidats R+ », « RH+ » ; le bloc
+ * Business garde RT, R+, D+.
+ */
 export const LIBELLES_RECRUTEMENT: Record<IndicateurRecrutement, string> = {
   SOURCE: "Candidats sourcés",
   ENTRETIEN: "Entretiens faits",
   CV_ENVOYE: "CV envoyés",
-  RT: "RT",
-  R_PLUS: "R+",
-  D_PLUS: "D+",
+  RT: "Candidats en RT",
+  R_PLUS: "Candidats R+",
+  RH_PLUS: "RH+",
 };
 
 /**
@@ -798,14 +864,20 @@ export const COLONNES_BUSINESS: readonly { indicateur: string; libelle: string }
   { indicateur: "ETP", libelle: "ETP" },
 ];
 
+/**
+ * « MON ÉQUIPE » TIENT DANS L'ÉCRAN (09/12/2026) : sept chiffres au plus par
+ * vue, plus le nom. Les ETP, un stock, restent sur leur carte.
+ */
+export const COLONNES_EQUIPE_BUSINESS = COLONNES_BUSINESS.filter((colonne) => colonne.indicateur !== "ETP");
+
 /** Les colonnes « Recrutement » du tableau « Mon équipe ». */
 export const COLONNES_RECRUTEMENT: readonly { indicateur: IndicateurRecrutement; libelle: string }[] = [
   { indicateur: "SOURCE", libelle: "Sourcés" },
   { indicateur: "ENTRETIEN", libelle: "Entretiens" },
-  { indicateur: "CV_ENVOYE", libelle: "CV" },
-  { indicateur: "RT", libelle: "RT" },
-  { indicateur: "R_PLUS", libelle: "R+" },
-  { indicateur: "D_PLUS", libelle: "D+" },
+  { indicateur: "CV_ENVOYE", libelle: "CV envoyés" },
+  { indicateur: "RT", libelle: "Candidats en RT" },
+  { indicateur: "R_PLUS", libelle: "Candidats R+" },
+  { indicateur: "RH_PLUS", libelle: "RH+" },
 ];
 
 /**
@@ -860,9 +932,9 @@ async function lireJaugesRecrutement(p: {
 /** Les étapes du tableau « Par source », dans l'ordre de l'entonnoir. */
 export const COLONNES_PAR_SOURCE: readonly { indicateur: IndicateurRecrutement; libelle: string }[] = [
   { indicateur: "SOURCE", libelle: "Sourcés" },
-  { indicateur: "RT", libelle: "RT" },
-  { indicateur: "R_PLUS", libelle: "R+" },
-  { indicateur: "D_PLUS", libelle: "D+" },
+  { indicateur: "RT", libelle: "Candidats en RT" },
+  { indicateur: "R_PLUS", libelle: "Candidats R+" },
+  { indicateur: "RH_PLUS", libelle: "RH+" },
 ];
 
 export type LigneParSource = { code: string; libelle: string; compte: Record<IndicateurRecrutement, number> };
@@ -1339,4 +1411,181 @@ export async function lireCaseTableauDeBord(
   });
 
   return reussite({ personne: nomDe(pyramide.parId.get(personneId)), indicateur, semaine, aVenir, lignes });
+}
+
+// -----------------------------------------------------------------------------
+//  Le détail d'une carte ou d'une case de « Mon équipe » (09/12/2026)
+// -----------------------------------------------------------------------------
+
+/** Les cartes Business qui ont un détail : un fait par ligne. Les ETP, un stock, n'en ont pas. */
+const DETAIL_BUSINESS: Record<string, IndicateurActivite> = {
+  COLD_CALL: "COLD_CALL",
+  P_PLUS: "P_PLUS",
+  RDV: "RDV",
+  BESOIN: "BESOIN",
+  // La valeur d'objectif `CV_ENVOYE` compte le fait `SHOOTE` (règle 14).
+  CV_ENVOYE: "SHOOTE",
+  RT: "RT",
+  R_PLUS: "R_PLUS",
+  D_PLUS: "D_PLUS",
+  OUVERTURE: "OUVERTURE",
+};
+
+/** Les indicateurs Business dont une carte ou une case s'ouvre en détail. */
+export const INDICATEURS_AVEC_DETAIL: readonly string[] = Object.keys(DETAIL_BUSINESS);
+
+/** Plafond de lignes d'un détail : au-delà, l'écran le dit. */
+export const LIMITE_DETAIL = 200;
+
+/** Une ligne du tiroir : quand, qui, quoi, et la fiche à ouvrir (ou rien, si on ne la voit pas). */
+export type LigneDetailTableau = {
+  date: Date;
+  qui: string | null;
+  quoi: string;
+  precision: string | null;
+  lien: string | null;
+};
+
+/**
+ * Ce qu'il y a derrière une carte du tableau de bord, ou derrière une case de
+ * « Mon équipe ». LES MÊMES PERSONNES ET LA MÊME PÉRIODE que la carte
+ * (`resoudreVue`), et LES MÊMES FAITS : les clauses du décompte pour le
+ * Business (`lireDetailIndicateur`), les faits du recrutement eux-mêmes pour
+ * le Recrutement — si bien que la case et son détail comptent la même chose.
+ *
+ * Une personne de « Mon équipe » doit être de celles que le tableau montre ;
+ * un candidat ne se NOMME qu'à qui peut ouvrir sa fiche (règle 17, le
+ * vivier), un besoin qu'à qui le voit : le reste est compté, sans nom.
+ */
+export async function lireDetailTableau(
+  entree: unknown,
+  contexte: Contexte,
+  maintenant = new Date(),
+): Promise<
+  ResultatService<{
+    titre: string;
+    libellePeriode: string;
+    total: number;
+    lignes: LigneDetailTableau[];
+    /** Le point hebdo à proposer : la personne regardée et la semaine écoulée de la période. */
+    pointHebdo: { personneId: string; semaine: string } | null;
+  }>
+> {
+  const analyse = schemaDetailTableauDeBord.safeParse(entree ?? {});
+  if (!analyse.success) return echecValidation(analyse.error);
+  const { bloc, indicateur, personneId, prospectsSeulement } = analyse.data;
+  const vue = await resoudreVue(analyse.data, contexte, maintenant);
+  if (!vue.succes) return vue;
+  if (!vue.donnees) return echecDroit("Personne n'est connecté.");
+  const v = vue.donnees;
+
+  let ids: string[];
+  let perimetre: Perimetre;
+  if (personneId) {
+    // Une case de « Mon équipe » : une personne que ce tableau montre.
+    if (!v.personnesEquipe.some((ligne) => ligne.id === personneId)) {
+      return echecDroit("Cette personne n'est pas dans votre équipe.");
+    }
+    ids = [personneId];
+    perimetre = intersection(v.perimetreChiffres, ids);
+  } else {
+    ids = v.enEquipe ? v.membres : [v.racine];
+    perimetre = v.perimetre;
+  }
+
+  const nomPersonne = (id: string | null) => (id ? nomDe(v.pyramide.parId.get(id)) : null);
+  let libelleIndicateur: string;
+  let lignes: LigneDetailTableau[];
+  let total: number;
+
+  if (bloc === "BUSINESS") {
+    const fait = DETAIL_BUSINESS[indicateur];
+    if (!fait) return echec("Cet indicateur n'a pas de détail.");
+    libelleIndicateur = COLONNES_BUSINESS.find((colonne) => colonne.indicateur === indicateur)?.libelle
+      ?? libelle(INDICATEURS_OBJECTIF, indicateur);
+    const brutes = await lireDetailIndicateur(perimetre, {
+      debut: v.debut,
+      fin: v.fin,
+      portee: v.portee,
+      indicateur: fait,
+      personneId: ids,
+      planifie: false,
+      limite: LIMITE_DETAIL,
+    });
+    const retenues = prospectsSeulement ? brutes.filter((ligne) => ligne.nature === "PROSPECT") : brutes;
+    total = retenues.length;
+    lignes = retenues.map((ligne: LigneDetailIndicateur) => ({
+      date: ligne.date,
+      qui: ligne.qui,
+      quoi: [ligne.compte, ligne.contact].filter(Boolean).join(" — ") || "—",
+      precision: ligne.precision,
+      lien: ligne.lien,
+    }));
+  } else {
+    if (!(INDICATEURS_RECRUTEMENT as readonly string[]).includes(indicateur)) {
+      return echec("Cet indicateur n'a pas de détail.");
+    }
+    const cle = indicateur as IndicateurRecrutement;
+    libelleIndicateur = LIBELLES_RECRUTEMENT[cle];
+    const faits = faitsRecrutementDe(
+      await lireEvenementsRecrutement(perimetre, { debut: v.debut, fin: v.fin, portee: v.portee }),
+      ids,
+      cle,
+    ).sort((a, b) => a.date.getTime() - b.date.getTime());
+    total = faits.length;
+    // CE QUE JE VOIS, dans MON périmètre entier (pas celui, plus étroit, des
+    // personnes affichées) : la fiche du candidat (vivier) et le besoin.
+    const monPerimetre = await perimetreDe(contexte);
+    const [candidatsVus, besoinsVus] = await Promise.all([
+      db.candidat.findMany({
+        where: { id: { in: [...new Set(faits.map((f) => f.candidatId))] }, ...filtreVivier(monPerimetre) },
+        select: { id: true },
+      }),
+      db.besoin.findMany({
+        where: {
+          id: { in: [...new Set(faits.flatMap((f) => (f.besoinId ? [f.besoinId] : [])))] },
+          ...filtreBesoins(monPerimetre),
+        },
+        select: { id: true },
+      }),
+    ]);
+    const candidatVu = new Set(candidatsVus.map((c) => c.id));
+    const besoinVu = new Set(besoinsVus.map((b) => b.id));
+    lignes = faits.slice(0, LIMITE_DETAIL).map((f) => {
+      const voitLeCandidat = candidatVu.has(f.candidatId);
+      const voitLeBesoin = f.besoinId !== null && besoinVu.has(f.besoinId);
+      return {
+        date: f.date,
+        qui: nomPersonne(f.personneId),
+        quoi: voitLeCandidat ? f.candidat : "Un candidat hors de votre périmètre",
+        precision: f.besoinId ? (voitLeBesoin ? f.precision : null) : f.precision,
+        lien: voitLeBesoin ? `/besoins/${f.besoinId}` : voitLeCandidat ? `/candidats/${f.candidatId}` : null,
+      };
+    });
+  }
+
+  // LE POINT HEBDO : celui de la personne regardée, pour la semaine écoulée
+  // de la période (la semaine elle-même pour une vue à la semaine). Rien pour
+  // une période qui n'a pas encore de semaine écoulée.
+  const derniereEcoulee = semaineEcoulee(maintenant);
+  const semaine =
+    v.periodicite === "SEMAINE"
+      ? v.debutPeriode
+      : clePeriode(v.fin, "SEMAINE") <= derniereEcoulee
+        ? clePeriode(v.fin, "SEMAINE")
+        : derniereEcoulee;
+  const personnePoint = personneId ?? v.racine;
+  const pointHebdo =
+    semaine <= derniereEcoulee && cleJour(addDays(dateDeCle(semaine), 6)) >= v.debutPeriode
+      ? { personneId: personnePoint, semaine }
+      : null;
+
+  const qui = personneId ? nomPersonne(personneId) : v.enEquipe ? `${nomDe(v.pyramide.parId.get(v.racine))} et son équipe` : nomPersonne(v.racine);
+  return reussite({
+    titre: `${libelleIndicateur} · ${qui}`,
+    libellePeriode: libellePeriode(v.debutPeriode, v.periodicite),
+    total,
+    lignes,
+    pointHebdo,
+  });
 }

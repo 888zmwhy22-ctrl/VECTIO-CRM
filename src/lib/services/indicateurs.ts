@@ -51,7 +51,7 @@ import {
   type Perimetre,
 } from "@/lib/perimetre";
 import { bornesPeriode, clePeriode, periodesEntre } from "@/lib/periodes";
-import { FAITS_MARQUANTS, remunerationDe, type FaitMarquant, type FiltreNature, type NatureCompte, type PeriodiciteObjectif } from "@/lib/referentiels";
+import { FAITS_MARQUANTS, remunerationDe, TYPES_CONTRAT, type FaitMarquant, type FiltreNature, type NatureCompte, type PeriodiciteObjectif } from "@/lib/referentiels";
 import type { Contexte } from "@/lib/services/contexte";
 import { perimetreDe } from "@/lib/services/perimetre";
 
@@ -313,7 +313,12 @@ export async function lireEvenementsActivite(
  * entretiens faits, puis CV envoyés → RT → R+ → D+ — vus du côté de qui a
  * RECRUTÉ le candidat.
  */
-export const INDICATEURS_RECRUTEMENT = ["SOURCE", "ENTRETIEN", "CV_ENVOYE", "RT", "R_PLUS", "D_PLUS"] as const;
+/** « Salarié », « Freelance »… : le contrat signé, pour le détail d'un RH+. */
+function libelleContrat(contrat: string | null): string | null {
+  return contrat ? (TYPES_CONTRAT.find((type) => type.valeur === contrat)?.libelle ?? null) : null;
+}
+
+export const INDICATEURS_RECRUTEMENT = ["SOURCE", "ENTRETIEN", "CV_ENVOYE", "RT", "R_PLUS", "RH_PLUS"] as const;
 export type IndicateurRecrutement = (typeof INDICATEURS_RECRUTEMENT)[number];
 
 /** Un fait du recrutement, daté et attribué à qui l'a fait. */
@@ -324,6 +329,18 @@ export type EvenementRecrutement = {
   personneId: string | null;
   /** La source du CANDIDAT (« LINKEDIN »…) : le tableau « Par source » (09/12/2026). */
   source: string;
+  /**
+   * La fiche derrière le fait (09/12/2026) : le DÉTAIL d'une case du bloc
+   * Recrutement relit ces mêmes faits, si bien que la case et son détail
+   * comptent la même chose. Le nom du candidat n'est montré qu'à qui le voit
+   * (`lireDetailTableau`).
+   */
+  candidatId: string;
+  candidat: string;
+  /** Le besoin et son client, le niveau d'entretien… */
+  precision: string | null;
+  /** Le besoin du positionnement : son titre ne se montre qu'à qui le voit. */
+  besoinId: string | null;
 };
 
 /**
@@ -336,7 +353,7 @@ export type EvenementRecrutement = {
  * | CV envoyé   | positionnement | `creeLe`          | le porteur du CANDIDAT       |
  * | RT          | positionnement | `rtLe`            | le porteur du CANDIDAT       |
  * | R+          | positionnement | `rPlusLe`         | le porteur du CANDIDAT       |
- * | D+          | mission        | `demarrageReelLe` | le porteur du CANDIDAT       |
+ * | RH+         | candidat       | `rhPlusLe`        | le porteur du CANDIDAT       |
  *
  * POURQUOI LE PORTEUR DU CANDIDAT, et non celui du positionnement : côté
  * business, un CV envoyé compte pour qui le suit (`lireEvenementsActivite`) ;
@@ -353,7 +370,14 @@ export type EvenementRecrutement = {
  * LE PÉRIMÈTRE est celui des chiffres (sans accès partagés) : un fait ne
  * compte que si son auteur y est. Un candidat n'a pas de société ; les
  * positionnements et les missions prennent celle de leur besoin, et la
- * PORTÉE ne restreint qu'eux — sourcés et entretiens sont au vivier commun.
+ * PORTÉE ne restreint qu'eux — sourcés, entretiens et RH+ sont au vivier
+ * commun.
+ *
+ * LE RH+, PAS LE D+ (décision de Louis du 09/12/2026 : « le candidat a signé
+ * avec nous ») : le bloc Recrutement ne parle que du candidat ; le D+, le
+ * démarrage d'une mission, reste au bloc Business. Un candidat ramené avant
+ * le RH+ garde sa date (`rhPlusLe`, son ancienneté) mais quitte l'étape :
+ * il ne compte plus.
  */
 export async function lireEvenementsRecrutement(
   perimetre: Perimetre,
@@ -369,39 +393,57 @@ export async function lireEvenementsRecrutement(
     candidat: { is: candidatsDuPerimetre },
     besoin: { is: { ...ACTIF, ...portee, ...societes } },
   };
-  const porteurDuCandidat = { candidat: { select: { proprietaireId: true, source: true } } } as const;
+  const porteurDuCandidat = {
+    candidat: { select: { id: true, prenom: true, nom: true, proprietaireId: true, source: true } },
+  } as const;
+  const leBesoin = { besoin: { select: { id: true, titre: true, compte: { select: { nom: true } } } } } as const;
 
-  const [sources, entretiens, cvEnvoyes, rt, rPlus, dPlus] = await Promise.all([
+  const [sources, entretiens, cvEnvoyes, rt, rPlus, rhPlus] = await Promise.all([
     db.candidat.findMany({
       where: { ...ACTIF, ...dans("sourceParId"), creeLe: periode },
-      select: { creeLe: true, sourceParId: true, source: true },
+      select: { id: true, prenom: true, nom: true, creeLe: true, sourceParId: true, source: true },
     }),
     db.entretien.findMany({
       where: { ...ACTIF, ...dans("intervieweurId"), dateEntretien: periode, candidat: { is: ACTIF } },
-      select: { dateEntretien: true, intervieweurId: true, candidat: { select: { source: true } } },
+      select: {
+        dateEntretien: true,
+        intervieweurId: true,
+        niveau: true,
+        candidat: { select: { id: true, prenom: true, nom: true, source: true } },
+      },
     }),
-    db.positionnement.findMany({ where: { ...positionnement, creeLe: periode }, select: { creeLe: true, ...porteurDuCandidat } }),
-    db.positionnement.findMany({ where: { ...positionnement, rtLe: periode }, select: { rtLe: true, ...porteurDuCandidat } }),
-    db.positionnement.findMany({ where: { ...positionnement, rPlusLe: periode }, select: { rPlusLe: true, ...porteurDuCandidat } }),
-    db.mission.findMany({
-      where: { ...ACTIF, ...portee, ...societes, candidat: { is: candidatsDuPerimetre }, demarrageReelLe: periode },
-      select: { demarrageReelLe: true, ...porteurDuCandidat },
+    db.positionnement.findMany({ where: { ...positionnement, creeLe: periode }, select: { creeLe: true, ...porteurDuCandidat, ...leBesoin } }),
+    db.positionnement.findMany({ where: { ...positionnement, rtLe: periode }, select: { rtLe: true, ...porteurDuCandidat, ...leBesoin } }),
+    db.positionnement.findMany({ where: { ...positionnement, rPlusLe: periode }, select: { rPlusLe: true, ...porteurDuCandidat, ...leBesoin } }),
+    db.candidat.findMany({
+      where: { ...candidatsDuPerimetre, etape: "RH_PLUS", rhPlusLe: periode },
+      select: { id: true, prenom: true, nom: true, rhPlusLe: true, proprietaireId: true, source: true, propositionContrat: true },
     }),
   ]);
 
+  const nomDuCandidat = (c: { prenom: string; nom: string }) => [c.prenom, c.nom].filter(Boolean).join(" ");
   const fait = (
     indicateur: IndicateurRecrutement,
     date: Date | null,
     personneId: string | null,
-    source: string,
-  ): EvenementRecrutement[] => (date ? [{ indicateur, date, personneId, source }] : []);
+    candidat: { id: string; prenom: string; nom: string; source: string },
+    precision: string | null = null,
+    besoinId: string | null = null,
+  ): EvenementRecrutement[] =>
+    date
+      ? [{ indicateur, date, personneId, source: candidat.source, candidatId: candidat.id, candidat: nomDuCandidat(candidat), precision, besoinId }]
+      : [];
+  const surLeBesoin = (p: { besoin: { id: string; titre: string; compte: { nom: string } } }) =>
+    [`${p.besoin.titre} · ${p.besoin.compte.nom}`, p.besoin.id] as const;
   return [
-    ...sources.flatMap((c) => fait("SOURCE", c.creeLe, c.sourceParId, c.source)),
-    ...entretiens.flatMap((e) => fait("ENTRETIEN", e.dateEntretien, e.intervieweurId, e.candidat.source)),
-    ...cvEnvoyes.flatMap((p) => fait("CV_ENVOYE", p.creeLe, p.candidat.proprietaireId, p.candidat.source)),
-    ...rt.flatMap((p) => fait("RT", p.rtLe, p.candidat.proprietaireId, p.candidat.source)),
-    ...rPlus.flatMap((p) => fait("R_PLUS", p.rPlusLe, p.candidat.proprietaireId, p.candidat.source)),
-    ...dPlus.flatMap((m) => fait("D_PLUS", m.demarrageReelLe, m.candidat.proprietaireId, m.candidat.source)),
+    ...sources.flatMap((c) => fait("SOURCE", c.creeLe, c.sourceParId, c)),
+    ...entretiens.flatMap((e) => fait("ENTRETIEN", e.dateEntretien, e.intervieweurId, e.candidat, `EC${e.niveau}`)),
+    ...cvEnvoyes.flatMap((p) => fait("CV_ENVOYE", p.creeLe, p.candidat.proprietaireId, p.candidat, ...surLeBesoin(p))),
+    ...rt.flatMap((p) => fait("RT", p.rtLe, p.candidat.proprietaireId, p.candidat, ...surLeBesoin(p))),
+    ...rPlus.flatMap((p) => fait("R_PLUS", p.rPlusLe, p.candidat.proprietaireId, p.candidat, ...surLeBesoin(p))),
+    ...rhPlus.flatMap((c) =>
+      fait("RH_PLUS", c.rhPlusLe, c.proprietaireId, c, libelleContrat(c.propositionContrat)),
+    ),
   ];
 }
 /** Un fait marquant : une fiche, une date, et le motif d'une perte. */
@@ -542,6 +584,8 @@ export type LigneDetailIndicateur = {
   /** Prospect ou client, pour un rendez-vous : l'étiquette figée à la prise. */
   nature: string | null;
   lien: string;
+  /** Qui l'a fait (09/12/2026) : le détail d'une carte d'équipe en mêle plusieurs. */
+  qui: string | null;
 };
 
 /**
@@ -556,19 +600,28 @@ export async function lireDetailIndicateur(
   perimetre: Perimetre,
   filtres: FiltresIndicateurs & {
     indicateur: IndicateurActivite;
-    personneId: string;
+    /**
+     * Une personne (une case de la grille, une ligne de « Mon équipe »), ou
+     * les personnes d'une carte du tableau de bord (09/12/2026).
+     */
+    personneId: string | readonly string[];
     planifie: boolean;
+    /** Le plafond de lignes rendues (50 par défaut) ; le total, lui, se compte ailleurs. */
+    limite?: number;
   },
 ): Promise<LigneDetailIndicateur[]> {
   const periode = { gte: filtres.debut, lte: filtres.fin };
   const clauses = clausesIndicateurs(perimetre, filtres);
   const nom = (personne: { prenom: string | null; nom: string } | null) =>
     personne ? [personne.prenom, personne.nom].filter(Boolean).join(" ") : null;
-  const LIMITE = 50;
+  const LIMITE = filtres.limite ?? 50;
+  const pour: string | { in: string[] } =
+    typeof filtres.personneId === "string" ? filtres.personneId : { in: [...filtres.personneId] };
+  const qui = { select: { prenom: true, nom: true } } as const;
 
   const activites = async (where: object, date: "dateActivite" | "rendezVousPrisLe") => {
     const lignes = await db.activite.findMany({
-      where: { ...where, auteurId: filtres.personneId },
+      where: { ...where, auteurId: pour },
       orderBy: { [date]: "asc" },
       take: LIMITE,
       select: {
@@ -579,6 +632,7 @@ export async function lireDetailIndicateur(
         natureCompte: true,
         compte: { select: { id: true, nom: true } },
         contact: { select: { id: true, prenom: true, nom: true } },
+        auteur: qui,
       },
     });
     return lignes.map((ligne) => ({
@@ -592,18 +646,20 @@ export async function lireDetailIndicateur(
         : ligne.contact
           ? `/contacts/${ligne.contact.id}`
           : "/activites",
+      qui: nom(ligne.auteur),
     }));
   };
 
   const positionnements = async (where: object, date: "creeLe" | "rtLe" | "rPlusLe") => {
     const lignes = await db.positionnement.findMany({
-      where: { ...where, proprietaireId: filtres.personneId },
+      where: { ...where, proprietaireId: pour },
       orderBy: { [date]: "asc" },
       take: LIMITE,
       select: {
         creeLe: true,
         rtLe: true,
         rPlusLe: true,
+        proprietaire: qui,
         candidat: { select: { prenom: true, nom: true } },
         besoin: {
           select: {
@@ -622,12 +678,13 @@ export async function lireDetailIndicateur(
       precision: `${nom(ligne.candidat)} · ${ligne.besoin.titre}`,
       nature: null,
       lien: `/besoins/${ligne.besoin.id}`,
+      qui: nom(ligne.proprietaire),
     }));
   };
 
   const missions = async (where: object, date: "demarrageReelLe" | "demarragePrevuLe") => {
     const lignes = await db.mission.findMany({
-      where: { ...where, proprietaireId: filtres.personneId },
+      where: { ...where, proprietaireId: pour },
       orderBy: { [date]: "asc" },
       take: LIMITE,
       select: {
@@ -637,6 +694,7 @@ export async function lireDetailIndicateur(
         compte: { select: { nom: true } },
         contact: { select: { prenom: true, nom: true } },
         candidat: { select: { prenom: true, nom: true } },
+        proprietaire: qui,
       },
     });
     return lignes.map((ligne) => ({
@@ -646,6 +704,7 @@ export async function lireDetailIndicateur(
       precision: nom(ligne.candidat),
       nature: null,
       lien: `/missions/${ligne.id}`,
+      qui: nom(ligne.proprietaire),
     }));
   };
 
@@ -666,7 +725,7 @@ export async function lireDetailIndicateur(
       return activites(clauses.RDV(periode), "dateActivite");
     case "BESOIN": {
       const lignes = await db.besoin.findMany({
-        where: { ...clauses.BESOIN(periode), proprietaireId: filtres.personneId },
+        where: { ...clauses.BESOIN(periode), proprietaireId: pour },
         orderBy: { creeLe: "asc" },
         take: LIMITE,
         select: {
@@ -675,6 +734,7 @@ export async function lireDetailIndicateur(
           creeLe: true,
           compte: { select: { nom: true } },
           contact: { select: { prenom: true, nom: true } },
+          proprietaire: qui,
         },
       });
       return lignes.map((ligne) => ({
@@ -684,6 +744,7 @@ export async function lireDetailIndicateur(
         precision: ligne.titre,
         nature: null,
         lien: `/besoins/${ligne.id}`,
+        qui: nom(ligne.proprietaire),
       }));
     }
     case "SHOOTE":
@@ -696,10 +757,10 @@ export async function lireDetailIndicateur(
       return missions(clauses.D_PLUS(periode), "demarrageReelLe");
     case "OUVERTURE": {
       const lignes = await db.ouvertureDeCompte.findMany({
-        where: { ...clauses.OUVERTURE(periode), ouvertParId: filtres.personneId },
+        where: { ...clauses.OUVERTURE(periode), ouvertParId: pour },
         orderBy: { ouvertLe: "asc" },
         take: LIMITE,
-        select: { ouvertLe: true, compte: { select: { id: true, nom: true } } },
+        select: { ouvertLe: true, compte: { select: { id: true, nom: true } }, ouvertPar: qui },
       });
       return lignes.map((ligne) => ({
         date: ligne.ouvertLe,
@@ -708,6 +769,7 @@ export async function lireDetailIndicateur(
         precision: null,
         nature: null,
         lien: `/comptes/${ligne.compte.id}`,
+        qui: nom(ligne.ouvertPar),
       }));
     }
   }

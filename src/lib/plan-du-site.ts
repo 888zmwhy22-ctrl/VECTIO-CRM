@@ -880,7 +880,7 @@ export const ROUTES: Record<string, readonly PointAcces[]> = {
   "/candidats/sourcing": [
     lien("src/app/candidats/page.tsx"),
     lien("src/app/besoins/[id]/candidats-positionnes.tsx"),
-    lien("src/app/tableau-de-bord/onglets/activite.tsx"),
+    // Plus depuis le tableau de bord (décision de Louis du 09/12/2026).
     BULLE,
     ALLER,
   ],
