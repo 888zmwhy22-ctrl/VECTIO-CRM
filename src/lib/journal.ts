@@ -312,6 +312,8 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     rhNonConcerneMotif: texte("Hors bilans et entretiens (motif)"),
     actif: { libelle: "Compte actif", genre: "booleen" },
     entraOid: texte("Compte Microsoft"),
+    // 09/12/2026 : la protection du compte créateur, levée ou remise.
+    createurDuCrm: { libelle: "Compte créateur protégé", genre: "booleen" },
     // Depuis le lot 5, ces deux champs décident de QUI VOIT QUOI (règle 17) :
     // déplacer quelqu'un dans la pyramide change le périmètre de toute une
     // branche. Sans trace, un cloisonnement deviendrait inexplicable.
@@ -350,6 +352,8 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     permissionsRetirees: texte("Permissions retirées"),
     /** Jamais modifiée par l'application — un changement serait un signal. */
     verrouillee: { libelle: "Verrouillée", genre: "booleen" },
+    // 09/12/2026 (voie A) : le nom qu'on lit, « Founder » pour COSMIC FOUNDER.
+    nomAffiche: texte("Nom d'affichage"),
   },
   AGENCE: {
     nom: texte("Nom"),

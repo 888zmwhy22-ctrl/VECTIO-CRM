@@ -41,6 +41,8 @@ import {
 } from "@/lib/services/contexte";
 import { exigerDroit } from "@/lib/services/droits";
 import { journaliserAnonymisation } from "@/lib/services/journal";
+import { refusSurLeCreateur } from "@/lib/services/compte-createur";
+import { refusSurAdminCrm } from "@/lib/services/habilitations";
 
 /** Le nom que porte une fiche anonymisée : « Ancien utilisateur n°3 ». */
 export const PRENOM_ANONYME = "Ancien utilisateur";
@@ -91,12 +93,20 @@ export async function anonymiserUtilisateur(
 
   const fiche = await db.utilisateur.findUnique({
     where: { id },
-    select: { prenom: true, nom: true, actif: true, anonymiseLe: true, numeroAnonyme: true },
+    select: { prenom: true, nom: true, actif: true, anonymiseLe: true, numeroAnonyme: true, habilitationId: true },
   });
   if (!fiche) return echecIntrouvable("Cet utilisateur n'existe plus.");
   if (fiche.anonymiseLe && fiche.numeroAnonyme !== null) {
     return reussite({ id, numero: fiche.numeroAnonyme, dejaAnonymise: true });
   }
+
+  // Le compte créateur ne s'anonymise que par lui-même — donc jamais, puisque
+  // personne n'anonymise sa propre fiche ; une personne qui porte Admin CRM,
+  // par le créateur seul (09/12/2026).
+  const refusCreateur = await refusSurLeCreateur(id, contexte);
+  if (refusCreateur) return refusCreateur;
+  const refusAdmin = await refusSurAdminCrm([fiche.habilitationId], contexte);
+  if (refusAdmin) return refusAdmin;
   if (fiche.actif) {
     return avecManques(
       echecEtat(`${nomComplet(fiche.prenom, fiche.nom)} est encore actif : organisez d'abord son départ, puis anonymisez.`),

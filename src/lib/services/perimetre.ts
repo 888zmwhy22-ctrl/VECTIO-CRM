@@ -48,6 +48,7 @@ import {
   type ObjetProtege,
 } from "@/lib/services/droits";
 import { journaliserModification, type ClientTransaction } from "@/lib/services/journal";
+import { refusSurLeCreateur } from "@/lib/services/compte-createur";
 
 // -----------------------------------------------------------------------------
 //  Calculer un périmètre
@@ -403,6 +404,9 @@ export async function reattribuerPortefeuille(
   ]);
 
   if (!de) return echecIntrouvable("Le collaborateur de départ n'existe plus.");
+  // Le portefeuille du compte créateur ne se transfère pas d'office (09/12/2026).
+  const refusCreateur = await refusSurLeCreateur(deId, contexte);
+  if (refusCreateur) return refusCreateur;
   if (!vers) return echecIntrouvable("Le collaborateur d'arrivée n'existe plus.");
   if (!vers.actif) {
     return echec(

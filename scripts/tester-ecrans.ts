@@ -4828,6 +4828,7 @@ async function main() {
     await lesDocumentsOntUnSignataire(utilisateurs);
     await lesIndicateursQualite(utilisateurs);
     await lesObjectifsEnCascade(utilisateurs);
+    await lEtoileDuCreateur(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
@@ -4885,6 +4886,40 @@ async function lesObjectifsEnCascade(utilisateurs: Personne[]) {
   verifier("…et pas l'objectif qu'il a reçu à modifier", !pourLeBm.html.includes('aria-label="Modifier : R+ — '));
   const ailleurs = await ouvrir(`/pilotage/objectifs?personne=${cosmic.id}`, bm);
   verifier("un BM n'ouvre pas la répartition de quelqu'un hors de son équipe", !ailleurs.html.includes(`Périmètre de ${cosmic.prenom}`));
+}
+
+/**
+ * 63. L'ÉTOILE DU CRÉATEUR (09/12/2026, passation 5.4.2). Le compte créateur
+ * se lit « Founder ★ » pour qui gère les utilisateurs, « Founder » sans
+ * étoile pour un Founder et un Business Manager — dans le HTML lui-même, pas
+ * seulement à l'écran. Et là où l'on attribue, « Founder — COSMIC FOUNDER ».
+ */
+async function lEtoileDuCreateur(utilisateurs: Personne[]) {
+  titre("63. L'étoile du créateur : visible pour qui gère les utilisateurs, absente du HTML sinon");
+  const fiche = await db.utilisateur.findFirst({ where: { createurDuCrm: true, actif: true }, select: { id: true }, orderBy: { id: "asc" } });
+  const createur = utilisateurs.find((u) => u.id === fiche?.id);
+  const founder = utilisateurs.find((u) => u.habilitation === "FOUNDER");
+  const bm = await unBusinessManagerSansEquipe(utilisateurs);
+  if (!createur || !founder || !bm) {
+    return verifier("un compte créateur, un Founder et un Business Manager existent dans la démo", false);
+  }
+
+  const liste = await ouvrir("/administration/utilisateurs", createur);
+  verifier("la liste des utilisateurs s'ouvre pour le créateur", liste.statut === 200, `Statut ${liste.statut}.`);
+  verifier("…et l'étoile y est, avec son info-bulle", liste.html.includes("data-etoile-createur") && liste.html.includes("Créateur du CRM"));
+  verifier("…COSMIC FOUNDER s'y attribue sous ses deux noms", liste.html.includes("Founder — COSMIC FOUNDER"));
+  const profil = await ouvrir("/mon-profil", createur);
+  verifier("Mon profil du créateur porte l'étoile et la protection", profil.html.includes("data-etoile-createur") && profil.html.includes('data-protection-createur="active"'));
+
+  for (const [qui, personne] of [["un Founder", founder], ["un Business Manager", bm]] as const) {
+    for (const chemin of ["/", "/administration/organigramme", "/administration/utilisateurs", "/mon-profil"]) {
+      const page = await ouvrir(chemin, personne);
+      verifier(
+        `${qui} ne reçoit pas l'étoile sur ${chemin}`,
+        !page.html.includes("data-etoile-createur") && !page.html.includes("★"),
+      );
+    }
+  }
 }
 
 main().catch((erreur) => {

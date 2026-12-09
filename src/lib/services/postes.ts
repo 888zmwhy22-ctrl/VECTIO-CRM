@@ -33,6 +33,7 @@ import { exigerPermission } from "@/lib/services/droits";
 import { journaliserArchivage, journaliserCreation, journaliserModification } from "@/lib/services/journal";
 import { cleJour } from "@/lib/periodes";
 import { refusDansLePasseValide } from "@/lib/services/verrou-variable";
+import { nomDHabilitationAffiche } from "@/lib/habilitations-affichage";
 
 export type PosteAffiche = {
   id: string;
@@ -299,7 +300,7 @@ export async function listerPersonnesVariable(
       id: true,
       prenom: true,
       nom: true,
-      habilitation: { select: { nom: true } },
+      habilitation: { select: { nom: true, nomAffiche: true } },
       lettresObjectifs: { where: { annee }, select: { signeeLe: true } },
     },
   });
@@ -313,7 +314,7 @@ export async function listerPersonnesVariable(
         id: personne.id,
         prenom: personne.prenom,
         nom: personne.nom,
-        habilitation: personne.habilitation?.nom ?? null,
+        habilitation: personne.habilitation ? nomDHabilitationAffiche(personne.habilitation) : null,
         posteEnVigueur: historique.find((ligne) => ligne.posteId === posteId)?.libelle ?? null,
         historique,
         lettreSigneeLe: personne.lettresObjectifs[0]?.signeeLe ?? null,

@@ -5,7 +5,8 @@
 
 import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
-import { CONSEILS_DIRECTION, PERMISSIONS_D_ECRAN_DE_CONSEIL } from "@/lib/conseils-direction";
+import { CONSEILS_DIRECTION, PERMISSIONS_D_ECRAN_DE_CONSEIL, voitLesConseils } from "@/lib/conseils-direction";
+import { contexteDUn, porteToutLeCatalogue } from "./outils";
 import { HABILITATIONS_INITIALES } from "@/lib/habilitations-initiales";
 import type { Permission } from "@/lib/permissions";
 
@@ -22,21 +23,25 @@ describe("les conseils de direction", () => {
     expect(new Set(codes).size).toBe(codes.length);
   });
 
-  it("aucune habilitation livrée, hors COSMIC FOUNDER, ne porte une permission de conseil", () => {
+  it("aucune habilitation livrée, hors COSMIC FOUNDER et Admin CRM, ne porte une permission de conseil", () => {
     for (const habilitation of HABILITATIONS_INITIALES) {
       const portees = RESERVEES.filter((permission) => habilitation.permissions.includes(permission));
-      expect(portees, habilitation.code).toEqual(habilitation.verrouillee ? RESERVEES : []);
+      expect(portees, habilitation.code).toEqual(porteToutLeCatalogue(habilitation) ? RESERVEES : []);
     }
+    // Les deux sens, par la règle elle-même.
+    expect(voitLesConseils(contexteDUn({ id: "x", code: "ADMIN_CRM" }))).toBe(true);
+    expect(voitLesConseils(contexteDUn({ id: "x", code: "FOUNDER" }))).toBe(false);
+    expect(voitLesConseils(contexteDUn({ id: "x", code: "MANAGER" }))).toBe(false);
   });
 
   it("la migration a fait de même dans la base : seule l'habilitation verrouillée les porte", async () => {
     const lignes = await db.permissionHabilitation.findMany({
       // Les habilitations LIVRÉES seulement (un code) : les tests en composent d'autres.
       where: { permission: { in: [...RESERVEES] }, habilitation: { code: { not: null } } },
-      select: { permission: true, habilitation: { select: { verrouillee: true } } },
+      select: { permission: true, habilitation: { select: { verrouillee: true, code: true } } },
     });
     expect(lignes.length).toBeGreaterThan(0);
-    expect(lignes.every((ligne) => ligne.habilitation.verrouillee)).toBe(true);
+    expect(lignes.every((ligne) => porteToutLeCatalogue(ligne.habilitation))).toBe(true);
     expect(new Set(lignes.map((ligne) => ligne.permission))).toEqual(new Set(RESERVEES));
   });
 });

@@ -48,7 +48,7 @@
 import { db } from "@/lib/db";
 import { ENTITE_PAR_DEFAUT } from "@/lib/entite";
 import { habilitationInitiale } from "@/lib/habilitations-initiales";
-import { schemaPremierAcces } from "@/lib/validations";
+import { schemaCompteCreateurEnBase, schemaPremierAcces } from "@/lib/validations";
 import {
   AUCUNE_HABILITATION,
   AUCUNE_SOCIETE,
@@ -330,4 +330,101 @@ export async function ouvrirLePremierAcces(
     habilitation: fondatrice.nom,
     changements: resultat.changements,
   });
+}
+
+// -----------------------------------------------------------------------------
+//  Le compte créateur, en base (09/12/2026)
+// -----------------------------------------------------------------------------
+//  LA MARQUE DU CRÉATEUR NE SE POSE PAS À L'ÉCRAN (passation 5.4.1) : sinon,
+//  n'importe quel administrateur pourrait se déclarer créateur. Elle se pose
+//  ici, par qui détient la base — la même autorisation que tout ce fichier.
+//
+//  ET LE SECOURS NE DOIT JAMAIS EXIGER DE SQL À LA MAIN. Si le compte
+//  Microsoft du créateur est perdu (supprimé, piraté), personne ne peut le
+//  toucher depuis l'écran : c'est l'effet voulu de la protection. Cette même
+//  commande sait donc LEVER sa protection, ou DÉSACTIVER le compte perdu —
+//  après quoi `ouvrirLePremierAcces` crée ou rouvre un accès, et MARQUER pose
+//  la marque sur le nouveau compte.
+//
+//  Trois garde-fous : on ne marque qu'un COSMIC FOUNDER actif ; une seule
+//  marque à la fois (et l'index unique partiel de la base le redit) ; on ne
+//  désactive ici QUE le compte qui porte la marque — tout autre départ se fait
+//  à l'écran, sous le nom de qui le décide. Chaque geste est journalisé,
+//  origine « Installation » ; relancé à l'identique, il ne fait rien.
+
+export type GesteSurLeCompteCreateur = {
+  operation: "MARQUE" | "PROTECTION_LEVEE" | "DESACTIVE" | "DEJA_FAIT";
+  utilisateur: { id: string; email: string; prenom: string; nom: string };
+  changements: number;
+};
+
+export async function gererLeCompteCreateurEnBase(
+  entree: unknown,
+): Promise<ResultatService<GesteSurLeCompteCreateur>> {
+  const analyse = schemaCompteCreateurEnBase.safeParse(entree);
+  if (!analyse.success) return echecValidation(analyse.error);
+  const { email, operation } = analyse.data;
+
+  // Fiche COMPLÈTE : c'est elle que le journal compare (règle 9).
+  const fiche = await db.utilisateur.findUnique({
+    where: { email },
+    include: { habilitation: { select: { verrouillee: true, nom: true } } },
+  });
+  if (!fiche) return echecIntrouvable(`Aucune fiche n'existe à l'adresse ${email}.`);
+  const { habilitation, ...avant } = fiche;
+  const qui = { id: fiche.id, email: fiche.email, prenom: fiche.prenom, nom: fiche.nom };
+  const contexte = contexteDInstallation(fiche.id);
+
+  if (operation === "MARQUER") {
+    if (fiche.createurDuCrm) return reussite({ operation: "DEJA_FAIT", utilisateur: qui, changements: 0 });
+    if (!fiche.actif || habilitation?.verrouillee !== true) {
+      return echecEtat(
+        `${fiche.prenom} ${fiche.nom} doit être actif et porter l'habilitation « ${FONDATEUR.nom} » pour recevoir la marque de créateur : ouvrez d'abord son accès (--rouvrir).`,
+      );
+    }
+    const autre = await db.utilisateur.findFirst({
+      where: { createurDuCrm: true },
+      select: { prenom: true, nom: true, email: true },
+    });
+    if (autre) {
+      return echecEtat(
+        `${autre.prenom} ${autre.nom} <${autre.email}> porte déjà la marque de créateur : il n'y en a qu'une. Levez-la d'abord (--lever-protection --email ${autre.email}).`,
+      );
+    }
+    const changements = await db.$transaction(async (transaction) => {
+      const apres = await transaction.utilisateur.update({ where: { id: fiche.id }, data: { createurDuCrm: true } });
+      return journaliserModification(transaction, "UTILISATEUR", fiche.id, avant, apres, contexte);
+    });
+    return reussite({ operation: "MARQUE", utilisateur: qui, changements });
+  }
+
+  if (operation === "LEVER") {
+    if (!fiche.createurDuCrm) return reussite({ operation: "DEJA_FAIT", utilisateur: qui, changements: 0 });
+    const changements = await db.$transaction(async (transaction) => {
+      const apres = await transaction.utilisateur.update({ where: { id: fiche.id }, data: { createurDuCrm: false } });
+      return journaliserModification(transaction, "UTILISATEUR", fiche.id, avant, apres, contexte);
+    });
+    return reussite({ operation: "PROTECTION_LEVEE", utilisateur: qui, changements });
+  }
+
+  // DÉSACTIVER : le compte créateur PERDU seulement. On lève sa marque dans la
+  // même écriture — un compte désactivé ne doit plus rien protéger — et on
+  // coupe sa connexion Microsoft (donnée technique, règle 25).
+  if (!fiche.createurDuCrm && !fiche.actif) {
+    return reussite({ operation: "DEJA_FAIT", utilisateur: qui, changements: 0 });
+  }
+  if (!fiche.createurDuCrm) {
+    return echecEtat(
+      `${fiche.prenom} ${fiche.nom} ne porte pas la marque de créateur : cette commande ne désactive que le compte créateur perdu. Tout autre départ se fait depuis l'écran Utilisateurs.`,
+    );
+  }
+  const changements = await db.$transaction(async (transaction) => {
+    const apres = await transaction.utilisateur.update({
+      where: { id: fiche.id },
+      data: { createurDuCrm: false, actif: false },
+    });
+    await transaction.connexionMicrosoft.deleteMany({ where: { utilisateurId: fiche.id } });
+    return journaliserModification(transaction, "UTILISATEUR", fiche.id, avant, apres, contexte);
+  });
+  return reussite({ operation: "DESACTIVE", utilisateur: qui, changements });
 }

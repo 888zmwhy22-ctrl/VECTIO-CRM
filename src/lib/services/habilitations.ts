@@ -33,6 +33,8 @@
  */
 
 import { filtreArchivesSansSuppression } from "@/lib/archivage";
+import { CODE_ADMIN_CRM, libelleDAttribution } from "@/lib/habilitations-affichage";
+import { estCreateurDuCrm } from "@/lib/services/compte-createur";
 import type { VueArchives } from "@/lib/referentiels";
 import { db } from "@/lib/db";
 import {
@@ -71,7 +73,12 @@ import {
 /** Une habilitation telle que l'écran de réglage l'affiche. */
 export type HabilitationAdministree = {
   id: string;
+  /** Le nom de GESTION, unique — « COSMIC FOUNDER ». */
   nom: string;
+  /** Le nom d'affichage (voie A) — « Founder » —, vide pour les autres. */
+  nomAffiche: string | null;
+  /** Ce qu'on lit là où l'on attribue : « Founder — COSMIC FOUNDER ». */
+  libelleAttribution: string;
   description: string | null;
   /** Posé à l'installation pour les sept habilitations livrées, sinon vide. */
   code: string | null;
@@ -95,6 +102,7 @@ export type HabilitationAdministree = {
 const CHAMPS = {
   id: true,
   nom: true,
+  nomAffiche: true,
   description: true,
   code: true,
   portee: true,
@@ -179,9 +187,27 @@ export async function refusDAttribution(
 
   const fiche = await db.habilitation.findUnique({
     where: { id: habilitationId },
-    select: { nom: true, portee: true, archiveLe: true, permissions: { select: { permission: true } } },
+    select: {
+      nom: true,
+      nomAffiche: true,
+      portee: true,
+      archiveLe: true,
+      verrouillee: true,
+      permissions: { select: { permission: true } },
+    },
   });
   if (!fiche) return echecIntrouvable("Cette habilitation n'existe pas.");
+
+  // COSMIC FOUNDER NE S'ATTRIBUE JAMAIS DEPUIS L'ÉCRAN (décision de Louis du
+  // 09/12/2026, passation 5.4.1) : ni par l'invitation, ni sur une fiche, ni
+  // par l'API, quelles que soient les permissions de qui attribue. Elle ne se
+  // donne qu'en base, par `creer-fondateur`, qui refuse tant qu'un accès
+  // fonctionne — il n'y a donc jamais de second COSMIC FOUNDER « par l'écran ».
+  if (fiche.verrouillee) {
+    return echecDroit(
+      `« ${libelleDAttribution(fiche)} » ne s'attribue jamais depuis l'écran : c'est l'accès du créateur du CRM, posé en base par la procédure d'installation.`,
+    );
+  }
 
   if (fiche.archiveLe) {
     return echecEtat(
@@ -196,6 +222,39 @@ export async function refusDAttribution(
   );
 }
 
+export const MESSAGE_ADMIN_CRM = "Seul le créateur du CRM attribue, modifie ou retire Admin CRM.";
+
+/**
+ * « LOUIS SEUL » (décision du 09/12/2026, passation 5.3). Refuse tout geste
+ * qui DONNE, RETIRE ou MODIFIE l'habilitation Admin CRM quand son auteur n'est
+ * pas le compte créateur : la composer, la modifier, la dupliquer,
+ * l'archiver ; l'attribuer à une invitation ou sur une fiche ; la retirer à
+ * quelqu'un ; désactiver, faire partir ou anonymiser une personne qui la
+ * porte — sans quoi ce serait un moyen détourné de la lui retirer.
+ *
+ * Reçoit les habilitations EN JEU (l'actuelle et la voulue). L'habilitation
+ * est reconnue par son CODE, jamais par son nom (règle 14). Un porteur
+ * d'Admin CRM gère tous les autres utilisateurs et habilitations, mais ne
+ * peut ni donner ni retirer celle-ci.
+ */
+export async function refusSurAdminCrm(
+  habilitationIds: readonly (string | null | undefined)[],
+  contexte: Contexte,
+): Promise<EchecService | null> {
+  const ids = habilitationIds.filter((id): id is string => Boolean(id));
+  if (ids.length === 0) return null;
+  const enJeu = await db.habilitation.findFirst({
+    where: { id: { in: ids }, code: CODE_ADMIN_CRM },
+    select: { id: true },
+  });
+  if (!enJeu) return null;
+  if (await estCreateurDuCrm(contexte.utilisateurId)) return null;
+  return avecManques(
+    echecDroit(MESSAGE_ADMIN_CRM),
+    await resoudreManques([manque("ADMIN_CRM_RESERVE", "l'accord du créateur du CRM")], contexte),
+  );
+}
+
 /** Vrai si cette personne peut attribuer cette habilitation telle qu'elle est. */
 export function peutAttribuer(
   contexte: Contexte,
@@ -203,9 +262,16 @@ export function peutAttribuer(
     portee: Portee;
     permissions: readonly Permission[];
     archiveLe: Date | null;
+    verrouillee?: boolean;
+    code?: string | null;
   },
+  /** Le lecteur est-il le compte créateur ? Seul lui attribue Admin CRM. */
+  createur = false,
 ): boolean {
   if (habilitation.archiveLe) return false;
+  // Jamais COSMIC FOUNDER depuis l'écran ; Admin CRM par le créateur seul.
+  if (habilitation.verrouillee) return false;
+  if (habilitation.code === CODE_ADMIN_CRM && !createur) return false;
   return (
     refusAuDelaDeSesDroits(contexte, habilitation.permissions, habilitation.portee) === null
   );
@@ -219,6 +285,7 @@ export function peutAttribuer(
 type FicheLue = {
   id: string;
   nom: string;
+  nomAffiche: string | null;
   description: string | null;
   code: string | null;
   portee: string;
@@ -235,7 +302,7 @@ type FicheLue = {
  * retirer une permission du code ne doit pas laisser un droit fantôme dans une
  * base où la ligne existe encore —, exactement comme à la connexion.
  */
-function versHabilitation(contexte: Contexte, fiche: FicheLue): HabilitationAdministree {
+function versHabilitation(contexte: Contexte, fiche: FicheLue, createur = false): HabilitationAdministree {
   const permissions = fiche.permissions
     .map((ligne) => ligne.permission)
     .filter(estPermission);
@@ -244,6 +311,8 @@ function versHabilitation(contexte: Contexte, fiche: FicheLue): HabilitationAdmi
   return {
     id: fiche.id,
     nom: fiche.nom,
+    nomAffiche: fiche.nomAffiche,
+    libelleAttribution: libelleDAttribution(fiche),
     description: fiche.description,
     code: fiche.code,
     portee,
@@ -253,11 +322,11 @@ function versHabilitation(contexte: Contexte, fiche: FicheLue): HabilitationAdmi
     archiveLe: fiche.archiveLe,
     permissions,
     utilisateurs: fiche.utilisateurs,
-    attribuable: peutAttribuer(contexte, {
-      portee,
-      permissions,
-      archiveLe: fiche.archiveLe,
-    }),
+    attribuable: peutAttribuer(
+      contexte,
+      { portee, permissions, archiveLe: fiche.archiveLe, verrouillee: fiche.verrouillee, code: fiche.code },
+      createur,
+    ),
   };
 }
 
@@ -295,9 +364,10 @@ export async function listerHabilitations(
   // que la portée est stockée en texte — un `orderBy` SQL classerait par
   // ordre alphabétique (SOI, GROUPE, EQUIPE), et l'écran affichait
   // l'alternant au-dessus de la direction.
+  const createur = await estCreateurDuCrm(contexte.utilisateurId);
   return reussite(
     habilitations
-      .map((fiche) => versHabilitation(contexte, fiche))
+      .map((fiche) => versHabilitation(contexte, fiche, createur))
       .sort(
         (gauche, droite) =>
           RANG_PORTEE[droite.portee] - RANG_PORTEE[gauche.portee] ||
@@ -316,7 +386,7 @@ export async function lireHabilitation(
   const fiche = await db.habilitation.findUnique({ where: { id }, select: CHAMPS });
   if (!fiche) return echecIntrouvable("Cette habilitation n'existe plus.");
 
-  return reussite(versHabilitation(contexte, fiche));
+  return reussite(versHabilitation(contexte, fiche, await estCreateurDuCrm(contexte.utilisateurId)));
 }
 
 // -----------------------------------------------------------------------------
@@ -444,6 +514,9 @@ export async function dupliquerHabilitation(
   const source = await db.habilitation.findUnique({ where: { id }, select: CHAMPS });
   if (!source) return echecIntrouvable("Cette habilitation n'existe plus.");
 
+  const refusAdmin = await refusSurAdminCrm([id], contexte);
+  if (refusAdmin) return refusAdmin;
+
   const modele = versHabilitation(contexte, source);
 
   return creerHabilitation(
@@ -498,6 +571,9 @@ export async function modifierHabilitation(
       "Cette habilitation est archivée : restaurez-la avant toute modification.",
     );
   }
+
+  const refusAdmin = await refusSurAdminCrm([id], contexte);
+  if (refusAdmin) return refusAdmin;
 
   const donnees = analyse.data;
   const voulues = donnees.permissions as Permission[];
@@ -582,6 +658,9 @@ export async function changerArchivageHabilitation(
       "Cette habilitation est verrouillée : elle ne s'archive pas, pour qu'il reste toujours quelqu'un pour rouvrir le CRM.",
     );
   }
+
+  const refusAdmin = await refusSurAdminCrm([id], contexte);
+  if (refusAdmin) return refusAdmin;
 
   // ON RÉAFFECTE AVANT D'ARCHIVER. Archiver une habilitation portée
   // couperait l'accès de ses porteurs à leur requête suivante, sans que

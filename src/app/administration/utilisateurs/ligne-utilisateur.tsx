@@ -27,6 +27,7 @@ import { enregistrerUtilisateur } from "@/app/administration/utilisateurs/action
 import { SocietesUtilisateur } from "@/app/administration/utilisateurs/societes-utilisateur";
 import { ListeManques } from "@/components/manques/liste-manques";
 import type { ManqueAffiche } from "@/lib/manques";
+import { ETOILE_CREATEUR, INFO_BULLE_CREATEUR } from "@/lib/habilitations-affichage";
 
 export type UtilisateurAffiche = {
   id: string;
@@ -42,6 +43,13 @@ export type UtilisateurAffiche = {
   /** Codes de ses sociétés (lot 9d) — « groupe » pour qui les voit toutes. */
   societes: string[];
   derniereConnexionLe: string | null;
+  /**
+   * LE COMPTE CRÉATEUR (09/12/2026). `etoile` : « Founder ★ », décidé au
+   * serveur pour qui gère les utilisateurs. `protege` : ce compte ne se
+   * modifie que par lui-même — la ligne passe en lecture seule pour les
+   * autres. Le service refuse de toute façon (règle 15).
+   */
+  createur: { etoile: boolean; protege: boolean };
 };
 
 export function LigneUtilisateur({
@@ -91,6 +99,14 @@ export function LigneUtilisateur({
       <Td>
         <p className="font-medium">{utilisateur.email}</p>
         {estMoi ? <p className="text-xs text-texte-faible">C&apos;est vous</p> : null}
+        {utilisateur.createur.etoile ? (
+          <p className="mt-1 text-xs text-texte-doux" data-etoile-createur="">
+            {utilisateur.habilitationNom}{" "}
+            <span title={INFO_BULLE_CREATEUR} aria-label={INFO_BULLE_CREATEUR}>
+              {ETOILE_CREATEUR}
+            </span>
+          </p>
+        ) : null}
         {!utilisateur.habilitationId && utilisateur.actif ? (
           <p className="mt-1 text-xs text-attention">Aucun accès</p>
         ) : null}
@@ -124,7 +140,7 @@ export function LigneUtilisateur({
                 Exporter ses données
               </a>
             ) : null}
-            {estMoi ? null : (
+            {estMoi || utilisateur.createur.protege ? null : (
               <Link
                 href={`/administration/utilisateurs/${utilisateur.id}/depart`}
                 className="inline-flex items-center gap-1 text-texte-doux hover:text-danger hover:underline"
@@ -149,6 +165,16 @@ export function LigneUtilisateur({
           <p className="text-xs text-texte-faible">
             {utilisateur.prenom} {utilisateur.nom}
           </p>
+        ) : utilisateur.createur.protege ? (
+          <div className="text-xs">
+            <p className="text-texte">
+              {utilisateur.prenom} {utilisateur.nom} — {utilisateur.habilitationNom}
+            </p>
+            <p className="mt-1 leading-relaxed text-texte-faible">
+              Compte du créateur du CRM : lui seul peut le modifier (habilitation, activation, départ, sociétés,
+              responsable).
+            </p>
+          </div>
         ) : (
           <form action={soumettre} className="flex flex-wrap items-center gap-2">
             <Champ
@@ -214,7 +240,7 @@ export function LigneUtilisateur({
             ? `sous ${rattachement.responsable}`
             : "sans responsable"}
         </p>
-        {utilisateur.anonymise ? null : (
+        {utilisateur.anonymise || utilisateur.createur.protege ? null : (
           <SocietesUtilisateur id={utilisateur.id} codes={utilisateur.societes} societes={societes} />
         )}
       </Td>

@@ -27,6 +27,8 @@ import { contexteLecture, observateurCourant } from "@/lib/utilisateur-courant";
 import { formaterDateHeure, initiales, nomComplet } from "@/lib/utils";
 import { PreferencesProfil } from "./preferences-profil";
 import { TelephoneProfil } from "./telephone-profil";
+import { ProtectionCreateur } from "./protection-createur";
+import { ETOILE_CREATEUR, INFO_BULLE_CREATEUR, etoileVisible } from "@/lib/habilitations-affichage";
 import { fonctionActive } from "@/lib/interrupteurs";
 
 export const metadata: Metadata = { title: "Mon profil" };
@@ -99,7 +101,15 @@ export default async function PageMonProfil() {
               <span className="inline-flex flex-wrap items-center gap-2">
                 <ShieldCheck className="size-3.5 shrink-0 text-texte-faible" />
                 <Badge ton="info" petit>
-                  {moi.habilitation.nom}
+                  {moi.habilitation.nomAffiche}
+                  {/* L'étoile du créateur, à qui gère les utilisateurs seulement
+                      (passation 5.4.2) : décidé ici, au serveur. */}
+                  {moi.createurDuCrm && etoileVisible(contexte) ? (
+                    <span title={INFO_BULLE_CREATEUR} aria-label={INFO_BULLE_CREATEUR} data-etoile-createur="">
+                      {" "}
+                      {ETOILE_CREATEUR}
+                    </span>
+                  ) : null}
                 </Badge>
                 <span className="text-xs text-texte-doux">
                   Portée : {libelle(PORTEES, moi.habilitation.portee).toLowerCase()}
@@ -142,6 +152,13 @@ export default async function PageMonProfil() {
           {fonctionActive("DOCUMENTS_MISSION") ? (
             <div className="border-t border-bordure">
               <TelephoneProfil telephone={moi.telephone} />
+            </div>
+          ) : null}
+
+          {/* La protection du compte créateur : sur son propre profil, hors « voir comme ». */}
+          {!observateur && (moi.createurDuCrm || moi.habilitationVerrouillee) ? (
+            <div className="border-t border-bordure">
+              <ProtectionCreateur protege={moi.createurDuCrm} nom={nom} />
             </div>
           ) : null}
 

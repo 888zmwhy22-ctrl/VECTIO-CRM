@@ -537,3 +537,13 @@ export function porteLeNombre(valeur: unknown, n: number): boolean {
   };
   return parcourir(valeur);
 }
+
+/**
+ * LES HABILITATIONS QUI PORTENT TOUT LE CATALOGUE (09/12/2026) : COSMIC
+ * FOUNDER (verrouillée) et Admin CRM (règle 61). Ce que les règles 49, 53,
+ * 54, 55, 60 et 76 réservaient au COSMIC FOUNDER s'ouvre aux deux ; Founder
+ * et Business Manager restent refusés.
+ */
+export function porteToutLeCatalogue(habilitation: { code?: string | null; verrouillee?: boolean | null }): boolean {
+  return habilitation.verrouillee === true || habilitation.code === "ADMIN_CRM";
+}

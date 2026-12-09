@@ -21,6 +21,7 @@ import { listerUtilisateurs } from "@/lib/services/utilisateurs";
 import { nomComplet } from "@/lib/utils";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 import { FormulaireInvitation } from "@/app/administration/utilisateurs/formulaire-invitation";
+import { ETOILE_CREATEUR, etoileVisible } from "@/lib/habilitations-affichage";
 
 export const metadata: Metadata = { title: "Nouvel utilisateur" };
 export const dynamic = "force-dynamic";
@@ -42,7 +43,9 @@ export default async function PageNouvelUtilisateur({
 
   const actifs = resultat.donnees;
   const libelle = (personne: (typeof actifs)[number]) =>
-    `${nomComplet(personne.prenom, personne.nom)} — ${personne.habilitation.nom}`;
+    `${nomComplet(personne.prenom, personne.nom)} — ${personne.habilitation.nomAffiche}${
+      personne.createurDuCrm && etoileVisible(contexte) ? ` ${ETOILE_CREATEUR}` : ""
+    }`;
 
   return (
     <>
@@ -59,7 +62,8 @@ export default async function PageNouvelUtilisateur({
           habilitations={(habilitations.succes ? habilitations.donnees : []).map(
             (habilitation) => ({
               id: habilitation.id,
-              nom: habilitation.nom,
+              // Les deux noms là où l'on attribue (passation 5.4.2).
+              nom: habilitation.libelleAttribution,
               attribuable: habilitation.attribuable,
             }),
           )}

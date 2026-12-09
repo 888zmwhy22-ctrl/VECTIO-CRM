@@ -37,6 +37,7 @@ import { exigerDroit } from "@/lib/services/droits";
 import { journaliserCreation, journaliserModification } from "@/lib/services/journal";
 import { exigerDroitSurFiche, verifierResponsable } from "@/lib/services/perimetre";
 import type { Agence, Utilisateur } from "@/generated/prisma/client";
+import { refusSurLeCreateur } from "@/lib/services/compte-createur";
 
 // -----------------------------------------------------------------------------
 //  Lecture
@@ -83,8 +84,12 @@ export async function lireOrganigramme(contexte: Contexte) {
         nom: true,
         email: true,
         intitulePoste: true,
-        habilitation: { select: { id: true, nom: true } },
+        habilitation: { select: { id: true, nom: true, nomAffiche: true } },
         actif: true,
+        // 09/12/2026 : le rattachement du compte créateur ne change que par
+        // lui. L'étoile, elle, ne s'affiche qu'à qui gère les utilisateurs —
+        // c'est la page qui en décide, au serveur.
+        createurDuCrm: true,
         responsableId: true,
         agenceId: true,
         delegationSignatureAId: true,
@@ -239,6 +244,10 @@ export async function rattacherUtilisateur(
   // La fiche complète est relue : le journal compare chaque champ avant/après.
   const actuel = await db.utilisateur.findUnique({ where: { id } });
   if (!actuel) return echecIntrouvable("Ce collaborateur n'existe plus.");
+
+  // Le responsable et l'agence du compte créateur ne changent que par lui (09/12/2026).
+  const refusCreateur = await refusSurLeCreateur(id, contexte);
+  if (refusCreateur) return refusCreateur;
 
   const { responsableId, agenceId } = analyse.data;
 

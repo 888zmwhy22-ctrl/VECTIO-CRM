@@ -55,6 +55,8 @@ import {
   transfererPortefeuille,
 } from "@/lib/services/perimetre";
 import { refusDernierFondateur } from "@/lib/services/utilisateurs";
+import { refusSurLeCreateur } from "@/lib/services/compte-createur";
+import { refusSurAdminCrm } from "@/lib/services/habilitations";
 
 // -----------------------------------------------------------------------------
 //  Ce qui fait un historique
@@ -424,8 +426,23 @@ export async function lireDepart(
   });
 }
 
+/**
+ * Les refus communs aux trois gestes. Dans l'ordre : soi-même, le compte
+ * créateur (lui seul le touche, 09/12/2026), Admin CRM (désactiver, faire
+ * partir ou supprimer qui la porte est réservé au créateur, sans quoi ce
+ * serait un détour pour la lui retirer), puis le dernier fondateur. Les deux
+ * derniers garde-fous sont DISTINCTS : le compte créateur protège une
+ * personne, le dernier fondateur protège le CRM.
+ */
 async function refusCommun(id: string, contexte: Contexte): Promise<EchecService | null> {
-  return refusSoiMeme(id, contexte) ?? (await refusDernierFondateur(id, contexte));
+  const soiMeme = refusSoiMeme(id, contexte);
+  if (soiMeme) return soiMeme;
+  const createur = await refusSurLeCreateur(id, contexte);
+  if (createur) return createur;
+  const fiche = await db.utilisateur.findUnique({ where: { id }, select: { habilitationId: true } });
+  const admin = await refusSurAdminCrm([fiche?.habilitationId], contexte);
+  if (admin) return admin;
+  return refusDernierFondateur(id, contexte);
 }
 
 async function compterAuDepart(id: string): Promise<PortefeuilleAuDepart> {
@@ -560,6 +577,16 @@ export async function organiserDepart(
   // de ces n-1, le rattachement fermerait une boucle (règle 17) : on le dit
   // avant d'écrire quoi que ce soit.
   const equipe = await db.utilisateur.findMany({ where: { responsableId: id } });
+  // Le départ change le responsable de chaque n-1 : celui du compte créateur
+  // ne change que par lui-même (09/12/2026).
+  for (const membre of equipe) {
+    const refusCreateur = await refusSurLeCreateur(membre.id, contexte);
+    if (refusCreateur) {
+      return echec(
+        `${nomComplet(membre.prenom, membre.nom)} dépend de cette personne, et son responsable ne change que par lui-même : demandez-lui de changer son rattachement d'abord.`,
+      );
+    }
+  }
   for (const membre of equipe) {
     if (membre.id === versId) continue;
     if ((await descendanceDe(membre.id)).includes(versId)) {

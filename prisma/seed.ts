@@ -237,6 +237,7 @@ async function main() {
         accueil: modele.accueil,
         vuePilotage: modele.vuePilotage,
         verrouillee: modele.verrouillee,
+        nomAffiche: modele.nomAffiche ?? null,
         permissions: {
           create: modele.permissions.map((permission) => ({ permission })),
         },
@@ -254,6 +255,9 @@ async function main() {
       // ADMIN parce que c'est lui qui administre l'outil ; son périmètre est
       // total, comme celui de la direction.
       habilitationId: habilitation("COSMIC_FOUNDER"),
+      // Le compte créateur (09/12/2026) : en ligne, la marque se pose par
+      // `creer-fondateur --marquer-createur` ; la démo la montre d'office.
+      createurDuCrm: true,
     },
   });
 

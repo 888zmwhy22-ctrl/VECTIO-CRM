@@ -252,8 +252,12 @@ const MENUS_ATTENDUS: Record<string, { menu: string[]; tuiles: string[] }> = {
   MANAGER: { menu: SOCLE_DU_MENU, tuiles: [] },
 };
 
+// Admin CRM porte tout le catalogue (règle 61) : le même menu et les mêmes
+// tuiles que COSMIC FOUNDER, qui ne dépendent que des permissions.
+MENUS_ATTENDUS.ADMIN_CRM = MENUS_ATTENDUS.COSMIC_FOUNDER;
+
 describe("plan du site — chaque habilitation voit exactement les entrées prévues", () => {
-  it("les trois habilitations livrées sont toutes décrites", () => {
+  it("les quatre habilitations livrées sont toutes décrites", () => {
     expect(Object.keys(MENUS_ATTENDUS).sort()).toEqual(HABILITATIONS_INITIALES.map((h) => h.code).sort());
   });
 

@@ -18,6 +18,12 @@
  *    npm run creer-fondateur -- --email nouvelle@exemple.fr --rouvrir \
  *                               --ancienne-adresse ancienne@exemple.fr
  *
+ *  Le compte créateur (09/12/2026, docs/EXPLOITATION.md, section 5) :
+ *
+ *    npm run creer-fondateur -- --email prenom.nom@exemple.fr --marquer-createur
+ *    npm run creer-fondateur -- --email prenom.nom@exemple.fr --lever-protection
+ *    npm run creer-fondateur -- --email perdu@exemple.fr --desactiver-createur
+ *
  *  ELLE N'EST PAS GARDÉE PAR `exigerBaseLocale`, et c'est le seul script du
  *  dépôt dans ce cas (règle 12). Les trois autres détruisent des données, donc
  *  n'ont rien à faire ailleurs que sur le poste ; celle-ci existe précisément
@@ -34,7 +40,7 @@ import "dotenv/config";
 import { createInterface } from "node:readline/promises";
 import { db } from "../src/lib/db";
 import { baseVisee, estBaseLocale } from "../src/lib/garde-base-locale";
-import { ouvrirLePremierAcces } from "../src/lib/services/premier-acces";
+import { gererLeCompteCreateurEnBase, ouvrirLePremierAcces } from "../src/lib/services/premier-acces";
 
 const AIDE = `
 Ouvre le premier accès au CRM — l'habilitation COSMIC FOUNDER, rattachée au Groupe.
@@ -45,6 +51,11 @@ Ouvre le premier accès au CRM — l'habilitation COSMIC FOUNDER, rattachée au 
   --rouvrir                      Autorise l'écriture sur une fiche existante
   --ancienne-adresse <adresse>   Fiche à retrouver quand son adresse a changé
   --force                        Ne pas demander confirmation sur une base en ligne
+
+Le compte créateur (une seule de ces options, avec --email) :
+  --marquer-createur             Pose la marque de créateur (COSMIC FOUNDER actif)
+  --lever-protection             Lève la protection du compte créateur
+  --desactiver-createur          Désactive le compte créateur PERDU et lève sa protection
 
 Relancer la commande à l'identique ne touche à rien : elle le dit et s'arrête.
 Procédure complète : docs/EXPLOITATION.md
@@ -57,7 +68,14 @@ Procédure complète : docs/EXPLOITATION.md
  * d'être relisible dans un historique de terminal six mois plus tard.
  */
 function lireArguments(arguments_: string[]): Record<string, string | boolean> {
-  const DRAPEAUX = new Set(["rouvrir", "force", "aide"]);
+  const DRAPEAUX = new Set([
+    "rouvrir",
+    "force",
+    "aide",
+    "marquer-createur",
+    "lever-protection",
+    "desactiver-createur",
+  ]);
   const lus: Record<string, string | boolean> = {};
 
   for (let index = 0; index < arguments_.length; index += 1) {
@@ -117,6 +135,38 @@ async function main() {
         return;
       }
     }
+  }
+
+  // LE COMPTE CRÉATEUR : une opération à part, qui n'ouvre aucun accès.
+  const gestes = (
+    [
+      ["marquer-createur", "MARQUER"],
+      ["lever-protection", "LEVER"],
+      ["desactiver-createur", "DESACTIVER"],
+    ] as const
+  ).filter(([option]) => options[option] === true);
+  if (gestes.length > 1) {
+    throw new Error("Une seule opération sur le compte créateur à la fois.");
+  }
+  if (gestes.length === 1) {
+    const geste = await gererLeCompteCreateurEnBase({ email: options.email, operation: gestes[0][1] });
+    if (!geste.succes) {
+      console.error(`\n❌ ${geste.message}\n`);
+      process.exitCode = 1;
+      return;
+    }
+    const { operation, utilisateur, changements } = geste.donnees;
+    const qui = `${utilisateur.prenom} ${utilisateur.nom} <${utilisateur.email}>`;
+    const phrases = {
+      MARQUE: `✅ ${qui} est désormais le compte créateur du CRM, protégé.`,
+      PROTECTION_LEVEE: `✅ La protection de créateur de ${qui} est levée.`,
+      DESACTIVE: `✅ Le compte créateur ${qui} est désactivé, et sa protection levée.`,
+      DEJA_FAIT: `✅ Rien à faire pour ${qui} : c'était déjà le cas.`,
+    } as const;
+    console.log(`\n${phrases[operation]}`);
+    if (changements > 0) console.log(`   ${changements} ligne(s) de journal écrite(s), origine « Installation ».`);
+    console.log();
+    return;
   }
 
   const resultat = await ouvrirLePremierAcces({

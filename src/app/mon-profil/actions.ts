@@ -14,7 +14,12 @@
  */
 
 import { revalidatePath } from "next/cache";
-import { enregistrerMesPreferences, enregistrerMonTelephone } from "@/lib/services/utilisateurs";
+import {
+  enregistrerMesPreferences,
+  enregistrerMonTelephone,
+  leverProtectionCreateur,
+  remettreProtectionCreateur,
+} from "@/lib/services/utilisateurs";
 import { fermerNouveautes } from "@/lib/services/nouveautes";
 import { appelerService, echecFormulaire, lireFormulaire } from "@/lib/actions-serveur";
 import { contexteCourant } from "@/lib/utilisateur-courant";
@@ -60,5 +65,33 @@ export async function enregistrerTelephone(
   );
   if (!resultat.succes) return echecFormulaire(resultat, donnees);
   revalidatePath("/mon-profil");
+  return { succes: true };
+}
+
+/** Le créateur lève sa propre protection (09/12/2026). Journalisé. */
+export async function leverMaProtection(
+  _precedent: ResultatAction | null,
+  donnees: FormData,
+): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => leverProtectionCreateur(lireFormulaire(donnees), await contexteCourant()),
+    "La protection n'a pas pu être levée.",
+  );
+  if (!resultat.succes) return echecFormulaire(resultat, donnees);
+  revalidatePath("/", "layout");
+  return { succes: true };
+}
+
+/** Il la remet (09/12/2026). Journalisé. */
+export async function remettreMaProtection(
+  _precedent: ResultatAction | null,
+  donnees: FormData,
+): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => remettreProtectionCreateur(lireFormulaire(donnees), await contexteCourant()),
+    "La protection n'a pas pu être remise.",
+  );
+  if (!resultat.succes) return echecFormulaire(resultat, donnees);
+  revalidatePath("/", "layout");
   return { succes: true };
 }

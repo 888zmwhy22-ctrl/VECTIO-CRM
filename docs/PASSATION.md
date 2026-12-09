@@ -893,7 +893,8 @@ se touche pas.
 - [ ] La latitude des Founders dans leur métier — reportée par Louis le 09/12/2026, non traitée ici
 
 **À coder ensuite** (un lot, sur une branche, avec ses tests)
-- [ ] Le compte créateur protégé, le nom d'affichage et l'étoile (5.4)
-- [ ] Compléter la commande de secours : désactiver un compte perdu et lever la protection de créateur, en base, sans SQL à la main ; et sa fiche dans EXPLOITATION (5.4.1)
-- [ ] Corriger EXPLOITATION section 5 : Louis est le seul COSMIC FOUNDER, par décision ; « être deux » ne vaut plus (5.4.1)
-- [ ] L'habilitation Admin CRM (toutes les permissions, rattachée au Groupe), son test « porte tout le catalogue », `refusSurAdminCrm` (Louis seul la donne, la modifie, la retire, et désactive, fait partir ou anonymise qui la porte), les règles 49, 53, 54, 55, 60, 76 et leurs tests, puis l'attribuer à Jérémy (5.3)
+- [x] Le compte créateur protégé, le nom d'affichage et l'étoile (5.4) — codé le 09/12/2026, la marque reste à poser en base par Louis (`--marquer-createur`)
+- [x] Compléter la commande de secours : désactiver un compte perdu et lever la protection de créateur, en base, sans SQL à la main ; et sa fiche dans EXPLOITATION (5.4.1) — codé le 09/12/2026
+- [x] Corriger EXPLOITATION section 5 : Louis est le seul COSMIC FOUNDER, par décision ; « être deux » ne vaut plus (5.4.1) — fait le 09/12/2026
+- [x] L'habilitation Admin CRM (toutes les permissions), son test « porte tout le catalogue », `refusSurAdminCrm` (Louis seul la donne, la modifie, la retire, et désactive, fait partir ou anonymise qui la porte), les règles 49, 53, 54, 55, 60, 76 et leurs tests (5.3) — codé le 09/12/2026. Précision de Louis du même jour : PAS rattachée au Groupe d'office, on la rattache à la main
+- [ ] Attribuer Admin CRM à Jérémy — geste de Louis, depuis l'écran, une fois la marque de créateur posée

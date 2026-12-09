@@ -173,13 +173,14 @@ describe("qui saisit", () => {
   it("SAISIR_FINANCE n'est livrée qu'aux deux Founders, dans le code comme en base", async () => {
     for (const habilitation of HABILITATIONS_INITIALES) {
       const porte = habilitation.permissions.includes("SAISIR_FINANCE");
-      expect(porte, habilitation.code).toBe(habilitation.code === "COSMIC_FOUNDER" || habilitation.code === "FOUNDER");
+      // Et Admin CRM, qui porte tout le catalogue (règle 61).
+      expect(porte, habilitation.code).toBe(["COSMIC_FOUNDER", "ADMIN_CRM", "FOUNDER"].includes(habilitation.code));
     }
     const lignes = await db.permissionHabilitation.findMany({
       where: { permission: "SAISIR_FINANCE", habilitation: { code: { not: null } } },
       select: { habilitation: { select: { code: true } } },
     });
-    expect(new Set(lignes.map((ligne) => ligne.habilitation.code))).toEqual(new Set(["COSMIC_FOUNDER", "FOUNDER"]));
+    expect(new Set(lignes.map((ligne) => ligne.habilitation.code))).toEqual(new Set(["COSMIC_FOUNDER", "ADMIN_CRM", "FOUNDER"]));
   });
 
 });
