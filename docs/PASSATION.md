@@ -1,0 +1,563 @@
+# VECTIO CRM — Passation à Jérémy
+
+> Rédigé le 09/12/2026. Jérémy reprend la gestion et le développement du CRM ;
+> Louis garde tous ses accès et reste COSMIC FOUNDER quoi qu'il arrive.
+>
+> Ce document **ne change rien** : il dit ce qui existe, ce qu'il faut faire, et
+> dans quel ordre. Les commandes sont à lancer **par Louis**, dans Cloud Shell
+> (portail Azure → icône `>_`), une par une. Claude Code ne touche ni à Azure, ni
+> à GitHub, ni à la production (règles 13 et 40 d'`AGENTS.md`).
+>
+> Ce qui est marqué **« à vérifier »** n'a pas pu être lu dans le dépôt : il
+> faut regarder dans l'outil concerné.
+
+---
+
+## Sommaire
+
+1. [Ce qui dépend aujourd'hui de Louis ou de son Mac](#1-ce-qui-dépend-aujourdhui-de-louis-ou-de-son-mac)
+2. [Transférer le dépôt vers l'organisation GitHub « Vectio »](#2-transférer-le-dépôt-vers-lorganisation-github--vectio-)
+3. [Les accès de Jérémy, outil par outil](#3-les-accès-de-jérémy-outil-par-outil)
+4. [Pour développer : quoi lire, comment travailler](#4-pour-développer--quoi-lire-comment-travailler)
+5. [Habilitations : une habilitation « Admin CRM » et le verrou du COSMIC FOUNDER](#5-habilitations--une-habilitation--admin-crm--et-le-verrou-du-cosmic-founder)
+6. [La liste à cocher](#6-la-liste-à-cocher)
+
+---
+
+## 1. Ce qui dépend aujourd'hui de Louis ou de son Mac
+
+### 1.1 Les comptes
+
+| Outil | À quoi il sert pour le CRM | Qui le détient aujourd'hui | Dépendance |
+|---|---|---|---|
+| **GitHub** | Le code, l'intégration continue, les deux livraisons (recette, production) | Compte **personnel** de Louis : `888zmwhy22-ctrl`, dépôt `VECTIO-CRM` (privé, offre gratuite) | **Forte** : seul propriétaire du dépôt ; l'identité fédérée Azure porte le nom et l'identifiant numérique de ce compte (1.3) |
+| **Azure** | La machine (plan B2), les deux sites `vectio-crm-prod` et `vectio-crm-recette`, les deux coffres, les journaux, les alertes, le stockage des sauvegardes d'avant mise en production `stvectiocrmsauvegardes` — tout dans le groupe `rg-vectio-crm`, France Central | L'abonnement de Louis ; le budget de 100 €/mois est posé par Louis sur l'abonnement | **Forte** : propriétaire de l'abonnement et du moyen de paiement |
+| **Microsoft Entra ID** (tenant Microsoft 365) | La connexion au CRM : trois inscriptions d'application — « VECTIO CRM (prod) », « VECTIO CRM (recette) », « VECTIO CRM — Outlook (prod) » | Louis les a créées ; le script `infra/scripts/inscrire-les-applications.sh` a ajouté l'**associé** comme co-propriétaire. **À vérifier** : que l'associé inscrit est bien Jérémy | Moyenne : les secrets clients expirent et se renouvellent (`infra/scripts/renouveler-un-secret-entra.sh`), ce qui exige d'être propriétaire des inscriptions |
+| **Supabase** | La base de données (en attendant Azure) : projet `vectio-crm-prod` (offre Pro, organisation payante) et projet `vectio-crm-recette` (offre gratuite, **organisation gratuite séparée**), à Paris | Louis, propriétaire des deux organisations ; Supabase se paie **par carte**, à part d'Azure | **Forte** : propriétaire et carte bancaire |
+| **Anthropic** (Claude) | La rédaction des dossiers et documents, la recherche de profils | La clé est au coffre (`anthropic-cle-api`), posée par Louis ; le compte de la console Anthropic est celui de Louis. Plafond dans le CRM : 100 $/mois | Moyenne : la clé, le moyen de paiement, et la case « Activer Claude » (COSMIC FOUNDER seul) |
+| **SharePoint** | Le stockage des documents en production (un site dédié, une bibliothèque) | Tenant Microsoft 365 ; le droit d'écrire est donné à l'application par l'administrateur M365 (`docs/ADMINISTRATEUR-M365.md`, section 2) | Faible pour Jérémy : rien n'est au nom de Louis dans le CRM ; l'identifiant de la bibliothèque est un paramètre du site |
+| **Flunter** | Import des appels, envoi de campagnes | Une clé (`flunter-cle-api`) au coffre. **À vérifier** : à quel compte Flunter elle appartient (celui de Louis ou un compte d'entreprise) | Moyenne : si la clé est personnelle, elle part avec le compte |
+| **Qonto** | Lecture des factures (en sommeil) | Clés `qonto-identifiant`, `qonto-cle-secrete` au coffre si posées. **À vérifier** | Faible tant que la connexion est éteinte |
+| **Payfit** | Lecture du journal comptable (en sommeil) | Clés `payfit-cle-api`, `payfit-id-entreprise` au coffre si posées. **À vérifier** | Faible tant que la connexion est éteinte |
+| **Evaboot** | Exports de prospection importés en fichier | Comptes des utilisateurs, **aucune clé dans le CRM** : le CRM ne lit que les fichiers qu'on lui donne | Aucune pour le CRM |
+| **FullEnrich** | Idem (exports enrichis) | Idem, **aucune clé dans le CRM** | Aucune pour le CRM |
+| **Gestionnaire de mots de passe de Louis** | La seule copie hors coffre de deux clés vitales (1.2) | Louis | **Forte** : voir 1.2 |
+
+### 1.2 Les secrets et les coffres
+
+Aucun secret n'est dans le dépôt ni dans GitHub (règle 12) ; tout est dans deux
+coffres Azure, lus par l'identité managée de chaque site.
+
+| Coffre | Secrets (noms seulement) |
+|---|---|
+| `kv-vectio-crm-prod` | `mot-de-passe-admin-postgres`, `mot-de-passe-crm-prod`, `url-base-de-donnees`, `secret-client-entra`, `secret-client-graph`, `cle-chiffrement-jetons`, `cle-empreintes-opposition`, et quand ils sont posés : `anthropic-cle-api`, `flunter-cle-api`, `qonto-identifiant`, `qonto-cle-secrete`, `payfit-cle-api`, `payfit-id-entreprise` |
+| `kv-vectio-crm-recette` | `mot-de-passe-crm-recette`, `url-base-de-donnees`, `secret-client-entra`, `cle-empreintes-opposition`, et les mêmes clés de connecteurs si posées |
+
+Qui peut lire et poser les secrets : les **administrateurs** passés au socle
+(`infra/socle.bicep`, paramètre `administrateurs`) — « Louis, son associé ».
+**À vérifier** : que l'associé inscrit est Jérémy (portail → coffre →
+*Contrôle d'accès (IAM)*).
+
+**Deux clés n'existent qu'à deux endroits — le coffre et le gestionnaire de
+mots de passe de Louis :**
+
+- `cle-empreintes-opposition` de production : perdue, les personnes opposées au
+  démarchage redeviendraient importables (EXPLOITATION, étape 4).
+- La clé de chiffrement des sauvegardes de la base réelle du Mac, rangée dans le
+  **Trousseau** du Mac (« VECTIO CRM - sauvegardes base reelle »).
+
+👉 **Décision à prendre par Louis** : donner aussi une copie de ces deux clés à
+Jérémy (dans son propre gestionnaire), pour qu'elles survivent à la perte d'un
+seul d'entre vous. C'est le seul cas où une copie de plus protège.
+
+### 1.3 L'autorisation de livrer : GitHub → Azure
+
+GitHub livre sans aucun secret, par **identité fédérée** :
+
+- Deux identités Azure : `id-deploiement-prod` et `id-deploiement-recette`.
+- Chacune porte un **identifiant fédéré** (`github-production`,
+  `github-recette`) qui n'accepte qu'un jeton signé par GitHub pour **ce dépôt
+  précis et cet environnement précis** :
+
+  ```
+  repo:888zmwhy22-ctrl@345951467/VECTIO-CRM@1436942169:environment:production
+  ```
+
+  `345951467` est l'identifiant numérique du **compte** GitHub, `1436942169`
+  celui du **dépôt**.
+
+⚠️ **C'est la pièce qui casse au transfert** : dans l'organisation, le compte
+change (nom ET identifiant), le dépôt garde son identifiant. Tant que l'identité
+n'est pas mise à jour, recette et production refusent de livrer
+(`AADSTS700213: No matching federated identity record`). Section 2, étape 5.
+
+### 1.4 Les environnements et approbations GitHub
+
+- Deux environnements : `recette` et `production`, chacun limité à la branche
+  `main`, chacun avec trois **variables** (pas des secrets) :
+  `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`.
+- **Aucun secret** dans *Settings → Secrets and variables → Actions*
+  (`tests/mise-en-ligne.test.ts` refuse un `secrets.` dans les workflows).
+- **Aucune approbation** (« Required reviewers ») : la case n'existe pas sur un
+  dépôt privé gratuit. Le verrou de la production est le bouton : *Mise en
+  production* ne part que sur un clic (*Run workflow*), et refuse si la
+  recette n'est pas verte sur le même commit, ou en heures de bureau sans la
+  case « Correction urgente ».
+- Trois workflows : `integration.yml` (tests à chaque poussée sur `main`),
+  `deploiement.yml` (recette, tout seul après l'intégration),
+  `mise-en-production.yml` (le bouton).
+- Aujourd'hui, **qui peut cliquer le bouton** = qui a le droit d'écriture sur le
+  dépôt, c'est-à-dire Louis seul.
+
+### 1.5 Les alertes et les e-mails
+
+| Ce qui prévient | Qui reçoit |
+|---|---|
+| Alertes Azure (site en panne, erreurs, disque…, `infra/modules/alertes.bicep`) | Les adresses passées au déploiement dans `EMAILS_ALERTES` — **jamais écrites dans le dépôt**. **À vérifier** : portail → *Moniteur* → *Alertes* → *Groupes d'actions* |
+| Budget de l'abonnement (100 €/mois) | Posé par Louis sur l'abonnement — **à vérifier** : *Gestion des coûts* → *Budgets* |
+| Factures et alertes Supabase (plafond de dépense, mise en pause de la recette après 7 jours) | Le propriétaire des organisations Supabase (Louis) |
+| Alertes Dependabot, échecs des workflows GitHub | Les administrateurs du dépôt (Louis) |
+| Facturation Anthropic | Le propriétaire du compte Anthropic (Louis) |
+| Expiration des secrets clients Entra | Personne ne prévient automatiquement : la date se lit dans Entra → inscription → *Certificats et secrets* |
+
+### 1.6 Ce qui tourne sur le Mac de Louis
+
+| Quoi | Où | Ce qui se passe si le Mac disparaît |
+|---|---|---|
+| **La base réelle d'avant la mise en ligne** (`vectio_reelle`) et la base de démonstration (`vectio_dev`) | Docker, conteneur `vectio-postgres` | La production en ligne n'en dépend pas (elle a démarré vide le 25/11/2026). La base réelle est un historique. |
+| **La sauvegarde quotidienne de cette base réelle** | Agent **launchd** (`~/Library/LaunchAgents`), lancé à l'ouverture de session puis à 9 h 30, 13 h et 18 h ; fichiers chiffrés vers le dossier `DOSSIER_SAUVEGARDES` (OneDrive) ; clé dans le Trousseau | Les fichiers restent sur OneDrive ; **sans la clé du Trousseau, ils ne se déchiffrent pas** (1.2) |
+| **L'export de secours mensuel de la production** (le 1er du mois, EXPLOITATION section 6) | Fait depuis le Mac, dans `.sauvegardes/` | Rien d'automatique : c'est un geste. Il doit être repris par quelqu'un (proposition : Jérémy, depuis son poste) |
+| **Le fichier `.env`** | Racine du dépôt, jamais versionné | Contient `AUTHENTIFICATION`, `DATABASE_URL`, `DOSSIER_DOCUMENTS`, `DOSSIER_SAUVEGARDES` — des chemins et adresses **du poste**. Jérémy écrit le sien à partir de `.env.example` |
+| **Les documents de démonstration** | `DOSSIER_DOCUMENTS` du Mac | Démonstration seulement |
+| **Le clone dans Cloud Shell** | `~/vectio-crm` dans le Cloud Shell de Louis, cloné avec un jeton GitHub | Propre au Cloud Shell de Louis ; Jérémy a le sien |
+
+### 1.7 Les adresses écrites en dur dans le dépôt
+
+Le **code** n'en contient aucune (rien sous `src/`, `infra/`, `.github/` ne
+nomme le compte GitHub ni une adresse e-mail réelle ; les workflows lisent
+`github.repository`, qui suit le transfert tout seul). Restent des
+**documents** et le **jeu de démonstration** :
+
+| Fichier | Ligne(s) | Ce qui y est écrit | Après le transfert |
+|---|---|---|---|
+| `docs/EXPLOITATION.md` | 412 | `git clone https://github.com/888zmwhy22-ctrl/verctio-crm.git` (ancien nom du dépôt) | À remplacer par la nouvelle adresse |
+| `docs/EXPLOITATION.md` | 420 | l'adresse Microsoft de Louis, en exemple de connexion | Peut rester |
+| `docs/EXPLOITATION.md` | 856 | `gh repo clone 888zmwhy22-ctrl/…` (Cloud Shell) | À remplacer |
+| `docs/EXPLOITATION.md` | 902–907 | le sujet fédéré `repo:888zmwhy22-ctrl@345951467/VECTIO-CRM@1436942169` | À remplacer par le nouveau sujet (étape 5) |
+| `docs/ADMINISTRATEUR-M365.md` | 72 | `gh repo clone 888zmwhy22-ctrl/…` | À remplacer |
+| `prisma/seed.ts` | 251 et suivantes | les adresses de l'équipe dans le jeu de **démonstration** | Rien à faire : n'écrit que dans des bases jetables |
+| `AGENTS.md`, `docs/*.md` | partout | « Louis », « décision de Louis », « lancé par Louis » | Voir 4.3 : quelles règles changent de titulaire |
+
+Ces corrections de documentation se font **après** le transfert, sur une
+branche, comme toute modification.
+
+---
+
+## 2. Transférer le dépôt vers l'organisation GitHub « Vectio »
+
+**Ce qui suit le dépôt tout seul** : le code, l'historique, les branches, les
+environnements `recette` et `production` et leurs variables, l'historique et
+les artefacts des workflows, les réglages Dependabot. GitHub **redirige**
+l'ancienne adresse vers la nouvelle (pour `git` comme pour le navigateur).
+
+**Ce qui casse, et qu'il faut refaire** : l'identité fédérée Azure (étape 5),
+les jetons GitHub à portée « compte » (étape 6), les applications GitHub
+installées sur le compte personnel (étape 7).
+
+Durée : 30 minutes. À faire **hors heures de bureau**, sans rien pousser sur
+`main` entre l'étape 4 et l'étape 8 (une livraison de recette lancée entre les
+deux échouerait — sans dommage, mais rouge).
+
+### Étape 1 — Créer l'organisation (GitHub, navigateur, Louis)
+
+github.com → **+** → *New organization* → offre **Free** → nom **`Vectio`**
+(si le nom est pris, choisir une variante — `vectio-conseil`, `vectio-groupe` —
+et la reporter partout où ce document écrit `Vectio`). Propriétaire : le compte
+de Louis. Ne rien inviter encore.
+
+> **L'offre Free suffit** et coûte 0 €. Comme aujourd'hui, elle ne donne ni
+> « Required reviewers » ni règles de protection de branche sur un dépôt privé
+> (offre Team, 4 $ par personne et par mois). Le verrou de la production reste
+> le bouton (1.4).
+
+### Étape 2 — Régler l'organisation (navigateur, Louis)
+
+Organisation → *Settings* :
+
+1. *Actions → General* : **Allow all actions and reusable workflows** (les
+   workflows utilisent `actions/*`, `azure/*`) ; *Workflow permissions* : laisser
+   **Read repository contents** (les workflows demandent eux-mêmes `id-token:
+   write`).
+2. *Personal access tokens* : **Allow access via fine-grained personal access
+   tokens** (sinon le clone de Cloud Shell sera refusé), approbation requise.
+3. *Member privileges* : *Base permissions* = **No permission** (chaque accès
+   se donne dépôt par dépôt), *Repository creation* décoché pour les membres.
+
+### Étape 3 — Relever les identifiants (Cloud Shell, Louis)
+
+L'identifiant numérique de l'organisation est public. Collez :
+
+```bash
+ORG=Vectio && curl -s https://api.github.com/orgs/$ORG | jq -r '"login: \(.login)  id: \(.id)"'
+```
+
+✅ Une ligne `login: Vectio  id: 123456789`. **Notez les deux valeurs** —
+le `login` exactement, majuscules comprises.
+
+### Étape 4 — Transférer (GitHub, navigateur, Louis)
+
+Dépôt `888zmwhy22-ctrl/VECTIO-CRM` → *Settings* → tout en bas, *Danger Zone* →
+**Transfer** → *Specify an organization* → `Vectio` → retaper
+`888zmwhy22-ctrl/VECTIO-CRM` → **I understand, transfer this repository**.
+
+✅ Le dépôt s'ouvre à `https://github.com/Vectio/VECTIO-CRM`. Vérifiez :
+*Settings → Environments* montre `recette` et `production`, chacun avec ses
+trois variables.
+
+### Étape 5 — Remettre à jour l'identité fédérée (Cloud Shell, Louis)
+
+C'est l'étape qui fait remarcher recette et production. Les deux commandes
+**modifient** les identifiants fédérés existants (même nom), elles n'en
+créent pas d'autres. Remplacez `<ID_ORG>` par le nombre noté à l'étape 3 :
+
+```bash
+ORG=Vectio && ID_ORG=<ID_ORG> && SUJET="repo:$ORG@$ID_ORG/VECTIO-CRM@1436942169" && echo "$SUJET"
+```
+
+✅ Affiche `repo:Vectio@<ID_ORG>/VECTIO-CRM@1436942169` (l'identifiant du
+dépôt, `1436942169`, ne change pas au transfert).
+
+Recette d'abord :
+
+```bash
+az identity federated-credential update --resource-group rg-vectio-crm --identity-name id-deploiement-recette --name github-recette --issuer https://token.actions.githubusercontent.com --subject "$SUJET:environment:recette" --audiences api://AzureADTokenExchange --query subject -o tsv
+```
+
+puis la production :
+
+```bash
+az identity federated-credential update --resource-group rg-vectio-crm --identity-name id-deploiement-prod --name github-production --issuer https://token.actions.githubusercontent.com --subject "$SUJET:environment:production" --audiences api://AzureADTokenExchange --query subject -o tsv
+```
+
+✅ Chaque commande répond le nouveau sujet, terminé par `:environment:recette`
+puis `:environment:production`.
+
+> **Si un jour le socle est redéployé** (`infra/socle.bicep`, EXPLOITATION
+> étape 3), il faut lui passer ce **nouveau** sujet dans `sujetDepotGithub`,
+> sinon il remettrait l'ancien et les livraisons casseraient de nouveau.
+
+### Étape 6 — Le clone de Cloud Shell et le dépôt du Mac (Louis)
+
+Les jetons GitHub « fine-grained » ne valent que pour **un propriétaire** :
+celui qui servait au clone de Cloud Shell ne vaut plus pour l'organisation.
+
+1. github.com → *Settings* (de Louis) → *Developer settings* → *Fine-grained
+   tokens* → **Generate new token** → *Resource owner* : **Vectio** →
+   *Only select repositories* : `VECTIO-CRM` → *Contents* : **Read-only** →
+   durée 90 jours. Puis, côté organisation, approuver la demande
+   (*Settings → Personal access tokens → Pending requests*).
+2. Cloud Shell — repointer le clone existant (rien ne s'affiche quand on
+   colle le jeton) :
+
+```bash
+cd ~/vectio-crm && git remote set-url origin https://github.com/Vectio/VECTIO-CRM.git && read -rsp "Jeton GitHub : " GH_TOKEN && echo && printf "%s" "$GH_TOKEN" | gh auth login --with-token && gh auth setup-git && unset GH_TOKEN && git pull --ff-only
+```
+
+3. Sur le Mac, dans le dossier du projet (Terminal) :
+
+```bash
+git remote set-url origin https://github.com/Vectio/VECTIO-CRM.git && git fetch origin && git status -sb | head -1
+```
+
+✅ `## main...origin/main` (ou la branche en cours).
+
+### Étape 7 — Applications GitHub (navigateur, Louis)
+
+Ce qui était installé sur le compte personnel ne suit pas : compte personnel →
+*Settings → Applications → Installed GitHub Apps*. Pour chaque application qui
+servait ce dépôt (par exemple l'application GitHub de Claude, si elle est
+installée), l'installer sur l'organisation, limitée à `VECTIO-CRM`. Vérifier
+aussi *Settings → Code security* du dépôt : Dependabot activé.
+
+### Étape 8 — Vérifier (GitHub, navigateur, Louis)
+
+1. *Actions* → **Déploiement recette** → *Run workflow* sur `main`.
+   ✅ Vert, et la dernière étape dit « La recette répond avec ce commit ».
+   ❌ `AADSTS700213` : le sujet de l'étape 5 ne correspond pas. Le sujet
+   **exact** attendu est écrit dans le journal de l'étape *Azure login*
+   (« subject claim ») : le copier dans les deux commandes de l'étape 5.
+2. La production n'a pas besoin d'être relancée ce jour-là. À la prochaine
+   mise en production (créneau habituel), elle passera par le même chemin ;
+   si elle échoue à *Azure login*, même remède.
+
+### Étape 9 — Après coup (sur une branche, comme toute modification)
+
+Mettre à jour les lignes de 1.7 (clone, sujet fédéré) dans
+`docs/EXPLOITATION.md` et `docs/ADMINISTRATEUR-M365.md`.
+
+---
+
+## 3. Les accès de Jérémy, outil par outil
+
+Principe : **le moindre droit qui permet de faire le travail**, et pour Louis,
+**tout ce qu'il a aujourd'hui**. Jamais de compte partagé : chacun a le sien,
+pour que chaque geste soit au nom de quelqu'un.
+
+| Outil | Ce que reçoit Jérémy | Pourquoi pas plus | Ce que Louis garde |
+|---|---|---|---|
+| **GitHub** — organisation | Membre | — | Propriétaire de l'organisation |
+| **GitHub** — dépôt `VECTIO-CRM` | **Write** : créer des branches, fusionner sur `main`, lancer *Mise en production* (*Run workflow*) | *Maintain* et *Admin* ouvrent les réglages des environnements (variables Azure) et le transfert du dépôt | Admin du dépôt |
+| **Azure** — groupe `rg-vectio-crm` | **Lecteur** (voir tout, les coûts compris) | *Contributeur* permettrait de supprimer une base ou un site | Propriétaire de l'abonnement |
+| **Azure** — les deux sites | **Contributeur de site web** sur `vectio-crm-recette` et `vectio-crm-prod` (redémarrer, lire les journaux, régler une variable) | — | Idem |
+| **Azure** — coffre de recette | **Agent des secrets Key Vault** sur `kv-vectio-crm-recette` (poser une clé de recette) | — | Idem |
+| **Azure** — coffre de production | Déjà administrateur s'il est « l'associé » du socle (1.2). Sinon : **Utilisateur des secrets Key Vault** (lecture seule) pour les secours (section 7 d'EXPLOITATION) | Poser ou remplacer un secret de production reste un geste de Louis | Agent des secrets |
+| **Azure** — Cloud Shell | Le sien, avec son propre compte | — | Le sien |
+| **Entra** — inscriptions « VECTIO CRM (prod) », « (recette) », « Outlook (prod) » | **Co-propriétaire** (déjà le cas si c'est l'associé du script) : renouveler un secret client | *Administrateur d'applications cloud* ouvre toutes les applications du tenant | Propriétaire |
+| **Entra** — comptes des collaborateurs | Rien de plus : créer un compte Microsoft 365 reste à l'administrateur M365 ; **l'entrée dans le CRM se donne dans le CRM** (règle 10) | — | Selon son rôle M365 |
+| **Supabase** — organisation de recette (gratuite) | **Developer** (lire, migrer, relancer après une pause) | *Owner* donne la facturation et la suppression | Owner |
+| **Supabase** — organisation de production (Pro) | **Read-only** au départ | Une erreur sur la base de production coupe l'équipe ; les migrations y passent par le bouton, pas à la main | Owner, facturation |
+| **Anthropic** (console) | **Developer** dans l'organisation : voir l'usage, créer une clé de **test** | La clé de production reste au coffre ; « Activer Claude » reste au COSMIC FOUNDER | Admin, facturation |
+| **SharePoint** — le site dédié du CRM | **Membre** (voir que les documents arrivent) | Le droit d'écrire de l'application se règle par l'administrateur M365 | Propriétaire du site |
+| **Flunter, Qonto, Payfit** | Rien dans le CRM. Dans l'outil, le rôle de lecture qu'il propose si besoin | Les clés vivent au coffre, pas chez une personne | Ses comptes |
+| **Evaboot, FullEnrich** | Son propre siège s'il prospecte | Aucun lien avec le CRM | Ses comptes |
+| **Le CRM lui-même** | L'habilitation **Admin CRM** (section 5), une fois codée ; d'ici là, **Founder** | — | COSMIC FOUNDER |
+| **Les deux clés vitales** (1.2) | Une copie dans **son** gestionnaire de mots de passe — si Louis le décide | — | Sa copie |
+
+Commandes Cloud Shell, à lancer par Louis une fois le compte Microsoft de
+Jérémy connu. Remplacez `<adresse-de-jeremy>` :
+
+```bash
+ID_JEREMY=$(az ad user show --id <adresse-de-jeremy> --query id -o tsv) && RG=$(az group show --name rg-vectio-crm --query id -o tsv) && echo "$ID_JEREMY"
+```
+
+```bash
+az role assignment create --assignee-object-id "$ID_JEREMY" --assignee-principal-type User --role "Reader" --scope "$RG" --query roleDefinitionName -o tsv
+```
+
+```bash
+for SITE in vectio-crm-recette vectio-crm-prod; do az role assignment create --assignee-object-id "$ID_JEREMY" --assignee-principal-type User --role "Website Contributor" --scope "$RG/providers/Microsoft.Web/sites/$SITE" --query roleDefinitionName -o tsv; done
+```
+
+```bash
+az role assignment create --assignee-object-id "$ID_JEREMY" --assignee-principal-type User --role "Key Vault Secrets Officer" --scope "$RG/providers/Microsoft.KeyVault/vaults/kv-vectio-crm-recette" --query roleDefinitionName -o tsv
+```
+
+Vérifier ce qu'il a, avant comme après :
+
+```bash
+az role assignment list --assignee "$ID_JEREMY" --all --query "[].{role:roleDefinitionName, sur:scope}" -o table
+```
+
+✅ Lecteur sur le groupe, Contributeur de site web sur les deux sites, Agent
+des secrets sur le coffre de recette — et, s'il est l'associé du socle, ses
+droits sur les coffres posés à l'époque.
+
+---
+
+## 4. Pour développer : quoi lire, comment travailler
+
+### 4.1 À lire, dans cet ordre
+
+1. **`AGENTS.md`** (inclus par `CLAUDE.md`) — les **76 règles** du projet. Ce
+   n'est pas une lecture de détail : retenir surtout les règles 1 à 17, 21, 40
+   et la section « Pièges connus ». Claude Code les relit à chaque session.
+2. **`docs/VISION.md`** — le métier, le glossaire (P+, RT, R+, D+, RH+…), la
+   section 3 bis (le cycle de vie) et 4 bis (la définition de chaque chiffre).
+3. **`docs/DECISIONS.md`** — ce qui n'est **pas** tranché, et la liste
+   « Livré, pas encore vu à l'écran » : c'est le travail de recette en cours.
+4. **`docs/EXPLOITATION.md`** — sections 1 (l'architecture), 2 quater
+   (installer son poste), 3 bis (Supabase), **4 (déployer une modification)**,
+   5 (ajouter un collaborateur), 7 (le site est en panne), 10 (ce que Claude
+   Code ne fait jamais).
+5. **`docs/ADMINISTRATEUR-M365.md`** — ce qui se fait côté Microsoft 365.
+6. Au besoin : `docs/RGPD-REGISTRE.md`, `docs/ISO9001-CORRESPONDANCE.md`,
+   `docs/GUIDE_DOCUMENTS.md`.
+
+### 4.2 Comment travailler
+
+- **Installer son poste** : EXPLOITATION, section 2 quater (fnm et Node 24,
+  Docker Desktop, `npm install`, `npm run db:local`, `npm run db:reset`). Son
+  `.env` vient de `.env.example`, avec **sa propre** clé d'empreintes locale
+  (jamais celle de production). Il n'a pas de base réelle : seulement la démo.
+- **Une session Claude Code à la fois sur un même chantier.** Une session
+  ouverte, une branche, un sujet. Deux sessions qui écrivent les mêmes
+  fichiers se marchent dessus. Commencer chaque journée par `/debut-de-session`
+  (récupère la dernière version et remet le poste à jour).
+- **Une branche par modification**, jamais de travail sur `main`.
+- **La suite complète au vert** avant de fusionner :
+
+  ```bash
+  npm run typecheck && npm run lint && npm test && npm run test:import && npm run build && npm run test:ecrans
+  ```
+
+- **Ouvrir l'écran** après les tests : la suite verte ne dit pas que l'écran dit
+  la vérité (AGENTS.md, « Avant de livrer »).
+- **Clore par `/fin-de-lot`** : contrôles, docs à jour, résumé. Puis fusion sur
+  `main` et poussée.
+- **`main` part en recette tout seul.** Vérifier la recette à l'écran.
+- **La production ne part que par le bouton** *Mise en production* (GitHub →
+  *Actions*), une fois par semaine, hors heures de bureau, après vérification
+  de la recette. Une correction urgente coche la case prévue.
+- **Ne jamais** : écrire dans la base de production à la main, poser un secret
+  dans un `.env` versionné ou dans GitHub, créer une ressource payante sans
+  l'accord de Louis (règle 13), lancer `docker compose down -v`.
+
+### 4.3 Ce que la passation change dans les règles — à décider par Louis
+
+`AGENTS.md` nomme Louis comme titulaire de plusieurs gestes. Avant que Jérémy
+les fasse, il faut dire **lesquels lui passent**, puis mettre les règles à
+jour (sur une branche) :
+
+| Règle | Ce qu'elle réserve à Louis | Proposition |
+|---|---|---|
+| 13 | Créer une ressource payante ; Claude Code donne les commandes « à Louis » | Louis **ou** Jérémy, l'autre prévenu |
+| 34 | Le menu de gauche ne bouge pas sans l'accord écrit de Louis | Inchangé |
+| 40 | `main` en fin de lot « avec l'accord de Louis » ; le bouton « lancé par Louis » | Jérémy fusionne et clique ; Louis garde le droit de le faire |
+| 10, 12, 40 | `creer-fondateur`, `initialiser-production`, `transferer-la-base.sh`, gestes de secours | Restent à Louis (ils touchent la production directement) |
+| 60 | « Activer Claude » : COSMIC FOUNDER seul | Inchangé |
+| 49, 53, 55 | Qualité, modèles, conseils de direction, journal : COSMIC FOUNDER seul — **vérifié par des tests** | Voir section 5 : à rouvrir si Jérémy doit gérer qualité et modèles |
+
+---
+
+## 5. Habilitations : une habilitation « Admin CRM » et le verrou du COSMIC FOUNDER
+
+> **Proposition, rien n'est codé.** Elle se code comme un lot ordinaire, sur
+> une branche, avec ses tests dans les deux sens.
+
+### 5.1 Ce qui protège Louis aujourd'hui — et ce qui manque
+
+- Personne ne change **sa propre** habilitation, ni ne se désactive.
+- L'habilitation COSMIC FOUNDER est **verrouillée** : elle ne se modifie ni ne
+  s'archive.
+- **« On ne donne pas ce qu'on n'a pas »** : pour attribuer COSMIC FOUNDER à
+  quelqu'un, il faut porter soi-même toutes ses permissions.
+- `refusDernierFondateur` : le **dernier** COSMIC FOUNDER actif ne peut être ni
+  désactivé, ni changé d'habilitation, ni parti, ni anonymisé.
+
+**Ce qui manque** : dès qu'un **second** COSMIC FOUNDER existe, rien
+n'empêche celui-ci — ou quiconque gère les utilisateurs — de **retirer
+l'habilitation à Louis ou de le désactiver**, puisque Louis n'est alors plus le
+dernier. Aujourd'hui, Louis est protégé parce qu'il est seul.
+
+### 5.2 Le verrou proposé
+
+Une règle, écrite une fois (`refusSurLeFondateurVerrouille`, appelée par toutes
+les portes qui touchent une fiche d'utilisateur) :
+
+> **Une fiche qui porte l'habilitation verrouillée ne se modifie que par
+> elle-même**, et pour elle-même seulement ce que la règle actuelle permet déjà
+> (son profil, pas son habilitation).
+
+Concrètement, sur la fiche de Louis, **personne d'autre que Louis** ne peut :
+changer l'habilitation, désactiver, organiser un départ, anonymiser,
+supprimer, changer l'adresse de connexion, changer les sociétés,
+réattribuer son portefeuille d'office. Et :
+
+- **L'habilitation COSMIC FOUNDER ne s'attribue plus à personne depuis
+  l'écran** (elle n'est donnée que par `creer-fondateur`, en base, par qui
+  détient la production). Ainsi il n'y a jamais de second COSMIC FOUNDER
+  « par l'écran ».
+- **« Voir comme » Louis** reste impossible (déjà vrai : on n'emprunte pas des
+  yeux qui voient plus loin que les siens).
+- Le refus vaut aussi pour l'**API** (les mêmes services, règle 22).
+- Test dans les deux sens : un Admin CRM, un Founder et un second COSMIC
+  FOUNDER posé en base échouent sur chaque geste ; Louis réussit sur son profil.
+
+**Limite à connaître** : ce verrou tient **dans le CRM**. Quiconque peut
+écrire directement dans la base de production (propriétaire Supabase, ou qui
+lit `url-base-de-donnees` au coffre de production) pourrait tout changer.
+D'où, en section 3 : Jérémy **en lecture seule** sur la production Supabase et
+le coffre de production. Le filet de Louis, si un jour il était enfermé
+dehors, reste `creer-fondateur --rouvrir` (EXPLOITATION, « La procédure de
+secours »), qui exige l'accès à la base de production — que Louis garde.
+
+**Le revers** : sans second COSMIC FOUNDER, si Louis perd l'accès à son compte
+Microsoft, seul le geste de secours le rétablit. C'est voulu ; le documenter
+dans EXPLOITATION avec le lot.
+
+### 5.3 L'habilitation « Admin CRM »
+
+Portée **GROUPE**, rattachée au Groupe VECTIO. Non verrouillée (elle se
+duplique, se modifie par qui peut la composer).
+
+**Ce qu'elle porte — gérer le CRM au quotidien :**
+
+| Domaine | Permissions |
+|---|---|
+| Socle (voir et travailler) | `PROSPECTION_VOIR`, `RECRUTEMENT_VOIR`, `PLACEMENT_VOIR`, `SAISIR_SON_ACTIVITE`, `POINT_HEBDO_REMPLIR`, `QUALITE_DECLARER` |
+| Utilisateurs et organisation | `GERER_UTILISATEURS`, `GERER_HABILITATIONS`, `GERER_ORGANIGRAMME`, `VOIR_COMME` |
+| Paramètres | `GERER_REGLAGES` (connecteurs), `REGLER_PILOTAGE` (charge, point hebdo, réservations, plafond Claude), `GERER_ANIMATIONS`, `GERER_SOURCING`, `GERER_ORIGINES_BESOIN`, `GERER_MODELES_ACCROCHE` |
+| Modèles et documents | `GERER_MODELES_DOCUMENTS`, `ENVOYER_DOCUMENTS_SHAREPOINT` |
+| Qualité | `QUALITE_TRAITER`, `QUALITE_PILOTER`, `VOIR_INDICATEURS_QUALITE` |
+| Support | `CONSULTER_ERREURS`, `CONSULTER_SIGNALEMENTS`, `PUBLIER_NOUVEAUTES`, `JOURNAL_COMPLET` (la section Administration) |
+
+⚠️ **Trois de ces cases contredisent des règles actuelles, tenues par des
+tests** : `GERER_MODELES_DOCUMENTS` et `QUALITE_PILOTER` sont réservées au
+COSMIC FOUNDER (règles 49 et 55 ; `tests/conseils-direction.test.ts` vérifie
+qu'aucune autre habilitation, **même en base**, ne les porte). Les donner à
+Jérémy demande une décision écrite de Louis, puis la mise à jour des règles et
+des tests dans le même lot. Si Louis ne veut pas, Admin CRM s'en passe et ces
+deux gestes restent les siens.
+
+**Ce qui reste réservé à Louis (COSMIC FOUNDER), et pourquoi :**
+
+| Permission(s) | Pourquoi |
+|---|---|
+| `VOIR_FINANCE`, `VOIR_DIRECTION`, `SAISIR_FINANCE`, `FINANCE_VOIR_COUTS`, `FINANCE_MODIFIER_COUTS`, `FINANCE_EXPLORER`, `FINANCE_RAPPROCHER`, `FINANCE_SYNCHRONISER`, `GERER_PARAMETRES_FINANCIERS` | L'argent du groupe ; gérer le CRM n'en demande rien |
+| `VOIR_REMUNERATIONS_RECRUTEMENT`, `VOIR_REMUNERATIONS_MISSIONS` | Les salaires (règle 19) |
+| `GERER_VARIABLES`, `VOIR_VARIABLES_DE_TOUS`, `VALIDER_VARIABLES` | Le variable et la paie |
+| `VOIR_JOURNAL`, `CONSULTER_TRACES_ACCES` | Surveiller le travail de chacun (règle 53) |
+| `GERER_RGPD`, `EXPORTER_DONNEES_PERSONNE`, `SUPPRIMER_DEFINITIVEMENT`, `EXPORTER_DONNEES` | Gestes irréversibles ou qui font sortir des données personnelles |
+| `RH_ENTRETIENS` | Les bilans et entretiens de tous |
+| `VOIR_CONSEILS_DIRECTION` | Les conseils de direction (règle 49) |
+| `ACTIVER_CLAUDE` | Ce qui part chez Anthropic, et ce que ça coûte (règle 60) |
+| `VOIR_CONTACTS_RESERVES`, `LIBERER_RESERVATIONS`, `REPARTIR_SES_COMPTES`, `ACCORDER_ACCES_COMPTES` | Des décisions commerciales, pas d'administration |
+| Les permissions métier d'écriture (`PROSPECTION_MODIFIER`, `RECRUTEMENT_MODIFIER`, `PLACEMENT_MODIFIER`, imports, `FIXER_OBJECTIFS`, `POINT_HEBDO_VALIDER`…) | Pas nécessaires pour administrer. Si Jérémy travaille aussi le business, voir ci-dessous |
+
+**Deux conséquences à connaître :**
+
+- **Une personne n'a qu'une habilitation.** Si Jérémy fait aussi du business
+  (associé), Admin CRM doit porter en plus le socle de Founder (sans la
+  finance) — à décider. L'autre voie, plus simple : Jérémy est **Founder**, et
+  l'on ajoute à Founder les cases d'administration ci-dessus.
+- **« On ne donne pas ce qu'on n'a pas »** vaut pour lui : avec Admin CRM, il
+  pourra inviter des Business Managers et leur donner cette habilitation, mais
+  **pas** nommer un Founder (qui porte la finance qu'il n'a pas). Nommer un
+  Founder restera un geste de Louis. C'est cohérent avec le verrou.
+
+---
+
+## 6. La liste à cocher
+
+**Avant le transfert**
+- [ ] Vérifier que l'« associé » du socle et des inscriptions Entra est Jérémy (1.1, 1.2)
+- [ ] Relever à qui appartient la clé Flunter (1.1)
+- [ ] Relever les destinataires des alertes Azure et le budget (1.5)
+- [ ] Décider si Jérémy reçoit une copie des deux clés vitales (1.2)
+
+**Le transfert** (section 2, hors heures de bureau)
+- [ ] 1. Organisation `Vectio` créée (Free)
+- [ ] 2. Réglages de l'organisation
+- [ ] 3. Login et identifiant numérique notés
+- [ ] 4. Dépôt transféré ; environnements et variables présents
+- [ ] 5. Les deux identifiants fédérés mis à jour
+- [ ] 6. Nouveau jeton ; Cloud Shell et Mac repointés
+- [ ] 7. Applications GitHub réinstallées sur l'organisation
+- [ ] 8. « Déploiement recette » vert
+- [ ] 9. Docs corrigées (1.7), sur une branche
+
+**Les accès de Jérémy** (section 3)
+- [ ] GitHub : membre de `Vectio`, *Write* sur `VECTIO-CRM`
+- [ ] Azure : Lecteur, Contributeur de site web ×2, Agent des secrets (recette)
+- [ ] Entra : co-propriétaire des trois inscriptions
+- [ ] Supabase : Developer (recette), Read-only (production)
+- [ ] Anthropic : Developer
+- [ ] SharePoint : Membre du site du CRM
+- [ ] CRM : invité, habilitation Founder en attendant Admin CRM
+- [ ] Poste installé, suite complète au vert, `/debut-de-session` fait
+
+**Les décisions de Louis**
+- [ ] Les règles qui changent de titulaire (4.3)
+- [ ] Admin CRM : avec ou sans qualité et modèles ; avec ou sans le business (5.3)
+- [ ] Le verrou du COSMIC FOUNDER : à coder (5.2)
+- [ ] Qui fait l'export de secours mensuel de la production (1.6)
