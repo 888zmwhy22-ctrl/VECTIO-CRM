@@ -414,8 +414,8 @@ jour (sur une branche) :
 | 34 | Le menu de gauche ne bouge pas sans l'accord écrit de Louis | Inchangé |
 | 40 | `main` en fin de lot « avec l'accord de Louis » ; le bouton « lancé par Louis » | Jérémy fusionne et clique ; Louis garde le droit de le faire |
 | 10, 12, 40 | `creer-fondateur`, `initialiser-production`, `transferer-la-base.sh`, gestes de secours | Restent à Louis (ils touchent la production directement) |
-| 60 | « Activer Claude » : COSMIC FOUNDER seul | Inchangé |
-| 49, 53, 55 | Qualité, modèles, conseils de direction, journal : COSMIC FOUNDER seul — **vérifié par des tests** | Voir section 5 : à rouvrir si Jérémy doit gérer qualité et modèles |
+| 60 | « Activer Claude » : COSMIC FOUNDER seul | **Décidé le 09/12/2026** : ouvert aussi à Admin CRM (section 5.3) |
+| 49, 53, 54, 55 | Qualité, modèles, conseils de direction, journal, réservations : COSMIC FOUNDER seul — **vérifié par des tests** | **Décidé le 09/12/2026** : ouverts aussi à Admin CRM ; règles et tests à mettre à jour (section 5.3) |
 
 ---
 
@@ -482,53 +482,112 @@ dans EXPLOITATION avec le lot.
 
 ### 5.3 L'habilitation « Admin CRM »
 
-Portée **GROUPE**, rattachée au Groupe VECTIO. Non verrouillée (elle se
-duplique, se modifie par qui peut la composer).
+> **Décidé par Louis le 09/12/2026, pas encore codé.** Admin CRM porte
+> **TOUTES les permissions du catalogue, sans exception**. Sa seule limite est
+> le verrou du compte créateur (5.4.1). Jérémy la reçoit.
 
-**Ce qu'elle porte — gérer le CRM au quotidien :**
+**Ce qu'elle porte** : les 63 permissions de `src/lib/permissions.ts`,
+c'est-à-dire exactement ce que porte COSMIC FOUNDER :
 
-| Domaine | Permissions |
-|---|---|
-| Socle (voir et travailler) | `PROSPECTION_VOIR`, `RECRUTEMENT_VOIR`, `PLACEMENT_VOIR`, `SAISIR_SON_ACTIVITE`, `POINT_HEBDO_REMPLIR`, `QUALITE_DECLARER` |
-| Utilisateurs et organisation | `GERER_UTILISATEURS`, `GERER_HABILITATIONS`, `GERER_ORGANIGRAMME`, `VOIR_COMME` |
-| Paramètres | `GERER_REGLAGES` (connecteurs), `REGLER_PILOTAGE` (charge, point hebdo, réservations, plafond Claude), `GERER_ANIMATIONS`, `GERER_SOURCING`, `GERER_ORIGINES_BESOIN`, `GERER_MODELES_ACCROCHE` |
-| Modèles et documents | `GERER_MODELES_DOCUMENTS`, `ENVOYER_DOCUMENTS_SHAREPOINT` |
-| Qualité | `QUALITE_TRAITER`, `QUALITE_PILOTER`, `VOIR_INDICATEURS_QUALITE` |
-| Support | `CONSULTER_ERREURS`, `CONSULTER_SIGNALEMENTS`, `PUBLIER_NOUVEAUTES`, `JOURNAL_COMPLET` (la section Administration) |
+- utilisateurs, habilitations, organigramme, « voir comme » ;
+- réglages, pilotage, animations, sources, origines, phrases d'accroche ;
+- modèles de documents, SharePoint ;
+- toute la qualité (déclarer, traiter, piloter, indicateurs) ;
+- la finance (voir, saisir, coûts, explorer, rapprocher, synchroniser,
+  paramètres financiers, Direction) ;
+- les salaires et les rémunérations ; le variable (gérer, voir tous, valider) ;
+- le journal des modifications et les traces d'accès ;
+- le RGPD, l'export d'une personne, la suppression définitive, les exports ;
+- les conseils de direction, « Activer Claude » ;
+- tout le travail commercial et de recrutement : prospection, imports,
+  besoins, candidats, missions, TJM vendu, objectifs, point hebdo,
+  réservations, répartition des comptes, accès partagés.
 
-⚠️ **Trois de ces cases contredisent des règles actuelles, tenues par des
-tests** : `GERER_MODELES_DOCUMENTS` et `QUALITE_PILOTER` sont réservées au
-COSMIC FOUNDER (règles 49 et 55 ; `tests/conseils-direction.test.ts` vérifie
-qu'aucune autre habilitation, **même en base**, ne les porte). Les donner à
-Jérémy demande une décision écrite de Louis, puis la mise à jour des règles et
-des tests dans le même lot. Si Louis ne veut pas, Admin CRM s'en passe et ces
-deux gestes restent les siens.
+Portée **GROUPE**. Admin CRM doit être **rattachée explicitement au Groupe
+VECTIO** dans ses sociétés : contrairement à COSMIC FOUNDER (règle 32), elle
+n'y est pas d'office. Sans ce rattachement, elle ne verrait rien.
 
-**Ce qui reste réservé à Louis (COSMIC FOUNDER), et pourquoi :**
+**À savoir, et accepté par Louis** : avec le journal et les traces d'accès,
+Jérémy voit qui a changé quoi, ce que chacun a exporté ou consulté, Louis
+compris. Avec la finance, il voit les salaires et le variable de tous. Seul le
+**compte** de Louis lui reste fermé : il ne peut ni le modifier, ni le
+désactiver, ni « voir comme » lui (5.4.1).
 
-| Permission(s) | Pourquoi |
-|---|---|
-| `VOIR_FINANCE`, `VOIR_DIRECTION`, `SAISIR_FINANCE`, `FINANCE_VOIR_COUTS`, `FINANCE_MODIFIER_COUTS`, `FINANCE_EXPLORER`, `FINANCE_RAPPROCHER`, `FINANCE_SYNCHRONISER`, `GERER_PARAMETRES_FINANCIERS` | L'argent du groupe ; gérer le CRM n'en demande rien |
-| `VOIR_REMUNERATIONS_RECRUTEMENT`, `VOIR_REMUNERATIONS_MISSIONS` | Les salaires (règle 19) |
-| `GERER_VARIABLES`, `VOIR_VARIABLES_DE_TOUS`, `VALIDER_VARIABLES` | Le variable et la paie |
-| `VOIR_JOURNAL`, `CONSULTER_TRACES_ACCES` | Surveiller le travail de chacun (règle 53) |
-| `GERER_RGPD`, `EXPORTER_DONNEES_PERSONNE`, `SUPPRIMER_DEFINITIVEMENT`, `EXPORTER_DONNEES` | Gestes irréversibles ou qui font sortir des données personnelles |
-| `RH_ENTRETIENS` | Les bilans et entretiens de tous |
-| `VOIR_CONSEILS_DIRECTION` | Les conseils de direction (règle 49) |
-| `ACTIVER_CLAUDE` | Ce qui part chez Anthropic, et ce que ça coûte (règle 60) |
-| `VOIR_CONTACTS_RESERVES`, `LIBERER_RESERVATIONS`, `REPARTIR_SES_COMPTES`, `ACCORDER_ACCES_COMPTES` | Des décisions commerciales, pas d'administration |
-| Les permissions métier d'écriture (`PROSPECTION_MODIFIER`, `RECRUTEMENT_MODIFIER`, `PLACEMENT_MODIFIER`, imports, `FIXER_OBJECTIFS`, `POINT_HEBDO_VALIDER`…) | Pas nécessaires pour administrer. Si Jérémy travaille aussi le business, voir ci-dessous |
+#### En quoi Admin CRM diffère de COSMIC FOUNDER
 
-**Deux conséquences à connaître :**
+Sur le **contenu** du CRM, les deux ont les mêmes pouvoirs. La différence est
+dans **la façon de l'obtenir, de le perdre et de le protéger** :
 
-- **Une personne n'a qu'une habilitation.** Si Jérémy fait aussi du business
-  (associé), Admin CRM doit porter en plus le socle de Founder (sans la
-  finance) — à décider. L'autre voie, plus simple : Jérémy est **Founder**, et
-  l'on ajoute à Founder les cases d'administration ci-dessus.
-- **« On ne donne pas ce qu'on n'a pas »** vaut pour lui : avec Admin CRM, il
-  pourra inviter des Business Managers et leur donner cette habilitation, mais
-  **pas** nommer un Founder (qui porte la finance qu'il n'a pas). Nommer un
-  Founder restera un geste de Louis. C'est cohérent avec le verrou.
+| | COSMIC FOUNDER | Admin CRM |
+|---|---|---|
+| Permissions | Toutes | Toutes (identiques) |
+| Nom affiché | « Founder » (voie A) | « Admin CRM » |
+| Qui la porte | Louis seul | Jérémy (et qui la recevra) |
+| S'attribue depuis l'écran | **Jamais** (décision 3) : seulement en base, par `creer-fondateur`, qui refuse tant qu'un accès fonctionne | **Oui**, par qui peut la donner (voir la décision ouverte ci-dessous) |
+| Habilitation verrouillée (ne se modifie ni ne s'archive) | Oui | Non : elle se modifie depuis l'écran des habilitations |
+| Rattachement au Groupe | D'office (règle 32) | À poser dans ses sociétés |
+| Modifier ses propres sociétés | Oui (règle 32) | Non, comme toute autre habilitation |
+| « Au moins un fondateur actif » | Compte | Ne compte pas : Jérémy n'est pas un « fondateur » pour ce garde-fou |
+| Geste de secours | Rouvre ou recrée cet accès | Aucun : un Admin CRM se réinvite depuis l'écran |
+| Peut toucher au compte créateur | Le créateur lui-même seulement (Louis) | Jamais |
+
+#### Une habilitation ou deux ? Recommandation : **garder les deux**
+
+Fusionner reviendrait à donner COSMIC FOUNDER à Jérémy. Or :
+
+1. **Ta décision 3 l'interdit depuis l'écran**, et la commande de secours
+   refuse de créer un second COSMIC FOUNDER tant que le tien fonctionne. Il
+   faudrait donc une écriture directe en base.
+2. **Les garde-fous comptent COSMIC FOUNDER** : « au moins un fondateur
+   actif », le geste de secours, le rattachement d'office au Groupe. Avec deux
+   porteurs, ils protégeraient Jérémy autant que toi.
+3. **L'écart pourra se creuser.** Deux habilitations te laissent retirer un
+   jour une case à Admin CRM (par exemple « Activer Claude » ou la suppression
+   définitive) sans toucher à la tienne. Une seule t'obligerait à choisir pour
+   vous deux.
+4. **Le nom de gestion « COSMIC FOUNDER » reste celui que règles et tests
+   connaissent.** Ils désignent le fondateur ; Admin CRM s'y ajoute là où tu
+   l'as décidé.
+
+#### Ce que cette décision change dans les règles (à faire dans le lot)
+
+Plusieurs règles et tests réservent aujourd'hui une permission au seul COSMIC
+FOUNDER. Ta décision 4 les ouvre à Admin CRM. Le lot met à jour, dans le même
+commit, la règle **et** son test, qui doit toujours refuser le Founder et le
+Business Manager :
+
+| Règle | Réservé aujourd'hui au COSMIC FOUNDER | Test qui le vérifie |
+|---|---|---|
+| 49 | Conseils de direction, modèles de documents, pilotage qualité | `tests/conseils-direction.test.ts` |
+| 53 | Journal des modifications (`VOIR_JOURNAL`) | `tests/journal-reserve.test.ts` |
+| 54 | Libérer une réservation (`LIBERER_RESERVATIONS`) | `tests/services/reservations.test.ts` |
+| 55, 76 | Qualité (`QUALITE_PILOTER`) | `tests/services/visibilite-lot15.test.ts`, `reclamations.test.ts` |
+| 60 | « Activer Claude » (`ACTIVER_CLAUDE`) | `tests/services/ia-claude.test.ts` |
+
+Deux autres points pour le lot :
+
+- **Toute nouvelle permission devra aller aux deux.** COSMIC FOUNDER reçoit
+  chaque nouvelle permission par sa migration. Admin CRM devra la recevoir
+  aussi. Un test vérifiera que **Admin CRM porte tout le catalogue**, sinon
+  les deux habilitations divergeraient en silence.
+- **L'outil de développement** « changer d'identité » est réservé à qui porte
+  toutes les permissions (`porteToutesLesPermissions`). Il s'ouvrira donc
+  aussi à Jérémy, **sur son poste seulement** (il n'existe pas en ligne).
+  C'est cohérent avec son rôle de développeur.
+
+#### Une décision encore ouverte : qui donne Admin CRM ?
+
+Avec toutes les permissions, la règle « on ne donne pas ce qu'on n'a pas »
+laisse Jérémy **attribuer Admin CRM à d'autres**, et modifier cette
+habilitation. Ainsi, n'importe quelle personne nommée par lui aurait demain
+tous les pouvoirs, finance et salaires compris.
+
+**Recommandation** : Admin CRM ne s'attribue, ne se modifie et ne se retire
+que par le **COSMIC FOUNDER**, c'est-à-dire par toi. C'est le même mécanisme
+que ta décision 3, un cran plus bas. Jérémy invite et gère tous les autres
+(Founder, Business Manager).
+
+À trancher : section 6.
 
 ### 5.4 Compte créateur protégé et renommage
 
@@ -702,8 +761,9 @@ d'utilisateur, aujourd'hui comme demain.
 
 #### 5.4.3 Ce que voit chacun
 
-On suppose que l'Admin CRM (section 5.3) porte `GERER_UTILISATEURS`,
-`GERER_HABILITATIONS` et `GERER_ORGANIGRAMME`.
+Admin CRM porte toutes les permissions (section 5.3, décision du
+09/12/2026), donc `GERER_UTILISATEURS`, `GERER_HABILITATIONS`,
+`GERER_ORGANIGRAMME` et `VOIR_JOURNAL`.
 
 | Écran | Business Manager | Founder associé | Admin CRM (et Louis) |
 |---|---|---|---|
@@ -714,7 +774,7 @@ On suppose que l'Admin CRM (section 5.3) porte `GERER_UTILISATEURS`,
 | **Tableau de bord** (Ma journée, blocs, « Mon équipe », grille) | Aucune habilitation affichée. Louis, s'il apparaît, n'est qu'un nom | Idem. Dans « Mon équipe » (portée groupe), Louis est une ligne à son nom, **sans** « Founder » ni étoile | Idem : le tableau de bord ne montre aucune habilitation, donc pas d'étoile |
 | **Indicateurs qualité** (pilote d'un indicateur) | N'y a pas accès | Si Louis pilote un indicateur sans intitulé de poste renseigné : « **Founder** » (aujourd'hui, « COSMIC FOUNDER »), sans étoile | Idem, sans étoile : l'étoile ne vit que dans les écrans de gestion des personnes |
 | **« Voir comme »** | — | — | L'Admin CRM ne peut pas « voir comme » Louis. En « voir comme » un Business Manager, il voit ce que voit ce Business Manager, donc pas d'étoile |
-| **Journal des modifications** | — | — | Réservé à Louis (`VOIR_JOURNAL`, règle 53). Il y lit le nom de gestion « COSMIC FOUNDER » et la levée ou la remise de la protection |
+| **Journal des modifications** | — | — | Louis et l'Admin CRM (`VOIR_JOURNAL`, règle 53 à mettre à jour). Ils y lisent le nom de gestion « COSMIC FOUNDER » et la levée ou la remise de la protection |
 
 **Ce que montre ce tableau** : pour un Business Manager ou un Founder associé,
 Louis est un nom, et « Founder » là où une habilitation apparaît. L'étoile ne
@@ -771,15 +831,18 @@ se touche pas.
 
 **Les décisions de Louis**
 - [ ] Les règles qui changent de titulaire (4.3)
-- [ ] Admin CRM : avec ou sans qualité et modèles ; avec ou sans le business (5.3)
+- [x] Admin CRM : **toutes les permissions**, sans exception (utilisateurs, habilitations, organigramme, réglages, modèles, qualité, finance, salaires, variable, journal et traces, RGPD, travail commercial) ; seule limite, le verrou du compte créateur (5.3) — décidé le 09/12/2026
+- [ ] Garder deux habilitations distinctes, COSMIC FOUNDER et Admin CRM (**recommandé**), ou une seule (5.3) — à confirmer
+- [ ] Qui attribue, modifie et retire Admin CRM : **Louis seul** (recommandé) ou aussi Jérémy (5.3)
 - [x] Le verrou du COSMIC FOUNDER : remplacé par le compte créateur protégé (5.4)
 - [ ] Qui fait l'export de secours mensuel de la production (1.6)
-- [x] Compte créateur protégé : **oui**, tel que décrit (5.4.1) — décidé le 09/12/2026
+- [x] Compte créateur protégé : **oui**, tel que décrit (5.4.1) ; si Louis perd son compte Microsoft, seul le geste de secours en base peut le désactiver (EXPLOITATION, section 5, « La procédure de secours ») — décidé le 09/12/2026
+- [x] Les deux conséquences sont connues et acceptées : Louis reste le seul COSMIC FOUNDER, et la commande de secours sera complétée — décidé le 09/12/2026
 - [x] Renommage : **voie A** — nom d'affichage « Founder », nom en base inchangé, « Founder — COSMIC FOUNDER » à l'attribution (5.4.2) — décidé le 09/12/2026
 - [x] COSMIC FOUNDER ne s'attribue **jamais** depuis l'écran : interdiction gardée ; Jérémy reçoit **Admin CRM** (5.4.1, 5.3) — décidé le 09/12/2026
 
 **À coder ensuite** (un lot, sur une branche, avec ses tests)
 - [ ] Le compte créateur protégé, le nom d'affichage et l'étoile (5.4)
-- [ ] L'option du geste de secours pour un compte créateur perdu, et sa fiche dans EXPLOITATION (5.4.1)
-- [ ] La correction d'EXPLOITATION section 5 : « être deux » ne vaut plus (5.4.1)
-- [ ] L'habilitation Admin CRM, puis l'attribuer à Jérémy (5.3)
+- [ ] Compléter la commande de secours : désactiver un compte perdu et lever la protection de créateur, en base, sans SQL à la main ; et sa fiche dans EXPLOITATION (5.4.1)
+- [ ] Corriger EXPLOITATION section 5 : Louis est le seul COSMIC FOUNDER, par décision ; « être deux » ne vaut plus (5.4.1)
+- [ ] L'habilitation Admin CRM (toutes les permissions, rattachée au Groupe), son test « porte tout le catalogue », les règles 49, 53, 54, 55, 60, 76 et leurs tests, puis l'attribuer à Jérémy (5.3)
