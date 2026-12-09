@@ -135,11 +135,7 @@ export async function lireTableauRecrutement({
     db.candidat.count({ where: { ...ACTIF, creeLe: { gte: depuis } } }),
     db.positionnement.count({ where: { ...positionnementsDeLaPortee, etape: "RT" } }),
     db.positionnement.count({ where: { ...positionnementsDeLaPortee, rPlusLe: { gte: depuis } } }),
-    db.entretien.groupBy({
-      by: ["motifNoGo"],
-      where: { ...ACTIF, avis: "NO_GO" },
-      _count: { _all: true },
-    }),
+    lireMotifsNoGo(),
     db.candidat.findMany({
       where: {
         ...candidatJoignable,
@@ -196,18 +192,12 @@ export async function lireTableauRecrutement({
 
   const comptesParEtape = Object.fromEntries(parEtape.map((ligne) => [ligne.etape, ligne._count._all]));
   const sautes = await compterEcSautes();
-  const totalNoGo = noGo.reduce((total, ligne) => total + ligne._count._all, 0);
 
   return {
     indicateurs: { enProcess, sources30j, rtEnCours, rPlus30j },
     entonnoir: calculerEntonnoir(comptesParEtape, ETAPES_RECRUTEMENT_EN_USAGE, sautes),
-    motifsNoGo: MOTIFS_NO_GO.map((motif) => {
-      const nombre = noGo.find((ligne) => ligne.motifNoGo === motif.valeur)?._count._all ?? 0;
-      return { ...motif, nombre, part: totalNoGo === 0 ? 0 : Math.round((nombre / totalNoGo) * 100) };
-    })
-      .filter((motif) => motif.nombre > 0)
-      .sort((a, b) => b.nombre - a.nombre),
-    totalNoGo,
+    motifsNoGo: noGo.motifs,
+    totalNoGo: noGo.total,
     disponibles,
     besoinsSansCandidat,
     relances,
@@ -217,6 +207,35 @@ export async function lireTableauRecrutement({
 }
 
 export type TableauRecrutement = Awaited<ReturnType<typeof lireTableauRecrutement>>;
+
+/**
+ * POURQUOI ON PERD DES CANDIDATS : les « no go » par motif, du plus fréquent
+ * au plus rare. Écrit une fois (règle 21) : l'écran du recrutement les lit
+ * pour tout le groupe, le tableau de bord (09/12/2026) pour les entretiens
+ * MENÉS par les personnes qu'il montre, sur sa période.
+ */
+export async function lireMotifsNoGo(
+  filtres: { intervieweurIds?: readonly string[]; debut?: Date; fin?: Date } = {},
+) {
+  const noGo = await db.entretien.groupBy({
+    by: ["motifNoGo"],
+    where: {
+      ...ACTIF,
+      avis: "NO_GO",
+      ...(filtres.intervieweurIds ? { intervieweurId: { in: [...filtres.intervieweurIds] } } : {}),
+      ...(filtres.debut && filtres.fin ? { dateEntretien: { gte: filtres.debut, lte: filtres.fin } } : {}),
+    },
+    _count: { _all: true },
+  });
+  const total = noGo.reduce((somme, ligne) => somme + ligne._count._all, 0);
+  const motifs = MOTIFS_NO_GO.map((motif) => {
+    const nombre = noGo.find((ligne) => ligne.motifNoGo === motif.valeur)?._count._all ?? 0;
+    return { ...motif, nombre, part: total === 0 ? 0 : Math.round((nombre / total) * 100) };
+  })
+    .filter((motif) => motif.nombre > 0)
+    .sort((a, b) => b.nombre - a.nombre);
+  return { motifs, total };
+}
 
 /**
  * Par EC facultatif en usage, les candidats allés AU-DELÀ sans l'avoir mené

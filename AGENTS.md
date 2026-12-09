@@ -704,6 +704,16 @@ décision, pas paraphraser le *quoi* du code.
       (fonctions pures, testées sans base). `ma-journee.ts` et
       `tableau-de-bord.ts` assemblent, ils ne comptent ni ne jugent.
 
+    - **Le recrutement PAR PERSONNE aussi** (09/12/2026) :
+      `lireEvenementsRecrutement` (`indicateurs.ts`) compte sourcés (porteur
+      du candidat, `creeLe`), entretiens faits (`intervieweurId`,
+      `dateEntretien`), CV envoyés, RT, R+ et D+ (porteur du CANDIDAT — côté
+      business, c'est le porteur du positionnement). Aucune colonne ne dit qui
+      a créé un candidat ni qui a fait chaque étape d'un positionnement
+      (`etapeParId`, lot I, ne garde que la dernière) : d'où ces porteurs. Le
+      bloc Recrutement et le tableau « Mon équipe » le relisent ; les « no go »
+      passent par `lireMotifsNoGo` (`tableau-recrutement.ts`).
+
     - Les **filtres de tableau de bord** (ingénieur d'affaires, agence,
       période, portée) s'AJOUTENT au périmètre, ils ne l'élargissent jamais :
       `perimetreRestreint` et `intersection` croisent, ils ne remplacent pas.
@@ -2366,7 +2376,8 @@ décision, pas paraphraser le *quoi* du code.
     prévisionnel en Finance** (décisions de Louis du 07/12/2026).
 
     - **L'ONGLET BUSINESS NE MONTRE AUCUN MONTANT** : ni CA, ni marge, ni
-      pipeline pondéré. Le pipeline pondéré a QUITTÉ le tableau de bord
+      pipeline pondéré — pas plus ses blocs Business et Recrutement ni
+      « Mon équipe » depuis le 09/12/2026 (règle 63). Le pipeline pondéré a QUITTÉ le tableau de bord
       (puis a été supprimé au lot 0, le 08/12/2026).
     - **LE PRÉVISIONNEL, MOIS PAR MOIS** : onglet Finance (`VOIR_FINANCE`),
       CA et marge brute prévisionnels des douze mois et leur total, année au
@@ -2726,21 +2737,33 @@ décision, pas paraphraser le *quoi* du code.
       lisent que les entretiens menés. L'entonnoir dit « dont N sautés » à
       l'EC1 (gardés dans la marche) et « N sautés » aux EC facultatifs.
     - **LE TABLEAU DE BORD UNIQUE** (lot S6 ; permanent depuis le lot E,
-      l'interrupteur `TABLEAU_DE_BORD_UNIQUE` est retiré) : l'onglet
-      s'appelle « Tableau de bord » ; les sept chiffres d'activité du mois
-      (`ACTIVITE_DU_MOIS` : P+, RDV, puis Besoins → CV envoyés (Shooté) →
-      RT → R+ → D+) ont leur jauge même sans objectif, et leurs TAUX DE
-      TRANSFORMATION (`src/lib/taux-transformation.ts`, pur : sans
-      dénominateur, « — »). « CV envoyés » est un indicateur d'objectif (même
-      valeur `CV_ENVOYE`, règle 14 ; le fait compté est `SHOOTE`,
-      `evenementDeLObjectif`, `objectifs.ts`) ; la grille est sous « Détail
-      par semaine », et un champ date ouvre toute période passée. Qui a une
-      équipe et `PLACEMENT_VOIR` y lit missions en cours, à démarrer,
-      intercontrat, besoins actifs (`lireChiffres`) ; qui a
-      `RECRUTEMENT_VOIR`, les indicateurs du recrutement, l'entonnoir EC1 →
-      Propal → RH+ et les motifs de « no go » (`lireTableauRecrutement`).
-      Les onglets Business et Recrutement sont SUPPRIMÉS (lot E) ; leur
-      adresse ramène au tableau.
+      l'interrupteur `TABLEAU_DE_BORD_UNIQUE` est retiré ; PAR PERSONNE depuis
+      le 09/12/2026, décisions de Louis) : l'onglet s'appelle « Tableau de
+      bord », mêmes filtres (période, équipe, société) pour tout ce qu'il
+      montre, et DEUX BLOCS de cartes, l'un sous l'autre, dans le style des
+      objectifs (`JaugeRonde` : anneau, « 3 sur 5 », courbe, taux depuis
+      l'étape précédente) : « Business » — P+, RDV, Besoins, CV envoyés, RT,
+      R+, D+, ETP (`COLONNES_BUSINESS`), puis les autres objectifs fixés — et
+      « Recrutement » — sourcés, entretiens faits, CV envoyés, RT, R+, D+
+      (`lireJaugesRecrutement`, règle 21), pour qui porte `RECRUTEMENT_VOIR`
+      (les trois habilitations livrées). Les deux ne comptent que les
+      personnes du filtre : « Moi » = ce que J'AI fait. Une SEMAINE compare à
+      son objectif (lot C : saisi, sinon proposé depuis le mois) et dit le
+      reste à faire du mois. Aucun objectif de recrutement n'existe au
+      catalogue : ses cartes n'ont pas d'anneau rempli. « MON ÉQUIPE »
+      (`lireTableauEquipe`) : une ligne par personne sous moi — tout le monde
+      pour une portée « groupe » (COSMIC FOUNDER, Founder ; règle 32 : les
+      sociétés bornent toujours les chiffres) —, ses PROPRES
+      chiffres face à SA PART d'objectif, et « Total équipe », la somme exacte
+      des lignes ; absent sans n-1. Un clic ouvre la personne SEULE
+      (`equipe=seul-<id>`, `PREFIXE_PERSONNE_SEULE`) ; le service refuse
+      toute personne hors de la cascade, sauf portée « groupe ». En dessous :
+      chiffres de l'équipe (`lireChiffres`), « no go » des entretiens menés
+      par les personnes affichées, et la grille « Détail par semaine ». Les
+      onglets Business et Recrutement sont SUPPRIMÉS (lot E) ; leur adresse
+      ramène au tableau. `tests/services/tableau-de-bord-par-personne.test.ts` ;
+      `npm run test:ecrans` (contrôle 54 : blocs selon la permission, « Mon
+      équipe » limitée à la cascade, total = somme des lignes).
     - **LE POINT HEBDO PART TOUT SEUL** (lot S5, interrupteur
       `POINT_HEBDO_AUTO`, décision de Louis du 07/12/2026) : `envoyerMonPoint`
       n'exige plus de texte, et Ma journée dit « prêt · à envoyer » avec

@@ -117,15 +117,25 @@ describe("qui apparaît dans le tableau de bord", () => {
     expect(pourAlternant.enEquipe).toBe(false);
   });
 
-  it("l'équipe d'un autre Directeur ne s'ouvre pas en tapant son identifiant", async () => {
-    const { directeur, autreDirecteur, founder } = await pyramide();
+  it("l'équipe d'un collègue ne s'ouvre pas en tapant son identifiant — ni celle de son responsable", async () => {
+    const { manager, collegue, directeur } = await pyramide();
 
     const refus = attendreEchec(
-      await tableauDeBord.lireTableauDeBord({ equipe: autreDirecteur.id }, contexteDUn(directeur), MAINTENANT),
+      await tableauDeBord.lireTableauDeBord({ equipe: collegue.id }, contexteDUn(manager), MAINTENANT),
     );
     expect(refus.code).toBe("DROIT");
-    // Son propre responsable non plus : on ne regarde pas vers le haut.
-    attendreEchec(await tableauDeBord.lireTableauDeBord({ equipe: founder.id }, contexteDUn(directeur), MAINTENANT));
+    // Ni la personne seule (« Mon équipe »), ni son propre responsable.
+    attendreEchec(await tableauDeBord.lireTableauDeBord({ equipe: `seul-${collegue.id}` }, contexteDUn(manager), MAINTENANT));
+    attendreEchec(await tableauDeBord.lireTableauDeBord({ equipe: directeur.id }, contexteDUn(manager), MAINTENANT));
+  });
+
+  it("une portée « groupe » (Founder) ouvre le tableau de bord de chacun, seul ou avec son équipe", async () => {
+    const { founder, collegue, alternant } = await pyramide();
+    const seul = await lire(founder, { periodicite: "MOIS", equipe: `seul-${collegue.id}` });
+    expect(seul).toMatchObject({ seul: true, racine: { id: collegue.id }, tailleEquipe: 1 });
+    expect(seul.options.equipes.map((e) => e.valeur)).toContain(`seul-${collegue.id}`);
+    const avecEquipe = await lire(founder, { periodicite: "MOIS", equipe: alternant.id });
+    expect(avecEquipe.racine.id).toBe(alternant.id);
   });
 
   it("le détail d'une case hors de son équipe est refusé, même demandé à la main", async () => {
@@ -277,7 +287,7 @@ describe("les jauges", () => {
     expect(seul).toMatchObject({ cible: 8, realise: 1, reparti: null });
   });
 
-  it("à la semaine, la jauge montre le réalisé et le reste à faire du mois", async () => {
+  it("à la semaine, la jauge compare à l'objectif de la semaine et dit le reste à faire du mois", async () => {
     const { founder, directeur } = await pyramide();
     const compte = await creerCompte();
     await objectifEnBase(directeur.id, founder.id, "COLD_CALL", 20);
@@ -288,7 +298,9 @@ describe("les jauges", () => {
     const jauge = (await lire(directeur, { periodicite: "SEMAINE", equipe: "moi" })).jauges.find(
       (j) => j.indicateur === "COLD_CALL",
     )!;
-    expect(jauge).toMatchObject({ cible: null, realise: 4, resteDuMois: 10 });
+    // Novembre 2026 a quatre semaines (celles dont le jeudi y tombe) : la
+    // semaine propose 20 ÷ 4 = 5 (lot C), et « 4 sur 5 » s'affiche.
+    expect(jauge).toMatchObject({ cible: 5, realise: 4, resteDuMois: 10 });
     expect(jauge.moisDeReference).toBeTruthy();
   });
 

@@ -302,6 +302,95 @@ export async function lireEvenementsActivite(
   ];
 }
 
+
+// -----------------------------------------------------------------------------
+//  LE RECRUTEMENT, PAR PERSONNE (tableau de bord par personne, 09/12/2026)
+// -----------------------------------------------------------------------------
+
+/**
+ * Les étapes du recrutement que le tableau de bord compte, dans l'ordre de
+ * l'entonnoir. Décision de Louis du 09/12/2026 : candidats sourcés,
+ * entretiens faits, puis CV envoyés → RT → R+ → D+ — vus du côté de qui a
+ * RECRUTÉ le candidat.
+ */
+export const INDICATEURS_RECRUTEMENT = ["SOURCE", "ENTRETIEN", "CV_ENVOYE", "RT", "R_PLUS", "D_PLUS"] as const;
+export type IndicateurRecrutement = (typeof INDICATEURS_RECRUTEMENT)[number];
+
+/** Un fait du recrutement, daté et attribué à qui l'a fait. */
+export type EvenementRecrutement = {
+  indicateur: IndicateurRecrutement;
+  date: Date;
+  /** Qui le compte. `null` pour un candidat sans porteur. */
+  personneId: string | null;
+};
+
+/**
+ * LES FAITS DU RECRUTEMENT de la période, attribués à qui les a faits :
+ *
+ * | Indicateur  | Fiche          | Daté par          | Compté pour                  |
+ * |-------------|----------------|-------------------|------------------------------|
+ * | Sourcé      | candidat       | `creeLe`          | son porteur (qui l'a sourcé) |
+ * | Entretien   | entretien      | `dateEntretien`   | qui l'a mené (`intervieweur`)|
+ * | CV envoyé   | positionnement | `creeLe`          | le porteur du CANDIDAT       |
+ * | RT          | positionnement | `rtLe`            | le porteur du CANDIDAT       |
+ * | R+          | positionnement | `rPlusLe`         | le porteur du CANDIDAT       |
+ * | D+          | mission        | `demarrageReelLe` | le porteur du CANDIDAT       |
+ *
+ * POURQUOI LE PORTEUR DU CANDIDAT, et non celui du positionnement : côté
+ * business, un CV envoyé compte pour qui le suit (`lireEvenementsActivite`) ;
+ * côté recrutement, il dit ce que deviennent les candidats que J'AI
+ * recrutés. Le porteur d'un candidat ne change pas au démarrage (règle 37) :
+ * c'est lui qui « a sourcé ». Aucune colonne ne dit qui a CRÉÉ la fiche ni
+ * qui a fait chaque étape d'un positionnement — `etapeParId` (lot I) ne
+ * garde que la DERNIÈRE —, d'où ces porteurs.
+ *
+ * LE PÉRIMÈTRE est celui des chiffres (sans accès partagés) : un fait ne
+ * compte que si son auteur y est. Un candidat n'a pas de société ; les
+ * positionnements et les missions prennent celle de leur besoin, et la
+ * PORTÉE ne restreint qu'eux — sourcés et entretiens sont au vivier commun.
+ */
+export async function lireEvenementsRecrutement(
+  perimetre: Perimetre,
+  filtres: Pick<FiltresIndicateurs, "debut" | "fin" | "portee">,
+): Promise<EvenementRecrutement[]> {
+  const periode = { gte: filtres.debut, lte: filtres.fin };
+  const dans = (champ: string) => (perimetre.total ? {} : { [champ]: { in: [...perimetre.utilisateurIds] } });
+  const societes = perimetre.total || perimetre.societes === "TOUTES" ? {} : { entite: { in: [...perimetre.societes] } };
+  const portee = filtres.portee ? filtreBesoinsParPortee(filtres.portee) : {};
+  const candidatsDuPerimetre = { ...ACTIF, ...dans("proprietaireId") };
+  const positionnement = {
+    ...ACTIF,
+    candidat: { is: candidatsDuPerimetre },
+    besoin: { is: { ...ACTIF, ...portee, ...societes } },
+  };
+  const porteurDuCandidat = { candidat: { select: { proprietaireId: true } } } as const;
+
+  const [sources, entretiens, cvEnvoyes, rt, rPlus, dPlus] = await Promise.all([
+    db.candidat.findMany({ where: { ...candidatsDuPerimetre, creeLe: periode }, select: { creeLe: true, proprietaireId: true } }),
+    db.entretien.findMany({
+      where: { ...ACTIF, ...dans("intervieweurId"), dateEntretien: periode, candidat: { is: ACTIF } },
+      select: { dateEntretien: true, intervieweurId: true },
+    }),
+    db.positionnement.findMany({ where: { ...positionnement, creeLe: periode }, select: { creeLe: true, ...porteurDuCandidat } }),
+    db.positionnement.findMany({ where: { ...positionnement, rtLe: periode }, select: { rtLe: true, ...porteurDuCandidat } }),
+    db.positionnement.findMany({ where: { ...positionnement, rPlusLe: periode }, select: { rPlusLe: true, ...porteurDuCandidat } }),
+    db.mission.findMany({
+      where: { ...ACTIF, ...portee, ...societes, candidat: { is: candidatsDuPerimetre }, demarrageReelLe: periode },
+      select: { demarrageReelLe: true, ...porteurDuCandidat },
+    }),
+  ]);
+
+  const fait = (indicateur: IndicateurRecrutement, date: Date | null, personneId: string | null): EvenementRecrutement[] =>
+    date ? [{ indicateur, date, personneId }] : [];
+  return [
+    ...sources.flatMap((c) => fait("SOURCE", c.creeLe, c.proprietaireId)),
+    ...entretiens.flatMap((e) => fait("ENTRETIEN", e.dateEntretien, e.intervieweurId)),
+    ...cvEnvoyes.flatMap((p) => fait("CV_ENVOYE", p.creeLe, p.candidat.proprietaireId)),
+    ...rt.flatMap((p) => fait("RT", p.rtLe, p.candidat.proprietaireId)),
+    ...rPlus.flatMap((p) => fait("R_PLUS", p.rPlusLe, p.candidat.proprietaireId)),
+    ...dPlus.flatMap((m) => fait("D_PLUS", m.demarrageReelLe, m.candidat.proprietaireId)),
+  ];
+}
 /** Un fait marquant : une fiche, une date, et le motif d'une perte. */
 export type FaitMarquantBrut = {
   type: FaitMarquant;

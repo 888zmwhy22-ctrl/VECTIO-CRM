@@ -1041,6 +1041,16 @@ async function laSocieteBorneLesComptes() {
  *   · l'équipe d'une personne hors de sa cascade ne s'obtient pas en tapant
  *     son identifiant dans l'adresse.
  */
+/**
+ * Portée « groupe » (COSMIC FOUNDER, Founder) : « Mon équipe » liste tout le
+ * monde (décision de Louis du 09/12/2026) — la règle 32 ouvre toute la
+ * pyramide à cette portée, les sociétés bornent les chiffres.
+ */
+async function voitToutLeMonde(id: string): Promise<boolean> {
+  const fiche = await db.utilisateur.findUnique({ where: { id }, select: { habilitation: { select: { portee: true } } } });
+  return fiche?.habilitation?.portee === "GROUPE";
+}
+
 async function laJourneeEtLeTableauDeBord(utilisateurs: Personne[]) {
   titre("12. Ma journée et le tableau de bord");
 
@@ -1109,7 +1119,10 @@ async function laJourneeEtLeTableauDeBord(utilisateurs: Personne[]) {
       verifier(`${lecteur.prenom} : le tableau de bord s'ouvre`, false, `Statut ${tableau.statut}.`);
       continue;
     }
-    const visibles = cascade(lecteur.id);
+    // La PORTÉE « GROUPE » (COSMIC FOUNDER, Founder) voit tout le monde dans
+    // « Mon équipe » (décision de Louis du 09/12/2026) ; les autres, leur
+    // cascade seulement.
+    const visibles = (await voitToutLeMonde(lecteur.id)) ? new Set(fiches.map((f) => f.id)) : cascade(lecteur.id);
     const toleres = ancetres(lecteur.id);
     // Le CONTENU de la page seulement : le menu « Mon profil » d'un
     // administrateur liste tout le monde (outil de développement), et ce
@@ -1132,8 +1145,17 @@ async function laJourneeEtLeTableauDeBord(utilisateurs: Personne[]) {
       `Visibles à tort : ${intrus.join(", ")}.`,
     );
 
-    // Une personne hors de la cascade, tapée dans l'adresse.
+    // Une personne hors de la cascade, tapée dans l'adresse — seule ou avec
+    // son équipe (`seul-<id>`, le lien de « Mon équipe »).
     const ailleurs = fiches.find((f) => !visibles.has(f.id));
+    if (ailleurs) {
+      const seul = await ouvrir(`/tableau-de-bord?onglet=activite&equipe=seul-${ailleurs.id}`, lecteur);
+      verifier(
+        `${lecteur.prenom} : ${ailleurs.prenom} seul·e ne s'ouvre pas par l'adresse`,
+        seul.texte.includes("pas dans votre équipe") && !seul.texte.includes("Grille d'activité"),
+        "Le tableau de bord d'une personne hors de la cascade s'est ouvert.",
+      );
+    }
     if (ailleurs) {
       const tape = await ouvrir(`/tableau-de-bord?onglet=activite&equipe=${ailleurs.id}`, lecteur);
       verifier(
@@ -3954,6 +3976,95 @@ async function laFinanceDesMissionsAuxFounders(utilisateurs: Personne[]) {
  * trois derniers échanges et dernier échange du compte, AVANT le numéro ; et
  * un contact client ne s'appelle qu'avec « Clients seulement ».
  */
+/**
+ * 54. LE TABLEAU DE BORD PAR PERSONNE (09/12/2026).
+ *
+ * Pour chaque lecteur : le bloc Business s'affiche ; le bloc Recrutement
+ * s'affiche dès qu'il porte `RECRUTEMENT_VOIR` (le défaut : il n'apparaissait
+ * pas en recette) ; « Mon équipe » ne liste que sa cascade — tout le monde
+ * pour un périmètre total —, n'existe pas sans n-1, et sa ligne « Total
+ * équipe » est la SOMME EXACTE des lignes, colonne par colonne. Un clic sur
+ * une ligne ouvre le tableau de bord de cette personne seule.
+ */
+async function leTableauDeBordParPersonne(utilisateurs: Personne[]) {
+  titre("54. Tableau de bord par personne : Business, Recrutement, « Mon équipe » et son total");
+  const fiches = await db.utilisateur.findMany({
+    orderBy: ORDRE_FIXE,
+    where: { actif: true, anonymiseLe: null },
+    select: { id: true, responsableId: true, habilitation: { select: { code: true, permissions: { select: { permission: true } } } } },
+  });
+  const enfants = (id: string) => fiches.filter((f) => f.responsableId === id).map((f) => f.id);
+  const descendance = (id: string) => {
+    const vus = new Set<string>();
+    const pile = [...enfants(id)];
+    while (pile.length > 0) {
+      const courant = pile.pop() as string;
+      if (vus.has(courant)) continue;
+      vus.add(courant);
+      pile.push(...enfants(courant));
+    }
+    return vus;
+  };
+  const lecteurs = utilisateurs.filter((u) => fiches.some((f) => f.id === u.id && f.habilitation));
+  const parHabilitation = new Map<string, number>();
+  for (const lecteur of lecteurs) {
+    const fiche = fiches.find((f) => f.id === lecteur.id)!;
+    const page = await ouvrir("/tableau-de-bord?onglet=activite", lecteur);
+    if (page.statut !== 200) {
+      verifier(`${lecteur.prenom} : le tableau de bord s'ouvre`, false, `Statut ${page.statut}.`);
+      continue;
+    }
+    const voitRecrutement = fiche.habilitation!.permissions.some((p) => p.permission === "RECRUTEMENT_VOIR");
+    verifier(
+      `${lecteur.prenom} (${lecteur.habilitation}) : bloc Business, et Recrutement ${voitRecrutement ? "affiché" : "absent"}`,
+      page.html.includes('data-bloc-tableau="business"') &&
+        page.html.includes('data-bloc-tableau="recrutement"') === voitRecrutement,
+      "Un bloc manque, ou le Recrutement s'affiche sans sa permission.",
+    );
+    const code = fiche.habilitation!.code ?? "";
+    parHabilitation.set(code, (parHabilitation.get(code) ?? 0) + 1);
+
+    const tableau = page.html.split("data-tableau-equipe")[1]?.split("</table>")[0] ?? null;
+    const total = await voitToutLeMonde(lecteur.id);
+    const attendus = total ? new Set(fiches.map((f) => f.id).filter((id) => id !== lecteur.id)) : descendance(lecteur.id);
+    if (attendus.size === 0) {
+      verifier(`${lecteur.prenom} : sans n-1, pas de « Mon équipe »`, tableau === null, "Le tableau « Mon équipe » s'affiche sans n-1.");
+      continue;
+    }
+    if (!tableau) {
+      verifier(`${lecteur.prenom} : « Mon équipe » s'affiche`, false, "Aucun tableau « Mon équipe » alors qu'il a des n-1.");
+      continue;
+    }
+    const lignes = [...tableau.matchAll(/<tr[^>]*data-personne="([^"]+)"[^>]*>([\s\S]*?)<\/tr>/g)];
+    const intrus = lignes.map((m) => m[1]).filter((id) => !attendus.has(id));
+    verifier(
+      `${lecteur.prenom} : « Mon équipe » ne liste que ${total ? "les actifs" : "sa cascade"} (${lignes.length} ligne(s))`,
+      intrus.length === 0 && lignes.length > 0,
+      intrus.length > 0 ? `Hors cascade : ${intrus.join(", ")}.` : "Aucune ligne.",
+    );
+    const valeurs = (html: string) => [...html.matchAll(/<td[^>]*data-realise="(-?\d+)"/g)].map((m) => Number(m[1]));
+    const ligneTotal = /<tr[^>]*data-total-equipe[^>]*>([\s\S]*?)<\/tr>/.exec(tableau)?.[1] ?? "";
+    const totaux = valeurs(ligneTotal);
+    const sommes = totaux.map((_, colonne) => lignes.reduce((somme, m) => somme + (valeurs(m[2])[colonne] ?? 0), 0));
+    verifier(
+      `${lecteur.prenom} : « Total équipe » = somme des lignes, colonne par colonne`,
+      totaux.length > 0 && totaux.every((valeur, colonne) => valeur === sommes[colonne]),
+      `Total ${totaux.join(",")} ; somme ${sommes.join(",")}.`,
+    );
+    // Le lien d'une ligne ouvre cette personne seule.
+    const premiere = lignes[0][1];
+    const seul = await ouvrir(`/tableau-de-bord?onglet=activite&equipe=seul-${premiere}`, lecteur);
+    verifier(
+      `${lecteur.prenom} : un clic sur une ligne ouvre le tableau de bord de cette personne`,
+      seul.statut === 200 && seul.html.includes('data-bloc-tableau="business"') && !seul.texte.includes("pas dans votre équipe"),
+      `Statut ${seul.statut}.`,
+    );
+  }
+  for (const code of ["COSMIC_FOUNDER", "FOUNDER", "MANAGER"]) {
+    verifier(`au moins un lecteur ${code} éprouvé`, (parHabilitation.get(code) ?? 0) > 0, "Aucun lecteur de cette habilitation.");
+  }
+}
+
 async function avantDAppeler(utilisateurs: Personne[]) {
   titre("53. Mode appel : tentatives et derniers échanges avant le numéro ; les clients seulement si on les choisit");
   const bm = await unBusinessManagerSansEquipe(utilisateurs);
@@ -4247,6 +4358,7 @@ async function main() {
     await laSuppressionDefinitive(utilisateurs);
     await laFinanceDesMissionsAuxFounders(utilisateurs);
     await avantDAppeler(utilisateurs);
+    await leTableauDeBordParPersonne(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
