@@ -14,7 +14,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { HABILITATIONS_INITIALES } from "@/lib/habilitations-initiales";
-import { TOUTES_LES_PERMISSIONS } from "@/lib/permissions";
+import { TOUTES_LES_PERMISSIONS, estPermission } from "@/lib/permissions";
 import {
   libelleDAttribution,
   nomDHabilitationAffiche,
@@ -30,6 +30,7 @@ import {
   changerArchivageHabilitation,
   dupliquerHabilitation,
   listerHabilitations,
+  modifierHabilitation,
 } from "@/lib/services/habilitations";
 import { organiserDepart, supprimerUtilisateur } from "@/lib/services/depart-utilisateur";
 import { anonymiserUtilisateur } from "@/lib/services/rgpd-utilisateurs";
@@ -45,7 +46,7 @@ const MESSAGE_ADMIN = "Seul le créateur du CRM attribue, modifie ou retire Admi
 const nom = (fiche: { prenom: string; nom: string }) => `${fiche.prenom} ${fiche.nom}`;
 
 async function habilitation(code: string) {
-  return db.habilitation.findUniqueOrThrow({ where: { code } });
+  return db.habilitation.findUniqueOrThrow({ where: { code }, include: { permissions: true } });
 }
 
 /** Le créateur : un COSMIC FOUNDER qui porte la marque. */
@@ -202,7 +203,23 @@ describe("Admin CRM : « Louis seul »", () => {
     attendreReussite(
       await modifierUtilisateur(bm.id, { prenom: bm.prenom, nom: bm.nom, habilitationId: manager.id, actif: false }, contexteDUn(admin)),
     );
-    attendreReussite(await dupliquerHabilitation(founder.id, contexteDUn(admin)));
+    // Il modifie le Founder livré dans les limites de son socle (règle 61) ;
+    // le DUPLIQUER fabriquerait une habilitation sans code, donc sans socle :
+    // c'est le créateur seul (tests/services/permissions-reservees.test.ts).
+    attendreReussite(
+      await modifierHabilitation(
+        founder.id,
+        {
+          nom: founder.nom,
+          portee: founder.portee,
+          accueil: founder.accueil,
+          vuePilotage: founder.vuePilotage,
+          // Les mêmes cases : le Founder livré est partagé par toute la suite.
+          permissions: founder.permissions.map((ligne) => ligne.permission).filter(estPermission),
+        },
+        contexteDUn(admin),
+      ),
+    );
   });
 
   it("le créateur réussit tout : donner, retirer Admin CRM, désactiver qui la porte, dupliquer", async () => {

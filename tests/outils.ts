@@ -547,3 +547,16 @@ export function porteLeNombre(valeur: unknown, n: number): boolean {
 export function porteToutLeCatalogue(habilitation: { code?: string | null; verrouillee?: boolean | null }): boolean {
   return habilitation.verrouillee === true || habilitation.code === "ADMIN_CRM";
 }
+
+/**
+ * Le COMPTE CRÉATEUR du CRM (règle 15) : un COSMIC FOUNDER marqué. Une seule
+ * fiche le porte (index unique partiel) : la marque est d'abord retirée
+ * ailleurs. Lui seul compose une habilitation qui porte une permission
+ * réservée (règle 61) — un COSMIC FOUNDER ordinaire ne le peut plus.
+ */
+export async function creerLeCreateurDuCrm(prenom = "Louis") {
+  await db.utilisateur.updateMany({ where: { createurDuCrm: true }, data: { createurDuCrm: false } });
+  const fiche = await creerUtilisateur("COSMIC_FOUNDER", { prenom });
+  await db.utilisateur.update({ where: { id: fiche.id }, data: { createurDuCrm: true } });
+  return fiche;
+}

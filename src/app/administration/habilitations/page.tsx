@@ -30,7 +30,8 @@ import { Carte, EnTeteCarte, EtatVide } from "@/components/ui/primitives";
 import { lireVueArchives } from "@/lib/archivage";
 import { lireReferentiel, type VueArchives } from "@/lib/referentiels";
 import { PORTEES, TOUTES_LES_PERMISSIONS } from "@/lib/permissions";
-import { listerHabilitations } from "@/lib/services/habilitations";
+import { casesReserveesPour, listerHabilitations } from "@/lib/services/habilitations";
+import { estCreateurDuCrm } from "@/lib/services/compte-createur";
 import { nomComplet } from "@/lib/utils";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 import {
@@ -77,6 +78,11 @@ export default async function PageHabilitations({
   // service le refuserait de toute façon (règle 15).
   const permissionsDeLAuteur = [...contexte.habilitation.permissions];
   const peutComposer = contexte.habilitation.permissions.has("GERER_HABILITATIONS");
+  // Les permissions RÉSERVÉES (règle 61) ne se cochent que par le créateur :
+  // grisées pour tout autre, Admin CRM compris.
+  const createur = await estCreateurDuCrm(contexte.utilisateurId);
+  const sansReservees = (reservees: readonly string[]) =>
+    permissionsDeLAuteur.filter((permission) => !reservees.includes(permission));
 
   return (
     <>
@@ -130,7 +136,8 @@ export default async function PageHabilitations({
               </summary>
               <div className="border-t border-bordure p-5">
                 <FormulaireHabilitation
-                  permissionsDeLAuteur={permissionsDeLAuteur}
+                  permissionsDeLAuteur={sansReservees(casesReserveesPour(null, createur))}
+                  permissionsReservees={casesReserveesPour(null, createur)}
                   porteeDeLAuteur={contexte.habilitation.portee}
                 />
               </div>
@@ -178,13 +185,20 @@ export default async function PageHabilitations({
                 sousTitre={habilitation.description ?? undefined}
               />
 
-              <div className="space-y-4 p-5">
+              <div
+                className="space-y-4 p-5"
+                data-habilitation={habilitation.code ?? habilitation.id}
+                data-reservee-au-createur={habilitation.reserveeAuCreateur ? "oui" : "non"}
+                data-attribuable={habilitation.attribuable ? "oui" : "non"}
+              >
                 <p className="text-xs text-texte-doux">
                   {habilitation.permissions.length} permission(s) sur{" "}
                   {TOUTES_LES_PERMISSIONS.length}
-                  {habilitation.attribuable
-                    ? null
-                    : " — vous ne pouvez pas l'attribuer : elle porte des permissions que la vôtre n'a pas."}
+                  {habilitation.reserveeAuCreateur
+                    ? " — elle porte des permissions réservées : seul le créateur du CRM la modifie, la duplique ou l'attribue."
+                    : habilitation.attribuable
+                      ? null
+                      : " — vous ne pouvez pas l'attribuer : elle porte des permissions que la vôtre n'a pas."}
                 </p>
 
                 <div>
@@ -258,7 +272,8 @@ export default async function PageHabilitations({
                           vuePilotage: habilitation.vuePilotage,
                           permissions: habilitation.permissions,
                         }}
-                        permissionsDeLAuteur={permissionsDeLAuteur}
+                        permissionsDeLAuteur={sansReservees(habilitation.casesReservees)}
+                        permissionsReservees={habilitation.casesReservees}
                         porteeDeLAuteur={contexte.habilitation.portee}
                       />
                     </div>

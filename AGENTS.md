@@ -358,6 +358,8 @@ décision, pas paraphraser le *quoi* du code.
     duplique ; une habilitation encore PORTÉE ne s'archive pas, on réaffecte
     d'abord ; et personne ne change sa propre habilitation ni ne se désactive.
     L'écran grise ce qu'il refuserait, mais c'est le service qui décide.
+    Par-dessus, les PERMISSIONS RÉSERVÉES (règle 61) ne se composent et ne
+    s'attribuent que par le compte créateur.
 
     **LE COMPTE CRÉATEUR EST PROTÉGÉ** (09/12/2026, `docs/PASSATION.md`
     5.4, `services/compte-createur.ts`). Une colonne, `createurDuCrm`, une
@@ -2732,9 +2734,35 @@ décision, pas paraphraser le *quoi* du code.
       désactiver, faire partir ou anonymiser qui la porte, c'est le COMPTE
       CRÉATEUR seul (règle 15) — pas un autre COSMIC FOUNDER, pas un Admin
       CRM. Un Admin CRM gère tous les autres utilisateurs et habilitations.
-      Réserve à connaître : rien n'empêche un Admin CRM de COMPOSER une
-      nouvelle habilitation qui porterait tout le catalogue (règle 15 :
-      on ne donne que ce qu'on a) ; seul le nom « Admin CRM » est gardé.
+    - **LES PERMISSIONS RÉSERVÉES** (décision de Louis du 09/12/2026, qui
+      ferme la faille : Admin CRM portant tout le catalogue, « on ne donne
+      que ce qu'on a » le laissait recomposer un super-administrateur sous un
+      autre nom). `PERMISSIONS_RESERVEES` (`src/lib/permissions.ts`) : la
+      finance (voir, Direction, saisir, coûts, explorateur, rapprochement,
+      synchronisation, paramètres financiers), les rémunérations et le
+      variable (toutes, recrutement, missions, variable de tous, barèmes,
+      validation), le journal (lecture, complet) et les traces d'accès,
+      suppression définitive, exports (listes et droit d'accès RGPD), RGPD,
+      Activer Claude, libérer les réservations, conseils de direction, et la
+      main sur les droits — gérer les habilitations, les utilisateurs, « voir
+      comme ». Seul le COMPTE CRÉATEUR compose, modifie (ajouter, retirer ou
+      retailler), duplique ou attribue une habilitation qui en porte une
+      (`refusPermissionsReservees`, `services/habilitations.ts`, appelée par
+      `creerHabilitation`, `modifierHabilitation`, `dupliquerHabilitation` et
+      `refusDAttribution` — invitation comme fiche). UNE EXCEPTION, pour
+      qu'un Admin CRM gère toujours Founder et Business Manager : les
+      habilitations LIVRÉES de code `FOUNDER` et `MANAGER` gardent leur SOCLE,
+      les réservées qu'elles portent d'origine, lu dans le CODE
+      (`habilitations-initiales.ts`, `reserveesHorsSocle`), jamais en base —
+      un Admin CRM les attribue et les modifie dans ces limites ; sans code
+      (toute habilitation composée à l'écran, copie comprise), pas de socle.
+      Le refus nomme les cases et le créateur (manque
+      `PERMISSIONS_RESERVEES`, nature REFUS) ; l'écran les grise et dit
+      « réservée » (`casesReserveesPour`, `reserveeAuCreateur`). Elle
+      s'AJOUTE à « on ne donne que ce qu'on a », qui tient toujours. Une
+      nouvelle permission sensible — celle du MCP, le jour où elle existera —
+      s'ajoute à la liste. `tests/services/permissions-reservees.test.ts` ;
+      `npm run test:ecrans` (contrôle 64).
     - **COSMIC FOUNDER NE S'ATTRIBUE JAMAIS DEPUIS L'ÉCRAN**
       (`refusDAttribution`, API comprise) : seule la commande
       `creer-fondateur` le pose (règle 10).

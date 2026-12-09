@@ -496,6 +496,65 @@ export function libellePermission(valeur: string): string {
   return PERMISSIONS.find((permission) => permission.valeur === valeur)?.libelle ?? valeur;
 }
 
+/**
+ * LES PERMISSIONS RÉSERVÉES (décision de Louis du 09/12/2026, règle 61) : celles
+ * qui, réunies, font un super-administrateur — l'argent, les rémunérations et
+ * le variable, le journal et les traces, l'effacement, l'export, Claude, les
+ * réservations, les conseils de direction, et la main sur les droits eux-mêmes.
+ *
+ * POURQUOI UNE LISTE : Admin CRM porte tout le catalogue ; « on ne donne que ce
+ * qu'on a » (règle 15) le laissait donc composer, sous un autre nom, une
+ * habilitation aussi large que la sienne, et l'attribuer. Protéger le NOM
+ * « Admin CRM » ne fermait rien. Seul le compte créateur compose, modifie,
+ * duplique ou attribue une habilitation qui en porte une
+ * (`refusPermissionsReservees`, `services/habilitations.ts`) — à une
+ * exception près : Founder et Business Manager LIVRÉS, dans les limites de ce
+ * qu'ils portent d'origine, pour qu'un Admin CRM les gère toujours.
+ *
+ * UNE NOUVELLE PERMISSION SENSIBLE S'AJOUTE ICI — celle du serveur MCP au
+ * premier chef, le jour où elle existera.
+ */
+export const PERMISSIONS_RESERVEES: readonly Permission[] = [
+  // La finance : voir, saisir, régler.
+  "VOIR_FINANCE",
+  "VOIR_DIRECTION",
+  "SAISIR_FINANCE",
+  "FINANCE_MODIFIER_COUTS",
+  "FINANCE_EXPLORER",
+  "FINANCE_RAPPROCHER",
+  "FINANCE_SYNCHRONISER",
+  "GERER_PARAMETRES_FINANCIERS",
+  // Les rémunérations, les salaires et le variable.
+  "FINANCE_VOIR_COUTS",
+  "VOIR_REMUNERATIONS_RECRUTEMENT",
+  "VOIR_REMUNERATIONS_MISSIONS",
+  "VOIR_VARIABLES_DE_TOUS",
+  "GERER_VARIABLES",
+  "VALIDER_VARIABLES",
+  // Le journal et les traces d'accès.
+  "VOIR_JOURNAL",
+  "JOURNAL_COMPLET",
+  "CONSULTER_TRACES_ACCES",
+  // Effacer et emporter les données.
+  "SUPPRIMER_DEFINITIVEMENT",
+  "EXPORTER_DONNEES",
+  "EXPORTER_DONNEES_PERSONNE",
+  "GERER_RGPD",
+  // Claude, les réservations, la direction.
+  "ACTIVER_CLAUDE",
+  "LIBERER_RESERVATIONS",
+  "VOIR_CONSEILS_DIRECTION",
+  // La main sur les droits et sur les personnes : sans elles, tout le reste se
+  // reprendrait par un détour.
+  "GERER_HABILITATIONS",
+  "GERER_UTILISATEURS",
+  "VOIR_COMME",
+];
+
+export function estPermissionReservee(permission: Permission): boolean {
+  return PERMISSIONS_RESERVEES.includes(permission);
+}
+
 // -----------------------------------------------------------------------------
 //  La portée
 // -----------------------------------------------------------------------------
