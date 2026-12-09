@@ -25,6 +25,7 @@ export const EXPORTS_RESERVES = [
   { valeur: "OBJECTIFS", libelle: "Pilotage — Objectifs" },
   { valeur: "POINT_HEBDO", libelle: "Pilotage — Point hebdo" },
   { valeur: "REVUE_DIRECTION", libelle: "Revue de direction" },
+  { valeur: "INDICATEURS_QUALITE", libelle: "Indicateurs qualité (MGT-TAB-001)" },
 ] as const;
 
 export type ExportReserve = (typeof EXPORTS_RESERVES)[number]["valeur"];

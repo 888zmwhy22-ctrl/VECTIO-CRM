@@ -131,6 +131,11 @@ const schemaFormation = z.object({
   ),
   obligatoire: z.preprocess((valeur) => valeur === "on" || valeur === "oui" || valeur === true, z.boolean()),
 });
+/** 09/12/2026 (indicateurs qualité) : une visite médicale et la date de la suivante. */
+const schemaVisiteMedicale = z.object({
+  faiteLe: date("La date de la visite est obligatoire."),
+  prochaineLe: date("La date de la prochaine visite est obligatoire (elle figure sur l'attestation de suivi)."),
+});
 const entier = (libelle: string, min: number, max: number) =>
   z.coerce.number({ error: () => `${libelle} : un nombre est attendu.` }).int().min(min, `${libelle} : au moins ${min}.`).max(max, `${libelle} : au plus ${max}.`);
 const schemaDelais = z.object({
@@ -803,6 +808,62 @@ export async function ajouterFormation(personne: PersonneRh, entree: unknown, co
   return reussite(cree);
 }
 
+// -----------------------------------------------------------------------------
+//  Visites médicales (09/12/2026, indicateurs qualité MGT-TAB-001)
+// -----------------------------------------------------------------------------
+
+/** Le délai d'alerte avant l'échéance d'une visite (Réglages qualité). */
+export async function lireAlerteVisiteMedicaleJours(): Promise<number> {
+  const ligne = await db.parametresQualite.findUnique({ where: { id: ID_GENERAL }, select: { alerteVisiteMedicaleJours: true } });
+  return ligne?.alerteVisiteMedicaleJours ?? 30;
+}
+
+/**
+ * La DERNIÈRE visite d'une personne et son échéance. `alerte` : l'échéance
+ * tombe dans le délai réglé (ou est passée). Calculé à l'affichage (règle 20).
+ */
+export function echeanceVisite(
+  visites: readonly { faiteLe: Date; prochaineLe: Date }[],
+  alerteJours: number,
+  maintenant: Date,
+): { derniereLe: Date; prochaineLe: Date; alerte: boolean; enRetard: boolean } | null {
+  const derniere = [...visites].sort((a, b) => b.faiteLe.getTime() - a.faiteLe.getTime())[0];
+  if (!derniere) return null;
+  const seuil = new Date(maintenant);
+  seuil.setDate(seuil.getDate() + alerteJours);
+  return {
+    derniereLe: derniere.faiteLe,
+    prochaineLe: derniere.prochaineLe,
+    alerte: derniere.prochaineLe <= seuil,
+    enRetard: derniere.prochaineLe < maintenant,
+  };
+}
+
+/** Enregistre une visite médicale : la ligne hiérarchique ou `RH_ENTRETIENS`, comme une formation. */
+export async function enregistrerVisiteMedicale(personne: PersonneRh, entree: unknown, contexte: Contexte, maintenant = new Date()) {
+  const eteinte = refusFonctionEteinte("BILANS_RH");
+  if (eteinte) return eteinte;
+  const analyse = schemaVisiteMedicale.safeParse(entree);
+  if (!analyse.success) return echecValidation(analyse.error);
+  const { refus: invisible, fiche, pyramide } = await personneVisible(personne, contexte);
+  if (invisible) return invisible;
+  const refus = refusResponsable(contexte, fiche, pyramide);
+  if (refus) return refus;
+  if (fiche.figee) return echecEtat("Cette fiche est archivée ou anonymisée.");
+  const { faiteLe, prochaineLe } = analyse.data;
+  if (faiteLe > maintenant) return echecEtat("Une visite se saisit une fois faite.", { faiteLe: ["Date passée ou du jour."] });
+  if (prochaineLe <= faiteLe) return echecEtat("La prochaine visite suit la dernière.", { prochaineLe: ["Après la date de la visite."] });
+  const cree = await db.$transaction(async (transaction) => {
+    const visite = await transaction.visiteMedicale.create({
+      data: { ...cle(personne), faiteLe, prochaineLe, saisieParId: contexte.utilisateurId },
+    });
+    await journaliserCreation(transaction, "VISITE_MEDICALE", visite.id, contexte);
+    await journaliserModification(transaction, "VISITE_MEDICALE", visite.id, {}, visite, contexte);
+    return { id: visite.id };
+  });
+  return reussite(cree);
+}
+
 /** Archive un entretien ou une formation saisis par erreur (règle 8). */
 export async function archiverElementRh(objet: "ENTRETIEN_PARCOURS" | "FORMATION", id: string, contexte: Contexte, maintenant = new Date()) {
   const eteinte = refusFonctionEteinte("BILANS_RH");
@@ -834,7 +895,7 @@ export async function archiverElementRh(objet: "ENTRETIEN_PARCOURS" | "FORMATION
 export type DossierRh = Awaited<ReturnType<typeof construireDossier>>;
 
 async function construireDossier(personne: PersonneRh, fiche: FichePersonne, pyramide: Pyramide, contexte: Contexte, maintenant: Date) {
-  const [bilans, entretiens, formations, delais, modele, personnes] = await Promise.all([
+  const [bilans, entretiens, formations, delais, modele, personnes, visites, alerteVisiteJours] = await Promise.all([
     db.bilanAnnuel.findMany({
       where: cle(personne),
       orderBy: { annee: "desc" },
@@ -855,6 +916,8 @@ async function construireDossier(personne: PersonneRh, fiche: FichePersonne, pyr
     lireDelaisEntretien(),
     lireModeleEnVigueur(maintenant),
     db.utilisateur.findMany({ where: { actif: true }, orderBy: [{ prenom: "asc" }, { nom: "asc" }], select: { id: true, prenom: true, nom: true } }),
+    db.visiteMedicale.findMany({ where: cle(personne), orderBy: { faiteLe: "desc" }, select: { id: true, faiteLe: true, prochaineLe: true } }),
+    lireAlerteVisiteMedicaleJours(),
   ]);
   const nom = (p: { prenom: string; nom: string } | null) => (p ? nomComplet(p.prenom, p.nom) : null);
   const rh = aLaPermission(contexte, "RH_ENTRETIENS") && !contexte.observateur;
@@ -934,6 +997,8 @@ async function construireDossier(personne: PersonneRh, fiche: FichePersonne, pyr
       compteRenduRemisLe: entretien.compteRenduRemisLe,
       documentId: entretien.documentId,
     })),
+    visites,
+    echeanceVisite: echeanceVisite(visites, alerteVisiteJours, maintenant),
     formations: formations.map((formation) => ({
       id: formation.id,
       intitule: formation.intitule,
@@ -1069,7 +1134,15 @@ export async function listerDossiersRh(contexte: Contexte, maintenant = new Date
 export type RelanceRh = {
   personne: PersonneRh;
   nom: string;
-  quoi: "DATE_ENTREE" | "ENTRETIEN_PARCOURS" | "ETAT_DES_LIEUX" | "BILAN_A_OUVRIR" | "BILAN_A_SOUMETTRE" | "BILAN_A_VALIDER_COLLABORATEUR" | "BILAN_A_VALIDER_RESPONSABLE";
+  quoi:
+    | "DATE_ENTREE"
+    | "ENTRETIEN_PARCOURS"
+    | "ETAT_DES_LIEUX"
+    | "BILAN_A_OUVRIR"
+    | "BILAN_A_SOUMETTRE"
+    | "BILAN_A_VALIDER_COLLABORATEUR"
+    | "BILAN_A_VALIDER_RESPONSABLE"
+    | "VISITE_MEDICALE";
   dueLe: Date | null;
   enRetard: boolean;
 };
@@ -1094,10 +1167,20 @@ export async function lireRelancesRh(contexte: Contexte, maintenant = new Date()
     ...candidats.map((c) => ({ genre: "CANDIDAT" as const, id: c.id })),
   ];
 
+  const alerteVisiteJours = await lireAlerteVisiteMedicaleJours();
   const relances: RelanceRh[] = [];
   for (const personne of personnes) {
     const resume = await resumer(personne, delais, maintenant);
     if (!resume || responsableAttendu(resume.fiche, pyramide) !== moi) continue;
+    // 09/12/2026 : la visite médicale approche (ou est passée).
+    const visite = echeanceVisite(
+      await db.visiteMedicale.findMany({ where: cle(personne), select: { faiteLe: true, prochaineLe: true } }),
+      alerteVisiteJours,
+      maintenant,
+    );
+    if (visite?.alerte) {
+      relances.push({ personne, nom: resume.nom, quoi: "VISITE_MEDICALE", dueLe: visite.prochaineLe, enRetard: visite.enRetard });
+    }
     const { echeance } = resume;
     if (echeance?.manque === "DATE_ENTREE") {
       relances.push({ personne, nom: resume.nom, quoi: "DATE_ENTREE", dueLe: null, enRetard: false });
@@ -1125,4 +1208,59 @@ export async function lireRelancesRh(contexte: Contexte, maintenant = new Date()
     relances.push({ personne: { genre: "UTILISATEUR", id: moi }, nom: "Mon bilan annuel", quoi: "BILAN_A_VALIDER_COLLABORATEUR", dueLe: null, enRetard: false });
   }
   return relances;
+}
+
+// -----------------------------------------------------------------------------
+//  Indicateurs qualité MGT-TAB-001 (09/12/2026)
+// -----------------------------------------------------------------------------
+
+export type SalarieSuivi = LigneDossier & {
+  /** Les sociétés d'un collaborateur, celles des missions d'un consultant. */
+  societes: string[];
+  consultant: boolean;
+  visite: ReturnType<typeof echeanceVisite>;
+  /** Consultant : un contrat SIGNÉ déposé (pas un brouillon généré). */
+  contratSigne: boolean;
+};
+
+/**
+ * TOUS les salariés suivis en RH — comme les voit `RH_ENTRETIENS` —, résumés
+ * avec la même fonction que la liste « Bilans et entretiens » (`resumer`), la
+ * visite médicale et le contrat signé. Sans contexte : c'est la page des
+ * indicateurs qualité qui décide qui lit (`refusLectureIndicateursQualite`),
+ * et elle ne rend que des comptes et des noms à qui les voit déjà.
+ */
+export async function salariesSuivisEnRh(maintenant = new Date()): Promise<SalarieSuivi[]> {
+  const [delais, alerteJours] = await Promise.all([lireDelaisEntretien(), lireAlerteVisiteMedicaleJours()]);
+  const [utilisateurs, candidats] = await Promise.all([
+    db.utilisateur.findMany({
+      where: { actif: true, anonymiseLe: null, rhNonConcerneMotif: null },
+      select: { id: true, societes: { select: { societeCode: true } } },
+    }),
+    db.candidat.findMany({
+      where: { ...ACTIF, anonymiseLe: null, consultantDepuisLe: { not: null } },
+      select: { id: true, typeContrat: true, propositionContrat: true, missions: { select: { entite: true } } },
+    }),
+  ]);
+  const personnes = [
+    ...utilisateurs.map((u) => ({ personne: { genre: "UTILISATEUR" as const, id: u.id }, societes: u.societes.map((s) => s.societeCode), consultant: false })),
+    ...candidats
+      .filter((c) => remunerationDe(c.propositionContrat ?? c.typeContrat) === "SALAIRE")
+      .map((c) => ({ personne: { genre: "CANDIDAT" as const, id: c.id }, societes: [...new Set(c.missions.map((m) => m.entite))], consultant: true })),
+  ];
+  const lignes = await Promise.all(
+    personnes.map(async ({ personne, societes, consultant }) => {
+      const resume = await resumer(personne, delais, maintenant);
+      if (!resume) return null;
+      const [visites, contrats] = await Promise.all([
+        db.visiteMedicale.findMany({ where: cle(personne), select: { faiteLe: true, prochaineLe: true } }),
+        consultant
+          ? db.document.count({ where: { candidatId: personne.id, type: "CONTRAT", modeleVersionId: null, archiveLe: null, supprimeLe: null } })
+          : Promise.resolve(0),
+      ]);
+      const { fiche: _fiche, ...ligne } = resume;
+      return { ...ligne, societes, consultant, visite: echeanceVisite(visites, alerteJours, maintenant), contratSigne: contrats > 0 };
+    }),
+  );
+  return lignes.filter((ligne) => ligne !== null);
 }

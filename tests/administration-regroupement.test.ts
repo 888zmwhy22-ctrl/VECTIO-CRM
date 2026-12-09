@@ -54,6 +54,10 @@ const ADRESSES: Record<string, string> = {
   animations: "/administration/animations",
   // 09/12/2026 : une 30e tuile, les sources des candidats (décision de Louis).
   "sources-candidat": "/administration/sources-candidat",
+  // 09/12/2026 : deux tuiles de plus (indicateurs qualité MGT-TAB-001, décision de Louis) —
+  // les origines des besoins, et les réglages des indicateurs.
+  "origines-besoin": "/administration/origines-besoin",
+  "indicateurs-qualite": "/administration/indicateurs-qualite",
   "modeles-documents": "/administration/modeles-documents",
   "plan-classement": "/administration/plan-classement",
   "validation-variable": "/administration/variables/validation",
@@ -93,6 +97,8 @@ const TUILES_AVANT: Record<string, string[]> = {
     "aide-appel",
     "animations",
     "sources-candidat",
+    "origines-besoin",
+    "indicateurs-qualite",
     "modeles-documents",
     "plan-classement",
     "validation-variable",
@@ -118,6 +124,7 @@ const TUILES_AVANT: Record<string, string[]> = {
     "aide-appel",
     "animations",
     "sources-candidat",
+    "origines-besoin",
     "rh",
     "api",
   ],
@@ -141,11 +148,11 @@ function clesAffichees(s: Situation): string[] {
 }
 
 describe("administration regroupée — aucune page, adresse ni permission ne change", () => {
-  it("les 30 tuiles gardent leur adresse (28 + Animations, lot G, + Sources des candidats)", () => {
+  it("les 32 tuiles gardent leur adresse (28 + Animations, lot G, + Sources des candidats, + Origines des besoins et Indicateurs qualité)", () => {
     expect(Object.fromEntries(TUILES_ADMINISTRATION.map((tuile) => [tuile.cle, tuile.href]))).toEqual(ADRESSES);
   });
 
-  it("chacune des 30 adresses a sa page sur le disque, déclarée au plan du site", () => {
+  it("chacune des 32 adresses a sa page sur le disque, déclarée au plan du site", () => {
     for (const href of Object.values(ADRESSES)) {
       expect(ROUTES, href).toHaveProperty([href]);
       expect(existsSync(`src/app${href}/page.tsx`), href).toBe(true);

@@ -3,6 +3,7 @@
 import type { Metadata } from "next";
 import { perimetreDe } from "@/lib/services/perimetre";
 import { societesPorteusesDe } from "@/lib/services/societes";
+import { lireListesBesoin, optionsDeValeurs } from "@/lib/services/origines-besoin";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { FormulaireBesoin } from "@/app/besoins/formulaire-besoin";
 import { creerBesoin } from "@/app/besoins/actions";
@@ -31,11 +32,12 @@ export default async function PageNouveauBesoin({
     valeur: societe.code,
     libelle: societe.nom,
   }));
-  const [comptes, contacts, utilisateurs, entite] = await Promise.all([
+  const [comptes, contacts, utilisateurs, entite, listes] = await Promise.all([
     listerOptionsComptes(perimetre),
     listerOptionsContacts(perimetre),
     listerOptionsUtilisateurs(),
     entiteActive(),
+    lireListesBesoin(),
   ]);
 
   return (
@@ -54,6 +56,8 @@ export default async function PageNouveauBesoin({
           compteParDefaut={parametres.compte}
           entiteActive={entite}
           societes={societes}
+          origines={optionsDeValeurs(listes.origines)}
+          plateformes={optionsDeValeurs(listes.plateformes)}
         />
       </div>
     </>

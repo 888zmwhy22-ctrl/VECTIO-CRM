@@ -498,7 +498,21 @@ model Utilisateur {
   recherchesProfilsIa            RechercheProfilsIa[]   @relation("RechercheProfilsIa")
   dossiersCompetencesIa          DossierCompetencesIa[] @relation("DossierCompetencesIa")
   redactionsDocumentsIaModifiees RedactionDocumentsIa[] @relation("RedactionDocumentsIaModifiee")
-  redactionsDocumentsIaCreees    RedactionDocumentsIa[] @relation("RedactionDocumentsIaCreee")
+
+  /// 09/12/2026 — indicateurs qualité MGT-TAB-001 : visites médicales,
+  /// enquêtes internes, réunions et décisions, registre des risques,
+  /// réglages et saisies mensuelles des indicateurs.
+  visitesMedicales            VisiteMedicale[]            @relation("VisiteMedicaleDe")
+  visitesMedicalesSaisies     VisiteMedicale[]            @relation("VisiteMedicaleSaisiePar")
+  enquetesInternesSaisies     EnqueteInterne[]            @relation("EnqueteInterneSaisiePar")
+  reunionsQualiteCreees       ReunionQualite[]            @relation("ReunionQualiteCreeePar")
+  participationsReunions      ParticipantReunionQualite[]
+  decisionsQualite            DecisionQualite[]           @relation("DecisionQualiteResponsable")
+  misesAJourRisques           MiseAJourRisques[]          @relation("MiseAJourRisquesSaisiePar")
+  indicateursPilotes          ReglageIndicateurQualite[]  @relation("ReglageIndicateurPilote")
+  indicateursRegles           ReglageIndicateurQualite[]  @relation("ReglageIndicateurModifiePar")
+  saisiesIndicateurs          SaisieIndicateurQualite[]   @relation("SaisieIndicateurSaisiePar")
+  redactionsDocumentsIaCreees RedactionDocumentsIa[]      @relation("RedactionDocumentsIaCreee")
 
   @@index([actif])
   /// Le calcul du périmètre descend la pyramide niveau par niveau : une
@@ -1021,6 +1035,22 @@ model Besoin {
   proprietaire   Utilisateur? @relation("ProprietaireBesoin", fields: [proprietaireId], references: [id], onDelete: SetNull)
   notes          String?
 
+  // --- Origine et appel d'offres (09/12/2026, indicateurs qualité) ---
+  /// D'où vient le besoin : un code de `listes_besoin` (liste ORIGINE).
+  /// « NON_RENSEIGNE » pour un besoin d'avant, un import, une création
+  /// automatique ; exigée seulement à la création À L'ÉCRAN.
+  origine        String    @default("NON_RENSEIGNE")
+  /// La plateforme de référencement (liste PLATEFORME), quand l'origine l'est.
+  plateformeCode String?
+  /// Un appel d'offres : cochée d'office pour une plateforme ou un AO public.
+  appelOffres    Boolean   @default(false)
+  /// Voir REPONSES_AO : OUI | NON, et quand.
+  aoReponse      String?
+  aoReponseLe    DateTime?
+  /// Voir RESULTATS_AO : GAGNE | PERDU, daté au moment où on le pose.
+  aoResultat     String?
+  aoResultatLe   DateTime?
+
   creeLe    DateTime @default(now())
   modifieLe DateTime @updatedAt
 
@@ -1051,6 +1081,7 @@ model Besoin {
   @@index([entite])
   // Audit du 16/11/2026 (index manquants, migration 20261117090000_index_audit).
   @@index([contactId])
+  @@index([origine])
   @@map("besoins")
 }
 
@@ -1314,6 +1345,8 @@ model Candidat {
   /// Lot I : sa place et ce qu'en a dit Claude, et ses dossiers rédigés par Claude.
   lignesRechercheIa     RechercheProfilsIaLigne[]
   dossiersCompetencesIa DossierCompetencesIa[]
+  /// 09/12/2026 : les visites médicales d'un consultant salarié (dossier RH).
+  visitesMedicales      VisiteMedicale[]          @relation("VisiteMedicaleDuCandidat")
 
   @@unique([email])
   @@unique([cleTelephone])
@@ -2981,14 +3014,16 @@ model Societe {
   creeLe    DateTime @default(now())
   modifieLe DateTime @updatedAt
 
-  utilisateurs     UtilisateurSociete[]
-  referents        SocieteReferent[]
-  agences          Agence[]             @relation("SocieteAgence")
-  comptes          Compte[]             @relation("SocieteCompte")
-  contacts         Contact[]            @relation("SocieteContact")
-  besoins          Besoin[]             @relation("SocieteBesoin")
-  missions         Mission[]            @relation("SocieteMission")
-  modelesDocuments ModeleDocument[]     @relation("SocieteModeleDocument")
+  utilisateurs       UtilisateurSociete[]
+  referents          SocieteReferent[]
+  agences            Agence[]                  @relation("SocieteAgence")
+  comptes            Compte[]                  @relation("SocieteCompte")
+  contacts           Contact[]                 @relation("SocieteContact")
+  besoins            Besoin[]                  @relation("SocieteBesoin")
+  missions           Mission[]                 @relation("SocieteMission")
+  modelesDocuments   ModeleDocument[]          @relation("SocieteModeleDocument")
+  enquetesInternes   EnqueteInterne[]          @relation("SocieteEnqueteInterne")
+  saisiesIndicateurs SaisieIndicateurQualite[] @relation("SocieteSaisieIndicateur")
 
   @@map("societes")
 }
@@ -4389,6 +4424,13 @@ model ParametresQualite {
   periodiciteEtatDesLieuxMois Int @default(96)
   alerteEntretienAvantMois    Int @default(3)
 
+  /// 09/12/2026 — indicateurs qualité : une saisie mensuelle (CA réalisé,
+  /// DSO…) est « dans les délais » faite au plus tard N jours après la fin
+  /// du mois ; et combien de jours avant son échéance une visite médicale
+  /// s'annonce.
+  delaiSaisieIndicateursJours Int @default(10)
+  alerteVisiteMedicaleJours   Int @default(30)
+
   modifieLe    DateTime     @updatedAt
   modifieParId String?
   modifiePar   Utilisateur? @relation("ParametresQualiteModifiesPar", fields: [modifieParId], references: [id], onDelete: SetNull)
@@ -5509,4 +5551,218 @@ model SourceCandidat {
   modifieLe DateTime  @updatedAt
 
   @@map("sources_candidat")
+}
+
+// =============================================================================
+//  INDICATEURS QUALITÉ — MGT-TAB-001 (09/12/2026, décisions de Louis)
+// =============================================================================
+//  Le tableau de bord qualité du groupe se CALCULE depuis le CRM ; ce qui n'y
+//  vit pas encore se SAISIT ici, par qui pilote la qualité (`QUALITE_PILOTER`,
+//  le COSMIC FOUNDER). Tout se journalise, rien ne se supprime. Les pièces
+//  (comptes rendus, rapports, enquêtes) restent dans SharePoint : on garde un
+//  LIEN, jamais un fichier.
+
+/// Les listes réglables d'un besoin : ses ORIGINES (Plateforme de
+/// référencement, Appel d'offres public…) et les PLATEFORMES de référencement
+/// (Little Big Connection…). Réglées par les Founders
+/// (`GERER_ORIGINES_BESOIN`), comme les sources des candidats : le `code` ne
+/// change jamais (règle 14), on renomme, on ordonne, on archive.
+model ValeurListeBesoin {
+  /// Voir LISTES_BESOIN : ORIGINE | PLATEFORME.
+  liste     String
+  code      String
+  libelle   String
+  ordre     Int       @default(0)
+  archiveLe DateTime?
+  creeLe    DateTime  @default(now())
+  modifieLe DateTime  @updatedAt
+
+  @@id([liste, code])
+  @@map("listes_besoin")
+}
+
+/// Une visite médicale d'un salarié — collaborateur OU consultant salarié —
+/// et l'échéance de la suivante. Une ligne par visite : la dernière fait foi.
+model VisiteMedicale {
+  id String @id @default(cuid())
+
+  utilisateurId String?
+  utilisateur   Utilisateur? @relation("VisiteMedicaleDe", fields: [utilisateurId], references: [id], onDelete: Restrict)
+  candidatId    String?
+  candidat      Candidat?    @relation("VisiteMedicaleDuCandidat", fields: [candidatId], references: [id], onDelete: Restrict)
+
+  faiteLe     DateTime
+  prochaineLe DateTime
+
+  saisieParId String?
+  saisiePar   Utilisateur? @relation("VisiteMedicaleSaisiePar", fields: [saisieParId], references: [id], onDelete: SetNull)
+  creeLe      DateTime     @default(now())
+  modifieLe   DateTime     @updatedAt
+
+  @@index([utilisateurId])
+  @@index([candidatId])
+  @@map("visites_medicales")
+}
+
+/// Le résultat d'une enquête INTERNE : satisfaction des collaborateurs (/5)
+/// ou perception du système qualité (/10). La moyenne seulement, jamais une
+/// réponse nominative ; le détail reste dans SharePoint.
+model EnqueteInterne {
+  id String @id @default(cuid())
+
+  /// Voir TYPES_ENQUETE_INTERNE : COLLABORATEURS | SMQ.
+  type           String
+  /// La société enquêtée, ou le Groupe.
+  societe        String
+  societeEnquete Societe  @relation("SocieteEnqueteInterne", fields: [societe], references: [code], onDelete: Restrict)
+  realiseeLe     DateTime
+  /// En centièmes : 4,25 / 5 → 425.
+  noteCentiemes  Int
+  repondants     Int
+  lienSharePoint String?
+
+  saisieParId String?
+  saisiePar   Utilisateur? @relation("EnqueteInterneSaisiePar", fields: [saisieParId], references: [id], onDelete: SetNull)
+  creeLe      DateTime     @default(now())
+  modifieLe   DateTime     @updatedAt
+
+  @@index([type, realiseeLe])
+  @@map("enquetes_internes")
+}
+
+/// Une réunion de PILOTAGE ou une REVUE DE DIRECTION : date, participants,
+/// compte rendu, décisions. La revue de direction générée (dossier ISO)
+/// reste la synthèse ; ici se tient ce qui s'y est décidé.
+model ReunionQualite {
+  id String @id @default(cuid())
+
+  /// Voir TYPES_REUNION_QUALITE : PILOTAGE | REVUE_DIRECTION.
+  type           String
+  tenueLe        DateTime
+  compteRendu    String?
+  lienSharePoint String?
+
+  creeParId String?
+  creePar   Utilisateur? @relation("ReunionQualiteCreeePar", fields: [creeParId], references: [id], onDelete: SetNull)
+  creeLe    DateTime     @default(now())
+  modifieLe DateTime     @updatedAt
+
+  participants ParticipantReunionQualite[]
+  decisions    DecisionQualite[]
+
+  @@index([type, tenueLe])
+  @@map("reunions_qualite")
+}
+
+model ParticipantReunionQualite {
+  reunionId     String
+  reunion       ReunionQualite @relation(fields: [reunionId], references: [id], onDelete: Restrict)
+  utilisateurId String
+  utilisateur   Utilisateur    @relation(fields: [utilisateurId], references: [id], onDelete: Restrict)
+
+  @@id([reunionId, utilisateurId])
+  @@index([utilisateurId])
+  @@map("participants_reunions_qualite")
+}
+
+/// Une décision prise en réunion : qui, pour quand, où elle en est.
+model DecisionQualite {
+  id String @id @default(cuid())
+
+  reunionId     String
+  reunion       ReunionQualite @relation(fields: [reunionId], references: [id], onDelete: Restrict)
+  libelle       String
+  responsableId String?
+  responsable   Utilisateur?   @relation("DecisionQualiteResponsable", fields: [responsableId], references: [id], onDelete: SetNull)
+  echeanceLe    DateTime
+  /// Voir STATUTS_DECISION_QUALITE : A_FAIRE | EN_COURS | FAITE | ABANDONNEE.
+  statut        String         @default("A_FAIRE")
+  realiseeLe    DateTime?
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  @@index([reunionId])
+  @@index([echeanceLe])
+  @@map("decisions_qualite")
+}
+
+/// Le programme d'audits internes : prévu, réalisé, constats.
+model AuditInterne {
+  id String @id @default(cuid())
+
+  intitule       String
+  /// Le processus audité, en clair (« Recrutement », « Commercial »).
+  processus      String?
+  prevuLe        DateTime
+  realiseLe      DateTime?
+  constats       String?
+  lienSharePoint String?
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  @@index([prevuLe])
+  @@map("audits_internes")
+}
+
+/// Le registre des risques et opportunités vit dans SharePoint : on note
+/// chaque mise à jour et l'échéance de la suivante.
+model MiseAJourRisques {
+  id String @id @default(cuid())
+
+  faiteLe        DateTime
+  prochaineLe    DateTime
+  lienSharePoint String?
+
+  saisieParId String?
+  saisiePar   Utilisateur? @relation("MiseAJourRisquesSaisiePar", fields: [saisieParId], references: [id], onDelete: SetNull)
+  creeLe      DateTime     @default(now())
+
+  @@index([faiteLe])
+  @@map("mises_a_jour_risques")
+}
+
+/// Les réglages d'un indicateur du catalogue (`src/lib/indicateurs-mgt.ts`) :
+/// cible, fréquence, pilote, commentaire. Pré-remplis depuis MGT-TAB-001 par
+/// la migration ; le pilote reste à choisir (une personne du CRM).
+model ReglageIndicateurQualite {
+  code           String       @id
+  /// La cible dans l'unité de l'indicateur, en CENTIÈMES (25 % → 2 500,
+  /// 8 RDV → 800, 4,5 / 5 → 450). Vide : pas de cible, pas de statut.
+  cibleCentiemes Int?
+  /// Voir FREQUENCES_INDICATEUR.
+  frequence      String
+  piloteId       String?
+  pilote         Utilisateur? @relation("ReglageIndicateurPilote", fields: [piloteId], references: [id], onDelete: SetNull)
+  commentaire    String?
+  modifieLe      DateTime     @updatedAt
+  modifieParId   String?
+  modifiePar     Utilisateur? @relation("ReglageIndicateurModifiePar", fields: [modifieParId], references: [id], onDelete: SetNull)
+
+  @@map("reglages_indicateurs_qualite")
+}
+
+/// Un chiffre venu d'HORS du CRM, saisi une fois par mois et par société :
+/// CA réalisé, DSO, factures échues, couverture de trésorerie, absentéisme.
+/// Qui l'a saisi et quand : sur la ligne, et au journal.
+model SaisieIndicateurQualite {
+  id String @id @default(cuid())
+
+  code            String
+  societe         String
+  societeSaisie   Societe @relation("SocieteSaisieIndicateur", fields: [societe], references: [code], onDelete: Restrict)
+  /// « AAAA-MM ».
+  mois            String
+  /// En CENTIÈMES de l'unité (un CA en centimes, un DSO de 42,5 jours → 4 250).
+  valeurCentiemes BigInt
+
+  saisieParId String?
+  saisiePar   Utilisateur? @relation("SaisieIndicateurSaisiePar", fields: [saisieParId], references: [id], onDelete: SetNull)
+  saisieLe    DateTime     @default(now())
+  modifieLe   DateTime     @updatedAt
+
+  @@unique([code, societe, mois])
+  @@index([mois])
+  @@map("saisies_indicateurs_qualite")
 }

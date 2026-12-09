@@ -228,6 +228,8 @@ const MENUS_ATTENDUS: Record<string, { menu: string[]; tuiles: string[] }> = {
       "parametres-financiers",
       // 09/12/2026 : les sources des candidats, aux deux Founders.
       "sources-candidat",
+      // 09/12/2026 : les origines des besoins et les plateformes, aux deux Founders.
+      "origines-besoin",
       "validation-variable",
       "sharepoint",
       "ia",
@@ -244,7 +246,7 @@ const MENUS_ATTENDUS: Record<string, { menu: string[]; tuiles: string[] }> = {
   },
   FOUNDER: {
     menu: [...SOCLE_DU_MENU, "administration"],
-    tuiles: ["acces", "import", "parametres-financiers", "sources-candidat", "api"],
+    tuiles: ["acces", "import", "parametres-financiers", "sources-candidat", "origines-besoin", "api"],
   },
   // Business Manager (code MANAGER) — les trois habilitations du 07/12/2026.
   MANAGER: { menu: SOCLE_DU_MENU, tuiles: [] },

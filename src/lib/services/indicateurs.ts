@@ -88,6 +88,11 @@ export type EvenementActivite = {
   nature: NatureCompte | null;
   /** Pour un CV envoyé : le besoin, d'où le « sur N besoins ». */
   besoinId: string | null;
+  /**
+   * 09/12/2026 : l'ORIGINE du besoin d'où vient le fait (besoin, CV envoyé,
+   * RT, R+, D+), pour le tableau « Par origine ». Absente pour le reste.
+   */
+  origine?: string | null;
 };
 
 export type FiltresIndicateurs = {
@@ -123,7 +128,7 @@ export type FiltresIndicateurs = {
  * `periode` est la borne de date propre à chaque indicateur — la date qui le
  * COMPTE (voir le tableau en tête de fichier).
  */
-function clausesIndicateurs(perimetre: Perimetre, filtres: Omit<FiltresIndicateurs, "debut" | "fin">) {
+export function clausesIndicateurs(perimetre: Perimetre, filtres: Omit<FiltresIndicateurs, "debut" | "fin">) {
   const besoinsDeLaPortee = filtres.portee ? filtreBesoinsParPortee(filtres.portee) : {};
   const agence = filtres.agenceId ? { agenceId: filtres.agenceId } : {};
   const nature =
@@ -258,23 +263,23 @@ export async function lireEvenementsActivite(
       }),
       db.besoin.findMany({
         where: clauses.BESOIN(surLaPeriode),
-        select: { creeLe: true, proprietaireId: true },
+        select: { creeLe: true, proprietaireId: true, origine: true },
       }),
       db.positionnement.findMany({
         where: clauses.SHOOTE(surLaPeriode),
-        select: { creeLe: true, proprietaireId: true, besoinId: true },
+        select: { creeLe: true, proprietaireId: true, besoinId: true, besoin: { select: { origine: true } } },
       }),
       db.positionnement.findMany({
         where: clauses.RT(surLaPeriode),
-        select: { rtLe: true, proprietaireId: true },
+        select: { rtLe: true, proprietaireId: true, besoin: { select: { origine: true } } },
       }),
       db.positionnement.findMany({
         where: clauses.R_PLUS(surLaPeriode),
-        select: { rPlusLe: true, proprietaireId: true },
+        select: { rPlusLe: true, proprietaireId: true, besoin: { select: { origine: true } } },
       }),
       db.mission.findMany({
         where: clauses.D_PLUS(surLaPeriode),
-        select: { demarrageReelLe: true, proprietaireId: true },
+        select: { demarrageReelLe: true, proprietaireId: true, besoin: { select: { origine: true } } },
       }),
       db.ouvertureDeCompte.findMany({
         where: clauses.OUVERTURE(surLaPeriode),
@@ -293,11 +298,13 @@ export async function lireEvenementsActivite(
     ...rendezVousRealises.flatMap((e) =>
       evenement("RDV", e.dateActivite, e.auteurId, { nature: e.natureCompte }),
     ),
-    ...besoins.flatMap((e) => evenement("BESOIN", e.creeLe, e.proprietaireId)),
-    ...cvEnvoyes.flatMap((e) => evenement("SHOOTE", e.creeLe, e.proprietaireId, { besoinId: e.besoinId })),
-    ...rt.flatMap((e) => evenement("RT", e.rtLe, e.proprietaireId)),
-    ...rPlus.flatMap((e) => evenement("R_PLUS", e.rPlusLe, e.proprietaireId)),
-    ...dPlus.flatMap((e) => evenement("D_PLUS", e.demarrageReelLe, e.proprietaireId)),
+    ...besoins.flatMap((e) => evenement("BESOIN", e.creeLe, e.proprietaireId, { origine: e.origine })),
+    ...cvEnvoyes.flatMap((e) =>
+      evenement("SHOOTE", e.creeLe, e.proprietaireId, { besoinId: e.besoinId, origine: e.besoin.origine }),
+    ),
+    ...rt.flatMap((e) => evenement("RT", e.rtLe, e.proprietaireId, { origine: e.besoin.origine })),
+    ...rPlus.flatMap((e) => evenement("R_PLUS", e.rPlusLe, e.proprietaireId, { origine: e.besoin.origine })),
+    ...dPlus.flatMap((e) => evenement("D_PLUS", e.demarrageReelLe, e.proprietaireId, { origine: e.besoin.origine })),
     ...ouvertures.flatMap((e) => evenement("OUVERTURE", e.ouvertLe, e.ouvertParId)),
   ];
 }
@@ -526,7 +533,7 @@ function evenement(
   indicateur: IndicateurActivite,
   date: Date | null,
   personneId: string | null,
-  extra: { nature?: string | null; besoinId?: string | null } = {},
+  extra: { nature?: string | null; besoinId?: string | null; origine?: string | null } = {},
 ): EvenementActivite[] {
   return date
     ? [
@@ -536,6 +543,7 @@ function evenement(
           personneId,
           nature: (extra.nature as NatureCompte | null | undefined) ?? null,
           besoinId: extra.besoinId ?? null,
+          ...(extra.origine !== undefined ? { origine: extra.origine } : {}),
         },
       ]
     : [];

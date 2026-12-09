@@ -75,6 +75,18 @@ beforeEach(async () => {
     db.majorationHno.deleteMany(),
     db.hnoMensuel.deleteMany(),
     // Q3b : le dossier RH avant les documents (bilan signé, compte rendu : `Restrict`).
+    // 09/12/2026 : les registres qualité et les visites médicales (indicateurs MGT-TAB-001).
+    // Les réglages des 41 indicateurs restent (décor posé par la migration) ;
+    // leur pilote est remis à vide, et les listes d'un besoin aussi restent.
+    db.visiteMedicale.deleteMany(),
+    db.enqueteInterne.deleteMany(),
+    db.decisionQualite.deleteMany(),
+    db.participantReunionQualite.deleteMany(),
+    db.reunionQualite.deleteMany(),
+    db.auditInterne.deleteMany(),
+    db.miseAJourRisques.deleteMany(),
+    db.saisieIndicateurQualite.deleteMany(),
+    db.reglageIndicateurQualite.updateMany({ data: { piloteId: null, modifieParId: null, commentaire: null } }),
     db.reponseBilan.deleteMany(),
     db.bilanAnnuel.deleteMany(),
     db.entretienParcours.deleteMany(),

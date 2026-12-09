@@ -27,7 +27,8 @@ export async function creerBesoin(
   donnees: FormData,
 ): Promise<ResultatAction> {
   const resultat = await appelerService(
-    async () => serviceBesoins.creerBesoin(lireFormulaire(donnees), await contexteCourant()),
+    // Créé À L'ÉCRAN : l'origine est exigée (décision de Louis du 09/12/2026).
+    async () => serviceBesoins.creerBesoin(lireFormulaire(donnees), await contexteCourant(), { origineExigee: true }),
     "Le besoin n'a pas pu être enregistré.",
   );
   if (!resultat.succes) return echecFormulaire(resultat, donnees);
@@ -110,5 +111,21 @@ export async function enregistrerRedactionDocuments(besoinId: string, donnees: F
   );
   if (!resultat.succes) return echecFormulaire(resultat, donnees);
   revalidatePath(`/besoins/${besoinId}`);
+  return { succes: true, id: besoinId };
+}
+
+/** 09/12/2026 : la suite d'un appel d'offres — répondu (et quand), gagné ou perdu. */
+export async function enregistrerAppelOffresBesoin(
+  besoinId: string,
+  _etatPrecedent: ResultatAction | null,
+  donnees: FormData,
+): Promise<ResultatAction> {
+  const { enregistrerAppelOffres } = await import("@/lib/services/origines-besoin");
+  const resultat = await appelerService(
+    async () => enregistrerAppelOffres(besoinId, lireFormulaire(donnees), await contexteCourant()),
+    "La suite de l'appel d'offres n'a pas pu être enregistrée.",
+  );
+  if (!resultat.succes) return echecFormulaire(resultat, donnees);
+  rafraichir(besoinId);
   return { succes: true, id: besoinId };
 }

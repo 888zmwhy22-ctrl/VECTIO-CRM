@@ -26,6 +26,8 @@ import { listerComptes, type FiltresComptes } from "@/lib/services/comptes";
 import { listerContacts, type FiltresContacts } from "@/lib/services/contacts";
 import { autoriserExport, refusExport } from "@/lib/services/exports";
 import { detaillerProspects, selectionnerProspects } from "@/lib/services/prospection";
+import { lireIndicateursMgt, type FiltresIndicateursMgt } from "@/lib/services/indicateurs-mgt";
+import { BLOCS_MGT, formaterValeurMgt, STATUTS_INDICATEUR } from "@/lib/indicateurs-mgt";
 
 /** Au-delà, l'export refuse plutôt que de tronquer en silence (règle 21). */
 export const LIGNES_EXPORT_MAX = 20_000;
@@ -210,5 +212,59 @@ export async function exporterContacts(
       contact.optOut ? null : (contact.mobile ?? contact.telephone),
       date(contact.archiveLe),
     ]),
+  });
+}
+
+/**
+ * 09/12/2026 — Le tableau des indicateurs qualité, au format MGT-TAB-001 :
+ * Bloc, Indicateur, Cible, Dernière valeur, Statut, Fréquence, Pilote,
+ * Commentaires / Actions — les colonnes du fichier, dans son ordre. AUCUNE
+ * DONNÉE PERSONNELLE (décision de Louis) : le pilote part par son intitulé
+ * de poste, jamais par son nom, et aucune fiche du détail ne part.
+ */
+export async function exporterIndicateursQualite(
+  filtres: FiltresIndicateursMgt,
+  contexte: Contexte,
+  maintenant: Date = new Date(),
+): Promise<ResultatService<TableauExport>> {
+  const refus = refusExport(contexte);
+  if (refus) return refus;
+  const tableau = await lireIndicateursMgt(filtres, contexte, maintenant);
+  if (!tableau.succes) return tableau;
+  const { lignes, societe, societes, mois } = tableau.donnees;
+
+  const autorise = await autoriserExport("INDICATEURS_QUALITE", "EXCEL", { societe, mois }, lignes.length, contexte);
+  if (!autorise.succes) return autorise;
+
+  const nomSociete = societes.find((s) => s.valeur === societe)?.libelle ?? societe;
+  const estimes = lignes.filter((ligne) => ligne.mesure.estime && ligne.mesure.valeur !== null).length;
+  return reussite({
+    feuille: "Dashboard",
+    titre: `TABLEAU DE BORD DES INDICATEURS QUALITÉ — ${nomSociete.toUpperCase()} — ${mois}`,
+    precisions: [`Exporté le ${maintenant.toLocaleString("fr-FR")} — ${lignes.length} indicateurs, format MGT-TAB-001.`],
+    colonnes: [
+      { libelle: "Bloc", largeur: 8 },
+      { libelle: "Indicateur", largeur: 48 },
+      { libelle: "Cible", largeur: 16 },
+      { libelle: "Dernière valeur", largeur: 18 },
+      { libelle: "Statut", largeur: 16 },
+      { libelle: "Fréquence", largeur: 26 },
+      { libelle: "Pilote", largeur: 22 },
+      { libelle: "Commentaires / Actions", largeur: 48 },
+    ],
+    lignes: lignes.map((ligne) => [
+      BLOCS_MGT.find((bloc) => bloc.valeur === ligne.bloc)?.valeur ?? ligne.bloc,
+      ligne.libelle,
+      ligne.cibleTexte || null,
+      ligne.mesure.valeur === null ? null : `${ligne.mesure.estime ? "≈ " : ""}${formaterValeurMgt(ligne.mesure.valeur, ligne.unite)}`,
+      ligne.statut ? (STATUTS_INDICATEUR.find((s) => s.valeur === ligne.statut)?.libelle ?? ligne.statut) : null,
+      ligne.frequenceLibelle,
+      ligne.piloteRole,
+      ligne.commentaire,
+    ]),
+    notes: [
+      ...(estimes > 0 ? [`« ≈ » : valeur estimée (CRA théorique du CRM) — ${estimes} indicateur(s).`] : []),
+      "Le pilote est désigné par son intitulé de poste : aucune donnée personnelle dans ce fichier.",
+    ],
   });
 }

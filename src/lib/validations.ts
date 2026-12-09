@@ -445,6 +445,12 @@ export function dateObligatoire(message: string) {
   );
 }
 
+/** Un code de liste facultatif : vide ou absent = non transmis. */
+const codeFacultatif = z.preprocess(
+  (valeur) => (normaliserVide(valeur) === "" ? undefined : valeur),
+  z.string().trim().max(60).optional(),
+);
+
 const champsBesoin = {
   titre: z
     .string()
@@ -485,6 +491,17 @@ const champsBesoin = {
 
   proprietaireId: texteOptionnel,
   notes: texteOptionnel,
+
+  // 09/12/2026 — l'origine du besoin et la case « Appel d'offres ». ABSENTS
+  // = inchangés (une modification) ou « Non renseigné » (une création) :
+  // c'est `preparerOrigineDuBesoin` qui décide, et vérifie les codes.
+  origine: codeFacultatif,
+  plateformeCode: codeFacultatif,
+  appelOffres: z.preprocess(
+    (valeur) =>
+      valeur === true || valeur === "true" || valeur === "on" ? true : valeur === false || valeur === "false" ? false : undefined,
+    z.boolean().optional(),
+  ),
 };
 
 // Contrôle inter-champs : une fourchette inversée passe chaque champ pris

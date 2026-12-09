@@ -21,6 +21,7 @@
 
 import { chiffresDeMissionVisibles } from "@/lib/services/visibilite";
 import { signalerActivite } from "@/lib/signaux-activite";
+import { preparerOrigineDuBesoin } from "@/lib/services/origines-besoin";
 import { db } from "@/lib/db";
 import { ACTIF, filtreArchives } from "@/lib/archivage";
 import { filtreBesoinsParPortee, type Portee } from "@/lib/entite";
@@ -292,11 +293,19 @@ export async function lireBesoinAModifier(id: string, contexte: Contexte) {
 //  Écritures
 // -----------------------------------------------------------------------------
 
+/**
+ * `origineExigee` : la création À L'ÉCRAN (décision de Louis du 09/12/2026).
+ * L'action serveur du formulaire la passe ; l'API, le mode appel et les
+ * imports ne la passent pas, et le besoin naît « Non renseigné ».
+ */
+export type OptionsCreationBesoin = { origineExigee?: boolean };
+
 export async function creerBesoin(
   entree: unknown,
   contexte: Contexte,
+  options: OptionsCreationBesoin = {},
 ): Promise<ResultatService<Besoin>> {
-  const preparation = await preparerCreationBesoin(entree, contexte);
+  const preparation = await preparerCreationBesoin(entree, contexte, options);
   if (!preparation.succes) return preparation;
   const besoin = await db.$transaction(preparation.donnees);
   signalerActivite();
@@ -311,9 +320,11 @@ export async function creerBesoin(
 export async function preparerCreationBesoin(
   entree: unknown,
   contexte: Contexte,
+  options: OptionsCreationBesoin = {},
 ): Promise<ResultatService<(transaction: ClientTransaction) => Promise<Besoin>>> {
   const analyse = schemaBesoinACreer.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
+  const { origine: _origine, plateformeCode: _plateforme, appelOffres: _ao, ...champs } = analyse.data;
 
   const refusDroit = exigerDroit(contexte, "creer", "BESOIN");
   if (refusDroit) return refusDroit;
@@ -333,12 +344,16 @@ export async function preparerCreationBesoin(
   const refusCompte = await exigerAccesAuCompte(analyse.data.compteId, contexte, { ecriture: true });
   if (refusCompte) return refusCompte;
 
+  const origine = await preparerOrigineDuBesoin(analyse.data, null, options);
+  if (!origine.succes) return origine;
+
   return reussite(async (transaction: ClientTransaction) => {
     // Toute création a un propriétaire : à défaut de choix explicite, c'est la
     // personne qui saisit. Une fiche orpheline n'apparaît dans aucun portefeuille.
     const cree = await transaction.besoin.create({
       data: {
-        ...analyse.data,
+        ...champs,
+        ...origine.donnees,
         // Un besoin NAÎT OUVERT (lot 10a) : son statut se calcule ensuite.
         statut: STATUT_BESOIN_PAR_DEFAUT,
         proprietaireId: analyse.data.proprietaireId ?? contexte.utilisateurId,
@@ -388,10 +403,14 @@ export async function modifierBesoin(
     if (refusCompte) return refusCompte;
   }
 
+  const { origine: _origine, plateformeCode: _plateforme, appelOffres: _ao, ...champs } = analyse.data;
+  const origine = await preparerOrigineDuBesoin(analyse.data, actuel);
+  if (!origine.succes) return origine;
+
   const besoin = await db.$transaction(async (transaction) => {
     const modifie = await transaction.besoin.update({
       where: { id },
-      data: { ...analyse.data, entite },
+      data: { ...champs, ...origine.donnees, entite },
     });
     await journaliserModification(transaction, "BESOIN", id, actuel, modifie, contexte);
     return modifie;

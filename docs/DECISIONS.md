@@ -1017,6 +1017,54 @@ Choix pris sans attendre :
 - [ ] Recette : mission d'un freelance — le D+ attend l'attestation fiscale
       et la RC Pro
 
+### Indicateurs qualité ISO 9001 — MGT-TAB-001 (09/12/2026)
+
+Règle 76. `tests/services/indicateurs-mgt.test.ts` ; `npm run test:ecrans`
+(contrôle 61). Les définitions des 41 indicateurs sont écrites UNE fois
+(`definition`, `src/lib/indicateurs-mgt.ts`), relues au survol et dans le
+détail de chaque ligne.
+
+Choix pris sans attendre :
+- le fichier compte 41 indicateurs (et non 42) : 10 COM, 12 GRH, 9 FIN,
+  10 MGT ; le tableau les reprend tous, dans son ordre.
+- les pilotes du fichier (des prénoms) ne sont PAS repris : chaque pilote se
+  choisit parmi les personnes du CRM. L'export ne porte aucun nom : le pilote
+  y est son intitulé de poste (sinon son habilitation).
+- réunions, audits, registre des risques et décisions de revue sont COMMUNS
+  au groupe : le filtre société ne les découpe pas (la page le dit).
+- au Groupe, le CA réalisé saisi est la SOMME des sociétés (« somme
+  partielle » s'il en manque une) ; un ratio (DSO, trésorerie, factures
+  échues, absentéisme) ne s'additionne pas : il se lit société par société,
+  ou se saisit au Groupe.
+- un délai négatif (R+ ou RH+ daté avant sa fiche, reprise de données) est
+  ÉCARTÉ et NOMMÉ dans le détail, jamais ramené à zéro (règle 42).
+- « Respect des objectifs qualité » = la part des AUTRES indicateurs mesurés
+  et dotés d'une cible qui sont conformes.
+- « Taux de validation des périodes d'essai » compte les ruptures du mois
+  (cible du fichier : ≤ 0).
+- le statut « À surveiller » = moins de 10 % sous la cible ; une cible à
+  zéro ne laisse aucune marge.
+- l'alerte de saisie : 10 jours après la fin du mois (réglable), sur la page
+  et dans Alertes › Qualité, au COSMIC FOUNDER seul.
+
+- [ ] Recette : Administration › Indicateurs qualité — choisir un pilote par
+      indicateur, relire les cibles reprises du fichier
+- [ ] Recette : Alertes › Qualité › « Ouvrir le tableau des indicateurs » —
+      changer de société et de mois ; cliquer un indicateur ouvre ses fiches
+- [ ] Recette : saisir les chiffres de novembre (CA, DSO, trésorerie,
+      factures échues, absentéisme) pour Mistral et Consulting ; l'alerte
+      disparaît ; l'écart CA saisi / CA estimé se calcule
+- [ ] Recette : Registres qualité — une enquête collaborateurs (/5), une
+      enquête SMQ (/10), une réunion de pilotage, une revue de direction et
+      ses décisions, un audit, une mise à jour du registre des risques
+- [ ] Recette : Administration › Origines des besoins — relire la liste et
+      les plateformes ; créer un besoin (origine exigée), « Appel d'offres
+      public » coche l'appel d'offres ; sur la fiche, « répondu » puis
+      « gagné » ; le tableau de bord montre « Par origine »
+- [ ] Recette : dossier RH d'un salarié — saisir une visite médicale ;
+      l'alerte paraît 30 jours avant la prochaine
+- [ ] Recette : exporter l'Excel en Founder et vérifier qu'aucun nom n'y figure
+
 ## Décisions de la nuit du 08/12 à relire
 
 > Prises seul, sans attendre, selon la consigne : « l'option la plus simple et

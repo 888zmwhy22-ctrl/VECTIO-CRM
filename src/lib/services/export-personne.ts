@@ -478,6 +478,14 @@ async function exporterCandidat(id: string, contexte: Contexte): Promise<Resulta
         lignes: formations.map((f) => ({ Intitulé: f.intitule, Organisme: f.organisme, Début: date(f.debutLe), Fin: date(f.finLe), Heures: f.dureeHeures })),
       },
       {
+        cle: "visites-medicales",
+        titre: "Visites médicales",
+        lignes: (await db.visiteMedicale.findMany({ where: { candidatId: id }, orderBy: { faiteLe: "asc" } })).map((v) => ({
+          "Visite le": date(v.faiteLe),
+          "Prochaine le": date(v.prochaineLe),
+        })),
+      },
+      {
         cle: "cra",
         titre: "Comptes rendus d'activité (reçus de la paie)",
         lignes: cra.map((c) => ({ Mois: c.mois, Quantité: c.quantiteCentiemes / 100, Unité: c.unite, Statut: c.statut })),
@@ -659,6 +667,14 @@ async function exporterUtilisateur(id: string): Promise<ResultatService<Omit<Exp
     sections: [
       { cle: "fiche", titre: "Fiche collaborateur", lignes: [fiche] },
       { cle: "documents", titre: "Documents", lignes: lignesDocuments },
+      {
+        cle: "visites-medicales",
+        titre: "Visites médicales",
+        lignes: (await db.visiteMedicale.findMany({ where: { utilisateurId: id }, orderBy: { faiteLe: "asc" } })).map((v) => ({
+          "Visite le": date(v.faiteLe),
+          "Prochaine le": date(v.prochaineLe),
+        })),
+      },
       {
         cle: "postes",
         titre: "Postes occupés (variable)",

@@ -91,6 +91,11 @@ export async function ajouterFormation(personne: PersonneRh, donnees: FormData) 
   return agir(async () => rh.ajouterFormation(personne, lireFormulaire(donnees), await contexteCourant()), "La formation n'a pas pu être enregistrée.", donnees);
 }
 
+/** 09/12/2026 : une visite médicale et la date de la suivante. */
+export async function enregistrerVisite(personne: PersonneRh, donnees: FormData) {
+  return agir(async () => rh.enregistrerVisiteMedicale(personne, lireFormulaire(donnees), await contexteCourant()), "La visite n'a pas pu être enregistrée.", donnees);
+}
+
 export async function archiverElement(objet: "ENTRETIEN_PARCOURS" | "FORMATION", id: string) {
   return agir(async () => rh.archiverElementRh(objet, id, await contexteCourant()), "L'archivage n'a pas abouti.");
 }

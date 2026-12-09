@@ -21,6 +21,7 @@ import { formaterValeurIndicateur } from "@/lib/rythme";
 import { listerDossiersRh } from "@/lib/services/competences";
 import { lireTableauQualite, valeurPourObjectif, type MesuresQualite } from "@/lib/services/indicateurs-qualite";
 import { aLaPermission } from "@/lib/services/droits";
+import { lireSaisiesQualiteEnRetard } from "@/lib/services/indicateurs-mgt";
 import type { Contexte } from "@/lib/services/contexte";
 
 /**
@@ -42,6 +43,7 @@ export async function IndicateursQualite({
   const resultat = await lireTableauQualite({ echelle, periode: parametres.periode }, contexte);
   if (!resultat.succes) return null;
   const pilote = aLaPermission(contexte, "QUALITE_PILOTER");
+  const saisiesEnAttente = await lireSaisiesQualiteEnRetard(contexte);
   const { mesures, objectifs, periode } = resultat.donnees;
 
   const dossiers = fonctionActive("BILANS_RH") ? await listerDossiersRh(contexte) : null;
@@ -72,6 +74,19 @@ export async function IndicateursQualite({
             ? "Les indicateurs qualité de votre périmètre (ISO 9001, 6.2 et 9.1.3), face à vos objectifs qualité."
             : "Les indicateurs qualité de votre périmètre (ISO 9001, 6.2 et 9.1.3)."}
         </p>
+        {/* 09/12/2026 : le tableau complet MGT-TAB-001, ses 41 indicateurs et son export. */}
+        <Link href="/qualite/indicateurs" className="mt-1 inline-block text-sm font-semibold text-marque-texte hover:underline" data-lien-indicateurs-mgt>
+          Ouvrir le tableau des indicateurs qualité (MGT-TAB-001) →
+        </Link>
+        {saisiesEnAttente ? (
+          <p className="mt-2 rounded-lg border border-bordure bg-attention-doux px-3 py-2 text-sm text-texte" data-alerte-saisie-qualite>
+            {saisiesEnAttente.manquantes} chiffre(s) du mois {saisiesEnAttente.mois} à saisir
+            {saisiesEnAttente.enRetard ? " — délai dépassé" : ` avant le ${saisiesEnAttente.limite.toLocaleDateString("fr-FR")}`}.{" "}
+            <Link href={`/qualite/indicateurs?mois=${saisiesEnAttente.mois}#saisie`} className="font-semibold text-marque-texte hover:underline">
+              Saisir
+            </Link>
+          </p>
+        ) : null}
       </div>
       <div className="space-y-6">
         <nav aria-label="Période" className="flex flex-wrap items-center gap-2 text-sm">
