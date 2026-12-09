@@ -15,7 +15,10 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { EnTetePage } from "@/components/layout/en-tete-page";
-import { BoutonLien, Carte } from "@/components/ui/primitives";
+import { BoutonLien } from "@/components/ui/primitives";
+import { CADRE_CARTE_CHIFFRE, CarteChiffre, TitreSection } from "@/components/ui/carte-chiffre";
+import { Briefcase, Euro } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 import { lireCaEstime } from "@/lib/services/pilotage";
 import { CourbeFinance, type PointCourbe } from "@/app/finance/courbe-finance";
@@ -67,56 +70,60 @@ export default async function PageFinance({ searchParams }: { searchParams: Prom
       />
 
       <div className="space-y-6 p-4 sm:p-8">
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Carte className="p-5">
-            <p className="text-xs font-semibold tracking-wider text-texte-doux uppercase">CA estimé {ca.annee}</p>
-            <p className="mt-1 text-chiffre text-texte tabular-nums" data-export-chiffre="CA estimé">
-              ≈ {montant(ca.caCentimes)}
-            </p>
-            <p className="mt-1 text-xs text-texte-doux">Estimé : jours ouvrés × TJM vendu, plus les HNO facturées.</p>
-          </Carte>
-          <Carte className="p-5">
-            <p className="text-xs font-semibold tracking-wider text-texte-doux uppercase">Missions comptées</p>
-            <p className="mt-1 text-chiffre text-texte tabular-nums">{ca.missions}</p>
-            <p className="mt-1 text-xs text-texte-doux">
-              {ca.missionsSansFin > 0
+        {/* Le langage des cartes Missions (décision de Louis du 10/12/2026). */}
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <CarteChiffre
+            libelle={`CA estimé ${ca.annee}`}
+            icone={Euro}
+            ton="marque"
+            valeur={<span data-export-chiffre="CA estimé">≈ {montant(ca.caCentimes)}</span>}
+            precision="Jours ouvrés × TJM vendu, plus les HNO facturées."
+            data-carte-ca-estime
+          />
+          <CarteChiffre
+            libelle="Missions comptées"
+            icone={Briefcase}
+            ton="neutre"
+            valeur={ca.missions}
+            precision={
+              ca.missionsSansFin > 0
                 ? `Dont ${ca.missionsSansFin} sans fin connue, comptée${ca.missionsSansFin > 1 ? "s" : ""} jusqu'au 31 décembre.`
-                : "Toutes ont une fin connue."}
-            </p>
-          </Carte>
+                : "Toutes ont une fin connue."
+            }
+          />
         </div>
 
-        <Carte className="p-5">
-          <p className="mb-2 text-sm font-semibold text-texte">Chiffre d&apos;affaires estimé, mois par mois</p>
+        <section className={cn(CADRE_CARTE_CHIFFRE, "space-y-3")}>
+          <TitreSection>Chiffre d&apos;affaires estimé, mois par mois</TitreSection>
           <CourbeFinance points={points} unite="centimes" titre={`Chiffre d'affaires estimé ${ca.annee}, mois par mois`} seulPrevu="CA estimé" />
-        </Carte>
+        </section>
 
-        <Carte className="overflow-hidden p-0">
+        <section className={cn(CADRE_CARTE_CHIFFRE, "overflow-hidden p-0")}>
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b border-bordure text-left text-xs text-texte-doux">
-                <th className="px-5 py-2 font-semibold">Mois</th>
-                <th className="px-5 py-2 text-right font-semibold">CA estimé</th>
+              <tr className="border-b border-bordure text-left">
+                <th className="label-vectio px-5 py-3">Mois</th>
+                <th className="label-vectio px-5 py-3 text-right">CA estimé</th>
               </tr>
             </thead>
             <tbody>
               {ca.mois.map((ligne) => (
-                <tr key={ligne.mois} className="border-b border-bordure last:border-0">
-                  <td className="px-5 py-2 text-texte">
+                <tr key={ligne.mois} className="h-11 border-b border-bordure last:border-0 hover:bg-survol/50">
+                  <td className="px-5 text-texte">
                     {NOMS_DES_MOIS[ligne.mois - 1]} {ca.annee}
                   </td>
-                  <td className="px-5 py-2 text-right text-texte italic tabular-nums" data-estime>
+                  <td className="px-5 text-right text-texte italic tabular-nums" data-estime>
                     ≈ {montant(ligne.caCentimes)}
                   </td>
                 </tr>
               ))}
-              <tr className="bg-surface-basse font-semibold">
-                <td className="px-5 py-2 text-texte">Année {ca.annee}</td>
-                <td className="px-5 py-2 text-right text-texte italic tabular-nums">≈ {montant(ca.caCentimes)}</td>
+              <tr className="h-11 bg-surface-basse font-semibold">
+                <td className="px-5 text-texte">Année {ca.annee}</td>
+                <td className="px-5 text-right text-texte italic tabular-nums">≈ {montant(ca.caCentimes)}</td>
               </tr>
             </tbody>
           </table>
-        </Carte>
+        </section>
       </div>
     </>
   );

@@ -44,7 +44,9 @@ function Survol({
   label,
   payload,
   unite,
+  seulPrevu,
 }: {
+  seulPrevu?: string;
   active?: boolean;
   label?: string | number;
   payload?: readonly EntreeSurvol[];
@@ -55,6 +57,17 @@ function Survol({
     const valeur = payload.find((p) => p.dataKey === cle)?.value;
     return typeof valeur === "number" ? exacte(valeur, unite) : "—";
   };
+  if (seulPrevu) {
+    return (
+      <div className="rounded-lg border border-bordure bg-surface-haute px-3 py-2 text-xs text-texte shadow-md">
+        <p className="mb-1 font-semibold">{label}</p>
+        <p className="flex items-center gap-2">
+          <span className="inline-block w-4 border-t-2 border-marque-texte" aria-hidden />
+          {seulPrevu} <span className="ml-auto pl-3 tabular-nums">{valeurDe("prevu")}</span>
+        </p>
+      </div>
+    );
+  }
   return (
     <div className="rounded-lg border border-bordure bg-surface-haute px-3 py-2 text-xs text-texte shadow-md">
       <p className="mb-1 font-semibold">{label}</p>
@@ -125,24 +138,27 @@ export function CourbeFinance({
                 label={props.label as string | number | undefined}
                 payload={props.payload as readonly EntreeSurvol[] | undefined}
                 unite={unite}
+                seulPrevu={seulPrevu}
               />
             )}
           />
-          <Legend
+          {seulPrevu ? null : <Legend
             verticalAlign="top"
             align="right"
             height={28}
             iconType="plainline"
             formatter={(valeur: string) => <span className="text-xs text-texte">{valeur}</span>}
-          />
+          />}
           <Line
             name={seulPrevu ?? "Prévu"}
             type="monotone"
             dataKey="prevu"
-            stroke={COULEUR_PREVU}
-            strokeWidth={2}
-            strokeDasharray="6 4"
-            dot={unSeulPoint ? { r: 4 } : false}
+            // Une seule série (la Finance de chacun) : le trait plein de la
+            // marque, avec ses points ; sinon le tiret gris du « Prévu ».
+            stroke={seulPrevu ? COULEUR_REEL : COULEUR_PREVU}
+            strokeWidth={seulPrevu ? 2.5 : 2}
+            strokeDasharray={seulPrevu ? undefined : "6 4"}
+            dot={seulPrevu || unSeulPoint ? { r: 3, fill: "var(--color-surface)", strokeWidth: 2 } : false}
             activeDot={{ r: 4, stroke: "var(--color-surface)", strokeWidth: 2 }}
             isAnimationActive={false}
             connectNulls={false}
