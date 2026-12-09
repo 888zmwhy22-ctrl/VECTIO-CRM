@@ -35,6 +35,7 @@ import { formaterValeurIndicateur } from "@/lib/rythme";
 import Link from "next/link";
 import {
   COLONNES_BUSINESS,
+  COLONNES_PAR_SOURCE,
   COLONNES_RECRUTEMENT,
   EQUIPE_TOUTE,
   lireTableauDeBord,
@@ -42,6 +43,7 @@ import {
   type CelluleEquipe,
   type Jauge,
   type LigneEquipe,
+  type LigneParSource,
   type TableauEquipe,
 } from "@/lib/services/tableau-de-bord";
 import { lireEtatsDesPoints } from "@/lib/services/points-hebdo";
@@ -290,8 +292,8 @@ export async function OngletActivite({
                 Recrutement · {tableau.libellePeriode.toLowerCase()}
               </h2>
               <span className="text-xs text-texte-doux">
-                Candidats suivis et entretiens menés{tableau.seul || !tableau.enEquipe ? "" : " par l'équipe"} · pas
-                d&apos;objectif de recrutement à ce jour
+                Sourcés (« Sourcé par »), entretiens menés, puis étapes des candidats suivis
+                {tableau.seul || !tableau.enEquipe ? "" : " par l'équipe"} · pas d&apos;objectif de recrutement à ce jour
               </span>
               {/* 09/12/2026 : créer un candidat, c'est le sourcing éclair. */}
               <Link
@@ -309,6 +311,8 @@ export async function OngletActivite({
             </GrilleDeJauges>
           </Carte>
         ) : null}
+
+        {voitRecrutement && tableau.parSource.length > 0 ? <TableauParSource lignes={tableau.parSource} /> : null}
 
         {tableau.equipeTableau ? (
           <TableauMonEquipe
@@ -440,6 +444,68 @@ function CarteJauge({
         }
       />
     </div>
+  );
+}
+
+/**
+ * « PAR SOURCE » (09/12/2026) : pour chaque outil, combien de sourcés, de
+ * RT, de R+ et de D+ sur la période — pour voir quel outil rapporte
+ * vraiment. Les mêmes faits que les cartes, regroupés par la source du
+ * candidat.
+ */
+function TableauParSource({ lignes }: { lignes: LigneParSource[] }) {
+  const total = (indicateur: (typeof COLONNES_PAR_SOURCE)[number]["indicateur"]) =>
+    lignes.reduce((somme, ligne) => somme + ligne.compte[indicateur], 0);
+  return (
+    <Carte aria-label="Par source" data-tableau-par-source className="p-4 sm:p-5">
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-sm font-semibold text-texte">Par source · quel outil rapporte vraiment</h2>
+        <span className="text-xs text-texte-doux">
+          Sourcés comptés par « Sourcé par » ; RT, R+ et D+ par qui suit le candidat
+        </span>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-max text-sm">
+          <thead>
+            <tr className="text-xs text-texte-doux">
+              <th className="border-b border-bordure px-2 py-2 text-left font-semibold">Source</th>
+              {COLONNES_PAR_SOURCE.map((colonne) => (
+                <th key={colonne.indicateur} className="border-b border-bordure px-2 py-2 text-right font-semibold">
+                  {colonne.libelle}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {lignes.map((ligne) => (
+              <tr key={ligne.code} data-source={ligne.code} className="border-b border-bordure last:border-b-0">
+                <td className="px-2 py-2 text-texte">{ligne.libelle}</td>
+                {COLONNES_PAR_SOURCE.map(({ indicateur }) => (
+                  <td
+                    key={indicateur}
+                    data-indicateur={indicateur}
+                    data-realise={ligne.compte[indicateur]}
+                    className={`px-2 py-2 text-right tabular-nums ${ligne.compte[indicateur] > 0 ? "font-semibold text-texte" : "text-texte-doux"}`}
+                  >
+                    {formaterNombre(ligne.compte[indicateur])}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr data-total-par-source className="text-texte">
+              <td className="px-2 py-2 font-semibold">Total</td>
+              {COLONNES_PAR_SOURCE.map(({ indicateur }) => (
+                <td key={indicateur} data-indicateur={indicateur} data-realise={total(indicateur)} className="px-2 py-2 text-right font-semibold tabular-nums">
+                  {formaterNombre(total(indicateur))}
+                </td>
+              ))}
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    </Carte>
   );
 }
 

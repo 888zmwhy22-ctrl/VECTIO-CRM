@@ -142,6 +142,20 @@ function normaliserVide(valeur: unknown): unknown {
   return valeur === undefined || valeur === null ? "" : valeur;
 }
 
+/**
+ * Texte facultatif qui GARDE l'absence : absent = `undefined` (le service
+ * garde la valeur actuelle), vide = `null` (retiré). Pour les champs qu'un
+ * formulaire ne montre pas à tous (« Sourcé par », 09/12/2026).
+ */
+const texteGarde = z.preprocess(
+  (valeur) => (valeur === undefined ? undefined : normaliserVide(valeur)),
+  z
+    .string()
+    .trim()
+    .transform((valeur) => (valeur === "" ? null : valeur))
+    .optional(),
+);
+
 /** Texte facultatif : vide ou absent devient `null` en base. */
 const texteOptionnel = z.preprocess(
   normaliserVide,
@@ -1505,9 +1519,26 @@ export const schemaCandidat = z
       (valeur) => (normaliserVide(valeur) === "" ? undefined : valeur),
       parmiReferentiel(STATUTS_CANDIDAT).optional(),
     ),
+    // 09/12/2026 : la liste des sources vit en base (Administration ›
+    // Sources des candidats). Le schéma ne vérifie que la forme d'un code ;
+    // le SERVICE vérifie qu'il existe et qu'il est actif (`verifierSource`).
     source: z.preprocess(
       (valeur) => (normaliserVide(valeur) === "" ? undefined : valeur),
-      parmiReferentiel(SOURCES_CANDIDAT).optional(),
+      z.string().trim().regex(/^[A-Z0-9_]{2,40}$/, "Choisissez une source de la liste.").optional(),
+    ),
+    // « Sourcé par » et la cooptation (09/12/2026). ABSENT = inchangé (un
+    // appel d'API partiel, un formulaire qui ne les montre pas) ; vide = retiré.
+    sourceParId: texteGarde,
+    coopteParUtilisateurId: texteGarde,
+    coopteParCandidatId: texteGarde,
+    coopteParNom: z.preprocess(
+      (valeur) => (valeur === undefined ? undefined : normaliserVide(valeur)),
+      z
+        .string()
+        .trim()
+        .max(120, "120 signes au plus.")
+        .transform((valeur) => (valeur === "" ? null : valeur))
+        .optional(),
     ),
 
     proprietaireId: texteOptionnel,

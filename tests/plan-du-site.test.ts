@@ -226,6 +226,8 @@ const MENUS_ATTENDUS: Record<string, { menu: string[]; tuiles: string[] }> = {
       "variables",
       // Corrections terrain V1 : les paramètres financiers, réservés aux Founders.
       "parametres-financiers",
+      // 09/12/2026 : les sources des candidats, aux deux Founders.
+      "sources-candidat",
       "validation-variable",
       "sharepoint",
       "ia",
@@ -242,7 +244,7 @@ const MENUS_ATTENDUS: Record<string, { menu: string[]; tuiles: string[] }> = {
   },
   FOUNDER: {
     menu: [...SOCLE_DU_MENU, "administration"],
-    tuiles: ["acces", "import", "parametres-financiers", "api"],
+    tuiles: ["acces", "import", "parametres-financiers", "sources-candidat", "api"],
   },
   // Business Manager (code MANAGER) — les trois habilitations du 07/12/2026.
   MANAGER: { menu: SOCLE_DU_MENU, tuiles: [] },

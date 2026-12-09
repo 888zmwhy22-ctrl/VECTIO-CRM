@@ -377,6 +377,9 @@ export async function anonymiserCandidat(
         syntecCoefficient: null,
         levierCommentaire: null,
         notes: null,
+        // 09/12/2026 : le nom libre de qui a coopté est un TIERS. Les liens
+        // vers un collègue ou un consultant, eux, ne nomment personne ici.
+        coopteParNom: null,
         consentementMoyen: null,
         conservationMotif: null,
         // L'adresse à laquelle l'information est partie EST une donnée

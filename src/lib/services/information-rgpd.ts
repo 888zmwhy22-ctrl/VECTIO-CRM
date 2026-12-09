@@ -19,6 +19,7 @@
  * =============================================================================
  */
 
+import { libelleDeSource, lireSourcesCandidat } from "@/lib/services/sources-candidat";
 import { db } from "@/lib/db";
 import { manque, type Manque, type ManqueAffiche } from "@/lib/manques";
 import { resoudreManques } from "@/lib/services/manques";
@@ -28,7 +29,6 @@ import {
   remplirModele,
 } from "@/lib/information-rgpd";
 import { cleEmail } from "@/lib/dedoublonnage";
-import { SOURCES_CANDIDAT, libelle } from "@/lib/referentiels";
 import { nomComplet } from "@/lib/utils";
 import { envoyerEmail } from "@/lib/graph/envoi";
 import type { EchecGraph } from "@/lib/graph/appel";
@@ -150,7 +150,8 @@ export async function lireApercuInformation(
   const valeurs = {
     prenom: candidat.prenom,
     nom: candidat.nom,
-    source: libelle(SOURCES_CANDIDAT, candidat.source),
+    // 09/12/2026 : une source ajoutée à l'écran se lit dans la table.
+    source: libelleDeSource(candidat.source, await lireSourcesCandidat()),
     contact: modele.contactRgpd ?? "{{contact}}",
     expediteur,
   };

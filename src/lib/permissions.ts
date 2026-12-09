@@ -340,6 +340,12 @@ export const PERMISSIONS = [
     aide: "Déposer, prévisualiser et retirer l'image, le GIF ou la courte vidéo montrés à un R+, à un D+ et à l'ouverture d'un compte (Administration › Animations).",
   },
   {
+    valeur: "GERER_SOURCING",
+    domaine: "ADMINISTRATION",
+    libelle: "Gérer les sources des candidats et « Sourcé par »",
+    aide: "Ajouter, renommer et archiver les outils de sourcing (LinkedIn, Malt, Indeed…) dans Administration › Sources des candidats, et corriger qui a sourcé un candidat. Une source archivée reste sur les fiches qui la portent.",
+  },
+  {
     valeur: "GERER_MODELES_ACCROCHE",
     domaine: "ADMINISTRATION",
     libelle: "Régler les phrases d'accroche de l'aide à l'appel",

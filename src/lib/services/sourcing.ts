@@ -31,6 +31,7 @@
  * =============================================================================
  */
 
+import { preparerSourceEtSourcePar } from "@/lib/services/sources-candidat";
 import { randomUUID } from "node:crypto";
 import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
@@ -505,7 +506,17 @@ export async function sourcerCandidat(
 
   const analyseCandidat = schemaCandidat.safeParse(analyse.data.candidat);
   if (!analyseCandidat.success) return echecValidation(analyseCandidat.error);
-  const { optOut: _optOut, statut: _statut, source, leviers, ...fiche } = analyseCandidat.data;
+  const {
+    optOut: _optOut,
+    statut: _statut,
+    source,
+    leviers,
+    sourceParId,
+    coopteParUtilisateurId,
+    coopteParCandidatId,
+    coopteParNom,
+    ...fiche
+  } = analyseCandidat.data;
 
   // RGPD : la source est obligatoire ici — c'est elle que l'email
   // d'information annonce à la personne (« Source des données : LinkedIn »).
@@ -517,6 +528,14 @@ export async function sourcerCandidat(
 
   const refusDroit = exigerDroit(contexte, "creer", "CANDIDAT");
   if (refusDroit) return refusDroit;
+
+  // 09/12/2026 : une source active de la table, « Sourcé par » = qui source.
+  const sourcing = await preparerSourceEtSourcePar(
+    { source, sourceParId, coopteParUtilisateurId, coopteParCandidatId, coopteParNom },
+    null,
+    contexte,
+  );
+  if (!sourcing.succes) return sourcing;
 
   // L'entretien est validé AVANT toute écriture, avec ses propres règles.
   const entretien =
@@ -600,7 +619,7 @@ export async function sourcerCandidat(
           id: candidatId,
           ...(numero ? { numero } : {}),
           leviers: { create: leviers.map((levier) => ({ levier })) },
-          source,
+          ...sourcing.donnees,
           etape: "SOURCING",
           statut: "EN_PROCESS",
           optOut: false,

@@ -37,6 +37,7 @@ import { InformationRgpd } from "@/app/candidats/information-rgpd";
 import { listerOptionsUtilisateurs } from "@/lib/options-formulaire";
 import { lireJournalReserve } from "@/lib/services/journal";
 import { lireFicheCandidat } from "@/lib/services/candidats";
+import { libelleDeSource, lireSourcesCandidat } from "@/lib/services/sources-candidat";
 import { montantPropose, verifierPassage } from "@/lib/services/recrutement";
 import { euros } from "@/lib/baremes";
 import { lireAccordsDuCandidat } from "@/lib/services/demarrage";
@@ -55,7 +56,6 @@ import {
   LEVIERS,
   MOBILITES,
   SENIORITES,
-  SOURCES_CANDIDAT,
   STATUTS_CANDIDAT,
   TELETRAVAIL,
   TYPES_CONTRAT,
@@ -117,6 +117,8 @@ export default async function FicheCandidat({
   ]);
   // Lot « Intelligence de compte » : son parcours passé, derrière
   // l'interrupteur (règle 40) — éteint, la carte n'existe pas.
+  // 09/12/2026 : la liste des sources vit en base.
+  const sources = await lireSourcesCandidat();
   const experiences = fonctionActive("INTELLIGENCE_COMPTE") ? await listerExperiences(id, contexte) : null;
   // Lot 11b : les contrats du candidat (Propal, RH+, puis le consultant),
   // derrière leur interrupteur (règle 40).
@@ -615,7 +617,24 @@ export default async function FicheCandidat({
           <Carte>
             <EnTeteCarte titre="Données personnelles" sousTitre="RGPD — conservation 2 ans après le dernier contact" />
             <div className="divide-y divide-bordure px-5 py-1">
-              <LigneInfo libelle="Source">{libelle(SOURCES_CANDIDAT, candidat.source)}</LigneInfo>
+              <LigneInfo libelle="Source">
+                <span data-source-candidat={candidat.source}>{libelleDeSource(candidat.source, sources)}</span>
+              </LigneInfo>
+              {candidat.source === "COOPTATION" ? (
+                <LigneInfo libelle="Coopté par">
+                  {candidat.coopteParUtilisateur ? (
+                    `${nomComplet(candidat.coopteParUtilisateur.prenom, candidat.coopteParUtilisateur.nom)} (collègue)`
+                  ) : candidat.coopteParCandidat ? (
+                    <Link href={`/candidats/${candidat.coopteParCandidat.id}`} className="text-marque-texte hover:underline">
+                      {nomComplet(candidat.coopteParCandidat.prenom, candidat.coopteParCandidat.nom)} (consultant)
+                    </Link>
+                  ) : candidat.coopteParNom ? (
+                    candidat.coopteParNom
+                  ) : (
+                    <Vide />
+                  )}
+                </LigneInfo>
+              ) : null}
               <LigneInfo libelle="Collecté le">{formaterDate(candidat.dateCollecte)}</LigneInfo>
               <LigneInfo libelle="Dernier contact">{candidat.dernierContactLe ? formaterDate(candidat.dernierContactLe) : "Jamais"}</LigneInfo>
               <LigneInfo libelle="Consentement">
@@ -684,6 +703,13 @@ export default async function FicheCandidat({
             <div className="divide-y divide-bordure px-5 py-1">
               <LigneInfo libelle="Suivi par">
                 {candidat.proprietaire ? nomComplet(candidat.proprietaire.prenom, candidat.proprietaire.nom) : <Vide />}
+              </LigneInfo>
+              {/* 09/12/2026 : qui a sourcé, distinct de qui suit. Posé à la
+                  création ; seul un Founder le corrige (« Modifier »). */}
+              <LigneInfo libelle="Sourcé par">
+                <span data-source-par={candidat.sourceParId ?? ""}>
+                  {candidat.sourcePar ? nomComplet(candidat.sourcePar.prenom, candidat.sourcePar.nom) : <Vide />}
+                </span>
               </LigneInfo>
               <LigneInfo libelle="Créé le">{formaterDateHeure(candidat.creeLe)}</LigneInfo>
               <LigneInfo libelle="Modifié le">{formaterDateHeure(candidat.modifieLe)}</LigneInfo>

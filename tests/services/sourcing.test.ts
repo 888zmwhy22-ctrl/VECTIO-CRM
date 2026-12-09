@@ -281,7 +281,7 @@ describe("un même candidat n'est jamais créé deux fois", () => {
     expect(parEmail.candidats.map((candidat) => candidat.visible && candidat.prenom)).toEqual(["Kevin"]);
     const refusEmail = attendreEchec(
       await sourcing.sourcerCandidat(
-        { issue: "ECHANGE", candidat: { prenom: "K.", nom: "Weber", email: "kevin.weber@EXEMPLE.test", source: "JOBBOARD" } },
+        { issue: "ECHANGE", candidat: { prenom: "K.", nom: "Weber", email: "kevin.weber@EXEMPLE.test", source: "INDEED" } },
         null,
         contexte,
       ),

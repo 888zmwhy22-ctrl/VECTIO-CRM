@@ -9,10 +9,13 @@ import { notFound, redirect } from "next/navigation";
 import type { Metadata } from "next";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { FormulaireCandidat } from "@/app/candidats/formulaire-candidat";
+import { lireSourcesCandidat, optionsDeSources } from "@/lib/services/sources-candidat";
+import { perimetreDe } from "@/lib/services/perimetre";
+import { aLaPermission } from "@/lib/services/droits";
 import { archiverCandidat, modifierCandidat } from "@/app/candidats/actions";
 import { Carte, EnTeteCarte } from "@/components/ui/primitives";
 import { BoutonArchivage } from "@/components/archivage/bouton-archivage";
-import { listerOptionsUtilisateurs } from "@/lib/options-formulaire";
+import { listerOptionsConsultants, listerOptionsUtilisateurs } from "@/lib/options-formulaire";
 import { lireCandidatAModifier } from "@/lib/services/candidats";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 import { nomComplet } from "@/lib/utils";
@@ -39,14 +42,21 @@ export default async function PageModifierCandidat({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const lu = await lireCandidatAModifier(id, await contexteLecture());
+  const contexte = await contexteLecture();
+  const lu = await lireCandidatAModifier(id, contexte);
   if (!lu.succes) notFound();
   const candidat = lu.donnees;
 
   // Archivée ou anonymisée, la fiche est en lecture seule.
   if (candidat.archiveLe || candidat.anonymiseLe) redirect(`/candidats/${id}`);
 
-  const utilisateurs = await listerOptionsUtilisateurs();
+  // 09/12/2026 : les sources (actives, plus l'actuelle), les consultants qui
+  // peuvent avoir coopté, et le droit de corriger « Sourcé par ».
+  const [utilisateurs, sources, consultants] = await Promise.all([
+    listerOptionsUtilisateurs(),
+    lireSourcesCandidat(),
+    perimetreDe(contexte).then((perimetre) => listerOptionsConsultants(perimetre, candidat.coopteParCandidatId)),
+  ]);
   const nom = nomComplet(candidat.prenom, candidat.nom);
 
   return (
@@ -64,6 +74,9 @@ export default async function PageModifierCandidat({
           action={modifierCandidat.bind(null, id)}
           candidat={candidat}
           utilisateurs={utilisateurs}
+          sources={optionsDeSources(sources, candidat.source)}
+          consultants={consultants}
+          peutChangerSourcePar={aLaPermission(contexte, "GERER_SOURCING") && !contexte.observateur}
         />
 
         <Carte className="border-attention/25">

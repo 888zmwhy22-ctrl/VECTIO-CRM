@@ -29,6 +29,7 @@
  * =============================================================================
  */
 
+import { libelleDeSource, lireSourcesCandidat } from "@/lib/services/sources-candidat";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { decrireChamp, formaterValeurJournal } from "@/lib/journal";
@@ -205,6 +206,9 @@ async function exporterCandidat(id: string, contexte: Contexte): Promise<Resulta
       missions: MISSIONS_QUI_OCCUPENT,
       proprietaire: NOM,
       manager: NOM,
+      sourcePar: NOM,
+      coopteParUtilisateur: NOM,
+      coopteParCandidat: { select: { prenom: true, nom: true } },
     },
   });
   if (!candidat) return echecIntrouvable("Cette personne n'existe pas.");
@@ -314,7 +318,12 @@ async function exporterCandidat(id: string, contexte: Contexte): Promise<Resulta
     "Coefficient Syntec": candidat.syntecCoefficient,
     Notes: candidat.notes,
     "Suivi par": personneDe(candidat.proprietaire),
-    "Source de la donnée": candidat.source,
+    "Source de la donnée": libelleDeSource(candidat.source, await lireSourcesCandidat()),
+    "Sourcé par": personneDe(candidat.sourcePar),
+    "Coopté par":
+      personneDe(candidat.coopteParUtilisateur) ??
+      (candidat.coopteParCandidat ? `${candidat.coopteParCandidat.prenom} ${candidat.coopteParCandidat.nom}`.trim() : null) ??
+      candidat.coopteParNom,
     "Collectée le": date(candidat.dateCollecte),
     "Opposition": candidat.optOut,
     "Opposition le": date(candidat.optOutLe),

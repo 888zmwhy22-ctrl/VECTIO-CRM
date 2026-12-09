@@ -135,6 +135,7 @@ export async function listerConsultants(filtres: FiltresConsultants, maintenant 
       localisation: true,
       consultantDepuisLe: true,
       proprietaire: { select: { prenom: true, nom: true } },
+      sourcePar: { select: { prenom: true, nom: true } },
       missions: {
         where: { ...ACTIF, statut: { in: [...STATUTS_OCCUPANTS] } },
         select: {
@@ -151,7 +152,7 @@ export async function listerConsultants(filtres: FiltresConsultants, maintenant 
   });
   const dernieres = await dernieresMissions(consultants.map((consultant) => consultant.id));
 
-  const avecOccupation = consultants.map(({ missions, proprietaire, ...consultant }) => {
+  const avecOccupation = consultants.map(({ missions, proprietaire, sourcePar, ...consultant }) => {
     const occupations = missions.map(occupationDe);
     const occupe = estOccupeLe(occupations, maintenant);
     const intercontrats = calculerIntercontrats(occupations, maintenant);
@@ -202,7 +203,7 @@ export async function listerConsultants(filtres: FiltresConsultants, maintenant 
       /** Payé au TJM : sans mission, il ne coûte rien — jamais en intercontrat. */
       auTjm: remunerationDe(consultant.propositionContrat ?? consultant.typeContrat) === "TJM",
       nbMissions: missions.length,
-      ...origines(proprietaire, missions, dernieres.get(consultant.id) ?? null),
+      ...origines(proprietaire, missions, dernieres.get(consultant.id) ?? null, sourcePar),
     };
   });
 
@@ -546,11 +547,15 @@ export function origines(
   proprietaire: Porteur,
   missionsEnCours: readonly MissionPortee[],
   derniere: MissionPortee | null,
+  sourcePar: Porteur = null,
 ) {
   const nom = (porteur: Porteur) => (porteur ? nomComplet(porteur.prenom, porteur.nom) : null);
   const enCours = missionsEnCours[0] ?? null;
   return {
-    sourcePar: nom(proprietaire),
+    /** Qui SUIT la personne (son porteur). */
+    suiviPar: nom(proprietaire),
+    /** Qui l'a SOURCÉE (09/12/2026, `sourceParId`) — distinct du porteur. */
+    sourcePar: nom(sourcePar),
     placePar: enCours ? nom(enCours.proprietaire) : null,
     placeChez: enCours ? enCours.societe.nom : null,
     intercontratChez:

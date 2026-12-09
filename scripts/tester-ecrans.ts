@@ -3735,7 +3735,7 @@ async function lesActionsPrincipales(utilisateurs: Personne[]) {
 
 /**
  * 46. L'administration regroupée (08/12/2026)
- *  - pour chaque habilitation livrée, CHACUNE des 29 pages d'administration
+ *  - pour chaque habilitation livrée, CHACUNE des 30 pages d'administration
  *    qui lui était ouverte s'ouvre toujours (200), Synchronisations et À
  *    rapprocher comprises, par leur adresse, même connexions éteintes ;
  *  - chaque tuile visible est sur la page (section, réglages avancés ou lien
@@ -4078,6 +4078,95 @@ async function laCreationParLeSourcing(utilisateurs: Personne[]) {
   verifier("au moins un lecteur hors du périmètre du besoin éprouvé", eprouve, "Aucun Business Manager sans accès trouvé.");
 }
 
+/**
+ * 56. RECRUTEMENT : QUI A SOURCÉ, D'OÙ VIENT LE CANDIDAT (09/12/2026). Des
+ * invariants, jamais des valeurs : le filtre « Sourcé par » ne rend que les
+ * fiches de cette personne (et pas celles d'une autre), le sourcing propose
+ * les sources ACTIVES en puces (jamais « Job board »), la page
+ * d'administration s'ouvre aux Founders et à eux seuls, et la ligne Total
+ * de « Par source » retombe sur la carte « Candidats sourcés ».
+ */
+async function leSourcingParPersonneEtParSource(utilisateurs: Personne[]) {
+  titre("56. Recrutement : « Sourcé par », la source détaillée et le tableau « Par source »");
+  const fondateur = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  if (!fondateur) {
+    verifier("un COSMIC FOUNDER pour ouvrir les écrans", false, "Aucun dans la démo.");
+    return;
+  }
+
+  // Le sourcing : les puces des sources actives, sans « Job board ».
+  const sourcing = await ouvrir("/candidats/sourcing", fondateur);
+  const actives = await db.sourceCandidat.findMany({ orderBy: { ordre: "asc" }, where: { archiveLe: null }, select: { code: true } });
+  // Les puces ne s'affichent qu'après la recherche (rendu côté navigateur) :
+  // on lit les sources que le serveur transmet à l'écran (`valeur` de chaque
+  // option, dans les données de la page).
+  const proposee = (code: string) => new RegExp(`valeur\\\\?"\\s*:\\s*\\\\?"${code}\\\\?"`).test(sourcing.html);
+  const manquantes = actives.filter((source) => !proposee(source.code)).map((source) => source.code);
+  verifier(
+    "le sourcing propose les sources actives de l'administration",
+    sourcing.statut === 200 && actives.length > 0 && manquantes.length === 0,
+    `${actives.length} source(s) active(s), manquantes : ${manquantes.join(", ") || "aucune"}.`,
+  );
+  verifier("« Job board » (archivé) n'est plus proposé", !proposee("JOBBOARD"), "« Job board » est proposé.");
+
+  // Le filtre « Sourcé par », dans les deux sens.
+  const parPersonne = await db.candidat.groupBy({
+    by: ["sourceParId"],
+    where: { archiveLe: null, supprimeLe: null, sourceParId: { not: null } },
+    _count: { _all: true },
+    orderBy: { sourceParId: "asc" },
+  });
+  if (parPersonne.length === 0) {
+    verifier("des candidats avec « Sourcé par » dans la démo", false, "Aucun.");
+  }
+  const lus = new Set<string>();
+  for (const { sourceParId } of parPersonne.slice(0, 2)) {
+    const page = await ouvrir(`/candidats?statut=TOUS&agence=TOUS&sourcePar=${sourceParId}`, fondateur);
+    const valeurs = [...page.html.matchAll(/data-source-par="([^"]*)"/g)].map((m) => m[1]);
+    verifier(
+      `filtre « Sourcé par » : seules les fiches de cette personne (${valeurs.length})`,
+      page.statut === 200 && valeurs.length > 0 && valeurs.every((v) => v === sourceParId),
+      `Valeurs lues : ${[...new Set(valeurs)].join(", ") || "aucune"}.`,
+    );
+    for (const valeur of valeurs) lus.add(valeur);
+  }
+  if (parPersonne.length > 1) verifier("deux personnes, deux listes distinctes", lus.size === 2, `${lus.size} personne(s) lue(s).`);
+
+  // La fiche dit qui a sourcé, et qui a coopté.
+  const coopte = await db.candidat.findFirst({
+    orderBy: ORDRE_FIXE,
+    where: { source: "COOPTATION", coopteParNom: { not: null }, archiveLe: null, supprimeLe: null },
+    select: { id: true, coopteParNom: true, sourceParId: true },
+  });
+  if (coopte) {
+    const fiche = await ouvrir(`/candidats/${coopte.id}`, fondateur);
+    verifier(
+      "fiche candidat : « Sourcé par » et « Coopté par »",
+      fiche.html.includes(`data-source-par="${coopte.sourceParId ?? ""}"`) && fiche.texte.includes(coopte.coopteParNom ?? "—"),
+      "La fiche ne dit pas qui a sourcé ou coopté.",
+    );
+  }
+
+  // L'administration : aux Founders, et à eux seuls.
+  const admin = await ouvrir("/administration/sources-candidat", fondateur);
+  verifier("Administration › Sources des candidats s'ouvre au COSMIC FOUNDER", admin.statut === 200 && admin.html.includes("data-ajouter-source"), `Statut ${admin.statut}.`);
+  const bm = utilisateurs.find((u) => u.habilitation === "MANAGER");
+  if (bm) {
+    const refus = await ouvrir("/administration/sources-candidat", bm);
+    verifier("… et pas à un Business Manager", refus.statut === 404 || !refus.html.includes("data-ajouter-source"), `Statut ${refus.statut}.`);
+  }
+
+  // « Par source » : son total de sourcés est la carte « Candidats sourcés ».
+  const tableau = await ouvrir("/tableau-de-bord?onglet=activite", fondateur);
+  const carte = tableau.html.match(/data-indicateur="SOURCE"[^>]*data-realise="(\d+)"/)?.[1];
+  const total = tableau.html.match(/<tr[^>]*data-total-par-source[^>]*>[\s\S]*?data-indicateur="SOURCE"[^>]*data-realise="(\d+)"/)?.[1];
+  verifier(
+    "tableau de bord : le total « Par source » des sourcés égale la carte « Candidats sourcés »",
+    tableau.html.includes("data-tableau-par-source") && carte !== undefined && carte === total,
+    `Carte ${carte ?? "absente"}, total ${total ?? "absent"}.`,
+  );
+}
+
 async function leTableauDeBordParPersonne(utilisateurs: Personne[]) {
   titre("54. Tableau de bord par personne : Business, Recrutement, « Mon équipe » et son total");
   const fiches = await db.utilisateur.findMany({
@@ -4251,14 +4340,14 @@ async function laSuppressionDefinitive(utilisateurs: Personne[]) {
 }
 
 async function lAdministrationRegroupee(utilisateurs: Personne[]) {
-  titre("46. Administration regroupée : les 29 pages s'ouvrent toujours pour qui y avait droit");
+  titre("46. Administration regroupée : les 30 pages s'ouvrent toujours pour qui y avait droit");
   const parCode = new Map<string, Personne>();
   for (const personne of utilisateurs) {
     if (personne.habilitation && !parCode.has(personne.habilitation)) parCode.set(personne.habilitation, personne);
   }
   // Les connexions comptées ALLUMÉES : leur page existe, seule sa tuile attend Qonto ou Payfit.
   const avecConnexions = new Set([...fonctionsActives(), "CONNEXION_QONTO", "CONNEXION_PAYFIT"]);
-  verifier("les 29 tuiles sont toutes décrites", TUILES_ADMINISTRATION.length === 29, `${TUILES_ADMINISTRATION.length} tuile(s).`);
+  verifier("les 30 tuiles sont toutes décrites", TUILES_ADMINISTRATION.length === 30, `${TUILES_ADMINISTRATION.length} tuile(s).`);
   for (const code of ["COSMIC_FOUNDER", "FOUNDER", "MANAGER"]) {
     const personne = parCode.get(code);
     if (!personne) {
@@ -4452,6 +4541,7 @@ async function main() {
     await avantDAppeler(utilisateurs);
     await leTableauDeBordParPersonne(utilisateurs);
     await laCreationParLeSourcing(utilisateurs);
+    await leSourcingParPersonneEtParSource(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {

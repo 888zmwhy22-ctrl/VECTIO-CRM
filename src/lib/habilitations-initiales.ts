@@ -103,6 +103,8 @@ export const HABILITATIONS_INITIALES: readonly HabilitationInitiale[] = [
       "GERER_MODELES_ACCROCHE",
       // Lot G : les animations de R+, D+ et ouverture, aux deux Founders.
       "GERER_ANIMATIONS",
+      // 09/12/2026 : les sources des candidats et « Sourcé par », aux deux Founders.
+      "GERER_SOURCING",
       "GERER_MODELES_DOCUMENTS",
       // Lot 11c : les conseils de direction ne s'adressent qu'à lui.
       "VOIR_CONSEILS_DIRECTION",
@@ -163,6 +165,8 @@ export const HABILITATIONS_INITIALES: readonly HabilitationInitiale[] = [
       "GERER_MODELES_ACCROCHE",
       // Lot G : les animations de R+, D+ et ouverture, aux deux Founders.
       "GERER_ANIMATIONS",
+      // 09/12/2026 : les sources des candidats et « Sourcé par », aux deux Founders.
+      "GERER_SOURCING",
       // Lot 11c (décision D1 de Louis) : seul le COSMIC FOUNDER dépose les
       // modèles de documents — GERER_MODELES_DOCUMENTS n'est plus ici.
       "FINANCE_MODIFIER_COUTS",

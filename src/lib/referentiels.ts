@@ -713,11 +713,30 @@ export const MOBILITES = [
 
 export type Mobilite = (typeof MOBILITES)[number]["valeur"];
 
+/**
+ * LES SOURCES D'UN CANDIDAT. Depuis le 09/12/2026 (décision de Louis), la
+ * liste qu'on CHOISIT vit en base (`sources_candidat`) et se règle dans
+ * Administration › Sources des candidats, sans livraison : ce référentiel
+ * n'est plus que le CATALOGUE DES LIBELLÉS connus du code — celui que lit le
+ * journal (« Source : Job board → Malt ») — et la liste de départ, posée par
+ * la migration `recrutement_source_par` (`SOURCES_INITIALES`). Une source
+ * ajoutée à l'écran se lit dans la table (`libelleDeSource`).
+ *
+ * « Job board » (JOBBOARD) reste pour les fiches qui le portent, archivé : à
+ * reclasser à la main. IMPORT_EXCEL et SAISIE_MANUELLE sont TECHNIQUES : ils
+ * disent comment la fiche est née, on ne les choisit pas.
+ */
 export const SOURCES_CANDIDAT = [
   { valeur: "LINKEDIN", libelle: "LinkedIn", ton: "accent" },
-  { valeur: "JOBBOARD", libelle: "Job board", ton: "info", aide: "Welcome to the Jungle, Indeed, Malt…" },
-  { valeur: "COOPTATION", libelle: "Cooptation", ton: "succes", aide: "Recommandé par un consultant ou un collègue." },
+  { valeur: "MALT", libelle: "Malt", ton: "info" },
+  { valeur: "COLLECTIVE", libelle: "Collective", ton: "info" },
+  { valeur: "HELLOWORK", libelle: "HelloWork", ton: "info" },
+  { valeur: "APEC", libelle: "APEC", ton: "info" },
+  { valeur: "INDEED", libelle: "Indeed", ton: "info" },
+  { valeur: "WTTJ", libelle: "Welcome to the Jungle", ton: "info" },
+  { valeur: "FREE_WORK", libelle: "Free-Work", ton: "info" },
   { valeur: "CANDIDATURE", libelle: "Candidature spontanée", ton: "premium" },
+  { valeur: "COOPTATION", libelle: "Cooptation", ton: "succes", aide: "Recommandé par un consultant, un collègue ou une personne extérieure." },
   { valeur: "RESEAU", libelle: "Réseau personnel", ton: "succes" },
   { valeur: "SALON", libelle: "Salon / école", ton: "premium" },
   {
@@ -726,9 +745,30 @@ export const SOURCES_CANDIDAT = [
     ton: "neutre",
     aide: "Déjà connu du groupe : ancien candidat, ancien consultant, fichier d'une autre société.",
   },
+  { valeur: "AUTRE", libelle: "Autre", ton: "neutre" },
+  { valeur: "JOBBOARD", libelle: "Job board", ton: "info", aide: "Ancienne source, à reclasser (Malt, Indeed…)." },
   { valeur: "IMPORT_EXCEL", libelle: "Import Excel", ton: "info", aide: "Repris d'un fichier de suivi." },
   { valeur: "SAISIE_MANUELLE", libelle: "Saisie manuelle", ton: "neutre" },
 ] as const satisfies readonly EntreeReferentiel<string>[];
+
+/** Ce qu'on ne choisit jamais : comment la fiche est née. */
+export const SOURCES_TECHNIQUES: readonly string[] = ["IMPORT_EXCEL", "SAISIE_MANUELLE"];
+
+/** La liste de départ, dans l'ordre (la même que la migration). « Job board » y est, archivé. */
+export const SOURCES_INITIALES: readonly { code: string; libelle: string; ordre: number; archivee: boolean }[] =
+  SOURCES_CANDIDAT.filter((source) => !SOURCES_TECHNIQUES.includes(source.valeur)).map((source, index) => ({
+    code: source.valeur,
+    libelle: source.libelle,
+    ordre: source.valeur === "JOBBOARD" ? 900 : (index + 1) * 10,
+    archivee: source.valeur === "JOBBOARD",
+  }));
+
+/** La source d'un candidat dont on colle le lien : LinkedIn ou Malt (09/12/2026). */
+export function sourceDuLien(texte: string): "LINKEDIN" | "MALT" | null {
+  if (/linkedin\.com\//i.test(texte)) return "LINKEDIN";
+  if (/(^|[/.])malt\.(fr|com|be|es|de|uk|nl)\//i.test(texte)) return "MALT";
+  return null;
+}
 
 export type SourceCandidat = (typeof SOURCES_CANDIDAT)[number]["valeur"];
 
@@ -1644,6 +1684,7 @@ export const OBJETS_JOURNALISES = [
   { valeur: "FLUNTER", libelle: "Envoi vers Flunter", ton: "neutre" },
   // Même lot : la correspondance d'une issue d'appel Flunter avec les nôtres.
   { valeur: "ISSUE_FLUNTER", libelle: "Issue d'appel Flunter", ton: "neutre" },
+  { valeur: "SOURCE_CANDIDAT", libelle: "Source des candidats", ton: "neutre" },
   { valeur: "API", libelle: "API", ton: "neutre" },
   // L'export CSV des traces d'accès est lui-même une sortie de données.
   { valeur: "TRACES_ACCES", libelle: "Traces d'accès", ton: "neutre" },

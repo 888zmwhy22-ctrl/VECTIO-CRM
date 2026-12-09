@@ -18,7 +18,7 @@
 
 import { db } from "@/lib/db";
 import { nomComplet } from "@/lib/utils";
-import { filtreComptes, filtreContacts, type Perimetre } from "@/lib/perimetre";
+import { filtreComptes, filtreContacts, filtreVivier, type Perimetre } from "@/lib/perimetre";
 
 export type OptionSimple = { id: string; libelle: string };
 
@@ -164,4 +164,22 @@ export async function listerOptionsComptesParents(
     id: compte.id,
     libelle: libelleArchive(compte.nom, compte.archiveLe),
   }));
+}
+
+/**
+ * Les consultants qu'on peut désigner comme coopteurs (09/12/2026) : ceux que
+ * l'on voit (règle du vivier, `filtreVivier`), plus celui déjà choisi.
+ */
+export async function listerOptionsConsultants(perimetre: Perimetre, conserver: Identifiant = null): Promise<OptionSimple[]> {
+  const consultants = await db.candidat.findMany({
+    where: {
+      OR: [
+        { statut: "CONSULTANT", archiveLe: null, anonymiseLe: null, supprimeLe: null, ...filtreVivier(perimetre) },
+        ...(conserver ? [{ id: conserver }] : []),
+      ],
+    },
+    orderBy: [{ nom: "asc" }, { prenom: "asc" }],
+    select: { id: true, prenom: true, nom: true },
+  });
+  return consultants.map((consultant) => ({ id: consultant.id, libelle: nomComplet(consultant.prenom, consultant.nom) }));
 }

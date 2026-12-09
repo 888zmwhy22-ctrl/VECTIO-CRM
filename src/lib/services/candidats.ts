@@ -79,6 +79,7 @@ import {
 } from "@/lib/services/visibilite";
 import { bornesPage, liste } from "@/lib/services/liste";
 import { exigerDroitSurFiche, perimetreDe } from "@/lib/services/perimetre";
+import { preparerSourceEtSourcePar } from "@/lib/services/sources-candidat";
 import { journaliserCreation, journaliserModification, tracerConsultationSalaire, voitLeJournal } from "@/lib/services/journal";
 import {
   ecrireDocument,
@@ -104,6 +105,8 @@ export type FiltresCandidats = {
   seniorite?: string | null;
   typeContrat?: string | null;
   source?: string | null;
+  /** 09/12/2026 : qui a sourcé (`sourceParId`), distinct du porteur. */
+  sourceParId?: string | null;
   /** Disponible sous N jours (30 ou 90 à l'écran). */
   disponibleSousJours?: number | null;
   /** Échéance de conservation RGPD : déjà passée, ou qui approche. */
@@ -139,6 +142,7 @@ function clauseCandidats(
   if (filtres.seniorite) conditions.push({ seniorite: filtres.seniorite });
   if (filtres.typeContrat) conditions.push({ typeContrat: filtres.typeContrat });
   if (filtres.source) conditions.push({ source: filtres.source });
+  if (filtres.sourceParId) conditions.push({ sourceParId: filtres.sourceParId });
   if (filtres.agenceId) conditions.push({ proprietaire: { is: { agenceId: filtres.agenceId } } });
   if (filtres.disponibleSousJours) {
     // Un candidat opposé au démarchage n'est pas une piste : il n'a pas à
@@ -193,6 +197,7 @@ export async function listerCandidats(
       take: bornes.take,
       include: {
         proprietaire: { select: { prenom: true, nom: true } },
+        sourcePar: { select: { prenom: true, nom: true } },
         // Ses missions en cours, réduites à QUI les porte et dans quelle
         // société : le vivier dit d'où vient chacun (règle 32).
         missions: { where: { statut: { in: [...STATUTS_MISSION_ACTIFS] } }, select: QUI_PORTE },
@@ -225,7 +230,7 @@ export async function listerCandidats(
           : null,
         // L'ancienne colonne en k€ ne sort plus, pour personne.
         salaireAnnuel: null,
-        ...origines(candidat.proprietaire, missions, dernieres.get(candidat.id) ?? null),
+        ...origines(candidat.proprietaire, missions, dernieres.get(candidat.id) ?? null, candidat.sourcePar),
       })),
       total,
       bornes,
@@ -268,6 +273,10 @@ export async function lireFicheCandidat(
         archivePar: { select: { prenom: true, nom: true } },
         anonymisePar: { select: { prenom: true, nom: true } },
         proprietaire: { select: { prenom: true, nom: true } },
+        // 09/12/2026 : qui a sourcé, et qui a coopté.
+        sourcePar: { select: { prenom: true, nom: true } },
+        coopteParUtilisateur: { select: { prenom: true, nom: true } },
+        coopteParCandidat: { select: { id: true, prenom: true, nom: true } },
         leviers: { select: { levier: true } },
         // Les porteurs des missions EN COURS, et rien d'autre : c'est tout ce
         // dont `personneVisible` a besoin, et on ne lit pas le détail d'une
@@ -724,7 +733,8 @@ export async function creerCandidat(
   const verifie = cv ? verifierFichierDocument(cv) : null;
   if (verifie && !verifie.succes) return echec(`CV refusé : ${verifie.message}`);
 
-  const { optOut, statut, source, leviers, ...reste } = analyse.data;
+  const { optOut, statut, source, leviers, sourceParId, coopteParUtilisateurId, coopteParCandidatId, coopteParNom, ...reste } =
+    analyse.data;
   const cles = clesDeDedoublonnage(reste);
 
   const doublon = await verifierAbsenceDeDoublon(
@@ -732,6 +742,15 @@ export async function creerCandidat(
     contexte,
   );
   if (doublon) return doublon;
+
+  // 09/12/2026 : la source (une source active), « Sourcé par » (qui crée,
+  // sauf un Founder) et la cooptation — une seule vérification.
+  const sourcing = await preparerSourceEtSourcePar(
+    { source, sourceParId, coopteParUtilisateurId, coopteParCandidatId, coopteParNom },
+    null,
+    contexte,
+  );
+  if (!sourcing.succes) return sourcing;
 
   // Lot « Pré-remplissage » : le parcours lu dans le fichier et gardé à
   // l'écran, vérifié AVANT le dépôt — rien ne s'écrit si une ligne est fausse.
@@ -765,7 +784,7 @@ export async function creerCandidat(
           ...(numero ? { numero } : {}),
           leviers: { create: leviers.map((levier) => ({ levier })) },
           ...(statut ? { statut } : {}),
-          ...(source ? { source } : {}),
+          ...sourcing.donnees,
           optOut,
           optOutLe: optOut ? new Date() : null,
           // À défaut de choix explicite, le candidat est suivi par qui le saisit.
@@ -813,7 +832,14 @@ export async function modifierCandidat(
   const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "CANDIDAT", actuel);
   if (refusDroit) return refusDroit;
 
-  const { optOut, statut, source, leviers, ...reste } = analyse.data;
+  const { optOut, statut, source, leviers, sourceParId, coopteParUtilisateurId, coopteParCandidatId, coopteParNom, ...reste } =
+    analyse.data;
+  const sourcing = await preparerSourceEtSourcePar(
+    { source, sourceParId, coopteParUtilisateurId, coopteParCandidatId, coopteParNom },
+    actuel,
+    contexte,
+  );
+  if (!sourcing.succes) return sourcing;
   // LOT 15 — ON N'EFFACE PAS CE QU'ON NE VOIT PAS : sans la case des
   // rémunérations en recrutement, une prétention DÉJÀ renseignée reste celle
   // de la base (le formulaire ne l'a pas montrée) ; une prétention vide se
@@ -847,7 +873,7 @@ export async function modifierCandidat(
           ...cles,
           // Absents (appel d'API partiel), statut et source restent inchangés.
           statut: statut ?? actuel.statut,
-          source: source ?? actuel.source,
+          ...sourcing.donnees,
           optOut,
           // La date d'opposition est une preuve : elle ne rajeunit pas à
           // chaque sauvegarde (même règle que pour les contacts).

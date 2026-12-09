@@ -280,6 +280,9 @@ export async function creerCandidatEnBase(
     disponibleLe?: Date;
     seniorite?: string;
     proprietaireId?: string;
+    /** 09/12/2026 : qui a sourcé ; vide par défaut, comme une fiche reprise sans auteur. */
+    sourceParId?: string;
+    source?: string;
     etape?: string;
     statut?: string;
     autorisationTravail?: string;

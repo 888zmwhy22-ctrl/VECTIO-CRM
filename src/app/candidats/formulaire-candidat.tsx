@@ -35,7 +35,6 @@ import {
   LEVIERS,
   MOBILITES,
   SENIORITES,
-  SOURCES_CANDIDAT,
   STATUTS_CANDIDAT,
   TELETRAVAIL,
   TYPES_CONTRAT,
@@ -48,6 +47,7 @@ import { lireFichierCandidat, verifierDoublonsCandidat } from "@/app/candidats/a
 import { ParcoursPropose, parcoursAEnvoyer, type LigneParcours } from "@/components/ui/parcours-propose";
 import type { LectureCandidat } from "@/lib/services/pre-remplissage";
 import { AlerteDoublons } from "@/app/candidats/alerte-doublons";
+import { ChoixSource, type Cooptation, type OptionSource } from "@/components/candidats/choix-source";
 
 export type CandidatModifiable = {
   id: string;
@@ -76,6 +76,11 @@ export type CandidatModifiable = {
   teletravail: string | null;
   statut: string;
   source: string;
+  /** 09/12/2026 : qui a sourcé, et qui a coopté. */
+  sourceParId?: string | null;
+  coopteParUtilisateurId?: string | null;
+  coopteParCandidatId?: string | null;
+  coopteParNom?: string | null;
   proprietaireId: string | null;
   notes: string | null;
   optOut: boolean;
@@ -126,11 +131,19 @@ export function FormulaireCandidat({
   action,
   candidat,
   utilisateurs,
+  sources,
+  consultants = [],
+  peutChangerSourcePar = false,
   preRemplissage = false,
 }: {
   action: (etatPrecedent: ResultatAction | null, donnees: FormData) => Promise<ResultatAction>;
   candidat?: CandidatModifiable;
   utilisateurs: OptionSimple[];
+  /** 09/12/2026 : les sources actives (plus l'actuelle), lues en base. */
+  sources: OptionSource[];
+  consultants?: OptionSimple[];
+  /** `GERER_SOURCING` : seul un Founder corrige « Sourcé par ». */
+  peutChangerSourcePar?: boolean;
   /** Lot « Pré-remplissage » : un fichier déposé remplit les champs vides (interrupteur). */
   preRemplissage?: boolean;
 }) {
@@ -224,6 +237,12 @@ export function FormulaireCandidat({
     v("autorisationTravail", candidat?.autorisationTravail),
   );
   const [typeContrat, setTypeContrat] = useState(v("typeContrat", candidat?.typeContrat));
+  const [source, setSource] = useState(v("source", candidat?.source) || "SAISIE_MANUELLE");
+  const [cooptation, setCooptation] = useState<Cooptation>({
+    coopteParUtilisateurId: v("coopteParUtilisateurId", candidat?.coopteParUtilisateurId) || null,
+    coopteParCandidatId: v("coopteParCandidatId", candidat?.coopteParCandidatId) || null,
+    coopteParNom: v("coopteParNom", candidat?.coopteParNom) || null,
+  });
 
   const leviersCoches = leviersPrerempli ?? new Set(candidat?.leviers.map((ligne) => ligne.levier) ?? []);
 
@@ -507,13 +526,30 @@ export function FormulaireCandidat({
             />
           </ChampFormulaire>
           <ChampFormulaire id="source" libelle="Source" aide="Obligation RGPD : documenter d'où vient chaque donnée personnelle." erreurs={erreurs?.source}>
-            <ListeChoix
-              id="source"
-              name="source"
-              options={SOURCES_CANDIDAT}
-              valeurInitiale={v("source", candidat?.source) || "SAISIE_MANUELLE"}
+            <ChoixSource
+              mode="liste"
+              sources={sources}
+              valeur={source}
+              surChangement={setSource}
+              utilisateurs={utilisateurs}
+              consultants={consultants}
+              cooptation={cooptation}
+              surCooptation={setCooptation}
             />
           </ChampFormulaire>
+          {/* « Sourcé par » : posé à la création, corrigé par un Founder seul
+              (le service le revérifie). Absent du formulaire = inchangé. */}
+          {peutChangerSourcePar ? (
+            <ChampFormulaire id="sourceParId" libelle="Sourcé par" aide="Qui a sourcé ce candidat — distinct de qui le suit." erreurs={erreurs?.sourceParId}>
+              <ListeChoix
+                id="sourceParId"
+                name="sourceParId"
+                options={optionsDeFiches(utilisateurs)}
+                valeurInitiale={v("sourceParId", candidat?.sourceParId)}
+                libelleVide="Personne"
+              />
+            </ChampFormulaire>
+          ) : null}
           <ChampFormulaire id="notes" libelle="Notes" className="sm:col-span-2" erreurs={erreurs?.notes}>
             <ZoneTexte id="notes" name="notes" rows={4} defaultValue={v("notes", candidat?.notes)} />
           </ChampFormulaire>

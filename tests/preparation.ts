@@ -11,6 +11,7 @@
 import { afterAll, beforeEach } from "vitest";
 import { db } from "@/lib/db";
 import { POSTES_INITIAUX } from "@/lib/postes";
+import { SOURCES_INITIALES } from "@/lib/referentiels";
 import { baseVisee, estBaseLocale, nomDeLaBase } from "@/lib/garde-base-locale";
 
 // Second verrou (le premier est dans `vitest.config.mts`) : on ne vide JAMAIS
@@ -179,6 +180,17 @@ beforeEach(async () => {
     // comptes du suivant.
     db.parametresPilotage.updateMany({
       data: { poidsSignaux: 25, poidsRelation: 20, poidsCouverture: 15, poidsNosGens: 15, poidsBesoins: 15, poidsDsi: 10 },
+    }),
+    // 09/12/2026 : les sources des candidats reviennent à celles de la
+    // migration — un test qui en ajoute ou en archive ne change pas le suivant.
+    db.sourceCandidat.deleteMany(),
+    db.sourceCandidat.createMany({
+      data: SOURCES_INITIALES.map((source) => ({
+        code: source.code,
+        libelle: source.libelle,
+        ordre: source.ordre,
+        archiveLe: source.archivee ? new Date(0) : null,
+      })),
     }),
     db.directionAttendue.deleteMany(),
     db.directionAttendue.createMany({

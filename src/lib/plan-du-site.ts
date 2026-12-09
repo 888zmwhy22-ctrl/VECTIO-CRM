@@ -463,6 +463,17 @@ export const TUILES_ADMINISTRATION: readonly Tuile[] = [
     condition: fonction("ANIMATIONS", permission("GERER_ANIMATIONS")),
     ouvreLAdministration: true,
   },
+  // 09/12/2026 (décision de Louis) : les outils de sourcing, sans livraison.
+  {
+    cle: "sources-candidat",
+    section: "commercial",
+    avancee: true,
+    libelle: "Sources des candidats",
+    description: "Les outils d'où viennent les candidats (LinkedIn, Malt, Indeed…) : ajouter, renommer, archiver.",
+    href: "/administration/sources-candidat",
+    condition: permission("GERER_SOURCING"),
+    ouvreLAdministration: true,
+  },
   {
     cle: "modeles-documents",
     section: "documents",
@@ -912,6 +923,7 @@ export const ROUTES: Record<string, readonly PointAcces[]> = {
   "/administration/aide-appel": [tuile("aide-appel")],
   "/administration/modeles-documents": [tuile("modeles-documents")],
   "/administration/animations": [tuile("animations")],
+  "/administration/sources-candidat": [tuile("sources-candidat")],
   "/animations/[id]": [technique("Le média d'une animation, lu par l'annonce d'un R+, d'un D+ ou d'une ouverture.")],
   "/animations/son/[id]": [technique("Le son d'une célébration (lot K), joué chez qui l'a allumé dans Mon profil.")],
   "/administration/plan-classement": [tuile("plan-classement")],

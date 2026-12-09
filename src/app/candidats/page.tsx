@@ -29,7 +29,6 @@ import {
   ETAPES_RECRUTEMENT,
   ETAPES_RECRUTEMENT_EN_USAGE,
   SENIORITES,
-  SOURCES_CANDIDAT,
   STATUTS_CANDIDAT,
   TYPES_CONTRAT,
   libelleEtapeRecrutement,
@@ -40,6 +39,8 @@ import { etatConservation, PREAVIS_CONSERVATION_JOURS } from "@/lib/conservation
 import { listerCandidats, listerPipelineCandidats } from "@/lib/services/candidats";
 import { listerAgences } from "@/lib/services/agences";
 import { lireMonProfil } from "@/lib/services/utilisateurs";
+import { libelleDeSource, lireSourcesCandidat } from "@/lib/services/sources-candidat";
+import { listerOptionsUtilisateurs } from "@/lib/options-formulaire";
 import { ColonnesCandidats } from "@/app/candidats/colonnes";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 import { cn, formaterDate, initiales, nomComplet } from "@/lib/utils";
@@ -72,6 +73,7 @@ type ParametresRecherche = {
   seniorite?: string;
   typeContrat?: string;
   source?: string;
+  sourcePar?: string;
   dispo?: string;
   conservation?: string;
   archives?: string;
@@ -100,7 +102,24 @@ export default async function PageCandidats({
    * « Tous les statuts » ou « Toutes les agences » l'enlèvent. Sans agence
    * (la direction), il n'y a pas d'agence à retenir : tout le groupe.
    */
-  const [profil, agences] = await Promise.all([lireMonProfil(contexte), listerAgences()]);
+  const [profil, agences, sources, personnes] = await Promise.all([
+    lireMonProfil(contexte),
+    listerAgences(),
+    lireSourcesCandidat(),
+    listerOptionsUtilisateurs(),
+  ]);
+  // 09/12/2026 : les sources se règlent dans l'administration ; le filtre
+  // les propose toutes, archivées comprises (« Job board » à reclasser).
+  const optionsSources = [
+    ...sources.map((source) => ({
+      valeur: source.code,
+      libelle: source.archivee ? `${source.libelle} (archivée)` : source.libelle,
+      ton: "neutre" as const,
+    })),
+    { valeur: "IMPORT_EXCEL", libelle: "Import Excel", ton: "neutre" as const },
+    { valeur: "SAISIE_MANUELLE", libelle: "Saisie manuelle", ton: "neutre" as const },
+  ];
+  const optionsSourcePar = personnes.map((personne) => ({ valeur: personne.id, libelle: personne.libelle, ton: "neutre" as const }));
   const monAgenceId = profil.succes ? (profil.donnees.agence?.id ?? null) : null;
   const statut = parametres.statut === TOUS ? null : (parametres.statut ?? "EN_PROCESS");
   const agenceId = parametres.agence === TOUS ? null : (parametres.agence ?? monAgenceId);
@@ -176,7 +195,8 @@ export default async function PageCandidats({
                 { parametre: "seniorite", libelle: "Séniorité", options: SENIORITES },
                 { parametre: "typeContrat", libelle: "Contrat", options: TYPES_CONTRAT },
                 { parametre: "dispo", libelle: "Disponibilité", options: DISPONIBILITES },
-                { parametre: "source", libelle: "Source", options: SOURCES_CANDIDAT },
+                { parametre: "source", libelle: "Source", options: optionsSources },
+                { parametre: "sourcePar", libelle: "Sourcé par", options: optionsSourcePar },
                 { parametre: "conservation", libelle: "RGPD", options: CONSERVATION },
               ]),
         ]}
@@ -205,6 +225,7 @@ export default async function PageCandidats({
     seniorite: parametres.seniorite,
     typeContrat: parametres.typeContrat,
     source: parametres.source,
+    sourceParId: parametres.sourcePar,
     disponibleSousJours: parametres.dispo === "30" || parametres.dispo === "90" ? Number(parametres.dispo) : null,
     conservation:
       parametres.conservation === "echue" || parametres.conservation === "bientot"
@@ -223,6 +244,7 @@ export default async function PageCandidats({
       seniorite: parametres.seniorite,
       typeContrat: parametres.typeContrat,
       source: parametres.source,
+      sourceParId: parametres.sourcePar,
       disponibleSousJours:
         parametres.dispo === "30" || parametres.dispo === "90" ? Number(parametres.dispo) : null,
       conservation:
@@ -274,6 +296,7 @@ export default async function PageCandidats({
                     <Th>Séniorité</Th>
                     <Th>Disponible</Th>
                     <Th>Où il en est</Th>
+                    <Th>Sourcé par</Th>
                     <Th>Suivi par</Th>
                   </tr>
                 </EnTeteTableau>
@@ -354,8 +377,13 @@ export default async function PageCandidats({
                             ) : null}
                           </span>
                         </Td>
+                        {/* 09/12/2026 : qui a sourcé, et d'où — distinct de qui suit. */}
+                        <Td libelle="Sourcé par" className="text-texte-doux" data-source-par={candidat.sourceParId ?? ""}>
+                          {candidat.sourcePar ?? "—"}
+                          <p className="text-xs text-texte-faible">{libelleDeSource(candidat.source, sources)}</p>
+                        </Td>
                         <Td libelle="Suivi par" className="text-texte-doux">
-                          {candidat.sourcePar ? `sourcé par ${candidat.sourcePar}` : "—"}
+                          {candidat.suiviPar ?? "—"}
                           {/* Le vivier est commun au groupe : il dit d'où vient
                               chacun (lot 9d, règle 32). */}
                           {candidat.placePar ? (
