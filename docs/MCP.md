@@ -162,10 +162,10 @@ réglage, d'export ou de droits marquée `mcp: true`.
 | Stratégie de compte | `lire_cartographie_compte`, `lire_score_compte`, `lister_comptes_a_travailler`, `preparer_rendez_vous`, + **notes de stratégie** (nouveau, voir écriture) |
 | Besoins et RT | `chercher_besoins`, `lire_besoin`, `lire_tableau_besoins`, `chercher_positionnements` |
 | Candidats | `chercher_candidats`, + **`lire_candidat_business`** (nouveau : la fiche SANS prétention ni rémunération, voir plus bas) |
-| Missions | **`lire_mission_business`** (nouveau : client, consultant, dates, statut — **aucun montant** : ni TJM, ni coût, ni marge) |
+| Missions | **`lire_mission_business`** (nouveau : client, consultant, dates, statut et **TJM vendu** — un prix de vente, utile à la stratégie de compte ; il suit le masque existant, `chiffresDeMissionVisibles`, règle 55, et reste masqué par un accès partagé, règle 32. **Jamais le coût ni la marge** de la mission) |
 | Prospection | `lire_base_prospection`, `chercher_activites`, `lister_rendez_vous_a_conclure` |
 | Objectifs et indicateurs business | `lire_objectifs`, `lire_indicateurs_activite` (comptes d'activité : P+, RDV, besoins, RT, R+, D+ — sans montant) |
-| Finance estimée du périmètre | **`lire_totaux_financiers`** (nouveau) : CA et marge estimés **en TOTAUX seulement** — par mois, par société, pour le périmètre — via `lireCaEstime` / `lireChiffresFinanciers`, masques compris. **Jamais la marge ni le TJM d'une mission** (décision 4) : une marge par mission laisse deviner le coût, donc le salaire, d'un consultant. `lire_chiffres_financiers`, `lire_tableau_de_bord`, `lire_alertes_financieres` et `explorer_indicateurs` NE SONT PAS exposés : ils descendent à la mission |
+| Finance estimée du périmètre | **`lire_totaux_financiers`** (nouveau) : CA et marge estimés **en TOTAUX seulement** — par mois, par société, pour le périmètre — via `lireCaEstime` / `lireChiffresFinanciers`, masques compris. **Jamais le coût ni la marge d'une mission** (décision 4, précisée le 09/12/2026) : une marge par mission laisse deviner le coût, donc le salaire, d'un consultant. Le TJM vendu, prix de vente, se lit sur la fiche mission (`lire_mission_business`) ; les totaux de CA et de marge par mois et par société restent autorisés. `lire_chiffres_financiers`, `lire_tableau_de_bord`, `lire_alertes_financieres` et `explorer_indicateurs` NE SONT PAS exposés : ils descendent à la mission |
 
 Toutes les lectures sont **paginées à 50 lignes** au plus par appel : on
 cherche, on ne vide pas une table.
@@ -345,7 +345,7 @@ périmètre, sans salaire ni donnée sensible ».
 | 1 | Connexion de l'app Claude | ✅ **Le pont OAuth intégré au CRM** (Microsoft prouve qui, le CRM décide quoi) | § 1 |
 | 2 | Qui allume l'interrupteur | ✅ **Le COSMIC FOUNDER seul** (`ACTIVER_MCP`) | § 5 |
 | 3 | Note de stratégie de compte | ✅ **Un objet dédié** (`notes_strategie_compte`) | § 3, Écriture |
-| 4 | Finance estimée | ✅ **Totaux seulement**, jamais la marge (ni le TJM) d'une mission | § 3, Lecture |
+| 4 | Finance estimée | ✅ **Totaux de marge seulement** (par mois, par société) ; jamais le coût ni la marge d'une mission ; le **TJM vendu** se lit sur la fiche mission (précision du 09/12/2026) | § 3, Lecture |
 | 5 | Compte Claude | ✅ **Team ou Enterprise** : pas d'entraînement sur les données, connecteurs gérés par l'organisation | § 6 |
 | 6 | Ancien accès par jeton Microsoft sur `/api/mcp` | ✅ **Supprimé** : seul le jeton du pont ouvre `/api/mcp` | § 1 |
 | 7 | Plafonds | ✅ **300 lectures et 30 écritures** par jour et par personne | § 3, Lecture |
