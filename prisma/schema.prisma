@@ -237,6 +237,16 @@ model Utilisateur {
   responsable   Utilisateur?  @relation("HierarchieUtilisateur", fields: [responsableId], references: [id], onDelete: SetNull)
   equipe        Utilisateur[] @relation("HierarchieUtilisateur")
 
+  /// À QUI CETTE PERSONNE DÉLÈGUE SA SIGNATURE (décision de Louis du
+  /// 09/12/2026) : l'un de ses N-1 DIRECTS, qui signe alors à sa place la PTF
+  /// et l'ordre de mission de son équipe, et les entretiens des consultants
+  /// qu'elle manage. Vide = elle signe elle-même. Une délégation qui ne tient
+  /// plus (délégataire parti ou rattaché ailleurs) tombe d'elle-même à la
+  /// lecture (`src/lib/signataires.ts`).
+  delegationSignatureAId     String?
+  delegationSignatureA       Utilisateur?  @relation("DelegationSignature", fields: [delegationSignatureAId], references: [id], onDelete: SetNull)
+  delegationsSignatureRecues Utilisateur[] @relation("DelegationSignature")
+
   /// Agence d'appartenance.
   agenceId String?
   agence   Agence? @relation("AgenceUtilisateur", fields: [agenceId], references: [id], onDelete: SetNull)
@@ -484,9 +494,11 @@ model Utilisateur {
 
   /// Lot I : qui a mis un positionnement à son étape, qui a lancé une recherche
   /// de profils ou une rédaction de dossier par Claude.
-  positionnementsEtape  Positionnement[]       @relation("EtapePositionnement")
-  recherchesProfilsIa   RechercheProfilsIa[]   @relation("RechercheProfilsIa")
-  dossiersCompetencesIa DossierCompetencesIa[] @relation("DossierCompetencesIa")
+  positionnementsEtape           Positionnement[]       @relation("EtapePositionnement")
+  recherchesProfilsIa            RechercheProfilsIa[]   @relation("RechercheProfilsIa")
+  dossiersCompetencesIa          DossierCompetencesIa[] @relation("DossierCompetencesIa")
+  redactionsDocumentsIaModifiees RedactionDocumentsIa[] @relation("RedactionDocumentsIaModifiee")
+  redactionsDocumentsIaCreees    RedactionDocumentsIa[] @relation("RedactionDocumentsIaCreee")
 
   @@index([actif])
   /// Le calcul du périmètre descend la pyramide niveau par niveau : une
@@ -1030,6 +1042,7 @@ model Besoin {
   /// Lot I : ce que Claude a rendu pour ce besoin, gardé.
   recherchesProfilsIa   RechercheProfilsIa[]
   dossiersCompetencesIa DossierCompetencesIa[]
+  redactionDocumentsIa  RedactionDocumentsIa?
 
   @@index([statut])
   @@index([compteId])
@@ -3561,6 +3574,9 @@ model ParametresPilotage {
   /// une bascule allumée sans clé ne vaut rien (`etatActivationClaude`).
   claudeDossierActif    Boolean @default(false)
   claudeProfilsActif    Boolean @default(false)
+  /// 09/12/2026 : Claude rédige les passages libres de la PTF et de l'ordre
+  /// de mission depuis la fiche besoin. Éteint par défaut, comme les autres.
+  claudeDocumentsActif  Boolean @default(false)
   claudeReunionsActif   Boolean @default(false)
   claudeActualitesActif Boolean @default(false)
 
@@ -5449,6 +5465,32 @@ model DossierCompetencesIa {
 
   @@index([candidatId])
   @@map("dossiers_competences_ia")
+}
+
+/// LES PASSAGES LIBRES D'UNE PTF ET D'UN ORDRE DE MISSION, RÉDIGÉS PAR CLAUDE
+/// (décision de Louis du 09/12/2026) : UNE ligne par besoin — Claude n'est
+/// appelé qu'une fois —, modifiable ensuite par qui peut modifier le besoin
+/// (journalisée, objet `REDACTION_DOCUMENTS`). Ni montant, ni date, ni nom :
+/// le contexte, les objectifs, la méthodologie (facultative) et l'objet de la
+/// mission. Un besoin ne nomme personne : rien à y effacer à l'anonymisation.
+model RedactionDocumentsIa {
+  id           String       @id @default(cuid())
+  besoinId     String       @unique
+  besoin       Besoin       @relation(fields: [besoinId], references: [id], onDelete: Restrict)
+  contexte     String
+  objectifs    String
+  methodologie String?
+  objetMission String
+  /// Vrai tant que personne n'a retouché le texte de Claude.
+  telQueRedige Boolean      @default(true)
+  creeParId    String?
+  creePar      Utilisateur? @relation("RedactionDocumentsIaCreee", fields: [creeParId], references: [id], onDelete: SetNull)
+  modifieParId String?
+  modifiePar   Utilisateur? @relation("RedactionDocumentsIaModifiee", fields: [modifieParId], references: [id], onDelete: SetNull)
+  creeLe       DateTime     @default(now())
+  modifieLe    DateTime     @updatedAt
+
+  @@map("redactions_documents_ia")
 }
 
 /// LES SOURCES D'UN CANDIDAT (09/12/2026, décision de Louis) : les vrais

@@ -352,7 +352,7 @@ export function EditeurDossier({
             Générer le dossier
           </Bouton>
           {preparation.telephoneManquant ? (
-            <p className="text-xs text-attention">Votre téléphone n&apos;est pas dans Mon profil : le pied de page n&apos;aura que votre nom et votre email.</p>
+            <p className="text-xs text-attention">Le téléphone du BM en charge n&apos;est pas dans son Mon profil : le pied de page n&apos;aura que son nom et son email.</p>
           ) : null}
           {erreur ? (
             <p role="alert" className="text-xs text-danger">

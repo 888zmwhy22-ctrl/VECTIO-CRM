@@ -975,6 +975,18 @@ export async function peutVoirLeDossierDuConsultant(candidatId: string, contexte
 }
 
 /**
+ * 09/12/2026 : qui peut GÉNÉRER un support d'entretien pour ce consultant —
+ * celui qui écrit comme responsable (sa ligne, `RH_ENTRETIENS`), jamais en
+ * « voir comme ». Le refus, ou `null`. Un dossier qu'on ne voit pas est
+ * « introuvable » (règle 10).
+ */
+export async function refusEcritureRhDuConsultant(candidatId: string, contexte: Contexte): Promise<EchecService | null> {
+  const { refus, fiche, pyramide } = await personneVisible({ genre: "CANDIDAT", id: candidatId }, contexte);
+  if (refus) return refus;
+  return refusResponsable(contexte, fiche!, pyramide);
+}
+
+/**
  * Lot 11b : le dossier d'un COLLABORATEUR (annexe variable, prêt de
  * matériel) se lit comme ses bilans — la personne, sa ligne, `RH_ENTRETIENS`
  * —, jamais par la portée (règle 42).

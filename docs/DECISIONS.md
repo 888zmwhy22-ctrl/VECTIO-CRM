@@ -979,6 +979,44 @@ Choix faits sans attendre :
 - La base de DÉMO porte une version du 08/12 avec « Logiciel 27 €/mois » et
   « Visite médicale 120 €/an », saisie pendant le contrôle à l'écran.
 
+### Documents générés : signataires, Claude, délit de marchandage (09/12/2026)
+
+Règle 75. `tests/signataires.test.ts`, `tests/services/documents-signataires.test.ts` ;
+`npm run test:ecrans` (contrôle 60).
+
+Choix pris sans attendre :
+- la délégation de signature se règle dans Administration › Organigramme
+  (colonne « Signature », pour qui a une équipe), par qui gère l'organigramme,
+  vers un N-1 DIRECT actif seulement ; elle tombe d'elle-même si le délégataire
+  part ou change de rattachement.
+- sans manager actif au-dessus du BM (ou du consultant pour les entretiens),
+  le REPRÉSENTANT LÉGAL de la société signe ; s'il n'est pas renseigné, la
+  génération est refusée (« jamais de document sans signataire »). Appliqué
+  aussi aux entretiens, par cohérence.
+- un ordre de mission n'est proposé qu'à un salarié (CDI, CDD) : un statut
+  « ouvert aux deux » ou inconnu se précise d'abord.
+- la génération d'un contrat CDI est seulement masquée (« se génère dans
+  Payfit : déposez ici le contrat signé ») : aucun modèle ni document effacé ;
+  un CDD reste généré dans le CRM.
+- attestation de régularité fiscale (nouveau type, < 6 mois) et RC Pro
+  deviennent obligatoires avant le D+ d'un freelance ou d'un porté, et avant
+  la génération du contrat de sous-traitance, quel que soit le montant.
+- la clé n'allume rien : nouvelle case « PTF et ordre de mission » dans
+  Administration › IA (éteinte par défaut).
+
+- [ ] Recette : Administration › Organigramme — renseigner le représentant
+      légal de Mistral et de Consulting, puis une délégation ; l'aperçu de
+      l'ordre de mission dit « Signé pour VECTIO par … (par délégation de …) »
+- [ ] Recette : déposer les nouveaux modèles (entretiens annuel et
+      professionnel des deux sociétés, PTF et ordre de mission mis à jour,
+      contrat de sous-traitance Mistral avec l'étape D+ et les conditions
+      Freelance / Portage) ; générer chacun une fois et relire le .docx
+- [ ] Recette : fiche besoin — « Rédiger avec Claude » (case allumée), puis
+      « Corriger » ; un mot interdit est refusé ; la PTF reprend le texte
+- [ ] Recette : fiche consultant salarié — « Supports d'entretien »
+- [ ] Recette : mission d'un freelance — le D+ attend l'attestation fiscale
+      et la RC Pro
+
 ## Décisions de la nuit du 08/12 à relire
 
 > Prises seul, sans attendre, selon la consigne : « l'option la plus simple et

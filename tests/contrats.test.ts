@@ -127,7 +127,8 @@ describe("vigilance d'un sous-traitant", () => {
     expect(parType.ATTESTATION_VIGILANCE.valableJusquau).toBe("2026-12-20");
     expect(parType.ATTESTATION_VIGILANCE.etat).toBe("A_RENOUVELER");
     expect(parType.IMMATRICULATION.etat).toBe("ECHUE");
-    expect(parType.ATTESTATION_RC_PRO).toMatchObject({ etat: "MANQUANTE", obligatoire: false });
+    expect(parType.ATTESTATION_RC_PRO).toMatchObject({ etat: "MANQUANTE", obligatoire: true });
+    expect(parType.ATTESTATION_FISCALE).toMatchObject({ etat: "MANQUANTE", obligatoire: true });
     expect(parType.LISTE_SALARIES_ETRANGERS).toBeUndefined();
   });
 
@@ -142,20 +143,33 @@ describe("vigilance d'un sous-traitant", () => {
       [
         { type: "ATTESTATION_VIGILANCE", datePiece: new Date("2026-11-01T12:00:00") },
         { type: "IMMATRICULATION", datePiece: new Date("2026-10-01T12:00:00") },
+        { type: "ATTESTATION_FISCALE", datePiece: new Date("2026-11-01T12:00:00") },
+        { type: "ATTESTATION_RC_PRO", datePiece: new Date("2026-11-01T12:00:00") },
       ],
       { portage: false, aujourdhui },
     );
     expect(manquesVigilanceAuDPlus(complet, aujourdhui)).toEqual([]);
+    // 09/12/2026 : sans attestation fiscale ni RC Pro, deux manques de plus.
+    const sansFiscaleNiRc = etatVigilance(
+      [
+        { type: "ATTESTATION_VIGILANCE", datePiece: new Date("2026-11-01T12:00:00") },
+        { type: "IMMATRICULATION", datePiece: new Date("2026-10-01T12:00:00") },
+      ],
+      { portage: false, aujourdhui },
+    );
+    expect(manquesVigilanceAuDPlus(sansFiscaleNiRc, aujourdhui)).toHaveLength(2);
 
     const vieuxKbis = etatVigilance(
       [
         { type: "ATTESTATION_VIGILANCE", datePiece: new Date("2026-11-01T12:00:00") },
         { type: "IMMATRICULATION", datePiece: new Date("2026-08-01T12:00:00") },
+        { type: "ATTESTATION_FISCALE", datePiece: new Date("2026-11-01T12:00:00") },
+        { type: "ATTESTATION_RC_PRO", datePiece: new Date("2026-11-01T12:00:00") },
       ],
       { portage: false, aujourdhui },
     );
     expect(manquesVigilanceAuDPlus(vieuxKbis, aujourdhui)).toHaveLength(1);
-    expect(manquesVigilanceAuDPlus(etatVigilance([], { portage: true, aujourdhui }), aujourdhui, true)).toHaveLength(3);
+    expect(manquesVigilanceAuDPlus(etatVigilance([], { portage: true, aujourdhui }), aujourdhui, true)).toHaveLength(5);
   });
 
   it("un micro-entrepreneur prouve son immatriculation sans Kbis ; un porté, par le Kbis de sa société de portage", () => {

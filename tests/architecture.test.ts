@@ -464,7 +464,7 @@ describe("l'heure réelle ne se lit qu'aux points d'entrée des services", () =>
       raison: "POINT D'ENTRÉE — synchroniserFinance fixe l'heure et la transmet ; CHRONOMÈTRE — finLe des trois issues.",
     },
     "habilitations.ts": { nombre: 1, raison: "HORODATAGE — archiveLe." },
-    "ia.ts": { nombre: 3, raison: "CHRONOMÈTRE — durée des appels au service d’IA (dossier, profils)." },
+    "ia.ts": { nombre: 4, raison: "CHRONOMÈTRE — durée des appels au service d’IA (dossier, profils, PTF et ordre de mission)." },
     "missions.ts": {
       nombre: 4,
       raison:

@@ -93,3 +93,22 @@ export async function restaurerBesoin(id: string): Promise<ResultatAction> {
   rafraichir(id, resultat.donnees.compteId);
   return { succes: true, id };
 }
+
+// 09/12/2026 : les passages de la PTF et de l'ordre de mission (Claude, puis à la main).
+export async function redigerDocumentsAvecClaude(besoinId: string) {
+  const { redigerDocumentsParIa } = await import("@/lib/services/ia");
+  const resultat = await appelerService(async () => redigerDocumentsParIa(besoinId, await contexteCourant()), "Claude n'a pas pu rédiger.");
+  if (resultat.succes) revalidatePath(`/besoins/${besoinId}`);
+  return resultat;
+}
+
+export async function enregistrerRedactionDocuments(besoinId: string, donnees: FormData): Promise<ResultatAction> {
+  const { modifierRedaction } = await import("@/lib/services/redaction-documents");
+  const resultat = await appelerService(
+    async () => modifierRedaction(besoinId, lireFormulaire(donnees), await contexteCourant()),
+    "Ces passages n'ont pas pu être enregistrés.",
+  );
+  if (!resultat.succes) return echecFormulaire(resultat, donnees);
+  revalidatePath(`/besoins/${besoinId}`);
+  return { succes: true, id: besoinId };
+}

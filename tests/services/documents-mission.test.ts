@@ -36,6 +36,8 @@ const FICHIERS: Record<TypeModeleDocument, string> = {
   ORDRE_MISSION: "documents-mission/{s}-ordre-mission",
   SUIVI_MISSION: "documents-mission/{s}-suivi-mission",
   DOSSIER_COMPETENCES: "dossier-competences/{s}-dossier-competences",
+  ENTRETIEN_ANNUEL: "documents-mission/{s}-entretien-annuel",
+  ENTRETIEN_PROFESSIONNEL: "documents-mission/{s}-entretien-professionnel",
 };
 
 function modele(societe: "mistral" | "consulting", type: TypeModeleDocument): Uint8Array {
@@ -54,7 +56,8 @@ async function texteGenere(cleStockage: string): Promise<string> {
 /** Une société jetable : ses modèles ne gênent aucun autre test. */
 async function societe() {
   const code = `s${unique().replace(/\D/g, "").slice(-9)}`;
-  await db.societe.create({ data: { code, nom: `VECTIO ${code.toUpperCase()}` } });
+  // 09/12/2026 : sans manager, le représentant légal signe — jamais de document sans signataire.
+  await db.societe.create({ data: { code, nom: `VECTIO ${code.toUpperCase()}`, representantNom: "Jeanne LEGALE", representantQualite: "Présidente" } });
   return code;
 }
 
@@ -150,7 +153,7 @@ async function scene() {
     where: { id: (await creerBesoinEnBase({ compteId: compte.id, proprietaireId: porteur.id, titre: "Data Engineer — socle", entite: code })).id },
     data: { description: "Ingestion des flux\nQualité des données", dureeMois: 6, dateDebut: new Date("2027-01-04T00:00:00"), contactId: contact.id },
   });
-  const candidat = await creerCandidatEnBase({ prenom: "Léa", nom: "Collin", proprietaireId: porteur.id });
+  const candidat = await creerCandidatEnBase({ prenom: "Léa", nom: "Collin", proprietaireId: porteur.id, typeContrat: "SALARIE" });
   const mission = await db.mission.update({
     where: { id: (await creerMissionEnBase({ candidatId: candidat.id, compteId: compte.id, besoinId: besoin.id, proprietaireId: porteur.id, entite: code, statut: "A_DEMARRER" })).id },
     data: { fraisTicketRestaurant: true, lieu: "Lyon Part-Dieu" },

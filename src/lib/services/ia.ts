@@ -58,6 +58,10 @@ import { createHash } from "node:crypto";
 import { Prisma } from "@/generated/prisma/client";
 import { lireParametresPilotage } from "@/lib/services/reglages-pilotage";
 import { aLaPermission } from "@/lib/services/droits";
+import { exigerDroitSurFiche } from "@/lib/services/perimetre";
+import { LIMITES_REDACTION } from "@/lib/ia/documents";
+import type { RedactionDuBesoin } from "@/lib/documents-mission";
+import { garderRedactionDeClaude, lireRedactionDuBesoin, marchandageDansRedaction } from "@/lib/services/redaction-documents";
 import { formaterDate } from "@/lib/utils";
 import { etatActivationClaude, LIBELLE_USAGE_CLAUDE, type UsageClaude } from "@/lib/services/activation-claude";
 
@@ -121,7 +125,7 @@ async function refusAvantAppel(outil: ServiceIa, maintenant: Date, usage: UsageC
   // ne lit donc que la bascule.
   if (usage) {
     const { bascules } = await etatActivationClaude();
-    const cle = { DOSSIER: "dossier", PROFILS: "profils" } as const;
+    const cle = { DOSSIER: "dossier", PROFILS: "profils", DOCUMENTS: "documents" } as const;
     if (!bascules[cle[usage]]) {
       return `Claude n'est pas activé pour ${LIBELLE_USAGE_CLAUDE[usage]} : Administration › IA.`;
     }
@@ -533,4 +537,95 @@ export async function lireProfilsDuBesoin(
       aJour: besoin ? empreinteDuBesoin(besoin) === recherche.empreinte : false,
     },
   });
+}
+
+// -----------------------------------------------------------------------------
+//  09/12/2026 : Claude rédige les passages libres d'une PTF et d'un ordre de mission
+// -----------------------------------------------------------------------------
+
+/**
+ * UNE FOIS PAR BESOIN (décision de Louis du 09/12/2026, même mécanisme que le
+ * dossier de compétences) : la rédaction gardée revient sans appel ; sinon
+ * Claude lit le besoin SANS le nom du client (`besoinSansClient`) et rédige le
+ * contexte, les objectifs, la méthodologie (facultative) et l'objet de la
+ * mission. Jamais un contrat, un montant, une date ni un nom.
+ *
+ * UNE FORMULATION INTERDITE FAIT REFUSER LA RÉPONSE (`src/lib/marchandage.ts`) :
+ * rien n'est gardé, le coût de l'appel est compté, l'écran dit pourquoi.
+ */
+export async function redigerDocumentsParIa(
+  besoinId: string,
+  contexte: Contexte,
+  service?: ServiceIa,
+  maintenant: Date = new Date(),
+): Promise<ResultatService<RedactionDuBesoin & { dejaRedige: boolean }>> {
+  if (!(await etatActivationClaude()).documents) {
+    return echecEtat("Claude n'est pas activé pour la PTF et l'ordre de mission : Administration › IA.");
+  }
+  if (!contexte.utilisateurId) return echecDroit("Déclarez qui vous êtes avant de faire appel à Claude.");
+  const besoin = await db.besoin.findUnique({
+    where: { id: besoinId },
+    select: {
+      id: true,
+      proprietaireId: true,
+      entite: true,
+      compteId: true,
+      archiveLe: true,
+      supprimeLe: true,
+      titre: true,
+      description: true,
+      competences: true,
+      seniorite: true,
+      dureeMois: true,
+      lieu: true,
+      compte: { select: { nom: true } },
+    },
+  });
+  if (!besoin || besoin.supprimeLe) return echecIntrouvable("Ce besoin n'existe plus.");
+  const refus = await exigerDroitSurFiche(contexte, "modifier", "BESOIN", besoin);
+  if (refus) return refus;
+  if (besoin.archiveLe) return echecEtat("Ce besoin est archivé : restaurez-le d'abord.");
+
+  const garde = await lireRedactionDuBesoin(besoin.id);
+  if (garde) return reussite({ ...garde, dejaRedige: true });
+
+  const texteBesoin = [
+    `Intitulé : ${besoin.titre}`,
+    besoin.description ? `Description :\n${besoin.description}` : null,
+    besoin.competences ? `Compétences : ${besoin.competences}` : null,
+    besoin.seniorite ? `Séniorité : ${besoin.seniorite}` : null,
+    besoin.dureeMois ? `Durée : ${besoin.dureeMois} mois` : null,
+    besoin.lieu ? `Lieu : ${besoin.lieu}` : null,
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  const outil = service ?? (await serviceIa());
+  const depart = Date.now();
+  const trace = { sujet: "Rédaction de la PTF et de l'ordre de mission", objet: "BESOIN", objetId: besoin.id };
+  const refusAppel = await refusAvantAppel(outil, maintenant, "DOCUMENTS");
+  const resultat = refusAppel
+    ? { succes: false as const, message: refusAppel }
+    : outil.redigerDocuments
+      ? await outil.redigerDocuments({ besoin: besoinSansClient(texteBesoin, besoin.compte.nom) })
+      : { succes: false as const, message: "Ce service d'IA ne sait pas rédiger une PTF." };
+  await consigner(trace, contexte, outil, depart, resultat);
+  if (!resultat.succes) return echec(resultat.message);
+
+  const couper = (texte: string, max: number) => texte.trim().slice(0, max);
+  const redaction: RedactionDuBesoin = {
+    contexte: couper(resultat.documents.contexte, LIMITES_REDACTION.contexte),
+    objectifs: couper(resultat.documents.objectifs, LIMITES_REDACTION.objectifs),
+    methodologie: resultat.documents.methodologie?.trim() ? couper(resultat.documents.methodologie, LIMITES_REDACTION.methodologie) : null,
+    objetMission: couper(resultat.documents.objetMission, LIMITES_REDACTION.objetMission),
+  };
+  if (!redaction.contexte || !redaction.objectifs || !redaction.objetMission) {
+    return echec("Claude n'a pas rédigé tous les passages : rien n'est gardé.");
+  }
+  const interdites = marchandageDansRedaction(redaction);
+  if (interdites.length > 0) {
+    return echec(`Claude a employé une formulation interdite (délit de marchandage) — ${interdites.join(" ; ")}. Rien n'est gardé : rédigez à la main, ou réessayez.`);
+  }
+  await garderRedactionDeClaude(besoin.id, redaction, contexte);
+  return reussite({ ...redaction, dejaRedige: false });
 }

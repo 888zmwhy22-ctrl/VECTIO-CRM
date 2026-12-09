@@ -38,7 +38,8 @@ const unique = () => `${Date.now()}-${++numero}`;
 /** Une société jetable : rien d'autre n'y vit. */
 async function societe() {
   const code = `p${unique().replace(/\D/g, "").slice(-9)}`;
-  await db.societe.create({ data: { code, nom: `VECTIO ${code.toUpperCase()}` } });
+  // 09/12/2026 : sans manager, le représentant légal signe — jamais de document sans signataire.
+  await db.societe.create({ data: { code, nom: `VECTIO ${code.toUpperCase()}`, representantNom: "Jeanne LEGALE", representantQualite: "Présidente" } });
   return code;
 }
 
@@ -114,7 +115,7 @@ describe("un modèle manquant nomme qui peut le déposer", () => {
       where: { id: (await creerCompte(`Novalys ${unique()}`)).id },
       data: { proprietaireId: porteur.id, entite: code },
     });
-    const candidat = await creerCandidatEnBase({ prenom: "Léa", nom: "Collin", proprietaireId: porteur.id });
+    const candidat = await creerCandidatEnBase({ prenom: "Léa", nom: "Collin", proprietaireId: porteur.id, typeContrat: "SALARIE" });
     const besoin = await creerBesoinEnBase({ compteId: compte.id, proprietaireId: porteur.id, titre: "Data Engineer", entite: code });
     const mission = await creerMissionEnBase({
       candidatId: candidat.id,

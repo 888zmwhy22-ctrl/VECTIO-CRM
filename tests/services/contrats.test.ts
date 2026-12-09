@@ -7,6 +7,7 @@
  */
 
 import PizZip from "pizzip";
+const MOTIF_CDD = "ACCROISSEMENT";
 import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { texteDuDocx } from "@/lib/documents/docx";
@@ -91,11 +92,11 @@ describe("générer un contrat à son étape, puis le signer", () => {
         {
           entite: societe,
           code: `FOR-GRH-${unique()}`,
-          intitule: "Contrat CDI cadre",
+          intitule: "Contrat CDD cadre",
           processusCode: "GRH",
           natureCode: "FOR",
           etape: "RH_PLUS",
-          conditionContrat: "CDI",
+          conditionContrat: "CDD",
           conditionCadre: "CADRE",
         },
         fichier(docx(["prenom", "nom", "type_contrat", "statut_cadre", "date_naissance", "salaire_annuel"])),
@@ -125,8 +126,14 @@ describe("générer un contrat à son étape, puis le signer", () => {
     expect(attendreEchec(await renseignerDonneesContrat(candidat.id, { contratTravail: "CDD" }, contexte)).code).toBe("VALIDATION");
     attendreReussite(await renseignerDonneesContrat(candidat.id, { contratTravail: "CDI", statutCadre: "CADRE" }, contexte));
 
+    // 09/12/2026 : un CDI se fait dans Payfit — le CRM le dit et ne génère rien.
+    const enCdi = attendreReussite(await lireContrats({ source: "CANDIDAT", id: candidat.id }, contexte)).propositions.find((p) => p.etape === "RH_PLUS")!;
+    expect(enCdi.modeles).toEqual([]);
+    expect(enCdi.message).toContain("Payfit");
+    expect(attendreEchec(await genererContrat({ source: "CANDIDAT", id: candidat.id, etape: "RH_PLUS" }, contexte)).message).toContain("Payfit");
+
     const apres = attendreReussite(await lireContrats({ source: "CANDIDAT", id: candidat.id }, contexte));
-    expect(apres.propositions.find((p) => p.etape === "RH_PLUS")!.modeles).toHaveLength(1);
+    // La Propal, elle, reste proposée pour un CDI (ci-dessous).
     // Aucune promesse d'embauche déposée : la fiche le dit avec ses faits, et
     // où la déposer n'est dit qu'au COSMIC FOUNDER (conseil C8, règle 49).
     const propal = apres.propositions.find((p) => p.etape === "PROPAL")!;
@@ -135,6 +142,9 @@ describe("générer un contrat à son étape, puis le signer", () => {
     const vuParCosmic = attendreReussite(await lireContrats({ source: "CANDIDAT", id: candidat.id }, cosmic)).propositions.find((p) => p.etape === "PROPAL")!;
     expect(vuParCosmic.conseil).toBe("Déposez-le dans la Bibliothèque avec l'étape Propal et les conditions Salarié / CDI / Cadre.");
 
+    // Un CDD, lui, se génère dans le CRM.
+    attendreReussite(await renseignerDonneesContrat(candidat.id, { contratTravail: "CDD", cddFinLe: "2027-06-30", cddMotif: MOTIF_CDD }, contexte));
+    expect(attendreReussite(await lireContrats({ source: "CANDIDAT", id: candidat.id }, contexte)).propositions.find((p) => p.etape === "RH_PLUS")!.modeles).toHaveLength(1);
     const genere = attendreReussite(await genererContrat({ source: "CANDIDAT", id: candidat.id, etape: "RH_PLUS" }, contexte));
     expect(genere.document).toMatchObject({ type: "CONTRAT", statut: "BROUILLON", candidatId: candidat.id });
     expect(genere.document.modeleVersionId).not.toBeNull();
@@ -179,6 +189,7 @@ describe("les coordonnées légales de la société", () => {
     await rattacherA(recruteur.id, societe);
     const contexte = contexteDUn(recruteur, { societes: societesDe(societe) });
     const candidat = await creerCandidatEnBase({ proprietaireId: recruteur.id, typeContrat: "SALARIE" });
+    attendreReussite(await renseignerDonneesContrat(candidat.id, { contratTravail: "CDD", cddFinLe: "2027-06-30", cddMotif: MOTIF_CDD }, contexte));
     const genere = attendreReussite(await genererContrat({ source: "CANDIDAT", id: candidat.id, etape: "RH_PLUS" }, contexte));
     const texte = texteDuDocx(new Uint8Array(await stockageDocuments().lire(genere.document.cleStockage)));
     expect(texte).toContain("VECTIO ESSAI SAS");
@@ -228,6 +239,12 @@ describe("la vigilance d'un sous-traitant", () => {
     ).toContain("futur");
     attendreReussite(await deposerPieceVigilance(mission.id, { type: "ATTESTATION_VIGILANCE", datePiece: "2026-11-20" }, pdf(), porteur, aujourdhui));
     attendreReussite(await deposerPieceVigilance(mission.id, { type: "IMMATRICULATION", datePiece: "2026-11-15" }, pdf("kbis.pdf"), porteur, aujourdhui));
+    // 09/12/2026 : sans attestation fiscale ni RC Pro, le D+ reste bloqué.
+    const encore = attendreReussite(await lireDemarrage(mission.id, porteur, aujourdhui));
+    expect(JSON.stringify(encore)).toContain("régularité fiscale");
+    expect(JSON.stringify(encore)).toContain("RC professionnelle");
+    attendreReussite(await deposerPieceVigilance(mission.id, { type: "ATTESTATION_FISCALE", datePiece: "2026-11-20" }, pdf("fiscale.pdf"), porteur, aujourdhui));
+    attendreReussite(await deposerPieceVigilance(mission.id, { type: "ATTESTATION_RC_PRO", datePiece: "2026-11-20" }, pdf("rc.pdf"), porteur, aujourdhui));
 
     const leve = attendreReussite(await lireDemarrage(mission.id, porteur, aujourdhui));
     expect(JSON.stringify(leve)).not.toContain("DEMARRAGE_VIGILANCE");

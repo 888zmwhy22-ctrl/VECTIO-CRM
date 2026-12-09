@@ -25,6 +25,7 @@
 
 import type { DemandeDossierIa, ResultatDossierIa } from "@/lib/ia/dossier";
 import type { DemandeReclassement, ResultatReclassement } from "@/lib/ia/reclassement";
+import type { DemandeDocumentsIa, ResultatDocumentsIa } from "@/lib/ia/documents";
 
 // L'ANALYSE DE RÉUNION A ÉTÉ SUPPRIMÉE (lot 0 bis, décision de Louis du
 // 08/12/2026 : un outil externe d'enregistrement des réunions la remplace).
@@ -49,6 +50,8 @@ export interface ServiceIa {
   redigerDossier?(demande: DemandeDossierIa): Promise<ResultatDossierIa>;
   /** Lot 20 : l'ordre de la présélection d'un besoin, profils anonymes. */
   reclasserProfils?(demande: DemandeReclassement): Promise<ResultatReclassement>;
+  /** 09/12/2026 : les passages libres de la PTF et de l'ordre de mission, depuis le besoin. */
+  redigerDocuments?(demande: DemandeDocumentsIa): Promise<ResultatDocumentsIa>;
 }
 
 export type TypeIa = "claude" | "aucun";

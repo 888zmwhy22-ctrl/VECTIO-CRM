@@ -84,6 +84,7 @@ beforeEach(async () => {
     db.rechercheProfilsIaLigne.deleteMany(),
     db.rechercheProfilsIa.deleteMany(),
     db.dossierCompetencesIa.deleteMany(),
+    db.redactionDocumentsIa.deleteMany(),
     db.document.deleteMany(),
     // Les ouvertures de compte avant les missions ET les comptes : elles
     // pointent vers le compte en `Restrict`, volontairement — aucune donnée

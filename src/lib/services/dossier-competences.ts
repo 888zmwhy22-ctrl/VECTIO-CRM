@@ -184,7 +184,7 @@ export type PreparationDossier = {
   besoinId: string | null;
   societes: { code: string; nom: string }[];
   societeParDefaut: string | null;
-  /** Le téléphone du BM manque dans « Mon profil » : son pied de page serait incomplet. */
+  /** Le téléphone du BM en charge manque dans son « Mon profil » : le pied de page serait incomplet. */
   telephoneManquant: boolean;
   /**
    * Lot I : la rédaction de Claude GARDÉE pour ce CV et ce besoin, ou `null`.
@@ -329,10 +329,7 @@ export async function preparerDossierCompetences(
   const { dossier, coupes } = ajusterAuxLimites(brouillon);
 
   const fuites = fuitesDIdentite(dossier, candidat);
-  const [societes, moi] = await Promise.all([
-    societesAvecModele(),
-    contexte.utilisateurId ? db.utilisateur.findUnique({ where: { id: contexte.utilisateurId }, select: { telephone: true } }) : null,
-  ]);
+  const [societes, bm] = await Promise.all([societesAvecModele(), bmEnCharge(candidat.id, besoin?.id ?? null)]);
   const preferee = besoin?.entite ?? contexte.entite;
   const redigeParClaude = await lireDossierRedigeGarde(candidat, sources.donnees.cvDocumentId, besoin?.id ?? null);
   return reussite({
@@ -357,7 +354,7 @@ export async function preparerDossierCompetences(
     besoinId: besoin?.id ?? null,
     societes,
     societeParDefaut: societes.find((s) => s.code === preferee)?.code ?? societes[0]?.code ?? null,
-    telephoneManquant: !moi?.telephone,
+    telephoneManquant: !bm?.telephone,
   });
 }
 
@@ -430,6 +427,17 @@ export const schemaGeneration = z.object({
 
 export type DossierGenere = { document: Document };
 
+/** Le BM en charge d'un dossier : le porteur du besoin, sinon celui qui suit le candidat. */
+async function bmEnCharge(candidatId: string, besoinId: string | null) {
+  const coordonnees = { select: { prenom: true, nom: true, email: true, telephone: true } } as const;
+  if (besoinId) {
+    const besoin = await db.besoin.findUnique({ where: { id: besoinId }, select: { proprietaire: coordonnees } });
+    if (besoin?.proprietaire) return besoin.proprietaire;
+  }
+  const candidat = await db.candidat.findUnique({ where: { id: candidatId }, select: { proprietaire: coordonnees } });
+  return candidat?.proprietaire ?? null;
+}
+
 export async function genererDossierCompetences(
   entree: unknown,
   contexte: Contexte,
@@ -465,15 +473,16 @@ export async function genererDossierCompetences(
   const version = await modeleEnVigueur("DOSSIER_COMPETENCES", analyse.data.entite);
   if (!version) return echecEtat("Aucun modèle de dossier de compétences n'est déposé pour cette société : Administration › Modèles de documents.");
 
-  const moi = contexte.utilisateurId
-    ? await db.utilisateur.findUnique({ where: { id: contexte.utilisateurId }, select: { prenom: true, nom: true, email: true, telephone: true } })
-    : null;
+  // LE PIED DE PAGE NOMME LE BM EN CHARGE (décision de Louis du 09/12/2026),
+  // plus qui clique : le porteur du besoin choisi, sinon celui qui suit le
+  // candidat — jamais un nom écrit dans le modèle.
+  const bm = await bmEnCharge(candidat.id, analyse.data.besoinId);
   // Une coordonnée absente du BM reste vide plutôt que « [à compléter] » :
   // le dossier part chez le client, et l'écran l'a signalée avant.
   const pied = {
-    bm_nom: moi ? `${moi.prenom} ${moi.nom}` : "",
-    bm_telephone: moi?.telephone ?? "",
-    bm_email: moi?.email ?? "",
+    bm_nom: bm ? `${bm.prenom} ${bm.nom}` : "",
+    bm_telephone: bm?.telephone ?? "",
+    bm_email: bm?.email ?? "",
   };
 
   let contenu: Uint8Array;

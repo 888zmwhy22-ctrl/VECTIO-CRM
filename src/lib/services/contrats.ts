@@ -47,6 +47,7 @@ import {
 import {
   champsAcompleter,
   etapesDeLaSource,
+  etapeHorsCrm,
   etatContratClient,
   etatVigilance,
   GENERATION_PAR_ETAPE,
@@ -69,7 +70,6 @@ import {
 import { PREFIXES_REFERENCE, referenceDeFiche } from "@/lib/plan-classement";
 import { voitLesConseils } from "@/lib/conseils-direction";
 import { refusFonctionEteinte } from "@/lib/interrupteurs";
-import { nomComplet } from "@/lib/utils";
 import { lireCalendrier } from "@/lib/services/calendrier";
 import { societesPorteusesDe } from "@/lib/services/societes";
 import {
@@ -296,10 +296,15 @@ async function societeDeQuiAgit(contexte: Contexte): Promise<string | null> {
   return porteuses.find((societe) => societe.code === contexte.entite)?.code ?? porteuses[0]?.code ?? null;
 }
 
-async function signataire(contexte: Contexte): Promise<string | null> {
-  if (!contexte.utilisateurId) return null;
-  const moi = await db.utilisateur.findUnique({ where: { id: contexte.utilisateurId }, select: { prenom: true, nom: true } });
-  return moi ? nomComplet(moi.prenom, moi.nom) : null;
+/**
+ * QUI SIGNE UN CONTRAT (décision de Louis du 09/12/2026) : un contrat ENGAGE
+ * la société — sous-traitance, avenant, promesse, annexe —, il est donc signé
+ * par son REPRÉSENTANT LÉGAL, réglé dans Administration › Organigramme
+ * (coordonnées légales). Plus jamais « la personne qui clique sur Générer » ;
+ * absent, il s'imprime « [à compléter] ».
+ */
+function signataireDuContrat(representant: string | null | undefined): string | null {
+  return representant?.trim() || null;
 }
 
 /** Le TJM d'achat qui fait foi : celui du dernier renouvellement signé, sinon de la mission, sinon de la Propal. */
@@ -475,8 +480,13 @@ export async function lireContrats(entree: unknown, contexte: Contexte): Promise
   ]);
   const conseils = voitLesConseils(contexte);
   const propositions = etapes.map((etape): PropositionDEtape => {
-    const proposition = proposerModeles(modeles, etape, lue.donnees.faits);
     const libelleEtape = libelle(ETAPES_MODELE, etape);
+    // Quel document pour qui : une étape que le CRM ne génère pas pour cette
+    // fiche le DIT, sans proposer de modèle (CDI dans Payfit, sous-traitance
+    // réservée au freelance et au porté).
+    const horsCrm = etapeHorsCrm(etape, lue.donnees.faits);
+    if (horsCrm) return { etape, libelle: libelleEtape, modeles: [], aRenseigner: [], message: horsCrm, conseil: null };
+    const proposition = proposerModeles(modeles, etape, lue.donnees.faits);
     let message: string | null = null;
     let conseil: string | null = null;
     if (proposition.retenus.length === 0) {
@@ -546,6 +556,18 @@ export async function genererContrat(entree: unknown, contexte: Contexte, mainte
   if (!lue.donnees.peutEcrire) {
     const refus = await refusDEcritureDeLaFiche(fiche, contexte);
     return refus ?? echecEtat("Cette fiche est archivée ou anonymisée : on n'y génère plus de document.");
+  }
+
+  const horsCrm = etapeHorsCrm(etape, lue.donnees.faits);
+  if (horsCrm) return echecEtat(horsCrm);
+  // 09/12/2026 : le contrat de sous-traitance ne se génère qu'avec ses pièces
+  // à jour — immatriculation de moins de trois mois, vigilance URSSAF,
+  // régularité fiscale, RC pro —, quel que soit le montant.
+  if (etape === "D_PLUS") {
+    const manques = await piecesManquantesAvantSousTraitance(fiche.id, maintenant);
+    if (manques.length > 0) {
+      return echecEtat(`Avant le contrat de sous-traitance, déposez sur la mission ${manques.join(", ")}.`);
+    }
   }
 
   const proposition = proposerModeles(await modelesProposables(lue.donnees.entite), etape, lue.donnees.faits);
@@ -641,7 +663,7 @@ async function valeursDeLaFiche(
           representantQualite: societe.representantQualite,
         }
       : null,
-    signataire: await signataire(contexte),
+    signataire: signataireDuContrat(societe?.representantNom),
   };
 
   if (fiche.source === "CANDIDAT") {
@@ -670,6 +692,8 @@ async function valeursDeLaFiche(
           fin: finQuiFaitFoi(mission),
           lieu: mission.lieu,
           renouvellement: dernier ? { debut: dernier.prendEffetLe, fin: dernier.finPrevueLe } : null,
+          prevu: (await calculerVigilance(mission, cleJour(maintenant))).montant,
+          portage: statutContractuel(candidat) === "PORTAGE",
         },
         faitsDeLaPersonne(candidat),
         commun,
@@ -831,7 +855,7 @@ export type Vigilance = {
   peutDeposer: boolean;
 };
 
-const TYPES_VIGILANCE = ["ATTESTATION_VIGILANCE", "IMMATRICULATION", "LISTE_SALARIES_ETRANGERS", "ATTESTATION_RC_PRO"] as const;
+const TYPES_VIGILANCE = ["ATTESTATION_VIGILANCE", "IMMATRICULATION", "LISTE_SALARIES_ETRANGERS", "ATTESTATION_FISCALE", "ATTESTATION_RC_PRO"] as const;
 
 /** Le calcul, sans droit : lu par la fiche, Ma journée et le D+. */
 async function calculerVigilance(mission: MissionPourContrat, aujourdhui: string) {
@@ -894,6 +918,15 @@ export async function manquesVigilanceDeLaMission(missionId: string, maintenant:
   const aujourdhui = cleJour(maintenant);
   const calcul = await calculerVigilance(mission, aujourdhui);
   return calcul.exigee ? manquesVigilanceAuDPlus(calcul.etats, aujourdhui, calcul.portage) : [];
+}
+
+/** Les pièces exigées avant le contrat de sous-traitance, en phrases ; vide si tout est à jour. */
+async function piecesManquantesAvantSousTraitance(missionId: string, maintenant: Date): Promise<string[]> {
+  const mission = await lireMissionPourContrat(missionId);
+  if (!mission) return [];
+  const aujourdhui = cleJour(maintenant);
+  const calcul = await calculerVigilance(mission, aujourdhui);
+  return manquesVigilanceAuDPlus(calcul.etats, aujourdhui, calcul.portage);
 }
 
 const schemaPieceVigilance = z.object({

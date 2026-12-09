@@ -46,6 +46,13 @@ import {
   type DemandeReclassement,
   type ResultatReclassement,
 } from "@/lib/ia/reclassement";
+import {
+  CONSIGNE_DOCUMENTS,
+  messageDocuments,
+  schemaDocumentsIa,
+  type DemandeDocumentsIa,
+  type ResultatDocumentsIa,
+} from "@/lib/ia/documents";
 import { secretDeLEnvironnement } from "@/lib/finance/source";
 
 export function serviceIaClaude(appelant?: Anthropic): ServiceIa {
@@ -119,6 +126,31 @@ export function serviceIaClaude(appelant?: Anthropic): ServiceIa {
         return { succes: true, reclassement: analyse.data, ...consommation };
       } catch (erreur) {
         console.error("IA — reclassement en échec", erreur);
+        return { succes: false, message: messageDErreur(erreur) };
+      }
+    },
+
+    /** 09/12/2026 : quatre passages courts, depuis le besoin sans le client. */
+    async redigerDocuments(demande: DemandeDocumentsIa): Promise<ResultatDocumentsIa> {
+      const client = clientAnthropic(appelant, { timeout: 90_000, maxRetries: 1 });
+      if (!client) return { succes: false, message: SANS_CLE };
+      try {
+        const reponse = await client.messages.parse({
+          model: modele,
+          max_tokens: 4_000,
+          system: CONSIGNE_DOCUMENTS,
+          messages: [{ role: "user", content: messageDocuments(demande) }],
+          output_config: { format: zodOutputFormat(schemaDocumentsIa), effort: "low" },
+        });
+        const consommation = consommationDe(reponse.usage);
+        const analyse = schemaDocumentsIa.safeParse(reponse.parsed_output);
+        if (!reponse.parsed_output || !analyse.success) {
+          console.error("IA — documents illisibles", reponse.stop_reason);
+          return { succes: false, message: messageSortieIllisible(reponse.stop_reason), consommation };
+        }
+        return { succes: true, documents: analyse.data, ...consommation };
+      } catch (erreur) {
+        console.error("IA — documents en échec", erreur);
         return { succes: false, message: messageDErreur(erreur) };
       }
     },

@@ -105,8 +105,9 @@ export default async function FicheMission({
   // Inexistante ou hors périmètre : la même réponse dans les deux cas.
   if (!fiche.succes) notFound();
   const mission = fiche.donnees;
-  // Inconnu, le contrat compte comme salarié : l'ordre reste proposé.
-  const salarie = remunerationDe(mission.candidat.propositionContrat ?? mission.candidat.typeContrat) !== "TJM";
+  // 09/12/2026 : l'ordre de mission n'est proposé qu'à un SALARIÉ de VECTIO
+  // (CDI, CDD) ; un statut inconnu le précise d'abord (le service refuse aussi).
+  const salarie = remunerationDe(mission.candidat.propositionContrat ?? mission.candidat.typeContrat) === "SALAIRE";
 
   const statut = lireReferentiel(STATUTS_MISSION, mission.statut);
   const entite = infosEntite(lireEntite(mission.entite));

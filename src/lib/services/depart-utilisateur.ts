@@ -82,6 +82,7 @@ type Reference = {
 export const REFERENCES_A_UN_UTILISATEUR: readonly Reference[] = [
   // L'organigramme : une équipe ou une agence à reprendre.
   { modele: "Utilisateur", colonne: "responsableId", libelle: "personne(s) dans son équipe", compter: (id) => db.utilisateur.count({ where: { responsableId: id } }) },
+  { modele: "Utilisateur", colonne: "delegationSignatureAId", libelle: "délégation(s) de signature reçue(s)", compter: (id) => db.utilisateur.count({ where: { delegationSignatureAId: id } }) },
   { modele: "Agence", colonne: "responsableId", libelle: "agence(s) dirigée(s)", compter: (id) => db.agence.count({ where: { responsableId: id } }) },
   // Ce qu'elle porte.
   { modele: "Compte", colonne: "proprietaireId", libelle: "compte(s)", compter: (id) => db.compte.count({ where: { proprietaireId: id } }) },
@@ -106,6 +107,8 @@ export const REFERENCES_A_UN_UTILISATEUR: readonly Reference[] = [
   { modele: "Positionnement", colonne: "etapeParId", libelle: "étape(s) de positionnement", compter: (id) => db.positionnement.count({ where: { etapeParId: id } }) },
   { modele: "RechercheProfilsIa", colonne: "faiteParId", libelle: "recherche(s) de profils par Claude", compter: (id) => db.rechercheProfilsIa.count({ where: { faiteParId: id } }) },
   { modele: "DossierCompetencesIa", colonne: "creeParId", libelle: "dossier(s) rédigé(s) par Claude", compter: (id) => db.dossierCompetencesIa.count({ where: { creeParId: id } }) },
+  { modele: "RedactionDocumentsIa", colonne: "creeParId", libelle: "passage(s) de PTF rédigé(s) par Claude", compter: (id) => db.redactionDocumentsIa.count({ where: { creeParId: id } }) },
+  { modele: "RedactionDocumentsIa", colonne: "modifieParId", libelle: "passage(s) de PTF corrigé(s)", compter: (id) => db.redactionDocumentsIa.count({ where: { modifieParId: id } }) },
   { modele: "ModeleDocumentVersion", colonne: "deposeParId", libelle: "modèle(s) de document déposé(s)", compter: (id) => db.modeleDocumentVersion.count({ where: { deposeParId: id } }) },
   // Hors l'histoire de SA PROPRE fiche : se connecter une première fois
   // écrit une ligne (le rattachement au compte Microsoft) dont la personne
