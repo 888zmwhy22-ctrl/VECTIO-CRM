@@ -190,6 +190,29 @@ export default async function ModeAppelPage({ searchParams }: { searchParams: Pr
         </section>
       ) : null}
 
+      {session.nonAffiches.total > 0 ? (
+        // CE QUI EST CACHÉ, EN UNE LIGNE (décision de Louis du 09/12/2026) :
+        // la différence avec Comptes & contacts s'explique d'elle-même, et
+        // « sans téléphone » mène là où l'on complète les numéros.
+        <p className="shrink-0 px-6 pt-2 text-xs text-texte-doux" data-non-affiches={session.nonAffiches.total}>
+          {session.nonAffiches.total} contact{session.nonAffiches.total > 1 ? "s" : ""} non affiché
+          {session.nonAffiches.total > 1 ? "s" : ""} :{" "}
+          {session.nonAffiches.motifs.map((motif, index) => (
+            <span key={`${motif.code}-${motif.libelle}`} data-motif-non-affiche={motif.code}>
+              {index > 0 ? ", " : ""}
+              {motif.code === "SANS_TELEPHONE" ? (
+                <Link href="/comptes?onglet=contacts&telephone=sans" className="font-semibold text-marque-texte hover:text-marque-texte-fort">
+                  {motif.libelle}
+                </Link>
+              ) : (
+                motif.libelle
+              )}
+            </span>
+          ))}
+          .
+        </p>
+      ) : null}
+
       {/* LA PAGE NE DÉFILE PAS : chaque moitié défile seule. */}
       {/* `pb-16` : la bulle d'actions, fixée en bas à droite, ne cache pas les résultats. */}
       <div className="flex min-h-0 flex-1 flex-col gap-4 px-6 pt-3 pb-16 lg:flex-row" data-mode-appel-deux-parties="">
@@ -209,6 +232,7 @@ export default async function ModeAppelPage({ searchParams }: { searchParams: Pr
               lignes={session.lignes.map((ligne) => ({
                 ...ligne,
                 relanceLe: ligne.relanceLe ? ligne.relanceLe.toISOString() : null,
+                reservePar: session.reservesPar[ligne.id] ?? null,
                 href: adresseContact(ligne.id),
               }))}
             />
@@ -267,7 +291,12 @@ export default async function ModeAppelPage({ searchParams }: { searchParams: Pr
                     {courant.localisation ?? courant.compte?.ville ? ` · ${courant.localisation ?? courant.compte?.ville}` : ""}
                   </span>
                 </div>
-                <Badge ton={courant.client ? "succes" : "neutre"}>{courant.client ? "Client" : "Prospect"}</Badge>
+                <div className="flex shrink-0 flex-col items-end gap-1">
+                  <Badge ton={courant.client ? "succes" : "neutre"}>{courant.client ? "Client" : "Prospect"}</Badge>
+                  {session.reservesPar[courant.id] ? (
+                    <Badge ton="attention">Réservé · {session.reservesPar[courant.id]}</Badge>
+                  ) : null}
+                </div>
               </div>
 
               {session.dejaAppele ? (

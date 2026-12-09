@@ -101,7 +101,7 @@ function autresActionsDe(contexte: ContexteBulle | null, chemin: string, menuCou
   // Lot S1 : « Mes échanges » et « Réunions » masqués avec le menu court.
   const echanges = menuCourt ? [] : ECHANGES;
   // Lot 18 : sans base de prospection, la bulle ouvre le Mode appel.
-  const PROSPECTER: Action = { libelle: "Mode appel", href: "/prospection/appel?porteur=moi", icone: Phone };
+  const PROSPECTER: Action = { libelle: "Mode appel", href: "/prospection/appel", icone: Phone };
   // Lot 10h : le tableau de bord unique remplace `/pilotage` et `/ma-journee`
   // — sans lui, « Mon point hebdo » disparaissait de la bulle sur l'écran
   // même d'où on l'ouvre.

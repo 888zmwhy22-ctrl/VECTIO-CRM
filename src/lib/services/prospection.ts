@@ -48,6 +48,7 @@ import {
   ficheVisible,
   filtreComptes,
   filtreContacts,
+  filtreContactsProspection,
   filtreMissions,
   type Perimetre,
 } from "@/lib/perimetre";
@@ -62,6 +63,7 @@ import {
 import { contientTexte, nomComplet } from "@/lib/utils";
 import { reussite, type Contexte } from "@/lib/services/contexte";
 import { perimetreDe } from "@/lib/services/perimetre";
+import { aLaPermission } from "@/lib/services/droits";
 import { decrireCompteAilleurs } from "@/lib/services/societes";
 import { antiDoubleAppelActif, blocagesDeDemarchage, type Blocage } from "@/lib/services/reservations";
 import { CLAUSE_COMPTE_CLIENT, CLAUSE_CONTACT_LIBRE, comptesLibres } from "@/lib/prospection";
@@ -124,16 +126,20 @@ const TYPES_PROSPECTABLES = TYPES_COMPTE.map((type) => type.valeur).filter((vale
  * part (`clauseStatut`) : la session d'appels a besoin de la même sélection
  * SANS lui, pour retrouver ceux qu'elle vient d'appeler.
  */
-function clauseCriteres(filtres: FiltresBase): Prisma.ContactWhereInput[] {
-  const et: Prisma.ContactWhereInput[] = [
-    ACTIF,
-    { optOut: false },
-    // UNE ESN CONCURRENTE NE SE PROSPECTE PAS (décision de Louis du
-    // 26/11/2026) : ni dans la base, ni dans le mode appel, ni dans « Ma
-    // journée », qui lisent tous cette sélection (règle 21). Écrit comme un
-    // ensemble À INCLURE (règle 17) ; un contact sans entreprise reste dedans.
-    { OR: [{ compteId: null }, { compte: { is: { typeCompte: { in: TYPES_PROSPECTABLES } } } }] },
-  ];
+function clauseCriteres(filtres: FiltresBase, { avecExclus = false }: { avecExclus?: boolean } = {}): Prisma.ContactWhereInput[] {
+  const et: Prisma.ContactWhereInput[] = avecExclus
+    ? // Pour COMPTER ce que le Mode appel écarte (opposés, ESN) : les mêmes
+      // critères, sans ces deux exclusions (`compterExclusFixes`).
+      [ACTIF]
+    : [
+        ACTIF,
+        { optOut: false },
+        // UNE ESN CONCURRENTE NE SE PROSPECTE PAS (décision de Louis du
+        // 26/11/2026) : ni dans la base, ni dans le mode appel, ni dans « Ma
+        // journée », qui lisent tous cette sélection (règle 21). Écrit comme un
+        // ensemble À INCLURE (règle 17) ; un contact sans entreprise reste dedans.
+        { OR: [{ compteId: null }, { compte: { is: { typeCompte: { in: TYPES_PROSPECTABLES } } } }] },
+      ];
 
   if (filtres.recherche) {
     const q = filtres.recherche;
@@ -293,6 +299,21 @@ export type ProspectSelectionne = {
   blocage: string | null;
 };
 
+/**
+ * Ce que le Mode appel n'affiche pas, et pourquoi (décision de Louis du
+ * 09/12/2026) : « 21 contacts non affichés : 19 sans téléphone, 1 client,
+ * 1 réservé par Paul ». Des NOMBRES, jamais des personnes — sauf le nom de qui
+ * réserve, que la fiche du contact dit déjà (règle 54).
+ */
+export type ExclusDeLaSelection = {
+  /** Chez un client : visibles seulement avec « Comptes : clients seulement ». */
+  clients: number;
+  /** Réservés à un collègue par un échange récent, par nom de collègue. */
+  reserves: { nom: string; nombre: number }[];
+  /** Attribués à un collègue hors de son périmètre (compte ou contact). */
+  collegues: number;
+};
+
 export type CompteDeLaSelection = {
   id: string | null;
   nom: string;
@@ -329,6 +350,13 @@ export type Selection = {
   comptes: CompteDeLaSelection[];
   /** Tous les prospects, dans l'ordre d'appel. C'est CETTE liste que le mode appel parcourt. */
   ordre: string[];
+  /**
+   * COSMIC FOUNDER et Founder (09/12/2026) : les contacts réservés à un
+   * collègue restent dans leur Mode appel, avec le nom de qui les suit en
+   * badge. Identifiant → nom.
+   */
+  reservesPar: Record<string, string>;
+  exclus: ExclusDeLaSelection;
   suivisAilleurs: CompteSuiviAilleurs[];
   ailleurs: NonNullable<Awaited<ReturnType<typeof decrireCompteAilleurs>>>[];
   stats: {
@@ -439,13 +467,35 @@ export async function selectionnerProspects(
   // LOT 14 : client, ou réservé à un collègue. Calculé sur les seuls
   // contacts visibles : ce sont les seuls qu'on montre ou qu'on appelle.
   // Un contact client ne s'appelle que si l'on a choisi « Clients seulement ».
-  const blocages = await blocagesDeDemarchage(
+  const tousLesBlocages = await blocagesDeDemarchage(
     visibles.map((ligne) => ligne.id),
     contexte,
     maintenant,
     { clientsAppelables: filtres.comptes === "CLIENTS" },
   );
+  // LES FOUNDERS VOIENT LES RÉSERVÉS (décision de Louis du
+  // 09/12/2026) : les Founders appellent aussi un contact réservé à un
+  // collègue, son nom en badge. Désigné par la PERMISSION, jamais par le nom
+  // de l'habilitation (règle 15). Un client reste derrière le filtre, pour
+  // tout le monde.
+  const voitLesReserves = aLaPermission(contexte, "VOIR_CONTACTS_RESERVES");
+  const reservesPar: Record<string, string> = {};
+  const blocages = new Map<string, Blocage>();
+  for (const [id, blocage] of tousLesBlocages) {
+    if (blocage.type === "RESERVE" && voitLesReserves) reservesPar[id] = blocage.parNom ?? "un collègue";
+    else blocages.set(id, blocage);
+  }
   const appelables = visibles.filter((ligne) => !blocages.has(ligne.id));
+
+  const parReservant = new Map<string, number>();
+  let clientsExclus = 0;
+  for (const blocage of blocages.values()) {
+    if (blocage.type === "CLIENT") clientsExclus += 1;
+    else {
+      const nom = blocage.parNom ?? "un collègue";
+      parReservant.set(nom, (parReservant.get(nom) ?? 0) + 1);
+    }
+  }
 
   const comptes = regrouper(visibles, filtres, contexte.utilisateurId, blocages);
   const ordre = ordreDAppel(appelables, filtres);
@@ -461,6 +511,15 @@ export async function selectionnerProspects(
     perimetreTotal: perimetre.total,
     comptes,
     ordre,
+    reservesPar,
+    exclus: {
+      clients: clientsExclus,
+      reserves: [...parReservant].map(([nom, nombre]) => ({ nom, nombre })).sort((a, b) => b.nombre - a.nombre || a.nom.localeCompare(b.nom, "fr")),
+      // « Toute la base » compte ses contacts cachés à part (`horsPerimetre`) ;
+      // dans le périmètre, ils ne sont pas même lus — sauf ceux d'un compte
+      // attribué à un collègue, écartés ici.
+      collegues: caches.length,
+    },
     // Seulement les comptes dont on ne voit AUCUN prospect retenu : les autres
     // portent leur nombre sur leur propre ligne.
     suivisAilleurs: ailleursParCompte.filter((compte) => !parId.has(compte.id)),
@@ -955,10 +1014,13 @@ export async function lireSessionAppel(
   // LOT E (décision de Louis du 08/12/2026) : un contact SANS AUCUN NUMÉRO
   // n'entre pas dans la file — on ne peut pas l'appeler. Il est mis à part
   // (« à enrichir »), nommé, avec un lien vers sa fiche pour y ajouter un numéro.
-  const sansNumero = aAppeler.length
+  // Cherché parmi TOUS les appelables des critères, statut compris : un numéro
+  // manque aussi à qui n'est pas à rappeler aujourd'hui (09/12/2026).
+  const nonTraites = elargie.ordre.filter((id) => !traites.has(id));
+  const sansNumero = nonTraites.length
     ? await db.contact.findMany({
         where: {
-          id: { in: aAppeler },
+          id: { in: nonTraites },
           AND: [
             { OR: [{ mobile: null }, { mobile: "" }] },
             { OR: [{ telephone: null }, { telephone: "" }] },
@@ -969,6 +1031,8 @@ export async function lireSessionAppel(
       })
     : [];
   const exclus = new Set(sansNumero.map((contact) => contact.id));
+  const fixes = await compterExclusFixes(filtres, contexte);
+  const horsStatut = nonTraites.filter((id) => !exclus.has(id) && !aAppeler.includes(id)).length;
   // Ceux qu'on a passés reviennent en fin de file, dans l'ordre où on les a passés.
   const passesDansLaFile = passes.filter((id) => aAppeler.includes(id) && !exclus.has(id));
   const restants = [
@@ -1034,6 +1098,17 @@ export async function lireSessionAppel(
     suivantId: restants.find((id) => id !== courantId) ?? null,
     lignes: liste.lignes,
     lignesTronquees: liste.tronquee,
+    // Ce que la session n'affiche pas, et pourquoi (09/12/2026).
+    nonAffiches: decrireNonAffiches({
+      sansTelephone: sansNumero.length,
+      horsStatut,
+      clients: elargie.exclus.clients,
+      reserves: elargie.exclus.reserves,
+      collegues: elargie.exclus.collegues,
+      opposes: fixes.opposes,
+      esn: fixes.esn,
+    }),
+    reservesPar: selection.reservesPar,
     aEnrichir: sansNumero.map((contact) => ({
       id: contact.id,
       nom: nomComplet(contact.prenom, contact.nom),
@@ -1048,6 +1123,66 @@ export async function lireSessionAppel(
 }
 
 export type SessionAppel = Awaited<ReturnType<typeof lireSessionAppel>>;
+
+/** Une raison de ne pas afficher des contacts : « 19 sans téléphone ». */
+export type MotifNonAffiche = { code: "SANS_TELEPHONE" | "HORS_STATUT" | "CLIENTS" | "RESERVES" | "COLLEGUES" | "OPPOSES" | "ESN"; nombre: number; libelle: string };
+
+/**
+ * « 21 contacts non affichés : 19 sans téléphone, 1 client, 1 réservé par
+ * Paul ». Pure : la session compte, cette fonction met en mots, dans l'ordre
+ * où l'on peut agir (un numéro se complète ; un client ou une opposition, non).
+ */
+export function decrireNonAffiches(comptes: {
+  sansTelephone: number;
+  horsStatut: number;
+  clients: number;
+  reserves: readonly { nom: string; nombre: number }[];
+  collegues: number;
+  opposes: number;
+  esn: number;
+}): { total: number; motifs: MotifNonAffiche[] } {
+  const s = (n: number) => (n > 1 ? "s" : "");
+  const motifs: MotifNonAffiche[] = [
+    { code: "SANS_TELEPHONE" as const, nombre: comptes.sansTelephone, libelle: `${comptes.sansTelephone} sans téléphone` },
+    { code: "HORS_STATUT" as const, nombre: comptes.horsStatut, libelle: `${comptes.horsStatut} hors du filtre « À appeler »` },
+    { code: "CLIENTS" as const, nombre: comptes.clients, libelle: `${comptes.clients} client${s(comptes.clients)}` },
+    ...comptes.reserves.map((r) => ({
+      code: "RESERVES" as const,
+      nombre: r.nombre,
+      libelle: `${r.nombre} réservé${s(r.nombre)} par ${r.nom}`,
+    })),
+    { code: "COLLEGUES" as const, nombre: comptes.collegues, libelle: `${comptes.collegues} suivi${s(comptes.collegues)} par un collègue` },
+    { code: "OPPOSES" as const, nombre: comptes.opposes, libelle: `${comptes.opposes} opposé${s(comptes.opposes)} au démarchage` },
+    { code: "ESN" as const, nombre: comptes.esn, libelle: `${comptes.esn} chez une ESN concurrente` },
+  ].filter((motif) => motif.nombre > 0);
+  return { total: motifs.reduce((n, m) => n + m.nombre, 0), motifs };
+}
+
+/**
+ * Les contacts des critères que la sélection écarte TOUJOURS : opposés au
+ * démarchage (règle 4) et ESN concurrentes. Comptés dans ce que l'on voit dans
+ * Comptes & contacts (`filtreContactsProspection`), jamais au-delà.
+ */
+async function compterExclusFixes(filtres: FiltresBase, contexte: Contexte): Promise<{ opposes: number; esn: number }> {
+  const perimetre = await perimetreDe(contexte);
+  const lignes = await db.contact.findMany({
+    where: {
+      AND: [
+        ...clauseCriteres(filtres, { avecExclus: true }),
+        filtreContactsProspection(perimetre),
+        { OR: [{ optOut: true }, { compte: { is: { typeCompte: "ESN_CONCURRENT" } } }] },
+      ],
+    },
+    select: { optOut: true, intitulePoste: true, departement: true, compte: { select: { typeCompte: true } } },
+  });
+  const retenues =
+    filtres.metiers.length === 0
+      ? lignes
+      : lignes.filter((ligne) => metiersDuPoste(ligne.intitulePoste, ligne.departement).some((m) => filtres.metiers.includes(m)));
+  // L'opposition prime : un opposé chez une ESN est compté une fois, opposé.
+  const opposes = retenues.filter((ligne) => ligne.optOut).length;
+  return { opposes, esn: retenues.length - opposes };
+}
 
 // -----------------------------------------------------------------------------
 //  Les options des filtres

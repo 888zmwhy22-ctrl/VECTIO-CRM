@@ -175,7 +175,7 @@ describe("la sélection est celle du mode appel", () => {
     await creerContact({ compteId: compte.id, proprietaireId: manager.id, nom: "Deja", intitulePoste: "Data Analyst", statut: "CONTACTE" });
 
     const ctx = contexteDUn(manager);
-    const criteres = filtres({ metiers: ["DATA_IA"] });
+    const criteres = filtres({ metiers: ["DATA_IA"], statut: "AUJOURDHUI" });
     const base = attendreReussite(await prospection.lireBaseProspection(criteres, { page: 1 }, ctx));
     const session = await prospection.lireSessionAppel(criteres, { debut: new Date() }, ctx);
 
@@ -380,7 +380,8 @@ describe("les filtres enregistrés", () => {
     const vus = await filtresEnregistres.listerFiltresProspection(contexteDUn(collegue));
     const filtre = vus.find((f) => f.id === cree.id)!;
     // Relu puis réécrit : la valeur inventée n'est pas arrivée en base.
-    expect(filtre.parametres).toBe("metier=DSI&statut=TOUS");
+    // « Tous » est le défaut depuis le 09/12/2026 : il ne s'écrit plus.
+    expect(filtre.parametres).toBe("metier=DSI");
     expect(filtre.estAMoi).toBe(false);
 
     const criteres = lireFiltresBase(brutDe(new URLSearchParams(filtre.parametres)));

@@ -450,7 +450,7 @@ describe("Ma journée", () => {
     expect(journee.prospection.clients).toBe(0);
     expect(journee.clientsSansNouvelles?.lignes.map((l) => l.id)).toEqual([silencieux.id]);
     // Lot 10c : « Démarrer mes appels » ouvre la session de cette même sélection.
-    expect(journee.prospection.adresses.appel).toBe(`/prospection/appel?porteur=${manager.id}`);
+    expect(journee.prospection.adresses.appel).toBe(`/prospection/appel?statut=AUJOURDHUI&porteur=${manager.id}`);
   });
 });
 

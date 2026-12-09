@@ -3126,8 +3126,21 @@ décision, pas paraphraser le *quoi* du code.
       `enregistrerFiltreProspection`) ; une liste disparue filtrait en
       silence (la page l'ignore) ; une liste + le statut par défaut cachait
       ses membres déjà appelés.
-    - `tests/services/mode-appel-simple.test.ts` ; `npm run test:ecrans`
-      (contrôles 13 et 58).
+    - **« TOUS » PAR DÉFAUT, ET CE QUI EST CACHÉ SE DIT** (09/12/2026) :
+      le menu et la bulle ouvrent `/prospection/appel`, sans `porteur=moi`,
+      et `FILTRES_PAR_DEFAUT.statut` vaut `TOUS` (Ma journée garde
+      « Aujourd'hui · mes contacts », `filtresProspectionDuJour`). La
+      colonne « Relance » ne porte que la date d'une relance prévue, vide
+      sinon. Sous les filtres, `decrireNonAffiches` (`services/prospection.ts`,
+      pur) dit combien ne sont pas affichés et pourquoi — sans téléphone
+      (lien vers Comptes & contacts `?telephone=sans`), clients, réservés
+      par qui, collègues, opposés, ESN, hors du filtre. Avec
+      `VOIR_CONTACTS_RESERVES` (les deux Founders), un contact réservé reste
+      dans la liste, badge « Réservé · nom » (`Selection.reservesPar`) ; un
+      client reste derrière « Comptes : clients » pour tous.
+    - `tests/services/mode-appel-simple.test.ts`,
+      `tests/services/mode-appel-suivant.test.ts` ; `npm run test:ecrans`
+      (contrôles 13, 58 et 59).
 
 ## Avant de livrer
 

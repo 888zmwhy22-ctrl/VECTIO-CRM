@@ -40,8 +40,8 @@ function filtres(surcharge: Partial<FiltresBase> = {}): FiltresBase {
 }
 
 describe("« À appeler » : trois boutons, et les anciennes valeurs se relisent", () => {
-  it("le défaut est « Aujourd'hui », et un ancien filtre s'ouvre sur son bouton", () => {
-    expect(FILTRES_PAR_DEFAUT.statut).toBe("AUJOURDHUI");
+  it("le défaut est « Tous » (09/12/2026), et un ancien filtre s'ouvre sur son bouton", () => {
+    expect(FILTRES_PAR_DEFAUT.statut).toBe("TOUS");
     expect(lireFiltresBase({ statut: "A_APPELER_ET_RAPPELER" }).statut).toBe("AUJOURDHUI");
     expect(lireFiltresBase({ statut: "A_APPELER" }).statut).toBe("AUJOURDHUI");
     expect(lireFiltresBase({ statut: "A_RAPPELER" }).statut).toBe("A_RELANCER");
@@ -77,7 +77,7 @@ describe("l'ordre d'appel, à plat", () => {
     await db.tache.create({ data: { titre: "Rappeler", echeanceLe: new Date(2026, 10, 12, 9), contactId: relanceB.id } });
     const ctx = contexteDUn(manager);
 
-    const aujourdhui = await prospection.selectionnerProspects(filtres(), ctx, { maintenant: MAINTENANT });
+    const aujourdhui = await prospection.selectionnerProspects(filtres({ statut: "AUJOURDHUI" }), ctx, { maintenant: MAINTENANT });
     expect(aujourdhui.ordre).toEqual([relanceB.id, neufA.id]);
 
     const tous = await prospection.selectionnerProspects(filtres({ statut: "TOUS" }), ctx, { maintenant: MAINTENANT });
@@ -121,7 +121,8 @@ describe("un filtre enregistré « Mes contacts »", () => {
       ),
     );
     const enregistre = await db.filtreProspection.findUniqueOrThrow({ where: { id: cree.id } });
-    expect(enregistre.parametres).toBe("statut=TOUS&porteur=moi");
+    // « Tous » est le défaut depuis le 09/12/2026 : il ne s'écrit plus.
+    expect(enregistre.parametres).toBe("porteur=moi");
 
     // La page remplace « moi » par qui l'ouvre.
     const lus = lireFiltresBase(brutDe(new URLSearchParams(enregistre.parametres)));
