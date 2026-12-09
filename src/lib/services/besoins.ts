@@ -171,18 +171,18 @@ export async function listerBesoinsPrioritaires(
 export async function lireBesoin(
   id: string,
   contexte: Contexte,
-): Promise<ResultatService<{ id: string; titre: string; archiveLe: Date | null }>> {
+): Promise<ResultatService<{ id: string; titre: string; archiveLe: Date | null; statut: string }>> {
   const besoin = await db.besoin.findUnique({
     where: { id, supprimeLe: null },
     // La société et le compte : c'est par eux que la règle 32 décide.
-    select: { id: true, titre: true, archiveLe: true, proprietaireId: true, entite: true, compteId: true },
+    select: { id: true, titre: true, archiveLe: true, statut: true, proprietaireId: true, entite: true, compteId: true },
   });
   if (!besoin) return echecIntrouvable("Ce besoin n'existe plus.");
 
   const refus = await exigerLectureDansPerimetre(contexte, "BESOIN", besoin);
   if (refus) return refus;
 
-  return reussite({ id: besoin.id, titre: besoin.titre, archiveLe: besoin.archiveLe });
+  return reussite({ id: besoin.id, titre: besoin.titre, archiveLe: besoin.archiveLe, statut: besoin.statut });
 }
 
 /**

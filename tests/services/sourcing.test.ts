@@ -169,6 +169,100 @@ describe("un échange crée la fiche, au statut Sourcing / Préqual", () => {
   });
 });
 
+describe("« Créer la fiche » : le sourcing éclair est la porte de création (09/12/2026)", () => {
+  it("crée la fiche SANS échange ni « dernier contact », avec son journal et l'échéance RGPD", async () => {
+    const recruteur = await creerUtilisateur("RECRUTEUR");
+    const bilan = attendreReussite(
+      await sourcing.sourcerCandidat({ issue: "FICHE", candidat: KEVIN }, cv(), contexteDUn(recruteur), MAINTENANT),
+    );
+    expect([bilan.issue, bilan.etape, bilan.statut, bilan.cvRange]).toEqual(["FICHE", "SOURCING", "EN_PROCESS", true]);
+
+    const fiche = await db.candidat.findUniqueOrThrow({
+      where: { id: bilan.candidatId },
+      include: { activites: true, entretiens: true },
+    });
+    expect(fiche).toMatchObject({
+      proprietaireId: recruteur.id,
+      dernierContactLe: null,
+      dateCollecte: MAINTENANT,
+      informationRgpdAvantLe: new Date(2026, 11, 13, 10, 0),
+    });
+    expect([fiche.activites.length, fiche.entretiens.length]).toEqual([0, 0]);
+    expect(
+      await db.journalModification.count({ where: { objet: "CANDIDAT", objetId: fiche.id, action: "CREATION" } }),
+    ).toBe(1);
+  });
+
+  it("garde le parcours lu dans le CV, comme l'ancien formulaire — et n'en écrit rien si une ligne est fausse", async () => {
+    const recruteur = await creerUtilisateur("RECRUTEUR");
+    const contexte = contexteDUn(recruteur);
+    const lecture = attendreReussite(await sourcing.lireCvPourSourcing(cv(), contexte, MAINTENANT));
+    expect(Array.isArray(lecture.experiences)).toBe(true);
+
+    attendreEchec(
+      await sourcing.sourcerCandidat(
+        { issue: "FICHE", candidat: KEVIN, experiences: [{ entreprise: "" }] },
+        null,
+        contexte,
+        MAINTENANT,
+      ),
+    );
+    expect(await db.candidat.count()).toBe(0);
+
+    const bilan = attendreReussite(
+      await sourcing.sourcerCandidat(
+        {
+          issue: "FICHE",
+          candidat: KEVIN,
+          experiences: [
+            { entreprise: "Orbis Énergie", role: "Lead DevOps", debut: "2024-03", fin: "" },
+            { entreprise: "Banque Méridienne", role: "DevOps", debut: "2021-04", fin: "2022-12" },
+          ],
+        },
+        null,
+        contexte,
+        MAINTENANT,
+      ),
+    );
+    const parcours = await db.experienceCandidat.findMany({ where: { candidatId: bilan.candidatId }, orderBy: { debut: "desc" } });
+    expect(parcours.map((ligne) => ligne.entreprise)).toEqual(["Orbis Énergie", "Banque Méridienne"]);
+  });
+
+  it("dit d'abord qu'il existe : le même email, le même numéro ou le même LinkedIn refuse une seconde fiche", async () => {
+    const recruteur = await creerUtilisateur("RECRUTEUR");
+    const contexte = contexteDUn(recruteur);
+    const linkedin = "https://www.linkedin.com/in/kevin-weber-devops";
+    attendreReussite(
+      await sourcing.sourcerCandidat({ issue: "FICHE", candidat: { ...KEVIN, linkedinUrl: linkedin } }, null, contexte, MAINTENANT),
+    );
+
+    // La recherche le retrouve par son lien LinkedIn collé tel quel…
+    const trouve = attendreReussite(await sourcing.rechercherDansLeVivier({ saisie: `${linkedin}/` }, contexte));
+    expect([trouve.genre, trouve.candidats.length]).toEqual(["LINKEDIN", 1]);
+
+    // … et la création refuse chaque clé déjà prise, sans rien écrire.
+    for (const autre of [
+      { prenom: "K", nom: "Autre", email: KEVIN.email, source: "LINKEDIN" },
+      { prenom: "K", nom: "Autre", telephone: "+33 6 98 76 54 32", source: "LINKEDIN" },
+      { prenom: "K", nom: "Autre", linkedinUrl: linkedin, source: "LINKEDIN" },
+    ]) {
+      attendreEchec(await sourcing.sourcerCandidat({ issue: "FICHE", candidat: autre }, null, contexte, MAINTENANT));
+    }
+    expect(await db.candidat.count()).toBe(1);
+
+    // Dans l'autre sens : une personne au nom voisin, sans clé commune, se crée.
+    attendreReussite(
+      await sourcing.sourcerCandidat(
+        { issue: "FICHE", candidat: { ...KEVIN, email: "k.weber@autre.test", telephone: "0612121212" } },
+        null,
+        contexte,
+        MAINTENANT,
+      ),
+    );
+    expect(await db.candidat.count()).toBe(2);
+  });
+});
+
 describe("un même candidat n'est jamais créé deux fois", () => {
   it("saisi par téléphone, puis par email, puis par un CV : une seule fiche", async () => {
     const recruteur = await creerUtilisateur("RECRUTEUR");

@@ -4,8 +4,11 @@
  * =============================================================================
  *  Sourcing éclair — l'écran (lot 10e, maquette Sourcing.dc.html)
  * =============================================================================
- *  Un champ : un nom, un téléphone, un email, ou un CV glissé. Le CRM dit
- *  tout de suite si la personne est connue, et l'on enchaîne.
+ *  Un champ : un nom, un téléphone, un email, un lien LinkedIn, ou un CV
+ *  glissé. Le CRM dit tout de suite si la personne est connue, et l'on
+ *  enchaîne. Depuis le 09/12/2026, c'est LA porte de création d'un candidat
+ *  (« + Nouveau candidat », partout) : « Créer la fiche » crée sans échange,
+ *  et un besoin d'origine (`besoin`) propose le positionnement.
  *
  *  L'ÉCRAN NE DÉCIDE RIEN : qui est connu, ce qui manque pour un EC1, ce
  *  qu'on a le droit de faire, tout vient des services. Ce composant garde la
@@ -24,6 +27,7 @@ import { Badge } from "@/components/ui/badge";
 import { Bouton, BoutonLien, Champ, ZoneTexte } from "@/components/ui/primitives";
 import { ListeChoix, optionsDeFiches } from "@/components/ui/liste-choix";
 import { ZoneDepot } from "@/components/ui/zone-depot";
+import { ParcoursPropose, parcoursAEnvoyer, type LigneParcours } from "@/components/ui/parcours-propose";
 import type { OptionSimple } from "@/lib/options-formulaire";
 import {
   AUTORISATIONS_TRAVAIL,
@@ -38,6 +42,7 @@ import {
 import { cn, formaterDateHeure } from "@/lib/utils";
 import type { CandidatConnu, LectureCv } from "@/lib/services/sourcing";
 import { InformationRgpd } from "@/app/candidats/information-rgpd";
+import { PositionnerSurLeBesoin, type BesoinDOrigine } from "@/app/candidats/sourcing/positionner-sur-besoin";
 import {
   joindreCvSourcing,
   lireCvSourcing,
@@ -107,7 +112,7 @@ const FICHE_VIDE: Fiche = {
 type Confirmation = {
   candidatId: string;
   nom: string;
-  issue: "ECHANGE" | "ENTRETIEN";
+  issue: "ECHANGE" | "ENTRETIEN" | "FICHE";
   statut: string;
   cvRange: boolean;
   informationAvantLe: Date | null;
@@ -135,9 +140,12 @@ function memoriserSource(source: string) {
 export function SourcingEclair({
   intervieweurs,
   moi,
+  besoin = null,
 }: {
   intervieweurs: OptionSimple[];
   moi: { id: string; nom: string } | null;
+  /** Le besoin d'où l'on vient, lu par la page dans le périmètre : le candidat lui est proposé. */
+  besoin?: BesoinDOrigine | null;
 }) {
   const router = useRouter();
   const [saisie, setSaisie] = useState("");
@@ -147,6 +155,8 @@ export function SourcingEclair({
   const [fichier, setFichier] = useState<File | null>(null);
   const [lecture, setLecture] = useState<LectureCv | null>(null);
   const [lectureEnCours, demarrerLecture] = useTransition();
+  // Le parcours lu dans le CV, à garder ou non — comme l'ancien formulaire.
+  const [parcours, setParcours] = useState<LigneParcours[]>([]);
 
   const [nouveau, setNouveau] = useState(false);
   const [fiche, setFiche] = useState<Fiche>(FICHE_VIDE);
@@ -187,6 +197,7 @@ export function SourcingEclair({
     setConnus(null);
     setFichier(null);
     setLecture(null);
+    setParcours([]);
     setNouveau(false);
     setFiche((actuelle) => ({ ...FICHE_VIDE, source: actuelle.source }));
     setNoteEchange("");
@@ -213,6 +224,17 @@ export function SourcingEclair({
         return;
       }
       setLecture(resultat.donnees);
+      setParcours(
+        resultat.donnees.experiences.map((experience) => ({
+          garder: true,
+          entreprise: experience.entreprise,
+          role: experience.role ?? "",
+          debut: experience.debut ?? "",
+          fin: experience.fin ?? "",
+          aVerifier: experience.aVerifier,
+          compte: experience.compte,
+        })),
+      );
       const champs = resultat.donnees.champs;
       setFiche((actuelle) => ({
         ...avecSourceMemorisee(actuelle),
@@ -237,6 +259,7 @@ export function SourcingEclair({
     setFiche((brute) => {
       const actuelle = avecSourceMemorisee(brute);
       if (texte.includes("@")) return { ...actuelle, email: texte };
+      if (/linkedin\.com\//i.test(texte)) return { ...actuelle, linkedinUrl: texte };
       if (/^[+\d\s().-]+$/.test(texte)) return { ...actuelle, telephone: texte };
       const [prenom, ...reste] = texte.split(/\s+/);
       return { ...actuelle, prenom: prenom ?? "", nom: reste.join(" ") };
@@ -246,7 +269,7 @@ export function SourcingEclair({
     setRienGarde(false);
   }
 
-  function enregistrer(issue: "ECHANGE" | "ENTRETIEN") {
+  function enregistrer(issue: "ECHANGE" | "ENTRETIEN" | "FICHE") {
     setErreur(null);
     if (fiche.source) memoriserSource(fiche.source);
     demarrerEnregistrement(async () => {
@@ -259,6 +282,7 @@ export function SourcingEclair({
           noteEchange,
           candidat: { ...fiche, statut: "", optOut: "false" },
           entretien: issue === "ENTRETIEN" ? entretien : null,
+          experiences: JSON.parse(parcoursAEnvoyer(parcours)),
         }),
       );
       if (fichier) donnees.set("fichier", fichier);
@@ -303,7 +327,7 @@ export function SourcingEclair({
       {/* --- Le champ unique, et la zone où glisser un CV ---------------------- */}
       <div className="flex flex-col items-center gap-3 rounded-2xl border border-bordure bg-surface p-6 text-center">
         <FileUp className="size-8 text-marque-texte" aria-hidden />
-        <span className="text-base font-bold text-texte">Glisse un CV, ou tape un nom, un téléphone, un email</span>
+        <span className="text-base font-bold text-texte">Glisse un CV, colle un lien LinkedIn, ou tape un nom, un téléphone, un email</span>
         <div className="flex w-full max-w-3xl flex-col items-stretch gap-2 md:flex-row md:items-center">
           <Champ
             type="search"
@@ -316,7 +340,7 @@ export function SourcingEclair({
               setNouveau(false);
               setSaisie(evenement.target.value);
             }}
-            placeholder="Julie Martin, 06 12 34 56 78, julie.martin@…"
+            placeholder="Julie Martin, 06 12 34 56 78, julie.martin@…, linkedin.com/in/…"
             className="h-12 text-base pointer-coarse:h-12 md:flex-1"
             autoFocus
           />
@@ -349,8 +373,20 @@ export function SourcingEclair({
 
       {/* --- Déjà dans le CRM ---------------------------------------------- */}
       {connusAffiches.map((connu, index) => (
-        <BandeauConnu key={connu.visible ? connu.id : `masque-${index}`} connu={connu} intervieweurs={intervieweurs} moi={moi} fichier={lecture?.connu ? fichier : null} competencesLues={lecture?.champs.competences ?? []} />
+        <BandeauConnu key={connu.visible ? connu.id : `masque-${index}`} connu={connu} intervieweurs={intervieweurs} moi={moi} fichier={lecture?.connu ? fichier : null} competencesLues={lecture?.champs.competences ?? []} besoin={besoin} />
       ))}
+
+      {/* Un nom approchant n'est pas forcément la même personne : on peut
+          créer quand même. Le service refuse un email, un numéro ou un profil
+          LinkedIn déjà pris (dédoublonnage du lot 4). */}
+      {connusAffiches.length > 0 && !lecture?.connu && !nouveau && !confirmation ? (
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-bordure bg-surface px-4 py-3">
+          <span className="text-sm text-texte-doux">Ce n&apos;est aucune de ces personnes ?</span>
+          <Bouton type="button" className="ml-auto" onClick={commencerNouveau} data-creer-fiche>
+            Créer une nouvelle fiche
+          </Bouton>
+        </div>
+      ) : null}
 
       {/* Lot « Pré-remplissage » : un avertissement, jamais un refus — une
           opposition vise la prospection, pas une candidature. */}
@@ -385,8 +421,8 @@ export function SourcingEclair({
       {aucunResultat && !nouveau && !confirmation ? (
         <div className="flex flex-wrap items-center gap-3 rounded-xl border border-bordure bg-surface px-4 py-3">
           <span className="text-sm text-texte-doux">Personne de ce nom, ce téléphone ou cet email dans le vivier du groupe.</span>
-          <Bouton type="button" variante="principal" className="ml-auto" onClick={commencerNouveau}>
-            Nouveau candidat
+          <Bouton type="button" variante="principal" className="ml-auto" onClick={commencerNouveau} data-creer-fiche>
+            Créer la fiche
           </Bouton>
         </div>
       ) : null}
@@ -420,6 +456,17 @@ export function SourcingEclair({
             Compétences{lecture?.champs.competences.length ? ` · ${lecture.champs.competences.length} détectées dans le CV` : ""}
             <Champ value={fiche.competences} onChange={(evenement) => maj("competences")(evenement.target.value)} placeholder="Kubernetes, Terraform, AWS…" />
           </label>
+
+          {parcours.length > 0 ? (
+            <div className="flex flex-col gap-2">
+              <span className="text-xs font-semibold text-texte-doux">
+                Parcours lu dans le CV · {parcours.length} expérience{parcours.length > 1 ? "s" : ""} — décochez ce qui est faux
+              </span>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <ParcoursPropose lignes={parcours} surChangement={setParcours} />
+              </div>
+            </div>
+          ) : null}
 
           <div role="group" aria-label="Statut souhaité" className="flex flex-wrap items-center gap-2">
             <span className="mr-1 text-xs font-semibold text-texte-doux">Il veut être</span>
@@ -499,7 +546,7 @@ export function SourcingEclair({
             </p>
           ) : null}
 
-          <div className="grid gap-2 sm:grid-cols-3">
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
             <Bouton type="button" variante="principal" className="h-14 text-base font-bold" disabled={enregistrement} onClick={() => enregistrer("ECHANGE")}>
               {enregistrement ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
               Échange (appel / SMS)
@@ -511,6 +558,10 @@ export function SourcingEclair({
               onClick={() => (entretienOuvert ? enregistrer("ENTRETIEN") : setEntretienOuvert(true))}
             >
               {entretienOuvert ? "Enregistrer l'entretien (EC1)" : "Entretien"}
+            </Bouton>
+            {/* Une candidature reçue, une cooptation : la fiche, sans échange. */}
+            <Bouton type="button" className="h-14 font-bold" disabled={enregistrement} onClick={() => enregistrer("FICHE")}>
+              Créer la fiche (sans échange)
             </Bouton>
             <Bouton type="button" variante="fantome" className="h-14" disabled={enregistrement} onClick={rienGarder}>
               Pas de réponse : ne rien garder
@@ -533,12 +584,15 @@ export function SourcingEclair({
               ? confirmation.statut === "ECARTE"
                 ? "EC1 enregistré (no go : candidat écarté)"
                 : "EC1 enregistré"
-              : "statut Sourcing / Préqual"}
+              : confirmation.issue === "FICHE"
+                ? "fiche créée, sans échange"
+                : "statut Sourcing / Préqual"}
           </span>
           <span className="text-sm text-texte">
             Tracé pour l&apos;ISO 9001 : {moi?.nom ?? "vous"}, {formaterDateHeure(confirmation.le)}.
             {confirmation.cvRange ? " CV rangé dans son dossier." : " Aucun CV joint."}
           </span>
+          {besoin ? <PositionnerSurLeBesoin candidatId={confirmation.candidatId} besoin={besoin} /> : null}
           <InformationRgpd
             candidatId={confirmation.candidatId}
             etat="A_ENVOYER"
@@ -552,7 +606,7 @@ export function SourcingEclair({
               Ouvrir sa fiche
             </BoutonLien>
             <Bouton type="button" taille="sm" onClick={() => setConfirmation(null)}>
-              Sourcer le suivant
+              Créer le suivant
             </Bouton>
           </div>
         </div>
@@ -726,12 +780,14 @@ function BandeauConnu({
   moi,
   fichier,
   competencesLues,
+  besoin,
 }: {
   connu: CandidatConnu;
   intervieweurs: OptionSimple[];
   moi: { id: string; nom: string } | null;
   fichier: File | null;
   competencesLues: string[];
+  besoin: BesoinDOrigine | null;
 }) {
   const router = useRouter();
   const [ouvert, setOuvert] = useState<"ECHANGE" | "EC" | null>(null);
@@ -886,6 +942,8 @@ function BandeauConnu({
           </Bouton>
         ) : null}
       </div>
+
+      {besoin && !connu.archive ? <PositionnerSurLeBesoin candidatId={connu.id} besoin={besoin} /> : null}
 
       {ouvert === "ECHANGE" && !bloque ? (
         <div className="flex flex-wrap items-center gap-2 rounded-lg border border-bordure bg-surface p-3">

@@ -867,8 +867,9 @@ décision, pas paraphraser le *quoi* du code.
       interrupteur `PRE_REMPLISSAGE`) : `lireProfil` (`src/lib/cv/profil.ts`)
       reconnaît un export PDF LinkedIn par sa forme fixe (`linkedin.ts`) et
       lit tout autre CV par ses règles et ses périodes (`experiences.ts`,
-      toujours « à vérifier »). Sourcing éclair, « Nouveau candidat » et
-      « Nouveau contact » l'appellent (`services/pre-remplissage.ts`, sous la
+      toujours « à vérifier »). Sourcing éclair (seule porte de création
+      d'un candidat depuis le 09/12/2026, règle 71) et « Nouveau contact »
+      l'appellent (`services/pre-remplissage.ts`, sous la
       même vérification « ni IA ni réseau »). Un fichier ne remplit que les
       champs VIDES. Le parcours lu naît avec le candidat, dans sa transaction
       (`preparerExperiencesDuNouveauCandidat`), sans jamais créer de compte.
@@ -2972,6 +2973,27 @@ décision, pas paraphraser le *quoi* du code.
       barres de filtres est remplacé par `LienVoirArchives` (« Voir les
       archivés (n) »), qui compte avec les mêmes critères.
     - `npm run test:ecrans` (contrôle 49) l'éprouve dans les deux sens.
+
+71. **Créer un candidat, c'est le sourcing éclair** (décision de Louis du
+    09/12/2026). « + Nouveau candidat » — action principale de la page
+    Candidats, PREMIÈRE action de la bulle sur toutes les pages, fiche besoin
+    (« Nouveau candidat » sous « Positionner un candidat »), bloc Recrutement
+    du tableau de bord, ⌘K — ouvre `/candidats/sourcing` : glisser un CV,
+    coller un lien LinkedIn, ou taper nom / téléphone / email ; le CRM dit
+    d'abord si la personne existe (dédoublonnage du lot 4), puis on crée.
+    `/candidats/nouveau` REDIRIGE (`REDIRECTIONS`) : le formulaire seul ne
+    sert plus qu'à MODIFIER une fiche. Rien n'est perdu : l'issue « FICHE »
+    de `sourcerCandidat` crée sans échange ni « dernier contact » (une
+    candidature reçue, une cooptation), et le parcours lu dans le CV
+    (`proposerExperiences`, `preparerExperiencesDuNouveauCandidat`) naît
+    avec la fiche, comme avant. Le reste se complète sur la fiche.
+    **Depuis un besoin** (`?besoin=<id>`, relu par `lireBesoin` dans le
+    périmètre et encore actif, sinon ignoré sans rien en dire), le candidat
+    créé OU retrouvé est proposé au positionnement (`PositionnerSurLeBesoin`,
+    service ordinaire `positionnerCandidat` ; un manque se lève sur la fiche
+    du besoin, règle 41). Un nouveau lien de création d'un candidat pointe
+    vers `/candidats/sourcing`, jamais ailleurs. `tests/services/sourcing.test.ts` ;
+    `npm run test:ecrans` (contrôle 55).
 
 ## Avant de livrer
 
