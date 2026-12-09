@@ -30,6 +30,7 @@
 
 import { addDays, endOfDay, startOfDay } from "date-fns";
 import { db } from "@/lib/db";
+import { decrireLignesAppel } from "@/lib/services/liste-appel";
 import { ACTIF } from "@/lib/archivage";
 import { suggererAccroche, type Accroche } from "@/lib/accroche";
 import { compteEstClient } from "@/lib/business";
@@ -73,8 +74,10 @@ import type { Prisma } from "@/generated/prisma/client";
  */
 export const JOURS_SANS_NOUVELLES_CLIENT = 30;
 
-/** Statuts d'un prospect qu'on n'a pas encore eu, ou pas réussi à avoir. */
-const STATUTS_A_APPELER = ["A_CONTACTER", "NRP"];
+/** Statuts d'un prospect qu'on n'a jamais appelé. */
+const STATUTS_JAMAIS_APPELE = ["A_CONTACTER"];
+/** Déjà essayé, sans réponse qui tranche : on le relance (09/12/2026). */
+const STATUTS_DEJA_ESSAYE = ["NRP", "CONTACTE"];
 
 /**
  * Les statuts d'un contact CLIENT qu'on relance après trente jours de
@@ -140,10 +143,13 @@ function clauseCriteres(filtres: FiltresBase): Prisma.ContactWhereInput[] {
         { nom: contientTexte(q) },
         { email: contientTexte(q) },
         { intitulePoste: contientTexte(q) },
+        // Le métier (09/12/2026) : le poste ne le dit pas toujours, le département si.
+        { departement: contientTexte(q) },
         { localisation: contientTexte(q) },
         { notes: contientTexte(q) },
         { compte: { is: { nom: contientTexte(q) } } },
         { compte: { is: { ville: contientTexte(q) } } },
+        { compte: { is: { secteur: contientTexte(q) } } },
       ],
     });
   }
@@ -171,7 +177,15 @@ function clauseCriteres(filtres: FiltresBase): Prisma.ContactWhereInput[] {
   return et;
 }
 
-/** « À appeler » et « à rappeler », tels que le référentiel les décrit. */
+/**
+ * « À appeler », tel que le référentiel le décrit (décision de Louis du
+ * 09/12/2026) :
+ *   - AUJOURD'HUI : les relances arrivées à terme (en retard comprises), et
+ *     ceux qu'on n'a jamais appelés — « À contacter », sans relance future ;
+ *   - À RELANCER : ceux qu'on a déjà essayés — une relance prévue, à
+ *     n'importe quelle date, ou « ne répond pas » / « contacté » sans suite ;
+ *   - TOUS : tout le monde (opposés exceptés, règle 4).
+ */
 function clauseStatut(
   filtres: FiltresBase,
   maintenant: Date,
@@ -179,21 +193,17 @@ function clauseStatut(
 ): Prisma.ContactWhereInput | null {
   const finDuJour = endOfDay(maintenant);
   const seuilClient = addDays(startOfDay(maintenant), -JOURS_SANS_NOUVELLES_CLIENT);
+  // Chez un PROSPECT (ou sans entreprise), c'est le statut qui dit où l'on en est.
+  const chezUnProspect: Prisma.ContactWhereInput = { OR: [{ compteId: null }, { compte: { is: COMPTE_PROSPECT } }] };
 
-  const aRappeler: Prisma.ContactWhereInput = {
+  const relanceDuJour: Prisma.ContactWhereInput = {
     taches: { some: { ...RELANCE_OUVERTE, echeanceLe: { lte: finDuJour } } },
   };
-  const aAppeler: Prisma.ContactWhereInput = {
+  const jamaisAppele: Prisma.ContactWhereInput = {
     AND: [
       {
         OR: [
-          // Chez un PROSPECT, c'est le statut qui dit qu'on ne l'a pas encore eu.
-          {
-            AND: [
-              { OR: [{ compteId: null }, { compte: { is: COMPTE_PROSPECT } }] },
-              { statut: { in: STATUTS_A_APPELER } },
-            ],
-          },
+          { AND: [chezUnProspect, { statut: { in: STATUTS_JAMAIS_APPELE } }] },
           // Chez un CLIENT, c'est le silence : trente jours sans nouvelles,
           // quel que soit le statut — sauf qui a dit non ou reste injoignable.
           // LOT 14 : interrupteur allumé, un client ne s'appelle plus depuis
@@ -218,14 +228,18 @@ function clauseStatut(
       { taches: { none: { ...RELANCE_OUVERTE, echeanceLe: { gt: finDuJour } } } },
     ],
   };
+  const dejaEssaye: Prisma.ContactWhereInput = {
+    OR: [
+      { taches: { some: RELANCE_OUVERTE } },
+      { AND: [chezUnProspect, { statut: { in: STATUTS_DEJA_ESSAYE } }] },
+    ],
+  };
 
   switch (filtres.statut) {
-    case "A_APPELER":
-      return aAppeler;
-    case "A_RAPPELER":
-      return aRappeler;
-    case "A_APPELER_ET_RAPPELER":
-      return { OR: [aAppeler, aRappeler] };
+    case "AUJOURDHUI":
+      return { OR: [relanceDuJour, jamaisAppele] };
+    case "A_RELANCER":
+      return dejaEssaye;
     case "TOUS":
       return null;
   }
@@ -434,9 +448,7 @@ export async function selectionnerProspects(
   const appelables = visibles.filter((ligne) => !blocages.has(ligne.id));
 
   const comptes = regrouper(visibles, filtres, contexte.utilisateurId, blocages);
-  const ordre = comptes.flatMap((compte) =>
-    compte.prospects.filter((prospect) => !prospect.blocage).map((prospect) => prospect.id),
-  );
+  const ordre = ordreDAppel(appelables, filtres);
   const ailleursParCompte = toutLaBase ? suivisAilleurs(caches, filtres) : [];
   const parId = new Map(comptes.map((compte) => [compte.id, compte]));
   for (const compte of ailleursParCompte) {
@@ -462,6 +474,39 @@ export async function selectionnerProspects(
       bloques: visibles.length - appelables.length,
     },
   };
+}
+
+/**
+ * L'ORDRE D'APPEL, À PLAT (décision de Louis du 09/12/2026) : les relances du
+ * jour d'abord, puis les jamais appelés, puis les autres — quelle que soit
+ * l'entreprise. Regroupé par compte, l'ordre faisait passer les cinq jamais
+ * appelés d'un compte avant la relance du jour du suivant. « Clients
+ * d'abord » départage à l'intérieur d'un même rang.
+ */
+function ordreDAppel(
+  lignes: (LigneLegere & { taches: { echeanceLe: Date }[] })[],
+  filtres: FiltresBase,
+): string[] {
+  const rang = (ligne: (typeof lignes)[number]) => (ligne.taches.length > 0 ? 0 : !ligne.dernierContactLe ? 1 : 2);
+  const client = (ligne: (typeof lignes)[number]) =>
+    !!ligne.compte && compteEstClient({ ouvert: !!ligne.compte.ouverture, dejaClientAvantCrm: ligne.compte.dejaClientAvantCrm });
+  const cle = (ligne: (typeof lignes)[number]) => ({
+    id: ligne.id,
+    compteId: ligne.compteId,
+    relanceLe: ligne.taches[0]?.echeanceLe ?? null,
+    dernierContactLe: ligne.dernierContactLe,
+    blocage: null,
+    seniorite: ligne.seniorite,
+    nom: ligne.nom,
+  });
+  return [...lignes]
+    .sort((a, b) => {
+      const ecart = rang(a) - rang(b);
+      if (ecart !== 0) return ecart;
+      if (filtres.comptes === "CLIENTS_DABORD" && client(a) !== client(b)) return client(a) ? -1 : 1;
+      return comparerProspects(cle(a), cle(b));
+    })
+    .map((ligne) => ligne.id);
 }
 
 function regrouper(
@@ -889,7 +934,10 @@ export async function lireSessionAppel(
             auteurId: contexte.utilisateurId,
             issueAppel: { not: null },
             contactId: { not: null },
-            creeLe: { gte: debut },
+            // LES APPELÉS DU JOUR (09/12/2026) : depuis le début de la journée
+            // de la session, pas de son heure de début — changer un filtre ne
+            // fait pas oublier qui l'on a déjà appelé aujourd'hui.
+            creeLe: { gte: startOfDay(debut) },
           },
           orderBy: { creeLe: "asc" },
           select: { contactId: true, issueAppel: true },
@@ -959,7 +1007,11 @@ export async function lireSessionAppel(
   // le premier restant.
   const demande = contactId && (restants.includes(contactId) || traites.has(contactId)) ? contactId : null;
   const courantId = demande ?? restants[0] ?? null;
-  const courant = courantId ? await lireProspect(courantId, contexte, maintenant) : null;
+  const [courant, liste] = await Promise.all([
+    courantId ? lireProspect(courantId, contexte, maintenant) : Promise.resolve(null),
+    // La liste « comme un tableau Excel », dans le même ordre (09/12/2026).
+    decrireLignesAppel(restants, traites),
+  ]);
 
   const issues = [...traites.values()];
   return {
@@ -980,6 +1032,8 @@ export async function lireSessionAppel(
     courant,
     // Le suivant : le premier restant qui n'est pas celui en cours.
     suivantId: restants.find((id) => id !== courantId) ?? null,
+    lignes: liste.lignes,
+    lignesTronquees: liste.tronquee,
     aEnrichir: sansNumero.map((contact) => ({
       id: contact.id,
       nom: nomComplet(contact.prenom, contact.nom),
