@@ -101,6 +101,7 @@ export function DossierRhVue({ dossier }: { dossier: DossierRh }) {
           <Bilans dossier={dossier} />
           <Entretiens dossier={dossier} />
           <Formations dossier={dossier} />
+          <VisitesMedicales dossier={dossier} />
         </>
       ) : null}
     </div>
@@ -511,3 +512,72 @@ function Formations({ dossier }: { dossier: DossierRh }) {
   );
 }
 
+
+// -----------------------------------------------------------------------------
+//  Visites médicales (09/12/2026, indicateurs qualité)
+// -----------------------------------------------------------------------------
+
+function VisitesMedicales({ dossier }: { dossier: DossierRh }) {
+  const geste = useGeste();
+  const [ouvert, setOuvert] = useState(false);
+  const echeance = dossier.echeanceVisite;
+  return (
+    <Carte className="overflow-hidden" data-visites-medicales>
+      <EnTeteCarte
+        titre="Visites médicales"
+        sousTitre={
+          echeance
+            ? `Dernière le ${formaterDate(echeance.derniereLe)} · prochaine le ${formaterDate(echeance.prochaineLe)}`
+            : "Aucune visite enregistrée : l'échéance se pose avec la première."
+        }
+        action={
+          dossier.droits.responsable && !ouvert ? (
+            <Bouton type="button" variante="secondaire" taille="sm" onClick={() => setOuvert(true)}>
+              <Plus className="size-4" />
+              Enregistrer une visite
+            </Bouton>
+          ) : null
+        }
+      />
+      {echeance?.alerte ? (
+        <p className="px-5 pt-3 text-sm" data-alerte-visite>
+          <Badge ton={echeance.enRetard ? "danger" : "attention"} petit>
+            {echeance.enRetard ? "Échéance dépassée" : "Échéance proche"}
+          </Badge>{" "}
+          <span className="text-texte-doux">Prochaine visite à organiser avant le {formaterDate(echeance.prochaineLe)}.</span>
+        </p>
+      ) : null}
+      <ul className="divide-y divide-bordure">
+        {dossier.visites.map((visite) => (
+          <li key={visite.id} className="flex flex-wrap items-center gap-2 px-5 py-3 text-sm">
+            <span className="font-medium text-texte">Visite du {formaterDate(visite.faiteLe)}</span>
+            <span className="text-xs text-texte-doux">prochaine le {formaterDate(visite.prochaineLe)}</span>
+          </li>
+        ))}
+      </ul>
+      {ouvert ? (
+        <form
+          className="space-y-4 border-t border-bordure px-5 py-4"
+          action={(donnees) => geste.lancer(() => actions.enregistrerVisite(dossier.personne, donnees), () => setOuvert(false))}
+        >
+          <div className="grid gap-4 sm:grid-cols-2">
+            <ChampFormulaire id="faiteLe" libelle="Date de la visite" obligatoire>
+              <Champ id="faiteLe" name="faiteLe" type="date" required defaultValue={aujourdhui()} />
+            </ChampFormulaire>
+            <ChampFormulaire id="prochaineLe" libelle="Prochaine visite" obligatoire aide="La date portée sur l'attestation de suivi.">
+              <Champ id="prochaineLe" name="prochaineLe" type="date" required />
+            </ChampFormulaire>
+          </div>
+          <p className="text-xs text-texte-doux">L&apos;attestation reste dans SharePoint : seules les dates sont gardées ici.</p>
+          <Erreur message={geste.erreur} />
+          <div className="flex gap-2">
+            <Envoi enCours={geste.enCours}>Enregistrer</Envoi>
+            <Bouton type="button" variante="fantome" taille="sm" onClick={() => setOuvert(false)}>
+              Annuler
+            </Bouton>
+          </div>
+        </form>
+      ) : null}
+    </Carte>
+  );
+}

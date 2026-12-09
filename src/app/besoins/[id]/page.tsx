@@ -42,6 +42,9 @@ import { fonctionActive } from "@/lib/interrupteurs";
 import { candidatsPourPtc, lirePtfDuBesoin } from "@/lib/services/documents-mission";
 import { GenererDocument } from "@/components/documents/generer-document";
 import { RedactionDocuments } from "@/app/besoins/[id]/redaction-documents";
+import { AppelOffresBesoin } from "@/app/besoins/[id]/appel-offres";
+import { enregistrerAppelOffresBesoin } from "@/app/besoins/actions";
+import { lireOrigineDeLaFiche } from "@/lib/services/origines-besoin";
 import { lireRedactionPourEcran } from "@/lib/services/redaction-documents";
 import { CandidatsPositionnes } from "@/app/besoins/[id]/candidats-positionnes";
 import { etatActivationClaude } from "@/lib/services/activation-claude";
@@ -54,6 +57,8 @@ import {
   PRIORITES,
   SENIORITES,
   TELETRAVAIL,
+  RESULTATS_AO,
+  libelle,
   lireReferentiel,
 } from "@/lib/referentiels";
 import {
@@ -132,6 +137,9 @@ export default async function FicheBesoin({
   const ptfs = fonctionActive("DOCUMENTS_MISSION") ? await lirePtfDuBesoin(besoin.id, contexte) : [];
   // 09/12/2026 : les passages libres de la PTF et de l'ordre de mission.
   const redaction = fonctionActive("DOCUMENTS_MISSION") ? await lireRedactionPourEcran(besoin.id, contexte) : null;
+
+  // 09/12/2026 : d'où vient le besoin, et la suite de son appel d'offres.
+  const origine = await lireOrigineDeLaFiche(besoin, contexte);
 
   const statut = lireReferentiel(STATUTS_BESOIN, besoin.statut);
   const priorite = lireReferentiel(PRIORITES, besoin.priorite);
@@ -486,6 +494,35 @@ export default async function FicheBesoin({
                   {formaterDateHeure(besoin.modifieLe)}
                 </LigneInfo>
               </div>
+            </Carte>
+
+            {/* --- Origine et appel d'offres (09/12/2026, indicateurs qualité) --- */}
+            <Carte data-origine-besoin>
+              <EnTeteCarte titre="Origine" sousTitre={origine.appelOffres ? "Appel d'offres" : undefined} />
+              <div className="divide-y divide-bordure px-5 py-1">
+                <LigneInfo libelle="Origine">
+                  {origine.nonRenseignee ? <span className="text-texte-doux">Non renseigné</span> : origine.origine}
+                </LigneInfo>
+                {origine.plateforme ? <LigneInfo libelle="Plateforme">{origine.plateforme}</LigneInfo> : null}
+                <LigneInfo libelle="Appel d'offres">{origine.appelOffres ? "Oui" : "Non"}</LigneInfo>
+                {origine.appelOffres && !origine.peutModifier ? (
+                  <LigneInfo libelle="Suite">
+                    {origine.aoReponse === "OUI"
+                      ? `Répondu${origine.aoReponseLe ? ` le ${formaterDate(origine.aoReponseLe)}` : ""}${origine.aoResultat ? ` · ${libelle(RESULTATS_AO, origine.aoResultat)}` : ""}`
+                      : origine.aoReponse === "NON"
+                        ? "Pas répondu"
+                        : <Vide />}
+                  </LigneInfo>
+                ) : null}
+              </div>
+              {origine.appelOffres && origine.peutModifier ? (
+                <AppelOffresBesoin
+                  action={enregistrerAppelOffresBesoin.bind(null, besoin.id)}
+                  aoReponse={origine.aoReponse}
+                  aoReponseLe={origine.aoReponseLe}
+                  aoResultat={origine.aoResultat}
+                />
+              ) : null}
             </Carte>
           </div>
         </div>

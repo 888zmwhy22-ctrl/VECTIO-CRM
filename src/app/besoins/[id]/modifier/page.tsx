@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import type { Metadata } from "next";
 import { perimetreDe } from "@/lib/services/perimetre";
 import { societesPorteusesDe } from "@/lib/services/societes";
+import { lireListesBesoin, optionsDeValeurs } from "@/lib/services/origines-besoin";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { FormulaireBesoin } from "@/app/besoins/formulaire-besoin";
 import { archiverBesoin, modifierBesoin } from "@/app/besoins/actions";
@@ -56,11 +57,12 @@ export default async function PageModifierBesoin({
     valeur: societe.code,
     libelle: societe.nom,
   }));
-  const [comptes, contacts, utilisateurs, entite] = await Promise.all([
+  const [comptes, contacts, utilisateurs, entite, listes] = await Promise.all([
     listerOptionsComptes(perimetre, [besoin.compteId]),
     listerOptionsContacts(perimetre, null, [besoin.contactId]),
     listerOptionsUtilisateurs(),
     entiteActive(),
+    lireListesBesoin(),
   ]);
 
   return (
@@ -82,6 +84,8 @@ export default async function PageModifierBesoin({
           utilisateurs={utilisateurs}
           entiteActive={entite}
           societes={societes}
+          origines={optionsDeValeurs(listes.origines, besoin.origine)}
+          plateformes={optionsDeValeurs(listes.plateformes, besoin.plateformeCode)}
         />
 
         <Carte className="border-attention/25">

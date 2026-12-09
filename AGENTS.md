@@ -3185,6 +3185,36 @@ décision, pas paraphraser le *quoi* du code.
     - `tests/signataires.test.ts`, `tests/services/documents-signataires.test.ts` ;
       `npm run test:ecrans` (contrôle 60).
 
+76. **Les indicateurs qualité MGT-TAB-001 se calculent dans un service et se
+    lisent par les Founders** (décisions de Louis du 09/12/2026,
+    `docs/DECISIONS.md`). Interrupteur `QUALITE_ISO`.
+
+    - **UN SERVICE, `lireIndicateursMgt`** (`services/indicateurs-mgt.ts`) :
+      les 41 indicateurs du catalogue pur (`src/lib/indicateurs-mgt.ts` :
+      bloc, définition, unité, sens, fenêtre) par société (ou le Groupe) et
+      par mois. Il ASSEMBLE : les clauses d'activité (`clausesIndicateurs`,
+      règle 21), l'argent (`lireFinanceQualite`, CRA théorique, marqué
+      « estimé »), le RH (`salariesSuivisEnRh`), les registres et les
+      saisies. Chaque mesure rend ses FICHES : un total et son détail
+      comptent la même chose. Une valeur absente vaut « — », jamais zéro.
+    - **QUI** : `voitLesIndicateursQualite` (Founders) lit la page et, avec
+      la règle 52, l'exporte ; `QUALITE_PILOTER` (COSMIC FOUNDER) règle
+      cibles, fréquences, pilotes, délais, saisit les chiffres du mois et
+      tient les registres (`services/registres-qualite.ts`, journalisés).
+      Les règles 42 et 55 ne changent pas.
+    - **L'EXPORT** (`exporterIndicateursQualite`) : les colonnes du fichier,
+      dans son ordre, et AUCUNE donnée personnelle — le pilote par son
+      intitulé de poste, aucune fiche du détail.
+    - **L'ORIGINE D'UN BESOIN** (`services/origines-besoin.ts`, listes
+      réglables par `GERER_ORIGINES_BESOIN`) n'est EXIGÉE qu'à la création à
+      l'écran (`creerBesoin(…, { origineExigee: true })`) ; l'API, l'import
+      et toute création automatique posent « Non renseigné ». Une origine
+      d'appel d'offres coche `appelOffres`.
+    - **RIEN NE SE RÉVEILLE** (règle 20) : l'alerte de saisie manquante et
+      celle d'une visite médicale se calculent à l'affichage. Les pièces
+      (comptes rendus, audits, registre des risques) restent dans SharePoint :
+      le CRM n'en garde qu'un lien.
+
 ## Avant de livrer
 
 ```bash

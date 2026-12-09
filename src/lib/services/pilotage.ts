@@ -2175,3 +2175,84 @@ async function choisirSocieteFinance(
   return reussite({ societes, societe, codes });
 }
 
+
+// -----------------------------------------------------------------------------
+//  Indicateurs qualité MGT-TAB-001 (09/12/2026) — les chiffres ESTIMÉS
+// -----------------------------------------------------------------------------
+
+export type FinanceQualite = {
+  /** CA estimé (CRA théorique jusqu'à la fin de la fenêtre). */
+  caCentimes: number;
+  /** Marge sur les missions dont le coût est connu ; `caSansCoutCentimes` dit le reste. */
+  margeCentimes: number;
+  caSansCoutCentimes: number;
+  /** Jours produits et capacité (jours ouvrés × consultants), en centièmes. */
+  joursCentiemes: number;
+  capaciteCentiemes: number;
+  /** Charges d'exploitation saisies au prorata ; `null` sans aucune saisie. */
+  chargesExploitationCentimes: number | null;
+  /** Le CA estimé par compte client, pour la dépendance au premier client. */
+  caParCompte: { compteId: string; caCentimes: number }[];
+};
+
+/**
+ * Les chiffres financiers ESTIMÉS d'une ou plusieurs sociétés sur une
+ * fenêtre, pour le tableau qualité. Aucun calcul nouveau : les missions du
+ * prévu, `productionSurPeriodes` (sans CRA : « estimé »), les charges au
+ * prorata et le nombre de consultants de `lireChiffresFinanciers` — les
+ * mêmes briques que l'espace Direction (règle 21). `null` sans la finance.
+ */
+export async function lireFinanceQualite(
+  societes: readonly string[],
+  du: Date,
+  au: Date,
+  contexte: Contexte,
+  maintenant = new Date(),
+): Promise<FinanceQualite | null> {
+  if (!voitLaFinance(contexte)) return null;
+  const cal = await lireCalendrier();
+  const jusqua = au < endOfDay(maintenant) ? au : endOfDay(maintenant);
+  const resultat: FinanceQualite = {
+    caCentimes: 0,
+    margeCentimes: 0,
+    caSansCoutCentimes: 0,
+    joursCentiemes: 0,
+    capaciteCentiemes: 0,
+    chargesExploitationCentimes: null,
+    caParCompte: [],
+  };
+  const parCompte = new Map<string, number>();
+  for (const societe of societes) {
+    const missions = await missionsDuPrevu(
+      { du, au, portee: societe as Portee, agenceId: null, proprietaireId: null },
+      contexte,
+      maintenant,
+    );
+    if (!missions) return null;
+    const production = productionSurPeriodes(missions, [{ du, au }], { cal, cra: new Map(), jusqua }).periodes[0];
+    resultat.caCentimes += production.caCentimes;
+    resultat.margeCentimes += production.margeCentimes;
+    resultat.caSansCoutCentimes += production.caSansCoutCentimes;
+    resultat.joursCentiemes += production.joursCentiemes;
+    // Le CA par compte : le même calcul, mission par compte.
+    const comptes = new Map<string, typeof missions>();
+    for (const mission of missions) comptes.set(mission.compteId, [...(comptes.get(mission.compteId) ?? []), mission]);
+    for (const [compteId, siennes] of comptes) {
+      const ca = productionSurPeriodes(siennes, [{ du, au }], { cal, cra: new Map(), jusqua }).periodes[0].caCentimes;
+      parCompte.set(compteId, (parCompte.get(compteId) ?? 0) + ca);
+    }
+    const chiffres = await lireChiffresFinanciers(
+      { portee: societe as Portee, agenceId: null, proprietaireId: null, du, au } as FiltresFinanciers,
+      contexte,
+      maintenant,
+      SANS_ACTIVITE,
+    );
+    resultat.capaciteCentiemes += (jusqua < du ? 0 : joursOuvresEntre(du, jusqua, cal)) * chiffres.consultants * 100;
+    const charges = chargesAuProrata(await chargesSaisiesDe(societe, moisDe(au)), du, jusqua, cal).charges.chargesExploitationCentimes;
+    if (charges !== null) resultat.chargesExploitationCentimes = (resultat.chargesExploitationCentimes ?? 0) + charges;
+  }
+  resultat.caParCompte = [...parCompte.entries()]
+    .map(([compteId, caCentimes]) => ({ compteId, caCentimes }))
+    .sort((a, b) => b.caCentimes - a.caCentimes);
+  return resultat;
+}

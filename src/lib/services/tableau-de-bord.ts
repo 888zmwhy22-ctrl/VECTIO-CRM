@@ -90,6 +90,7 @@ import {
   lireEvenementsPlanifies,
   lireEvenementsRecrutement,
   type EtpEnMission,
+  type EvenementActivite,
   type EvenementRecrutement,
   type IndicateurRecrutement,
   type IndicateurActivite,
@@ -109,6 +110,8 @@ import type { Calendrier } from "@/lib/calendrier";
 import { perimetreDe } from "@/lib/services/perimetre";
 import { lireMotifsNoGo } from "@/lib/services/tableau-recrutement";
 import { libelleDeSource, lireSourcesCandidat, type SourceDuCandidat } from "@/lib/services/sources-candidat";
+import { libelleDeValeur, lireListesBesoin, type ValeurDeListe } from "@/lib/services/origines-besoin";
+import { ORIGINE_NON_RENSEIGNEE } from "@/lib/referentiels";
 import { lireChiffresFinanciers, lireMargeReelle, SANS_ACTIVITE } from "@/lib/services/pilotage";
 
 /** Les lignes de la grille, dans l'ordre de la maquette. */
@@ -450,7 +453,7 @@ export async function lireTableauDeBord(
   // chacun dépend de ce qu'il a réparti à SES n-1, même en « moi seul ».
   const idsObjectifs = cascadeRacine.map((ligne) => ligne.id);
 
-  const [jauges, { jauges: recrutement, parSource }, motifsNoGo, equipeTableau, grille] = await Promise.all([
+  const [jauges, { jauges: recrutement, parSource }, parOrigine, motifsNoGo, equipeTableau, grille] = await Promise.all([
     lireJauges({
       contexte,
       perimetre,
@@ -469,6 +472,10 @@ export async function lireTableauDeBord(
       calendrier,
     }),
     lireJaugesRecrutement({ perimetre, membres, debut, fin, periodicite, portee, maintenant }),
+    // 09/12/2026 : « Par origine », les mêmes faits que les cartes Business.
+    Promise.all([lireEvenementsActivite(perimetre, { debut, fin, portee }), lireListesBesoin()]).then(([evenements, listes]) =>
+      tableauParOrigine(evenements, membres, listes.origines),
+    ),
     lireMotifsNoGo({ intervieweurIds: perimetre.total ? membres : perimetre.utilisateurIds, debut, fin }),
     personnesEquipe.length > 0
       ? lireTableauEquipe({
@@ -550,6 +557,7 @@ export async function lireTableauDeBord(
     jauges,
     recrutement,
     parSource,
+    parOrigine,
     motifsNoGo,
     equipeTableau,
     grille,
@@ -927,6 +935,46 @@ async function lireJaugesRecrutement(p: {
     };
   });
   return { jauges, parSource: tableauParSource(evenements, p.membres, sources) };
+}
+
+/** 09/12/2026 : les étapes du tableau « Par origine » (bloc Business). */
+export const COLONNES_PAR_ORIGINE = [
+  { indicateur: "BESOIN", libelle: "Besoins" },
+  { indicateur: "SHOOTE", libelle: "CV envoyés" },
+  { indicateur: "RT", libelle: "RT" },
+  { indicateur: "R_PLUS", libelle: "R+" },
+  { indicateur: "D_PLUS", libelle: "D+" },
+] as const;
+export type IndicateurParOrigine = (typeof COLONNES_PAR_ORIGINE)[number]["indicateur"];
+export type LigneParOrigine = { code: string; libelle: string; compte: Record<IndicateurParOrigine, number> };
+
+/**
+ * Regroupe les faits Business par ORIGINE du besoin : une ligne par origine
+ * active (même à zéro), plus « Non renseigné » et toute origine archivée qui
+ * a un fait. Les mêmes faits que les cartes, sur les mêmes personnes. Pur.
+ */
+export function tableauParOrigine(
+  evenements: readonly EvenementActivite[],
+  membres: readonly string[],
+  origines: readonly ValeurDeListe[],
+): LigneParOrigine[] {
+  const indicateurs = COLONNES_PAR_ORIGINE.map((colonne) => colonne.indicateur as string);
+  const vide = () => Object.fromEntries(indicateurs.map((i) => [i, 0])) as Record<IndicateurParOrigine, number>;
+  const parCode = new Map<string, Record<IndicateurParOrigine, number>>();
+  for (const origine of origines) if (!origine.archivee) parCode.set(origine.code, vide());
+  for (const fait of evenements) {
+    if (!indicateurs.includes(fait.indicateur)) continue;
+    if (fait.personneId === null || !membres.includes(fait.personneId)) continue;
+    const code = fait.origine ?? ORIGINE_NON_RENSEIGNEE;
+    const compte = parCode.get(code) ?? vide();
+    compte[fait.indicateur as IndicateurParOrigine] += 1;
+    parCode.set(code, compte);
+  }
+  const ordre = (code: string) =>
+    code === ORIGINE_NON_RENSEIGNEE ? 20_000 : (origines.find((origine) => origine.code === code)?.ordre ?? 10_000);
+  return [...parCode.entries()]
+    .map(([code, compte]) => ({ code, libelle: libelleDeValeur(code, origines), compte }))
+    .sort((a, b) => ordre(a.code) - ordre(b.code) || a.libelle.localeCompare(b.libelle, "fr"));
 }
 
 /** Les étapes du tableau « Par source », dans l'ordre de l'entonnoir. */

@@ -475,6 +475,28 @@ export const TUILES_ADMINISTRATION: readonly Tuile[] = [
     condition: permission("GERER_SOURCING"),
     ouvreLAdministration: true,
   },
+  // 09/12/2026 (indicateurs qualité) : d'où viennent les besoins.
+  {
+    cle: "origines-besoin",
+    section: "commercial",
+    avancee: true,
+    libelle: "Origines des besoins",
+    description: "D'où viennent les besoins (plateforme, appel d'offres, réseau…) et les plateformes de référencement : ajouter, renommer, archiver.",
+    href: "/administration/origines-besoin",
+    condition: permission("GERER_ORIGINES_BESOIN"),
+    ouvreLAdministration: true,
+  },
+  // 09/12/2026 : cibles, fréquences et pilotes du tableau MGT-TAB-001.
+  {
+    cle: "indicateurs-qualite",
+    section: "documents",
+    avancee: true,
+    libelle: "Indicateurs qualité",
+    description: "Cibles, fréquences, pilotes et commentaires des 41 indicateurs MGT-TAB-001, et délais de saisie.",
+    href: "/administration/indicateurs-qualite",
+    condition: fonction("QUALITE_ISO", permission("QUALITE_PILOTER")),
+    ouvreLAdministration: true,
+  },
   {
     cle: "modeles-documents",
     section: "documents",
@@ -728,6 +750,19 @@ export const ALLER_A: readonly Raccourci[] = [
     href: "/bibliotheque",
     condition: fonction("BIBLIOTHEQUE_DOCUMENTAIRE", TOUJOURS),
   },
+  // 09/12/2026 : le tableau MGT-TAB-001, lu par les Founders (aucune entrée de menu).
+  {
+    libelle: "Indicateurs qualité",
+    motsCles: "indicateurs qualite iso 9001 mgt-tab-001 tableau de bord cible conforme",
+    href: "/qualite/indicateurs",
+    condition: fonction("QUALITE_ISO", { type: "une-parmi", permissions: ["QUALITE_PILOTER", "VOIR_INDICATEURS_QUALITE"] }),
+  },
+  {
+    libelle: "Registres qualité",
+    motsCles: "registre qualite enquete reunion pilotage revue direction audit interne risques",
+    href: "/qualite/registres",
+    condition: fonction("QUALITE_ISO", { type: "une-parmi", permissions: ["QUALITE_PILOTER", "VOIR_INDICATEURS_QUALITE"] }),
+  },
   // Q3b : son propre dossier, et ceux de son équipe.
   {
     libelle: "Bilans et entretiens",
@@ -927,6 +962,10 @@ export const ROUTES: Record<string, readonly PointAcces[]> = {
   "/administration/modeles-documents": [tuile("modeles-documents")],
   "/administration/animations": [tuile("animations")],
   "/administration/sources-candidat": [tuile("sources-candidat")],
+  "/administration/origines-besoin": [tuile("origines-besoin")],
+  "/administration/indicateurs-qualite": [tuile("indicateurs-qualite")],
+  "/qualite/indicateurs": [ALLER, lien("src/app/tableau-de-bord/onglets/qualite.tsx")],
+  "/qualite/registres": [ALLER, lien("src/app/qualite/indicateurs/page.tsx")],
   "/animations/[id]": [technique("Le média d'une animation, lu par l'annonce d'un R+, d'un D+ ou d'une ouverture.")],
   "/animations/son/[id]": [technique("Le son d'une célébration (lot K), joué chez qui l'a allumé dans Mon profil.")],
   "/administration/plan-classement": [tuile("plan-classement")],

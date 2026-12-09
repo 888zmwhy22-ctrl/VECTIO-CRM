@@ -20,6 +20,7 @@ import {
   TELETRAVAIL,
 } from "@/lib/referentiels";
 import type { Entite } from "@/lib/entite";
+import { ChoixOrigineBesoin } from "@/app/besoins/choix-origine";
 import type { ResultatAction } from "@/lib/validations";
 import type { OptionSimple } from "@/lib/options-formulaire";
 
@@ -41,6 +42,9 @@ export type BesoinModifiable = {
   priorite: string;
   proprietaireId: string | null;
   notes: string | null;
+  origine: string;
+  plateformeCode: string | null;
+  appelOffres: boolean;
 };
 
 /** Formate une date pour un <input type="date"> (AAAA-MM-JJ). */
@@ -59,6 +63,8 @@ export function FormulaireBesoin({
   compteParDefaut,
   entiteActive,
   societes,
+  origines,
+  plateformes,
 }: {
   action: (
     etatPrecedent: ResultatAction | null,
@@ -76,6 +82,9 @@ export function FormulaireBesoin({
    * règle 32) : les siennes, jamais le Groupe. Le service le revérifie.
    */
   societes: { valeur: string; libelle: string }[];
+  /** 09/12/2026 : les origines et plateformes actives (Administration › Origines des besoins). */
+  origines: { valeur: string; libelle: string }[];
+  plateformes: { valeur: string; libelle: string }[];
 }) {
   const router = useRouter();
   const [etat, envoyer] = useActionState(action, null);
@@ -153,6 +162,24 @@ export function FormulaireBesoin({
               options={optionsDeFiches(contacts)}
               valeurInitiale={v("contactId", besoin?.contactId)}
               libelleVide="Non identifié"
+            />
+          </ChampFormulaire>
+
+          <ChampFormulaire
+            id="origine"
+            libelle="Origine du besoin"
+            obligatoire={!besoin}
+            aide="D'où vient ce besoin : un clic. Une plateforme ou un appel d'offres public coche « Appel d'offres »."
+            className="sm:col-span-2"
+          >
+            <ChoixOrigineBesoin
+              origines={origines}
+              plateformes={plateformes}
+              origineInitiale={v("origine", besoin?.origine)}
+              plateformeInitiale={v("plateformeCode", besoin?.plateformeCode)}
+              appelOffresInitial={saisie?.appelOffres ? saisie.appelOffres === "true" : (besoin?.appelOffres ?? false)}
+              erreurOrigine={erreurs?.origine?.[0]}
+              erreurPlateforme={erreurs?.plateformeCode?.[0]}
             />
           </ChampFormulaire>
 

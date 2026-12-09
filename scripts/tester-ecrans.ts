@@ -4588,14 +4588,14 @@ async function laSuppressionDefinitive(utilisateurs: Personne[]) {
 }
 
 async function lAdministrationRegroupee(utilisateurs: Personne[]) {
-  titre("46. Administration regroupée : les 30 pages s'ouvrent toujours pour qui y avait droit");
+  titre("46. Administration regroupée : les 32 pages s'ouvrent toujours pour qui y avait droit");
   const parCode = new Map<string, Personne>();
   for (const personne of utilisateurs) {
     if (personne.habilitation && !parCode.has(personne.habilitation)) parCode.set(personne.habilitation, personne);
   }
   // Les connexions comptées ALLUMÉES : leur page existe, seule sa tuile attend Qonto ou Payfit.
   const avecConnexions = new Set([...fonctionsActives(), "CONNEXION_QONTO", "CONNEXION_PAYFIT"]);
-  verifier("les 30 tuiles sont toutes décrites", TUILES_ADMINISTRATION.length === 30, `${TUILES_ADMINISTRATION.length} tuile(s).`);
+  verifier("les 32 tuiles sont toutes décrites", TUILES_ADMINISTRATION.length === 32, `${TUILES_ADMINISTRATION.length} tuile(s).`);
   for (const code of ["COSMIC_FOUNDER", "FOUNDER", "MANAGER"]) {
     const personne = parCode.get(code);
     if (!personne) {
@@ -4638,6 +4638,38 @@ async function lAdministrationRegroupee(utilisateurs: Personne[]) {
       );
     }
   }
+}
+
+async function lesIndicateursQualite(utilisateurs: Personne[]) {
+  titre("61. Indicateurs qualité MGT-TAB-001 : les Founders lisent et exportent, un BM ne voit rien, un total et son détail comptent la même chose, l'origine d'un besoin se choisit à la création");
+  const cosmic = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  const founder = utilisateurs.find((u) => u.habilitation === "FOUNDER");
+  const bm = await unBusinessManagerSansEquipe(utilisateurs);
+  if (!cosmic || !founder || !bm) return verifier("un COSMIC FOUNDER, un Founder et un Business Manager existent dans le jeu de démonstration", false);
+
+  const refus = await ouvrir("/qualite/indicateurs", bm);
+  verifier("un Business Manager n'ouvre pas la page des indicateurs qualité", refus.statut !== 200 || !refus.html.includes("data-tableau-mgt"), `Statut ${refus.statut}.`);
+  const exportRefuse = await fetch(`${BASE}/exports/indicateurs-qualite`, { headers: enTetesDe(bm, "mistral"), redirect: "manual" });
+  verifier("…ni son export", exportRefuse.status !== 200, `Statut ${exportRefuse.status}.`);
+
+  const page = await ouvrir("/qualite/indicateurs", founder);
+  const lignes = (page.html.match(/data-indicateur-mgt="/g) ?? []).length;
+  verifier("un Founder lit les 41 indicateurs", page.statut === 200 && lignes === 41, `Statut ${page.statut}, ${lignes} ligne(s).`);
+  verifier("…sans les formulaires de saisie, réservés au COSMIC FOUNDER", !page.html.includes("data-saisie-mensuelle"));
+  const fichier = await fetch(`${BASE}/exports/indicateurs-qualite`, { headers: enTetesDe(founder, "mistral"), redirect: "manual" });
+  verifier("…et l'exporte en Excel", fichier.status === 200 && (fichier.headers.get("content-type") ?? "").includes("spreadsheetml"), `Statut ${fichier.status}.`);
+
+  const piloteur = await ouvrir("/qualite/indicateurs", cosmic);
+  verifier("le COSMIC FOUNDER y saisit les chiffres du mois", piloteur.statut === 200 && piloteur.html.includes("data-saisie-mensuelle"), `Statut ${piloteur.statut}.`);
+
+  // Un total et son détail : la valeur de « besoins reçus » (en centièmes) = le nombre de fiches du détail.
+  const detail = await ouvrir("/qualite/indicateurs?detail=COM_BESOINS", founder);
+  const valeur = Number(detail.html.match(/data-indicateur-mgt="COM_BESOINS"[\s\S]*?data-valeur="(\d*)"/)?.[1] ?? "NaN") / 100;
+  const fiches = Number(detail.html.match(/data-fiches-indicateur="(\d+)"/)?.[1] ?? "0");
+  verifier("le détail d'un indicateur compte ce que dit sa valeur", detail.html.includes('data-detail-indicateur="COM_BESOINS"') && valeur === fiches, `Valeur ${valeur}, ${fiches} fiche(s).`);
+
+  const nouveau = await ouvrir("/besoins/nouveau", bm);
+  verifier("la création d'un besoin propose l'origine, obligatoire", nouveau.statut === 200 && nouveau.html.includes("data-origine="), `Statut ${nouveau.statut}.`);
 }
 
 async function main() {
@@ -4794,6 +4826,7 @@ async function main() {
     await leModeAppelSimple(utilisateurs);
     await leModeAppelSuitEtDitCeQuIlCache(utilisateurs);
     await lesDocumentsOntUnSignataire(utilisateurs);
+    await lesIndicateursQualite(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {

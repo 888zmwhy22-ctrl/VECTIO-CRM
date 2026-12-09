@@ -346,6 +346,12 @@ export const PERMISSIONS = [
     aide: "Ajouter, renommer et archiver les outils de sourcing (LinkedIn, Malt, Indeed…) dans Administration › Sources des candidats, et corriger qui a sourcé un candidat. Une source archivée reste sur les fiches qui la portent.",
   },
   {
+    valeur: "GERER_ORIGINES_BESOIN",
+    domaine: "ADMINISTRATION",
+    libelle: "Gérer les origines et plateformes des besoins",
+    aide: "Ajouter, renommer et archiver les origines d'un besoin (plateforme de référencement, appel d'offres public, réseau…) et les plateformes de référencement, dans Administration › Origines des besoins. Une valeur archivée reste sur les besoins qui la portent.",
+  },
+  {
     valeur: "GERER_MODELES_ACCROCHE",
     domaine: "ADMINISTRATION",
     libelle: "Régler les phrases d'accroche de l'aide à l'appel",
@@ -454,13 +460,13 @@ export const PERMISSIONS = [
     valeur: "QUALITE_PILOTER",
     domaine: "QUALITE",
     libelle: "Piloter la qualité",
-    aide: "Régler les rythmes des points de suivi et des enquêtes de satisfaction, et les critères d'évaluation des prestataires ; ouvrir et exporter le dossier ISO 9001 et la revue de direction.",
+    aide: "Régler les rythmes des points de suivi et des enquêtes de satisfaction, et les critères d'évaluation des prestataires ; ouvrir et exporter le dossier ISO 9001 et la revue de direction ; régler les cibles, fréquences et pilotes des indicateurs MGT-TAB-001, saisir leurs chiffres mensuels et tenir les registres (réunions, décisions, audits, risques, enquêtes internes).",
   },
   {
     valeur: "VOIR_INDICATEURS_QUALITE",
     domaine: "QUALITE",
     libelle: "Voir les indicateurs qualité",
-    aide: "Lire, dans l'onglet Alertes du tableau de bord, les indicateurs ISO 9001 de son périmètre (satisfaction, renouvellement, délai jusqu'au premier CV, réclamations, actions en retard). Lire seulement : le registre, les réglages et le dossier ISO restent à qui pilote la qualité.",
+    aide: "Lire, dans l'onglet Alertes du tableau de bord, les indicateurs ISO 9001 de son périmètre (satisfaction, renouvellement, délai jusqu'au premier CV, réclamations, actions en retard). Et la page « Indicateurs qualité » (MGT-TAB-001), avec son export Excel. Lire seulement : le registre, les réglages et le dossier ISO restent à qui pilote la qualité.",
   },
   {
     valeur: "RH_ENTRETIENS",

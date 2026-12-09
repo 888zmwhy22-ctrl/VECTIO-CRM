@@ -1271,6 +1271,60 @@ export const MOTIFS_FIN_MISSION = [
 export type MotifFinMission = (typeof MOTIFS_FIN_MISSION)[number]["valeur"];
 
 // -----------------------------------------------------------------------------
+//  Origine d'un besoin et appel d'offres (09/12/2026, indicateurs qualité)
+// -----------------------------------------------------------------------------
+
+/** Les deux listes réglables d'un besoin (`listes_besoin`). */
+export const LISTES_BESOIN = ["ORIGINE", "PLATEFORME"] as const;
+export type ListeBesoin = (typeof LISTES_BESOIN)[number];
+
+/**
+ * L'origine d'un besoin d'avant, importé ou créé automatiquement (mode
+ * appel, API) : technique, elle ne se choisit pas.
+ */
+export const ORIGINE_NON_RENSEIGNEE = "NON_RENSEIGNE";
+export const LIBELLE_ORIGINE_NON_RENSEIGNEE = "Non renseigné";
+
+/** Ces origines cochent d'office la case « Appel d'offres ». */
+export const ORIGINES_APPEL_OFFRES: readonly string[] = ["PLATEFORME", "AO_PUBLIC"];
+/** Cette origine demande sa plateforme. */
+export const ORIGINE_PLATEFORME = "PLATEFORME";
+
+export const REPONSES_AO = [
+  { valeur: "OUI", libelle: "Répondu", ton: "succes" },
+  { valeur: "NON", libelle: "Pas répondu", ton: "neutre" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export const RESULTATS_AO = [
+  { valeur: "GAGNE", libelle: "Gagné", ton: "succes" },
+  { valeur: "PERDU", libelle: "Perdu", ton: "danger" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+// -----------------------------------------------------------------------------
+//  Registres qualité (09/12/2026, MGT-TAB-001)
+// -----------------------------------------------------------------------------
+
+export const TYPES_ENQUETE_INTERNE = [
+  { valeur: "COLLABORATEURS", libelle: "Satisfaction des collaborateurs (/5)", ton: "info" },
+  { valeur: "SMQ", libelle: "Perception du système qualité (/10)", ton: "info" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+/** La note maximale de chaque enquête interne, en centièmes. */
+export const NOTE_MAX_ENQUETE_INTERNE: Record<string, number> = { COLLABORATEURS: 500, SMQ: 1000 };
+
+export const TYPES_REUNION_QUALITE = [
+  { valeur: "PILOTAGE", libelle: "Réunion de pilotage", ton: "info" },
+  { valeur: "REVUE_DIRECTION", libelle: "Revue de direction", ton: "premium" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export const STATUTS_DECISION_QUALITE = [
+  { valeur: "A_FAIRE", libelle: "À faire", ton: "neutre" },
+  { valeur: "EN_COURS", libelle: "En cours", ton: "info" },
+  { valeur: "FAITE", libelle: "Faite", ton: "succes" },
+  { valeur: "ABANDONNEE", libelle: "Abandonnée", ton: "attention" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+// -----------------------------------------------------------------------------
 //  Suivi d'activité
 // -----------------------------------------------------------------------------
 
@@ -1738,6 +1792,16 @@ export const OBJETS_JOURNALISES = [
   { valeur: "ANIMATION", libelle: "Animation", ton: "neutre" },
   // Lot K : le son court d'un événement.
   { valeur: "SON_ANIMATION", libelle: "Son d'animation", ton: "neutre" },
+  // 09/12/2026 — indicateurs qualité MGT-TAB-001.
+  { valeur: "VALEUR_LISTE_BESOIN", libelle: "Origine ou plateforme d'un besoin", ton: "neutre" },
+  { valeur: "VISITE_MEDICALE", libelle: "Visite médicale", ton: "info" },
+  { valeur: "ENQUETE_INTERNE", libelle: "Enquête interne", ton: "info" },
+  { valeur: "REUNION_QUALITE", libelle: "Réunion de pilotage ou revue de direction", ton: "info" },
+  { valeur: "DECISION_QUALITE", libelle: "Décision de réunion", ton: "info" },
+  { valeur: "AUDIT_INTERNE", libelle: "Audit interne", ton: "info" },
+  { valeur: "MISE_A_JOUR_RISQUES", libelle: "Mise à jour du registre des risques", ton: "info" },
+  { valeur: "REGLAGE_INDICATEUR_QUALITE", libelle: "Réglage d'un indicateur qualité", ton: "neutre" },
+  { valeur: "SAISIE_INDICATEUR_QUALITE", libelle: "Chiffre mensuel d'un indicateur qualité", ton: "neutre" },
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 export type ObjetJournalise = (typeof OBJETS_JOURNALISES)[number]["valeur"];
@@ -3135,6 +3199,7 @@ export const RELANCES_RH = [
   { valeur: "BILAN_A_SOUMETTRE", libelle: "Bilan à soumettre", ton: "attention" },
   { valeur: "BILAN_A_VALIDER_COLLABORATEUR", libelle: "Bilan à valider (collaborateur)", ton: "attention" },
   { valeur: "BILAN_A_VALIDER_RESPONSABLE", libelle: "Bilan à valider (responsable)", ton: "attention" },
+  { valeur: "VISITE_MEDICALE", libelle: "Visite médicale à prévoir", ton: "attention" },
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 /**

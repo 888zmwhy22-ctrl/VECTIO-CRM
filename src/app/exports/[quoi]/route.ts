@@ -16,7 +16,7 @@ import { classeurExcel, type TableauExport } from "@/lib/export-excel";
 import { nomFichierExport } from "@/lib/exports";
 import { lireFiltresBase, resoudreMoi } from "@/lib/filtres-prospection";
 import type { ResultatService } from "@/lib/services/contexte";
-import { exporterComptes, exporterContacts, exporterProspection } from "@/lib/services/exports-listes";
+import { exporterComptes, exporterContacts, exporterIndicateursQualite, exporterProspection } from "@/lib/services/exports-listes";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 
 type Brut = Record<string, string | string[] | undefined>;
@@ -71,6 +71,10 @@ export async function GET(requete: Request, { params }: { params: Promise<{ quoi
         contexte,
         maintenant,
       );
+      break;
+    case "indicateurs-qualite":
+      base = "indicateurs-qualite";
+      resultat = await exporterIndicateursQualite({ societe: un(brut.societe), mois: un(brut.mois) }, contexte, maintenant);
       break;
     default:
       // Les pages d'analyse s'exportent par ce qu'elles affichent (action

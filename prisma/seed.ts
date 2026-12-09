@@ -86,6 +86,18 @@ async function main() {
   await db.entretien.deleteMany();
   await db.renouvellement.deleteMany();
   await db.majorationHno.deleteMany();
+  // Lot A (08/12/2026) : les HNO du mois pointent vers leur mission.
+  await db.hnoMensuel.deleteMany();
+  // 09/12/2026 : registres qualité, saisies et visites médicales (indicateurs MGT-TAB-001).
+  await db.visiteMedicale.deleteMany();
+  await db.enqueteInterne.deleteMany();
+  await db.decisionQualite.deleteMany();
+  await db.participantReunionQualite.deleteMany();
+  await db.reunionQualite.deleteMany();
+  await db.auditInterne.deleteMany();
+  await db.miseAJourRisques.deleteMany();
+  await db.saisieIndicateurQualite.deleteMany();
+  await db.reglageIndicateurQualite.updateMany({ data: { piloteId: null, modifieParId: null } });
   // Q3b : le dossier RH avant les documents (bilan signé, compte rendu : `Restrict`).
   await db.reponseBilan.deleteMany();
   await db.bilanAnnuel.deleteMany();
@@ -130,6 +142,8 @@ async function main() {
   await db.challengeIndicateur.deleteMany();
   await db.challenge.deleteMany();
   await db.rythmeObjectif.deleteMany();
+  // Lot C (08/12/2026) : les objectifs de la semaine pointent vers leur objectif annuel.
+  await db.objectifHebdomadaire.deleteMany();
   await db.objectifAnnuel.deleteMany();
   await db.calendrierAnnee.deleteMany();
   await db.pointHebdoChiffre.deleteMany();
