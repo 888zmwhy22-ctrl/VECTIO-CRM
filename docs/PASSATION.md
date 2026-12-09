@@ -619,13 +619,13 @@ choix, mais c'est le service qui décide (règle 15), API comprise (règle 22).
 Le message dit à qui s'adresser : « Seul le créateur du CRM attribue, modifie
 ou retire Admin CRM. »
 
-**Par cohérence**, désactiver, faire partir ou anonymiser une personne qui
-porte Admin CRM suit la même règle : sinon, ce serait un moyen détourné de la
-lui retirer. Le lot l'applique ainsi.
+**Désactiver, faire partir ou anonymiser** une personne qui porte Admin CRM
+est réservé à Louis aussi (décision du 09/12/2026) : sinon, ce serait un
+moyen détourné de lui retirer l'habilitation.
 
-**Le revers, accepté** : si Louis est indisponible, personne ne peut retirer
-Admin CRM à Jérémy depuis l'écran. Seul le geste de secours, en base, le
-peut.
+**Le revers, accepté par Louis le 09/12/2026** : si Louis est indisponible,
+personne ne peut retirer Admin CRM à Jérémy depuis l'écran. Seul le geste de
+secours, en base, le peut.
 
 **Tests du lot, dans les deux sens** :
 
@@ -886,8 +886,14 @@ se touche pas.
 - [x] Renommage : **voie A** — nom d'affichage « Founder », nom en base inchangé, « Founder — COSMIC FOUNDER » à l'attribution (5.4.2) — décidé le 09/12/2026
 - [x] COSMIC FOUNDER ne s'attribue **jamais** depuis l'écran : interdiction gardée ; Jérémy reçoit **Admin CRM** (5.4.1, 5.3) — décidé le 09/12/2026
 
+- [x] Désactiver, faire partir ou anonymiser un porteur d'Admin CRM : **Louis seul** (compte créateur), pour qu'on ne puisse pas lui retirer l'habilitation par un détour (5.3) — décidé le 09/12/2026
+- [x] Si Louis est indisponible, seul le geste de secours en base peut retirer Admin CRM : accepté (5.3) — décidé le 09/12/2026
+
+**À décider plus tard** (hors de cette passation)
+- [ ] La latitude des Founders dans leur métier — reportée par Louis le 09/12/2026, non traitée ici
+
 **À coder ensuite** (un lot, sur une branche, avec ses tests)
 - [ ] Le compte créateur protégé, le nom d'affichage et l'étoile (5.4)
 - [ ] Compléter la commande de secours : désactiver un compte perdu et lever la protection de créateur, en base, sans SQL à la main ; et sa fiche dans EXPLOITATION (5.4.1)
 - [ ] Corriger EXPLOITATION section 5 : Louis est le seul COSMIC FOUNDER, par décision ; « être deux » ne vaut plus (5.4.1)
-- [ ] L'habilitation Admin CRM (toutes les permissions, rattachée au Groupe), son test « porte tout le catalogue », `refusSurAdminCrm` (Louis seul la donne, la modifie, la retire), les règles 49, 53, 54, 55, 60, 76 et leurs tests, puis l'attribuer à Jérémy (5.3)
+- [ ] L'habilitation Admin CRM (toutes les permissions, rattachée au Groupe), son test « porte tout le catalogue », `refusSurAdminCrm` (Louis seul la donne, la modifie, la retire, et désactive, fait partir ou anonymise qui la porte), les règles 49, 53, 54, 55, 60, 76 et leurs tests, puis l'attribuer à Jérémy (5.3)
