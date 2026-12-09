@@ -293,6 +293,14 @@ export async function OngletActivite({
                 Candidats suivis et entretiens menés{tableau.seul || !tableau.enEquipe ? "" : " par l'équipe"} · pas
                 d&apos;objectif de recrutement à ce jour
               </span>
+              {/* 09/12/2026 : créer un candidat, c'est le sourcing éclair. */}
+              <Link
+                href="/candidats/sourcing"
+                data-nouveau-candidat-tableau
+                className="text-sm font-semibold text-marque-texte hover:text-marque-texte-fort"
+              >
+                + Nouveau candidat
+              </Link>
             </div>
             <GrilleDeJauges>
               {tableau.recrutement.map((jauge) => (

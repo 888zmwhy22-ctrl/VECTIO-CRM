@@ -10,7 +10,7 @@
  */
 
 import Link from "next/link";
-import { Columns3, List, ShieldOff, UserSearch } from "lucide-react";
+import { Columns3, List, Plus, ShieldOff, UserSearch } from "lucide-react";
 import type { Metadata } from "next";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { ActionPrincipale, Carte, Avatar, EtatVide, BoutonLien, ActionEtatVide } from "@/components/ui/primitives";
@@ -146,8 +146,10 @@ export default async function PageCandidats({
             </Link>
           </div>
           <BoutonLien href="/import?objet=CANDIDAT">Importer</BoutonLien>
-          <BoutonLien href="/candidats/sourcing">Sourcing éclair</BoutonLien>
-          <ActionPrincipale href="/candidats/nouveau">
+          {/* 09/12/2026 : créer un candidat, c'est le sourcing éclair — il
+              dit d'abord si la personne existe déjà. */}
+          <ActionPrincipale href="/candidats/sourcing">
+            <Plus className="size-4" aria-hidden />
             Nouveau candidat
           </ActionPrincipale>
         </>
@@ -257,7 +259,7 @@ export default async function PageCandidats({
                     : "Essayez d'élargir votre recherche ou de réinitialiser les filtres."
               }
               action={
-                <ActionEtatVide href="/candidats/nouveau">
+                <ActionEtatVide href="/candidats/sourcing">
                   Nouveau candidat
                 </ActionEtatVide>
               }

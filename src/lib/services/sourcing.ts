@@ -12,12 +12,17 @@
  *    · INCONNU, avec un entretien : la fiche naît, passe en EC1 PAR LA RÈGLE
  *      ORDINAIRE (`manquesPourEtape`), et l'EC1 est enregistré — le tout en
  *      une transaction ;
+ *    · INCONNU, sans échange (« Créer la fiche », 09/12/2026) : une
+ *      candidature reçue, une cooptation. Le sourcing éclair est devenu LA
+ *      porte de création d'un candidat (« + Nouveau candidat ») : la fiche
+ *      naît comme pour un échange, sans échange ni « dernier contact » ;
  *    · « Pas de réponse : ne rien garder » N'APPELLE PAS CE SERVICE. Le CV n'a
  *      été lu qu'en mémoire (`lireCvPourSourcing` n'écrit rien) : il n'y a
  *      rien à effacer, parce que rien n'a été rangé.
  *
- *  SEULS LES CANDIDATS AVEC AU MOINS UN ÉCHANGE RÉEL SONT ENREGISTRÉS : il n'y
- *  a pas de troisième issue qui créerait une fiche « pour plus tard ».
+ *  Jusqu'au 09/12/2026, seuls les candidats avec un échange réel étaient
+ *  enregistrés ici : l'ancien formulaire « Nouveau candidat » créait les
+ *  autres. Il n'est plus accessible directement, d'où l'issue « FICHE ».
  *
  *  RIEN N'EST RÉÉCRIT ICI : le dédoublonnage est celui du lot 4
  *  (`chercherDoublonsCandidat`), les règles de passage celles de
@@ -47,6 +52,8 @@ import {
 import { lireTexteCv, type IssueLecture } from "@/lib/cv/lecture";
 import { AUCUN_CHAMP_LU, ajouterCompetences, type ChampsLusDansLeCv } from "@/lib/cv/extraction";
 import { lireProfil, typePieceDuProfil } from "@/lib/cv/profil";
+import { proposerExperiences, type ExperienceProposee } from "@/lib/services/pre-remplissage";
+import { preparerExperiencesDuNouveauCandidat } from "@/lib/services/experiences";
 import { echeanceInformation } from "@/lib/information-rgpd";
 import { etapeBusinessDe } from "@/lib/business";
 import {
@@ -390,6 +397,8 @@ export type LectureCv = {
   homonymes: { id: string | null; nom: string; phrase: string }[];
   /** Opposée au démarchage commercial : un AVERTISSEMENT, jamais un refus (lot « Pré-remplissage »). */
   opposition: "OUI" | "NON" | "INCONNU";
+  /** Le parcours lu, à garder ou non (09/12/2026 : comme l'ancien formulaire de création). */
+  experiences: ExperienceProposee[];
 };
 
 /** Une correspondance bloquante, décrite pour le bandeau « Déjà dans le CRM ». */
@@ -421,7 +430,8 @@ export async function lireCvPourSourcing(
   const { issue, texte } = await lireTexteCv(verifie.donnees.contenu, verifie.donnees.extension);
   // La même lecture que la création d'une fiche (lot « Pré-remplissage ») :
   // un export LinkedIn s'y lit par sa forme fixe, un CV par ses règles.
-  const champs = issue === "LU" ? lireProfil(texte, maintenant).champs : { ...AUCUN_CHAMP_LU };
+  const profil = issue === "LU" ? lireProfil(texte, maintenant) : null;
+  const champs = profil ? profil.champs : { ...AUCUN_CHAMP_LU };
 
   const doublons = await chercherDoublonsCandidat(
     {
@@ -440,6 +450,7 @@ export async function lireCvPourSourcing(
     issue,
     champs,
     opposition: await oppositionCommercialeDe(champs),
+    experiences: await proposerExperiences(profil?.experiences ?? [], contexte),
     connu: bloquante ? await decrireCorrespondance(bloquante, contexte) : null,
     homonymes: correspondances
       .filter((correspondance) => !correspondance.bloquant)
@@ -462,7 +473,7 @@ export async function lireCvPourSourcing(
 export type BilanSourcing = {
   candidatId: string;
   nom: string;
-  issue: "ECHANGE" | "ENTRETIEN";
+  issue: "ECHANGE" | "ENTRETIEN" | "FICHE";
   etape: string;
   statut: string;
   cvRange: boolean;
@@ -528,6 +539,11 @@ export async function sourcerCandidat(
   const verifie = fichier ? verifierFichierDocument(fichier) : null;
   if (verifie && !verifie.succes) return verifie;
 
+  // Le parcours lu dans le CV et gardé à l'écran : vérifié AVANT toute
+  // écriture, écrit dans la transaction — comme l'ancien formulaire.
+  const parcours = await preparerExperiencesDuNouveauCandidat(analyse.data.experiences);
+  if (!parcours.succes) return parcours;
+
   // L'ENTRÉE EN EC1 SUIT LA RÈGLE ORDINAIRE, vérifiée sur ce qui sera écrit :
   // CV, disponibilité, autorisation de travail, prétention, levier, ville.
   if (entretien) {
@@ -589,7 +605,8 @@ export async function sourcerCandidat(
           statut: "EN_PROCESS",
           optOut: false,
           dateCollecte: maintenant,
-          dernierContactLe: maintenant,
+          // Une fiche créée sans échange n'a pas de « dernier contact ».
+          dernierContactLe: issue === "FICHE" ? null : maintenant,
           // Article 14 : l'information est due dans le mois. L'échéance n'est
           // posée qu'ici, par le sourcing — l'historique n'est pas touché.
           informationRgpdAvantLe: echeanceInformation(maintenant),
@@ -597,6 +614,7 @@ export async function sourcerCandidat(
         },
       });
       await journaliserCreation(transaction, "CANDIDAT", candidat.id, contexte);
+      await parcours.donnees(transaction, candidatId, contexte);
 
       if (verifie && documentId && range) {
         await ecrireDocument(

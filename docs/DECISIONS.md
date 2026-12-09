@@ -385,6 +385,48 @@ Claude (`claudeReunionsActif`) et à `MENU_COURT` pour ses liens.
 - le reste de Claude (dossier, profils, actualités) et `Calendars.Read`
   (rendez-vous passés) ne dépendaient pas de l'analyse.
 
+### Créer un candidat, c'est le sourcing éclair (09/12/2026)
+
+Règle 71. `tests/services/sourcing.test.ts` ; `npm run test:ecrans`
+(contrôle 55).
+
+Choix pris sans attendre :
+- le sourcing n'enregistrait un candidat qu'avec un échange ou un entretien ;
+  l'ancien formulaire créait les autres. Pour ne rien perdre, un quatrième
+  bouton « Créer la fiche (sans échange) » : même fiche, sans échange ni
+  « dernier contact », échéance RGPD posée comme pour un sourcé ;
+- quand la recherche trouve des noms approchants, « Créer une nouvelle
+  fiche » reste possible (le service refuse toujours un email, un numéro ou
+  un LinkedIn déjà pris) ;
+- le parcours lu dans le CV est repris (comme l'ancien formulaire) ; les
+  autres champs de l'ancien formulaire (rémunération, autorisation de
+  travail, porteur…) se complètent sur la fiche, par « Modifier » ;
+- `/candidats/nouveau` redirige vers le sourcing ; la page a été retirée,
+  ses fonctions restent (le formulaire sert à la modification) ;
+- dans la bulle, « + Nouveau candidat » remplace « Sourcing éclair » et
+  « Nouveau candidat » ; sur un besoin, il part avec ce besoin ;
+- le bouton principal de la fiche besoin reste « Positionner un candidat »
+  (règle 64) ; « Nouveau candidat » est juste dessous, dans « Suivi des
+  candidats » ;
+- depuis un besoin, deux boutons : « Envoyer le CV » ou « RT », comme sur la
+  fiche besoin ; un blocage renvoie à la fiche du besoin, qui sait le lever.
+
+- [ ] Recette : page Candidats — « + Nouveau candidat » en bleu, en haut à
+      droite ; il ouvre « Nouveau candidat » (sourcing éclair)
+- [ ] Recette : la bulle (en bas à droite) sur trois pages différentes —
+      « + Nouveau candidat » en premier
+- [ ] Recette : taper l'adresse `/candidats/nouveau` — on arrive sur le
+      sourcing éclair
+- [ ] Recette : coller un lien LinkedIn d'un candidat existant — « Déjà dans
+      le CRM » ; d'un inconnu — « Créer la fiche », le lien est repris
+- [ ] Recette : glisser un CV — champs et parcours remplis ; « Créer la
+      fiche (sans échange) » — la fiche a son CV et son parcours, sans échange
+- [ ] Recette : depuis une fiche besoin, « Nouveau candidat » — bandeau
+      « Pour le besoin … » ; créer un candidat, puis « Envoyer le CV » — il
+      apparaît dans « Suivi des candidats » du besoin ; même chose avec un
+      candidat déjà connu
+- [ ] Recette : tableau de bord, bloc Recrutement — « + Nouveau candidat »
+
 ### Tableau de bord : Business et Recrutement, par personne (09/12/2026)
 
 Règles 21, 56 et 63. `tests/services/tableau-de-bord-par-personne.test.ts` ;

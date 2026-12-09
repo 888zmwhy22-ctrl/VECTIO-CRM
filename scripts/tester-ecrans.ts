@@ -3986,6 +3986,98 @@ async function laFinanceDesMissionsAuxFounders(utilisateurs: Personne[]) {
  * équipe » est la SOMME EXACTE des lignes, colonne par colonne. Un clic sur
  * une ligne ouvre le tableau de bord de cette personne seule.
  */
+/**
+ * 55. Créer un candidat, c'est le sourcing éclair (09/12/2026, décision de
+ * Louis) : l'ancienne adresse redirige, le bouton principal de la page
+ * Candidats et le tableau de bord y mènent, et un besoin d'origine n'est
+ * repris que s'il se lit dans le périmètre — sinon il est ignoré, sans rien
+ * dire de lui.
+ */
+async function laCreationParLeSourcing(utilisateurs: Personne[]) {
+  titre("55. « + Nouveau candidat » ouvre le sourcing éclair, et propose le besoin d'origine");
+  const fondateur = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  if (!fondateur) {
+    verifier("un COSMIC FOUNDER pour ouvrir les écrans", false, "Aucun dans la démo.");
+    return;
+  }
+  const ancienne = await fetch(`${BASE}/candidats/nouveau`, { headers: enTetesDe(fondateur, "mistral"), redirect: "manual" });
+  verifier(
+    "/candidats/nouveau redirige vers le sourcing éclair",
+    ancienne.status >= 300 && ancienne.status < 400 && (ancienne.headers.get("location") ?? "").endsWith("/candidats/sourcing"),
+    `Statut ${ancienne.status}, vers ${ancienne.headers.get("location")}.`,
+  );
+
+  const liste = await ouvrir("/candidats", fondateur);
+  const principale = liste.html.match(/<a[^>]*data-action-principale[^>]*>/)?.[0] ?? "";
+  verifier(
+    "page Candidats : l'action principale « Nouveau candidat » mène au sourcing éclair",
+    principale.includes('href="/candidats/sourcing"') && fragment(liste.texte, "Nouveau candidat").length > 0,
+    `Action principale : ${principale || "aucune"}.`,
+  );
+  verifier(
+    "page Candidats : plus aucun lien vers l'ancien formulaire",
+    !liste.html.includes('href="/candidats/nouveau"'),
+    "Un lien vers /candidats/nouveau reste.",
+  );
+
+  const tableau = await ouvrir("/tableau-de-bord?onglet=activite", fondateur);
+  verifier(
+    "tableau de bord : « + Nouveau candidat » dans le bloc Recrutement",
+    // L'ordre des attributs n'est pas garanti : on lit la balise entière.
+    (tableau.html.match(/<a[^>]*data-nouveau-candidat-tableau[^>]*>/)?.[0] ?? "").includes('href="/candidats/sourcing"'),
+    "Le lien manque.",
+  );
+
+  const page = await ouvrir("/candidats/sourcing", fondateur);
+  verifier(
+    "le sourcing s'intitule « Nouveau candidat » et accepte un lien LinkedIn",
+    page.statut === 200 && page.texte.includes("Nouveau candidat") && page.texte.includes("colle un lien LinkedIn"),
+    `Statut ${page.statut}.`,
+  );
+
+  // LE BESOIN D'ORIGINE, DANS LES DEUX SENS : un besoin actif que le
+  // fondateur voit est repris ; le même, ouvert par quelqu'un qui ne le voit
+  // pas, est ignoré.
+  const besoins = await db.besoin.findMany({
+    orderBy: ORDRE_FIXE,
+    where: { archiveLe: null, supprimeLe: null, statut: { in: ["OUVERT", "SHOOTE", "RT"] } },
+    select: { id: true, titre: true, proprietaireId: true },
+    take: 40,
+  });
+  const besoin = besoins[0];
+  if (!besoin) {
+    verifier("un besoin actif dans la démo", false, "Aucun.");
+    return;
+  }
+  const avecBesoin = await ouvrir(`/candidats/sourcing?besoin=${besoin.id}`, fondateur);
+  verifier(
+    `besoin « ${besoin.titre} » repris pour qui le voit`,
+    avecBesoin.html.includes(`data-besoin-origine="${besoin.id}"`),
+    "Le bandeau du besoin d'origine manque.",
+  );
+  const fiche = await ouvrir(`/besoins/${besoin.id}`, fondateur);
+  verifier(
+    "fiche besoin : « Nouveau candidat » part avec ce besoin",
+    fiche.html.includes(`href="/candidats/sourcing?besoin=${besoin.id}"`),
+    "Le lien vers le sourcing avec le besoin manque.",
+  );
+
+  let eprouve = false;
+  for (const autre of utilisateurs.filter((u) => u.habilitation === "MANAGER")) {
+    const voit = await ouvrir(`/besoins/${besoin.id}`, autre);
+    if (voit.statut === 200 && !voit.texte.includes("introuvable")) continue;
+    const page = await ouvrir(`/candidats/sourcing?besoin=${besoin.id}`, autre);
+    verifier(
+      `${autre.prenom}, qui ne voit pas ce besoin : il est ignoré, le sourcing s'ouvre`,
+      page.statut === 200 && !page.html.includes("data-besoin-origine") && !page.texte.includes(besoin.titre),
+      "Le besoin d'un autre périmètre est repris, ou son titre fuit.",
+    );
+    eprouve = true;
+    break;
+  }
+  verifier("au moins un lecteur hors du périmètre du besoin éprouvé", eprouve, "Aucun Business Manager sans accès trouvé.");
+}
+
 async function leTableauDeBordParPersonne(utilisateurs: Personne[]) {
   titre("54. Tableau de bord par personne : Business, Recrutement, « Mon équipe » et son total");
   const fiches = await db.utilisateur.findMany({
@@ -4359,6 +4451,7 @@ async function main() {
     await laFinanceDesMissionsAuxFounders(utilisateurs);
     await avantDAppeler(utilisateurs);
     await leTableauDeBordParPersonne(utilisateurs);
+    await laCreationParLeSourcing(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {

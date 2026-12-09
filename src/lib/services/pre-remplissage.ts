@@ -149,6 +149,26 @@ export type LectureCandidat = {
   opposition: "OUI" | "NON" | "INCONNU";
 };
 
+/**
+ * Le parcours lu, avec le compte que chaque expérience rejoindrait —
+ * ANNONCÉ, jamais créé. Vide quand le lot « Intelligence de compte » est
+ * éteint. Le sourcing éclair (09/12/2026, porte de création d'un candidat)
+ * le relit aussi, pour ne rien perdre de l'ancien formulaire.
+ */
+export async function proposerExperiences(
+  lues: readonly ExperienceLue[],
+  contexte: Contexte,
+): Promise<ExperienceProposee[]> {
+  if (lues.length === 0 || !fonctionActive("INTELLIGENCE_COMPTE")) return [];
+  const [comptes, perimetre] = await Promise.all([comptesActifs(), perimetreDe(contexte)]);
+  return Promise.all(
+    lues.map(async (experience) => ({
+      ...experience,
+      compte: await proposerCompte(experience.entreprise, comptes, perimetre),
+    })),
+  );
+}
+
 export async function lireFichierPourCandidat(
   fichier: FichierRecu,
   contexte: Contexte,
@@ -169,16 +189,7 @@ export async function lireFichierPourCandidat(
     contexte,
   );
 
-  let experiences: ExperienceProposee[] = [];
-  if (profil && profil.experiences.length > 0 && fonctionActive("INTELLIGENCE_COMPTE")) {
-    const [comptes, perimetre] = await Promise.all([comptesActifs(), perimetreDe(contexte)]);
-    experiences = await Promise.all(
-      profil.experiences.map(async (experience) => ({
-        ...experience,
-        compte: await proposerCompte(experience.entreprise, comptes, perimetre),
-      })),
-    );
-  }
+  const experiences = await proposerExperiences(profil?.experiences ?? [], contexte);
 
   return reussite({
     issue,

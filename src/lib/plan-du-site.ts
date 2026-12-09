@@ -674,7 +674,7 @@ export type Raccourci = { libelle: string; motsCles: string; href: string; condi
 
 export const ALLER_A: readonly Raccourci[] = [
   { libelle: "Mon point hebdo", motsCles: "point hebdo semaine bilan", href: "/pilotage/point-hebdo", condition: TOUJOURS },
-  { libelle: "Sourcing éclair", motsCles: "sourcing cv candidat", href: "/candidats/sourcing", condition: permission("RECRUTEMENT_VOIR") },
+  { libelle: "Nouveau candidat (sourcing éclair)", motsCles: "nouveau candidat creer sourcing eclair cv linkedin", href: "/candidats/sourcing", condition: permission("RECRUTEMENT_VOIR") },
   { libelle: "À faire", motsCles: "taches a faire relances", href: "/taches", condition: TOUJOURS },
   // Lot S1 (décision de Louis) : masqués avec le menu court — Graph ne les
   // ouvre pas en production, la page serait vide. Ils se rallument avec lui.
@@ -780,6 +780,10 @@ export const REDIRECTIONS = [
   // (un outil externe enregistre les réunions). L'ancienne adresse ramène à
   // l'accueil.
   { source: "/reunions", destination: "/" },
+  // 09/12/2026 : créer un candidat passe par le sourcing éclair, qui dit
+  // d'abord s'il existe déjà. Le formulaire seul n'est plus accessible
+  // directement ; il reste celui de la MODIFICATION d'une fiche.
+  { source: "/candidats/nouveau", destination: "/candidats/sourcing" },
 ] as const;
 
 // -----------------------------------------------------------------------------
@@ -861,8 +865,14 @@ export const ROUTES: Record<string, readonly PointAcces[]> = {
 
   // --- Recrutement ---
   "/candidats": [menu("candidats")],
-  "/candidats/sourcing": [lien("src/app/candidats/page.tsx"), BULLE, ALLER],
-  "/candidats/nouveau": [lien("src/app/candidats/page.tsx"), BULLE],
+  // 09/12/2026 : LA porte de création d'un candidat (décision de Louis).
+  "/candidats/sourcing": [
+    lien("src/app/candidats/page.tsx"),
+    lien("src/app/besoins/[id]/candidats-positionnes.tsx"),
+    lien("src/app/tableau-de-bord/onglets/activite.tsx"),
+    BULLE,
+    ALLER,
+  ],
   "/candidats/[id]": [lien("src/app/candidats/page.tsx")],
   "/candidats/[id]/modifier": [lien("src/app/candidats/[id]/page.tsx")],
   "/candidats/[id]/dossier-competences": [

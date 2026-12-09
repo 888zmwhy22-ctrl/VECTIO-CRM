@@ -1728,7 +1728,13 @@ export const schemaEnvoiInformationRgpd = z.object({
 });
 
 /** Ce qu'il s'est passé avec un candidat qu'on vient de sourcer. */
-export const ISSUES_SOURCING = ["ECHANGE", "ENTRETIEN"] as const;
+/**
+ * Ce qui s'est passé avec un candidat sourcé. « FICHE » (09/12/2026) : le
+ * sourcing éclair est devenu LA porte de création d'un candidat — une
+ * candidature reçue, une cooptation n'ont pas d'échange à noter, et l'ancien
+ * formulaire de création seul n'est plus accessible.
+ */
+export const ISSUES_SOURCING = ["ECHANGE", "ENTRETIEN", "FICHE"] as const;
 
 export const schemaSourcing = z
   .object({
@@ -1743,6 +1749,8 @@ export const schemaSourcing = z
     candidat: z.record(z.string(), z.unknown()),
     /** Pour un entretien : l'EC1 lui-même. */
     entretien: z.record(z.string(), z.unknown()).nullable().default(null),
+    /** Le parcours lu dans le CV et gardé (09/12/2026) ; chaque ligne est revalidée par son service. */
+    experiences: z.array(z.unknown()).default([]),
   })
   .refine((donnees) => donnees.issue !== "ENTRETIEN" || donnees.entretien !== null, {
     message: "Décrivez l'entretien : qui l'a mené, le compte rendu et l'avis.",

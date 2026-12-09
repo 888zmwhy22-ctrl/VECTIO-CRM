@@ -788,14 +788,26 @@ function RechercheCandidat({
   if (!ouvert) {
     return (
       <div className="border-t border-bordure px-5 py-3">
-        <button
-          type="button"
-          onClick={() => setOuvert(true)}
-          className="flex items-center gap-1.5 text-xs text-marque-texte transition-colors hover:text-marque-texte-fort"
-        >
-          <Plus className="size-3.5" />
-          Positionner un candidat (CV ou RT)
-        </button>
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+          <button
+            type="button"
+            onClick={() => setOuvert(true)}
+            className="flex items-center gap-1.5 text-xs text-marque-texte transition-colors hover:text-marque-texte-fort"
+          >
+            <Plus className="size-3.5" />
+            Positionner un candidat (CV ou RT)
+          </button>
+          {/* 09/12/2026 : un candidat absent du vivier se crée par le sourcing
+              éclair, qui le propose ensuite au positionnement sur CE besoin. */}
+          <Link
+            href={`/candidats/sourcing?besoin=${besoinId}`}
+            data-nouveau-candidat-besoin
+            className="flex items-center gap-1.5 text-xs text-marque-texte transition-colors hover:text-marque-texte-fort"
+          >
+            <Plus className="size-3.5" />
+            Nouveau candidat
+          </Link>
+        </div>
       </div>
     );
   }
@@ -830,7 +842,7 @@ function RechercheCandidat({
         resultats.length === 0 ? (
           <p className="mt-2 text-xs text-texte-faible">
             Aucun candidat présentable ne correspond.{" "}
-            <Link href="/candidats/nouveau" className="text-marque-texte hover:text-marque-texte-fort">
+            <Link href={`/candidats/sourcing?besoin=${besoinId}`} className="text-marque-texte hover:text-marque-texte-fort">
               Le créer
             </Link>
           </p>

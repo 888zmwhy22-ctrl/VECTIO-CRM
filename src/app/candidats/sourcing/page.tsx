@@ -1,10 +1,16 @@
 /**
  * =============================================================================
- *  Sourcing éclair (lot 10e, maquette Sourcing.dc.html)
+ *  Nouveau candidat — le sourcing éclair (lot 10e, maquette Sourcing.dc.html)
  * =============================================================================
- *  Pas d'entrée de menu (règle 34) : l'écran s'ouvre depuis le tableau de
- *  bord du recrutement, la liste des candidats, le pipeline et la bulle
- *  d'actions.
+ *  Pas d'entrée de menu (règle 34). DEPUIS LE 09/12/2026, C'EST LA SEULE
+ *  PORTE DE CRÉATION D'UN CANDIDAT (décision de Louis) : « + Nouveau
+ *  candidat » de la page Candidats, première action de la bulle sur toutes
+ *  les pages, fiche besoin, tableau de bord. L'ancienne adresse
+ *  `/candidats/nouveau` redirige ici (`REDIRECTIONS`, `plan-du-site.ts`).
+ *
+ *  `?besoin=<id>` : le besoin d'où l'on vient, RELU dans le périmètre
+ *  (`lireBesoin`) ; un besoin qu'on ne voit pas ou clos est ignoré en
+ *  silence — l'adresse se tape, elle ne prête rien.
  *
  *  À gauche, le champ unique et ce qu'il trouve ; à droite, « Mon sourcing »
  *  de la semaine (les mêmes bornes que la grille d'activité) et les
@@ -21,20 +27,23 @@ import { SourcingEclair } from "@/app/candidats/sourcing/sourcing-eclair";
 import { listerOptionsUtilisateurs } from "@/lib/options-formulaire";
 import { lireStatsSourcing } from "@/lib/services/indicateurs";
 import { listerSourcesRecemment } from "@/lib/services/sourcing";
+import { lireBesoin } from "@/lib/services/besoins";
+import { STATUTS_BESOIN_ACTIFS } from "@/lib/referentiels";
 import { contexteLecture, utilisateurCourant } from "@/lib/utilisateur-courant";
 import { ETAPES_RECRUTEMENT, STATUTS_CANDIDAT, TYPES_CONTRAT, lireReferentiel, libelle } from "@/lib/referentiels";
 import { formaterDate, nomComplet } from "@/lib/utils";
 import { cleJour } from "@/lib/periodes";
 
-export const metadata: Metadata = { title: "Sourcing éclair" };
+export const metadata: Metadata = { title: "Nouveau candidat" };
 export const dynamic = "force-dynamic";
 
-export default async function PageSourcing() {
+export default async function PageSourcing({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const parametres = await searchParams;
   const contexte = await contexteLecture();
   if (!contexte.utilisateurId) {
     return (
       <>
-        <EnTetePage titre="Sourcing éclair" />
+        <EnTetePage titre="Nouveau candidat" />
         <div className="p-4 sm:p-8">
           <EtatVide titre="Personne n'est connecté" description="Le sourcing s'ouvre dès que vous êtes identifié." action={<ActionEtatVide href="/connexion">Se connecter</ActionEtatVide>} />
         </div>
@@ -42,24 +51,37 @@ export default async function PageSourcing() {
     );
   }
 
-  const [stats, recents, intervieweurs, moi] = await Promise.all([
+  const besoinId = typeof parametres.besoin === "string" ? parametres.besoin : null;
+  const [stats, recents, intervieweurs, moi, besoin] = await Promise.all([
     lireStatsSourcing(contexte),
     listerSourcesRecemment(contexte),
     listerOptionsUtilisateurs(),
     utilisateurCourant(),
+    besoinId ? besoinDOrigine(besoinId, contexte) : null,
   ]);
 
   return (
     <>
       <EnTetePage
-        titre="Sourcing éclair"
-        sousTitre="Un nom, un numéro, un email ou un CV : le CRM te dit tout de suite si on le connaît déjà."
-        filAriane={[{ libelle: "Candidats", href: "/candidats" }, { libelle: "Sourcing éclair" }]}
+        titre="Nouveau candidat"
+        sousTitre="Sourcing éclair : un CV, un lien LinkedIn, un nom, un numéro ou un email — le CRM dit d'abord s'il existe déjà, puis on crée la fiche."
+        filAriane={
+          besoin
+            ? [{ libelle: "Besoins", href: "/besoins" }, { libelle: besoin.titre, href: `/besoins/${besoin.id}` }, { libelle: "Nouveau candidat" }]
+            : [{ libelle: "Candidats", href: "/candidats" }, { libelle: "Nouveau candidat" }]
+        }
       />
 
       <div className="flex flex-wrap items-start gap-6 p-4 sm:p-8">
         <div className="w-full min-w-0 lg:w-auto lg:flex-[999_1_560px]">
+          {besoin ? (
+            <p data-besoin-origine={besoin.id} className="mb-4 rounded-xl border border-marque/40 bg-marque-doux px-4 py-3 text-sm text-texte">
+              Pour le besoin <span className="font-semibold">{besoin.titre}</span> : le candidat créé ou retrouvé vous sera
+              proposé au positionnement.
+            </p>
+          ) : null}
           <SourcingEclair
+            besoin={besoin}
             intervieweurs={intervieweurs}
             moi={moi ? { id: moi.id, nom: nomComplet(moi.prenom, moi.nom) } : null}
           />
@@ -135,4 +157,15 @@ function Chiffre({ valeur, libelle: texte, ton = "text-texte" }: { valeur: numbe
       <span className="text-xs text-texte-doux">{texte}</span>
     </div>
   );
+}
+
+/**
+ * Le besoin d'origine, s'il se lit dans le périmètre (`lireBesoin`, règle 17)
+ * et s'il est encore ouvert : sinon rien — on crée le candidat sans proposer
+ * de positionnement, plutôt que de proposer un geste que le service refuserait.
+ */
+async function besoinDOrigine(id: string, contexte: Awaited<ReturnType<typeof contexteLecture>>) {
+  const lu = await lireBesoin(id, contexte);
+  if (!lu.succes || lu.donnees.archiveLe || !STATUTS_BESOIN_ACTIFS.includes(lu.donnees.statut)) return null;
+  return { id: lu.donnees.id, titre: lu.donnees.titre };
 }

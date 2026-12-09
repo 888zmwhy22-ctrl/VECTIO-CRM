@@ -46,7 +46,6 @@ import {
   UserPlus,
   Users,
   X,
-  Zap,
   type LucideIcon,
 } from "lucide-react";
 import type { ContexteBulle, ResultatRecherche } from "@/lib/services/recherche";
@@ -64,8 +63,18 @@ const MOTS_MOULINETTE = /moulin|tjm|cjm|marge|tarif|salaire|cout|coût|augment/i
 
 type Action = { libelle: string; href: string; icone: LucideIcon };
 
-/** Lot 10e : le sourcing, première action sur les écrans du recrutement. */
-const SOURCER: Action = { libelle: "Sourcing éclair", href: "/candidats/sourcing", icone: Zap };
+/**
+ * 09/12/2026 (décision de Louis) : créer un candidat, c'est le sourcing
+ * éclair, et c'est la PREMIÈRE action de la bulle sur toutes les pages. Sur
+ * un besoin, il part avec ce besoin, pour proposer le positionnement.
+ */
+function nouveauCandidat(besoinId?: string): Action {
+  return {
+    libelle: "+ Nouveau candidat",
+    href: besoinId ? `/candidats/sourcing?besoin=${besoinId}` : "/candidats/sourcing",
+    icone: UserPlus,
+  };
+}
 
 /**
  * Lot 10f : le point hebdo n'a pas d'entrée de menu (règle 34). La bulle
@@ -84,6 +93,11 @@ const ECHANGES: Action[] = [
 
 /** Les actions rapides, pré-remplies selon la fiche affichée. */
 function actionsDe(contexte: ContexteBulle | null, chemin: string, menuCourt: boolean): Action[] {
+  const besoinId = contexte?.besoin && !contexte.archive ? contexte.besoin.id : undefined;
+  return [nouveauCandidat(besoinId), ...autresActionsDe(contexte, chemin, menuCourt)];
+}
+
+function autresActionsDe(contexte: ContexteBulle | null, chemin: string, menuCourt: boolean): Action[] {
   // Lot S1 : « Mes échanges » et « Réunions » masqués avec le menu court.
   const echanges = menuCourt ? [] : ECHANGES;
   // Lot 18 : sans base de prospection, la bulle ouvre le Mode appel.
@@ -96,13 +110,10 @@ function actionsDe(contexte: ContexteBulle | null, chemin: string, menuCourt: bo
       POINT_HEBDO,
       PROSPECTER,
       { libelle: "Nouveau besoin", href: "/besoins/nouveau", icone: Target },
-      SOURCER,
     ];
   }
   if (/^\/(candidats|consultants)(\/|$)/.test(chemin) && !contexte?.compte) {
     return [
-      SOURCER,
-      { libelle: "Nouveau candidat", href: "/candidats/nouveau", icone: UserPlus },
       { libelle: "Pipeline du recrutement", href: "/candidats?affichage=colonnes", icone: Contact },
     ];
   }
@@ -142,7 +153,6 @@ function actionsDe(contexte: ContexteBulle | null, chemin: string, menuCourt: bo
     { libelle: "Nouveau compte", href: "/comptes/nouveau", icone: Building2 },
     { libelle: "Nouveau contact", href: "/contacts/nouveau", icone: Users },
     { libelle: "Nouveau besoin", href: "/besoins/nouveau", icone: Target },
-    SOURCER,
     POINT_HEBDO,
   ];
 }
