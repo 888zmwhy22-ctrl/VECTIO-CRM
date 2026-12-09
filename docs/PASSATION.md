@@ -320,7 +320,7 @@ pour que chaque geste soit au nom de quelqu'un.
 | **SharePoint** — le site dédié du CRM | **Membre** (voir que les documents arrivent) | Le droit d'écrire de l'application se règle par l'administrateur M365 | Propriétaire du site |
 | **Flunter, Qonto, Payfit** | Rien dans le CRM. Dans l'outil, le rôle de lecture qu'il propose si besoin | Les clés vivent au coffre, pas chez une personne | Ses comptes |
 | **Evaboot, FullEnrich** | Son propre siège s'il prospecte | Aucun lien avec le CRM | Ses comptes |
-| **Le CRM lui-même** | L'habilitation **Admin CRM** (section 5), une fois codée ; d'ici là, **Founder** | — | COSMIC FOUNDER |
+| **Le CRM lui-même** | L'habilitation **Admin CRM** (section 5, décidé le 09/12/2026), une fois codée ; d'ici là, **Founder** | — | COSMIC FOUNDER (le seul ; il ne s'attribue jamais depuis l'écran) |
 | **Les deux clés vitales** (1.2) | Une copie dans **son** gestionnaire de mots de passe — si Louis le décide | — | Sa copie |
 
 Commandes Cloud Shell, à lancer par Louis une fois le compte Microsoft de
@@ -532,9 +532,17 @@ deux gestes restent les siens.
 
 ### 5.4 Compte créateur protégé et renommage
 
-> **Proposé, pas codé** (demande de Louis du 09/12/2026). Il remplace le
-> verrou de la section 5.2. Il se code comme un lot ordinaire, sur une
-> branche, avec ses tests dans les deux sens.
+> **Décidé par Louis le 09/12/2026, pas encore codé.** Il remplace le verrou
+> de la section 5.2. Il se code comme un lot ordinaire, sur une branche, avec
+> ses tests dans les deux sens.
+>
+> **Les trois décisions de Louis** :
+> 1. **Renommage : voie A.** Nom d'affichage « Founder », nom en base inchangé
+>    (« COSMIC FOUNDER ») ; l'écran d'attribution montre « Founder — COSMIC
+>    FOUNDER » (5.4.2).
+> 2. **Protection du compte créateur : oui**, telle que décrite en 5.4.1.
+> 3. **COSMIC FOUNDER ne s'attribue jamais depuis l'écran** : l'interdiction
+>    de la section 5.2 est gardée. Jérémy reçoit **Admin CRM** (5.3).
 
 #### 5.4.1 Le compte créateur protégé
 
@@ -598,9 +606,16 @@ En clair :
 Tant que Louis est protégé et actif, il est de toute façon un fondateur actif.
 Le second garde-fou ne sert donc qu'aux autres porteurs, ou à Louis une fois
 la protection levée. Un second COSMIC FOUNDER **peut** désormais exister sans
-menacer Louis. La section 5.2 proposait d'interdire de l'attribuer depuis
-l'écran ; ce n'est plus nécessaire, mais **Louis peut garder cette
-interdiction s'il le souhaite** (à décider, section 6).
+menacer Louis.
+
+**Décision de Louis : COSMIC FOUNDER ne s'attribue jamais depuis l'écran.**
+Dans aucune liste d'attribution, pour personne, quelles que soient ses
+permissions (`refusDAttribution` le refuse aussi au service et à l'API).
+Conséquence à connaître : `creer-fondateur` refuse tant qu'un accès COSMIC
+FOUNDER fonctionne. Il n'y aura donc, en pratique, **qu'un seul COSMIC
+FOUNDER : Louis**. Le conseil d'EXPLOITATION, section 5 (« La vraie
+protection est d'être deux »), ne s'applique plus. Le lot le corrigera : la
+sécurité de l'accès repose désormais sur le geste de secours ci-dessous.
 
 **Limites, inchangées** :
 
@@ -608,9 +623,25 @@ interdiction s'il le souhaite** (à décider, section 6).
   production peut tout changer. C'est pourquoi Jérémy reste en lecture seule
   sur la production (section 3).
 - Le filet de Louis reste `creer-fondateur --rouvrir`.
-- Une conséquence voulue : si Louis perd son compte Microsoft, **personne**
-  ne peut le désactiver depuis l'écran. Seul le geste de secours en base agit.
-  À écrire dans EXPLOITATION avec le lot.
+
+> **⚠️ Si Louis perd son compte Microsoft** (compte supprimé, piraté,
+> adresse changée), **personne ne peut désactiver ni modifier son compte
+> depuis l'écran** : c'est l'effet voulu de la protection. **Seul le geste de
+> secours, en base de production, peut agir**, et seul qui détient l'accès à
+> cette base peut le lancer, c'est-à-dire Louis.
+>
+> **Où c'est documenté** : `docs/EXPLOITATION.md`, section 5 « Ajouter ou
+> retirer un collaborateur », paragraphe **« La procédure de secours : plus
+> personne ne peut entrer »**. La commande est `npm run creer-fondateur`,
+> lancée avec l'adresse de la base lue dans le coffre de production :
+> - situation 2, `--rouvrir` : rouvrir la fiche ;
+> - situation 3, `--rouvrir --ancienne-adresse` : rattacher la fiche à une
+>   nouvelle adresse Microsoft.
+>
+> **Ce que la commande ne fait pas aujourd'hui** : désactiver le compte
+> perdu ou lever sa protection. Le lot ajoutera cette option à la même
+> commande, pour que le secours n'exige jamais une écriture SQL tapée à la
+> main. Il ajoutera aussi ce cas à EXPLOITATION.
 
 #### 5.4.2 Renommer l'affichage : « Founder » et « Founder ★ »
 
@@ -741,8 +772,14 @@ se touche pas.
 **Les décisions de Louis**
 - [ ] Les règles qui changent de titulaire (4.3)
 - [ ] Admin CRM : avec ou sans qualité et modèles ; avec ou sans le business (5.3)
-- [ ] Le verrou du COSMIC FOUNDER : remplacé par le compte créateur protégé (5.4)
+- [x] Le verrou du COSMIC FOUNDER : remplacé par le compte créateur protégé (5.4)
 - [ ] Qui fait l'export de secours mensuel de la production (1.6)
-- [ ] Compte créateur protégé : d'accord sur la règle et son articulation (5.4.1)
-- [ ] Renommage : voie A (nom d'affichage à part) ou B (5.4.2)
-- [ ] Garder ou non l'interdiction d'attribuer COSMIC FOUNDER depuis l'écran (5.4.1)
+- [x] Compte créateur protégé : **oui**, tel que décrit (5.4.1) — décidé le 09/12/2026
+- [x] Renommage : **voie A** — nom d'affichage « Founder », nom en base inchangé, « Founder — COSMIC FOUNDER » à l'attribution (5.4.2) — décidé le 09/12/2026
+- [x] COSMIC FOUNDER ne s'attribue **jamais** depuis l'écran : interdiction gardée ; Jérémy reçoit **Admin CRM** (5.4.1, 5.3) — décidé le 09/12/2026
+
+**À coder ensuite** (un lot, sur une branche, avec ses tests)
+- [ ] Le compte créateur protégé, le nom d'affichage et l'étoile (5.4)
+- [ ] L'option du geste de secours pour un compte créateur perdu, et sa fiche dans EXPLOITATION (5.4.1)
+- [ ] La correction d'EXPLOITATION section 5 : « être deux » ne vaut plus (5.4.1)
+- [ ] L'habilitation Admin CRM, puis l'attribuer à Jérémy (5.3)
