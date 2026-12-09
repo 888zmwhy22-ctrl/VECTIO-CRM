@@ -1212,6 +1212,16 @@ export const schemaPremierAcces = z.object({
 });
 
 /**
+ * LE COMPTE CRÉATEUR EN BASE (09/12/2026, passation 5.4.1) : le poser, le
+ * lever, ou désactiver un compte créateur perdu. Seule la commande
+ * `creer-fondateur` l'appelle ; aucun écran.
+ */
+export const schemaCompteCreateurEnBase = z.object({
+  email: adresseEmail,
+  operation: z.enum(["MARQUER", "LEVER", "DESACTIVER"]),
+});
+
+/**
  * ENTRÉE DANS LE MODE « VOIR COMME » (lot 8) : la personne, et rien d'autre.
  * Plus de motif depuis le 07/12/2026 (décision de Louis) : un clic suffit.
  */
@@ -1346,6 +1356,18 @@ export const schemaReattribution = z.object({
 export const schemaConfirmationNom = z.object({
   confirmation: z.string().trim().min(1, "Retapez le prénom et le nom pour confirmer."),
 });
+
+/**
+ * LEVER LA PROTECTION DE CRÉATEUR (09/12/2026) : le créateur retape son nom,
+ * comparé par le service, comme pour un départ. Le motif est facultatif
+ * (règle 62) et se journalise s'il est donné.
+ */
+export const schemaLeverProtectionCreateur = schemaConfirmationNom.extend({
+  motif: texteOptionnel,
+});
+
+/** La remettre : un motif facultatif, rien d'autre. */
+export const schemaRemettreProtectionCreateur = z.object({ motif: texteOptionnel });
 
 /** Départ d'un utilisateur : qui reprend tout ce qu'il porte. */
 export const schemaDepart = schemaConfirmationNom.extend({

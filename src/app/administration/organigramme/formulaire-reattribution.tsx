@@ -21,8 +21,11 @@ import { reattribuer } from "@/app/administration/organigramme/actions";
 
 export function FormulaireReattribution({
   collaborateurs,
+  departsExclus = [],
 }: {
   collaborateurs: OptionSimple[];
+  /** Ceux dont le portefeuille ne part pas d'office : le compte créateur (09/12/2026). */
+  departsExclus?: string[];
 }) {
   const router = useRouter();
   const [enCours, demarrerTransition] = useTransition();
@@ -63,7 +66,7 @@ export function FormulaireReattribution({
           <ListeChoix
             name="deId"
             aria-label="Collaborateur dont on reprend le portefeuille"
-            options={optionsDeFiches(collaborateurs)}
+            options={optionsDeFiches(collaborateurs.filter((collaborateur) => !departsExclus.includes(collaborateur.id)))}
             placeholder="Choisir…"
             className="w-64"
           />

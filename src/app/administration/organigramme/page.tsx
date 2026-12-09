@@ -40,18 +40,21 @@ import { FormulaireAgence } from "@/app/administration/organigramme/formulaire-a
 import { LigneRattachement } from "@/app/administration/organigramme/ligne-rattachement";
 import { LigneDelegation } from "@/app/administration/organigramme/ligne-delegation";
 import { FormulaireReattribution } from "@/app/administration/organigramme/formulaire-reattribution";
+import { ETOILE_CREATEUR, INFO_BULLE_CREATEUR, etoileVisible, nomDHabilitationAffiche } from "@/lib/habilitations-affichage";
 
 export const metadata: Metadata = { title: "Organigramme" };
 export const dynamic = "force-dynamic";
 
 export default async function PageOrganigramme() {
-  const resultat = await lireOrganigramme(await contexteLecture());
+  const contexte = await contexteLecture();
+  const resultat = await lireOrganigramme(contexte);
 
   // Le service a refusé : la personne n'organise pas les équipes. L'existence
   // de cet écran n'intéresse que ceux qui y ont droit.
   if (!resultat.succes) notFound();
 
   const { agences, collaborateurs } = resultat.donnees;
+  const voitLEtoile = etoileVisible(contexte);
   // Les sociétés du groupe (lot 9d) : des données, réglées ici.
   const societes = await listerSocietes();
   const nomsDesSocietes = new Map(societes.map((societe) => [societe.code, societe.nom]));
@@ -64,7 +67,9 @@ export default async function PageOrganigramme() {
     .filter((collaborateur) => collaborateur.actif)
     .map((collaborateur) => ({
       id: collaborateur.id,
-      libelle: `${nomComplet(collaborateur.prenom, collaborateur.nom)} — ${collaborateur.habilitation?.nom ?? "sans habilitation"}`,
+      libelle: `${nomComplet(collaborateur.prenom, collaborateur.nom)} — ${
+        collaborateur.habilitation ? nomDHabilitationAffiche(collaborateur.habilitation) : "sans habilitation"
+      }`,
     }));
 
   const agencesOuvertes = agences
@@ -198,11 +203,24 @@ export default async function PageOrganigramme() {
                       </p>
                       <p className="mt-0.5">
                         <Badge ton="info" petit title={collaborateur.intitulePoste ?? undefined}>
-                          {collaborateur.habilitation?.nom ?? "Sans habilitation"}
+                          {collaborateur.habilitation
+                            ? nomDHabilitationAffiche(collaborateur.habilitation)
+                            : "Sans habilitation"}
+                          {collaborateur.createurDuCrm && voitLEtoile ? (
+                            <span title={INFO_BULLE_CREATEUR} aria-label={INFO_BULLE_CREATEUR} data-etoile-createur="">
+                              {" "}
+                              {ETOILE_CREATEUR}
+                            </span>
+                          ) : null}
                         </Badge>
                       </p>
                     </Td>
                     <Td>
+                      {collaborateur.createurDuCrm && collaborateur.id !== contexte.utilisateurId ? (
+                        <p className="max-w-xs text-xs leading-relaxed text-texte-faible">
+                          Compte du créateur du CRM : son responsable et son agence ne changent que par lui.
+                        </p>
+                      ) : (
                       <LigneRattachement
                         collaborateur={{
                           id: collaborateur.id,
@@ -217,6 +235,7 @@ export default async function PageOrganigramme() {
                         )}
                         agences={agencesOuvertes}
                       />
+                      )}
                     </Td>
                     <Td>
                       {collaborateur.actif && collaborateur._count.equipe > 0 ? (
@@ -261,7 +280,13 @@ export default async function PageOrganigramme() {
             sousTitre="Transfère comptes, contacts, besoins, candidats et positionnements d'une personne à une autre."
           />
           <div className="p-5">
-            <FormulaireReattribution collaborateurs={responsablesPossibles} />
+            {/* Le portefeuille du créateur ne se transfère pas d'office : il ne se propose pas au départ. */}
+            <FormulaireReattribution
+              collaborateurs={responsablesPossibles}
+              departsExclus={collaborateurs
+                .filter((c) => c.createurDuCrm && c.id !== contexte.utilisateurId)
+                .map((c) => c.id)}
+            />
             <p className="mt-4 max-w-2xl text-xs leading-relaxed text-texte-faible">
               Chaque fiche transférée laisse une ligne dans son journal des modifications :
               trois mois plus tard, on sait encore qui suivait tel compte le jour où il a été

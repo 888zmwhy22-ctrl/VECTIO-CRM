@@ -59,6 +59,8 @@ import {
 } from "@/lib/services/contexte";
 import { exigerPermission } from "@/lib/services/droits";
 import { refusAuDelaDeSesDroits } from "@/lib/services/habilitations";
+import { MESSAGE_COMPTE_CREATEUR } from "@/lib/services/compte-createur";
+import { nomDHabilitationAffiche } from "@/lib/habilitations-affichage";
 import { lireIdentite, type UtilisateurCourant } from "@/lib/services/utilisateurs";
 
 /** La consultation en cours, telle que l'établissement de l'identité la lit. */
@@ -98,6 +100,13 @@ export async function commencerConsultation(
     return echecIntrouvable(
       "Cette personne n'a pas accès au CRM : il n'y a rien à voir avec ses yeux.",
     );
+  }
+
+  // LE COMPTE CRÉATEUR NE S'EMPRUNTE PAS (09/12/2026, passation 5.4.1). Un
+  // Admin CRM porte autant de permissions que lui : le garde-fou ci-dessous
+  // laisserait passer. La règle le dit donc explicitement.
+  if (vu.createurDuCrm) {
+    return echecDroit(MESSAGE_COMPTE_CREATEUR);
   }
 
   // ON NE REGARDE PAS PLUS LOIN QUE SOI. Le même garde-fou que pour composer
@@ -153,6 +162,9 @@ export async function lireConsultationEnCours(
 
   const vu = await lireIdentite(vuId);
   if (!vu) return null;
+  // Revérifié à chaque requête, comme le reste : un cookie écrit à la main
+  // n'ouvre pas les yeux du créateur.
+  if (vu.createurDuCrm) return null;
 
   const refusPortee = refusAuDelaDeSesDroits(
     { habilitation: observateurReel.habilitation },
@@ -197,6 +209,8 @@ export async function listerObservables(
       actif: true,
       habilitationId: { not: null },
       id: { not: contexte.utilisateurId ?? undefined },
+      // Le compte créateur ne se propose pas : le service le refuserait.
+      createurDuCrm: false,
     },
     orderBy: [{ nom: "asc" }],
     select: {
@@ -206,6 +220,7 @@ export async function listerObservables(
       habilitation: {
         select: {
           nom: true,
+          nomAffiche: true,
           portee: true,
           permissions: { select: { permission: true } },
         },
@@ -231,7 +246,7 @@ export async function listerObservables(
       id: fiche.id,
       prenom: fiche.prenom,
       nom: fiche.nom,
-      habilitation: fiche.habilitation!.nom,
+      habilitation: nomDHabilitationAffiche(fiche.habilitation!),
     }));
 
   return reussite(observables);

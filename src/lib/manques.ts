@@ -327,6 +327,13 @@ export const CATALOGUE_MANQUES = {
     ancre: "annuler-mission",
     libelleBouton: "Annuler la mission",
   },
+  // 09/12/2026 (passation, section 5.4.1) : le compte créateur ne se modifie
+  // que par lui-même. Aucune saisie ne lève ce refus — seul le créateur, depuis
+  // Mon profil, ou la commande de secours en base.
+  COMPTE_CREATEUR: refus("Ce compte est celui du créateur du CRM : lui seul peut le modifier."),
+  // 09/12/2026 (section 5.3) : Admin CRM se donne, se retire et se modifie par
+  // le créateur seul, comme on désactive, fait partir ou anonymise qui la porte.
+  ADMIN_CRM_RESERVE: refus("Seul le créateur du CRM attribue, modifie ou retire Admin CRM."),
   MISSION_CLOSE: refus("Une mission terminée ou annulée est close : son historique reste, rien ne s'y rattache plus."),
   // Attribuer un compte à quelqu'un qui n'est pas de sa société (règle 32).
   COMPTE_AUTRE_SOCIETE: {
@@ -367,7 +374,7 @@ export const CATALOGUE_MANQUES = {
     objet: "AUCUN",
     resolution: "OUVRIR",
     route: "/administration/utilisateurs",
-    libelleBouton: "Nommer un autre COSMIC FOUNDER",
+    libelleBouton: "Ouvrir les utilisateurs",
     permission: "GERER_UTILISATEURS",
     sinon: "un COSMIC FOUNDER",
   },

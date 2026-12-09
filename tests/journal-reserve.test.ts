@@ -12,22 +12,28 @@ import { lireJournalReserve, voitLeJournal } from "@/lib/services/journal";
 import { lireJournalDesActions } from "@/lib/services/reclamations";
 import { exporterTracesAcces, listerTracesAcces } from "@/lib/services/traces-acces";
 import { exporterDonneesPersonne } from "@/lib/services/export-personne";
-import { attendreEchec, attendreReussite, contexteDUn, creerCandidatEnBase, creerCompte, creerUtilisateur, enProduction } from "./outils";
+import { attendreEchec, attendreReussite, contexteDUn, creerCandidatEnBase, creerCompte, creerUtilisateur, enProduction, porteToutLeCatalogue } from "./outils";
 
-describe("VOIR_JOURNAL n'est porté que par le COSMIC FOUNDER", () => {
+describe("VOIR_JOURNAL n'est porté que par le COSMIC FOUNDER et Admin CRM", () => {
   it("dans les habilitations livrées", () => {
     for (const habilitation of HABILITATIONS_INITIALES) {
-      expect(habilitation.permissions.includes("VOIR_JOURNAL"), habilitation.code).toBe(habilitation.verrouillee === true);
+      expect(habilitation.permissions.includes("VOIR_JOURNAL"), habilitation.code).toBe(porteToutLeCatalogue(habilitation));
     }
+  });
+
+  it("par la règle elle-même : Admin CRM lit, Founder et Business Manager non", () => {
+    expect(voitLeJournal(contexteDUn({ id: "x", code: "ADMIN_CRM" }))).toBe(true);
+    expect(voitLeJournal(contexteDUn({ id: "x", code: "FOUNDER" }))).toBe(false);
+    expect(voitLeJournal(contexteDUn({ id: "x", code: "MANAGER" }))).toBe(false);
   });
 
   it("dans la base, après la migration", async () => {
     const lignes = await db.permissionHabilitation.findMany({
       where: { permission: "VOIR_JOURNAL", habilitation: { code: { not: null } } },
-      select: { habilitation: { select: { verrouillee: true } } },
+      select: { habilitation: { select: { verrouillee: true, code: true } } },
     });
     expect(lignes.length).toBeGreaterThan(0);
-    expect(lignes.every((ligne) => ligne.habilitation.verrouillee)).toBe(true);
+    expect(lignes.every((ligne) => porteToutLeCatalogue(ligne.habilitation))).toBe(true);
   });
 });
 

@@ -370,7 +370,7 @@ des contacts) par le lot I6, la clé des empreintes au coffre de production
 - **Destinataires** : administrateurs ; la personne (« Mon profil »).
   **Depuis le lot 13 (interrupteur `JOURNAL_RESERVE`), l'historique des
   fiches et les traces d'accès ne se lisent que par le COSMIC FOUNDER**
-  (permission `VOIR_JOURNAL`) : le journal dit qui a fait quoi, il ne sert
+  (et, depuis le 09/12/2026, Admin CRM ; permission `VOIR_JOURNAL`) : le journal dit qui a fait quoi, il ne sert
   pas à surveiller le travail de chacun. Le nom de qui a anonymisé une fiche
   suit la même règle ; la date reste visible. L'export des données d'une
   personne (droit d'accès, article 15) garde son journal.
@@ -391,13 +391,13 @@ des contacts) par le lot I6, la clé des empreintes au coffre de production
 | Connexion Microsoft Entra ID avec MFA ; Easy Auth obligatoire ; l'application refuse de démarrer sans lui | `infra/main.bicep`, `src/lib/authentification.ts` |
 | Accès sur invitation, vérifié à CHAQUE requête par le proxy (un compte du tenant sans fiche active et habilitée est refusé partout, sans création de fiche) ; habilitations composées de permissions ; périmètre par pyramide et par société, vérifié dans les services | règles 10, 15, 17, 32 ; `src/proxy.ts` |
 | Salaires et coûts : double condition permission + périmètre | règle 19 |
-| Journal de toute écriture, dans la même transaction, lisible du seul COSMIC FOUNDER depuis le lot 13 (`VOIR_JOURNAL`, règle 53) ; consultations sensibles tracées (variable d'un autre, contrat et titre de séjour téléchargés, export de l'explorateur, et depuis le lot 12 tout export de liste ou d'analyse — réservé aux Founders, avec son nombre de lignes —, lectures financières et salariales par l'API ou MCP) | règles 9, 15, 22, 39, 52, 53 ; audit B1, I5 |
+| Journal de toute écriture, dans la même transaction, lisible du seul COSMIC FOUNDER depuis le lot 13, et d'Admin CRM depuis le 09/12/2026 (`VOIR_JOURNAL`, règles 53 et 61) ; consultations sensibles tracées (variable d'un autre, contrat et titre de séjour téléchargés, export de l'explorateur, et depuis le lot 12 tout export de liste ou d'analyse — réservé aux Founders, avec son nombre de lignes —, lectures financières et salariales par l'API ou MCP) | règles 9, 15, 22, 39, 52, 53 ; audit B1, I5 |
 | Aucune suppression des données métier ; anonymisation seulement par deux fichiers contrôlés | règles 8, 16 |
 | Secrets dans Azure Key Vault, lus par identité managée ; aucun secret dans le dépôt | règle 12 |
 | Jetons Microsoft chiffrés en base ; Graph fermé en mode « voir comme » | règles 12, 15, 25 |
 | Fichiers déposés contrôlés (taille, extension, signature) ; téléchargement sans cache, sans exécution | `services/documents.ts` |
 | Politique de sécurité du contenu, HSTS, protection contre l'intégration | `src/proxy.ts`, `next.config.ts` |
-| IA désactivée par défaut ; chaque appel tracé sans contenu, avec son coût ; un CV ne part que pseudonymisé et seulement après activation par le COSMIC FOUNDER ; plafond mensuel (100 $, alerte à 80 $) | règles 23, 24, 60 |
+| IA désactivée par défaut ; chaque appel tracé sans contenu, avec son coût ; un CV ne part que pseudonymisé et seulement après activation par le COSMIC FOUNDER ou Admin CRM ; plafond mensuel (100 $, alerte à 80 $) | règles 23, 24, 60 |
 | Sauvegardes : Supabase Pro 7 jours (prod), plus une sauvegarde complète avant chaque mise en production, dans un stockage Azure privé, effacée au bout de 90 jours ; avant la mise en ligne, sauvegarde quotidienne chiffrée hors du poste, au plus 30 fichiers, restauration testée le 16/11/2026 | `docs/EXPLOITATION.md` § 6 |
 
 ## 7. Écarts connus entre ce registre et l'outil
@@ -447,7 +447,7 @@ n'invalident pas le registre, ils disent ce qui reste à faire.
 |---|---|
 | Information | Candidats sourcés : email de l'article 14 après aperçu, preuve sur la fiche ; retard calculé à un mois. Contacts et candidats spontanés : **[À COMPLÉTER PAR LOUIS : mentions sur les emails de prospection et les annonces]** |
 | Opposition | Case « opposition » sur la fiche, respectée par l'import et les listes ; gardée en empreintes après l'effacement d'un contact |
-| Accès, portabilité | « Exporter ses données » sur la fiche (candidat, consultant, contact, collaborateur), permission `EXPORTER_DONNEES_PERSONNE`, réservée depuis le lot 12 au COSMIC FOUNDER et au Founder : une archive .zip avec une page lisible (`lisez-moi.html`), les mêmes données en JSON (portabilité) et les documents déposés. Chaque export laisse une ligne « Export » (Administration › Traces d'accès). Hors de l'archive : les données de tiers (l'interlocuteur cité dans une expérience), les chiffres de Vectio (TJM vendu, marge) et, pour qui ne voit pas les salaires, la rémunération — l'archive le dit. Délai légal : un mois |
+| Accès, portabilité | « Exporter ses données » sur la fiche (candidat, consultant, contact, collaborateur), permission `EXPORTER_DONNEES_PERSONNE`, réservée depuis le lot 12 au COSMIC FOUNDER et au Founder (et à Admin CRM, qui porte tout le catalogue, depuis le 09/12/2026) : une archive .zip avec une page lisible (`lisez-moi.html`), les mêmes données en JSON (portabilité) et les documents déposés. Chaque export laisse une ligne « Export » (Administration › Traces d'accès). Hors de l'archive : les données de tiers (l'interlocuteur cité dans une expérience), les chiffres de Vectio (TJM vendu, marge) et, pour qui ne voit pas les salaires, la rémunération — l'archive le dit. Délai légal : un mois |
 | Rectification | Modification de la fiche, journalisée |
 | Effacement | Candidats, contacts et utilisateurs : anonymisation par un administrateur — pour un contact, depuis sa fiche à tout moment ou depuis l'écran de conservation ; son opposition survit en empreintes |
 | Contact pour exercer ses droits | **[À COMPLÉTER PAR LOUIS]** |

@@ -43,6 +43,7 @@ import { lireMonProfil } from "@/lib/services/utilisateurs";
 import { nomComplet } from "@/lib/utils";
 import { listerOptionsUtilisateurs } from "@/lib/options-formulaire";
 import "./globals.css";
+import { ETOILE_CREATEUR, etoileVisible } from "@/lib/habilitations-affichage";
 
 /**
  * Inter (lot 11a, à la place de Plus Jakarta Sans) : dessinée pour l'écran,
@@ -155,7 +156,12 @@ export default async function GabaritRacine({
               nom: moi.nom,
               email: moi.email,
               intitulePoste: moi.intitulePoste,
-              habilitation: moi.habilitation.nom,
+              // Le nom qu'on lit (« Founder »), avec l'étoile du créateur pour
+              // qui gère les utilisateurs seulement (passation 5.4.2).
+              habilitation:
+                moi.createurDuCrm && etoileVisible({ habilitation: moi.habilitation })
+                  ? `${moi.habilitation.nomAffiche} ${ETOILE_CREATEUR}`
+                  : moi.habilitation.nomAffiche,
               agence: moi.agence?.nom ?? null,
               responsable: moi.responsable
                 ? nomComplet(moi.responsable.prenom, moi.responsable.nom)

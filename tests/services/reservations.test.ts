@@ -28,7 +28,9 @@ import {
   creerContact,
   creerMissionEnBase,
   creerUtilisateur,
+  porteToutLeCatalogue,
 } from "../outils";
+import { exigerPermission } from "@/lib/services/droits";
 
 const MAINTENANT = new Date();
 const ilYa = (jours: number) => new Date(MAINTENANT.getTime() - jours * 86_400_000);
@@ -337,19 +339,23 @@ describe("les listes de prospection", () => {
   });
 });
 
-describe("LIBERER_RESERVATIONS n'est porté que par le COSMIC FOUNDER", () => {
+describe("LIBERER_RESERVATIONS n'est porté que par le COSMIC FOUNDER et Admin CRM", () => {
   it("dans les habilitations livrées", () => {
     for (const habilitation of HABILITATIONS_INITIALES) {
-      expect(habilitation.permissions.includes("LIBERER_RESERVATIONS"), habilitation.code).toBe(habilitation.verrouillee === true);
+      expect(habilitation.permissions.includes("LIBERER_RESERVATIONS"), habilitation.code).toBe(porteToutLeCatalogue(habilitation));
     }
+    // Les deux sens, par la porte des services.
+    expect(exigerPermission(contexteDUn({ id: "x", code: "ADMIN_CRM" }), "LIBERER_RESERVATIONS")).toBeNull();
+    expect(exigerPermission(contexteDUn({ id: "x", code: "FOUNDER" }), "LIBERER_RESERVATIONS")).not.toBeNull();
+    expect(exigerPermission(contexteDUn({ id: "x", code: "MANAGER" }), "LIBERER_RESERVATIONS")).not.toBeNull();
   });
 
   it("dans la base, après la migration", async () => {
     const lignes = await db.permissionHabilitation.findMany({
       where: { permission: "LIBERER_RESERVATIONS", habilitation: { code: { not: null } } },
-      select: { habilitation: { select: { verrouillee: true } } },
+      select: { habilitation: { select: { verrouillee: true, code: true } } },
     });
     expect(lignes.length).toBeGreaterThan(0);
-    expect(lignes.every((ligne) => ligne.habilitation.verrouillee)).toBe(true);
+    expect(lignes.every((ligne) => porteToutLeCatalogue(ligne.habilitation))).toBe(true);
   });
 });

@@ -156,7 +156,9 @@ export default async function PageHabilitations({
               <EnTeteCarte
                 titre={
                   <span className="flex flex-wrap items-center gap-2">
-                    {habilitation.nom}
+                    {/* « Founder — COSMIC FOUNDER » : le nom qu'on lit, puis celui
+                        de gestion (passation 5.4.2). */}
+                    {habilitation.libelleAttribution}
                     <Badge ton={portee.ton} petit title={portee.aide}>
                       {portee.libelle}
                     </Badge>

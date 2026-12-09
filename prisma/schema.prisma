@@ -117,6 +117,14 @@ model Habilitation {
   /// garantit qu'il reste toujours quelqu'un pour rouvrir la porte.
   verrouillee Boolean @default(false)
 
+  /// NOM D'AFFICHAGE (09/12/2026, voie A de la passation, section 5.4.2) :
+  /// facultatif et NON unique. Vide, on affiche `nom`. COSMIC FOUNDER s'affiche
+  /// « Founder » sans perdre son nom de gestion, qui reste unique et que les
+  /// écrans d'attribution montrent à côté (« Founder — COSMIC FOUNDER ») pour
+  /// qu'on ne confonde jamais les deux « Founder ». Lu par
+  /// `nomDHabilitationAffiche` (`src/lib/habilitations-affichage.ts`).
+  nomAffiche String?
+
   /// Archivée, jamais supprimée (règle 8) : des lignes de journal la
   /// désignent, et une habilitation effacée rendrait l'historique illisible.
   archiveLe    DateTime?
@@ -327,6 +335,15 @@ model Utilisateur {
   reservationsLiberees             LiberationReservation[] @relation("LiberationParQui")
   reservationsQuiEtaientLesSiennes LiberationReservation[] @relation("LiberationDeQui")
   numeroAnonyme                    Int?                    @unique
+
+  /// LE COMPTE CRÉATEUR DU CRM (09/12/2026, passation section 5.4.1). Un seul
+  /// compte la porte — index unique PARTIEL de la migration
+  /// `compte_createur_admin_crm`. AUCUN ÉCRAN NE LA POSE : seule la commande
+  /// `npm run creer-fondateur -- --marquer-createur` le fait, avec l'accès à la
+  /// base. Tant qu'elle est vraie, personne d'autre que ce compte ne le
+  /// modifie (`refusSurLeCreateur`, `utilisateurs.ts`), et lui seul donne,
+  /// retire ou modifie l'habilitation Admin CRM (`refusSurAdminCrm`).
+  createurDuCrm                    Boolean                 @default(false)
 
   creeLe    DateTime @default(now())
   modifieLe DateTime @updatedAt

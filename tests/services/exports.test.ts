@@ -40,7 +40,8 @@ const CAPTURE = {
 describe("seuls les Founders exportent", () => {
   it("les habilitations livrées : EXPORTER_DONNEES et le droit d'accès RGPD au COSMIC FOUNDER et au Founder, à eux seuls", () => {
     for (const habilitation of HABILITATIONS_INITIALES) {
-      const founder = habilitation.code === "COSMIC_FOUNDER" || habilitation.code === "FOUNDER";
+      // Et Admin CRM, qui porte tout le catalogue (règle 61).
+      const founder = ["COSMIC_FOUNDER", "ADMIN_CRM", "FOUNDER"].includes(habilitation.code);
       expect(habilitation.permissions.includes("EXPORTER_DONNEES"), habilitation.code).toBe(founder);
       expect(habilitation.permissions.includes("EXPORTER_DONNEES_PERSONNE"), habilitation.code).toBe(founder);
     }
@@ -53,7 +54,7 @@ describe("seuls les Founders exportent", () => {
       where: { permission: "EXPORTER_DONNEES", habilitation: { code: { in: codes } } },
       select: { habilitation: { select: { code: true, verrouillee: true } } },
     });
-    expect(porteuses.map((ligne) => ligne.habilitation.code).sort()).toEqual(["COSMIC_FOUNDER", "FOUNDER"]);
+    expect(porteuses.map((ligne) => ligne.habilitation.code).sort()).toEqual(["ADMIN_CRM", "COSMIC_FOUNDER", "FOUNDER"]);
   });
 
   it("un Directeur voit l'explorateur mais ne l'exporte plus ; un Manager n'exporte pas une liste", async () => {

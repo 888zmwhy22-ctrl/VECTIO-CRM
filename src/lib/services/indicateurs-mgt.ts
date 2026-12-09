@@ -51,6 +51,7 @@ import { perimetreDe } from "@/lib/services/perimetre";
 import { lireFinanceQualite, type FinanceQualite } from "@/lib/services/pilotage";
 import { lireDelaisIndicateurs, refusLectureIndicateursQualite } from "@/lib/services/registres-qualite";
 import { aLaPermission } from "@/lib/services/droits";
+import { nomDHabilitationAffiche } from "@/lib/habilitations-affichage";
 
 /** Au-delà, le détail le DIT plutôt que de tout lister. */
 const FICHES_MAX = 200;
@@ -750,7 +751,7 @@ export async function lireIndicateursMgt(
   };
 
   const reglages = await db.reglageIndicateurQualite.findMany({
-    include: { pilote: { select: { prenom: true, nom: true, intitulePoste: true, habilitation: { select: { nom: true } } } } },
+    include: { pilote: { select: { prenom: true, nom: true, intitulePoste: true, habilitation: { select: { nom: true, nomAffiche: true } } } } },
   });
   const mesures = new Map<string, Mesure>();
   for (const indicateur of INDICATEURS_MGT) mesures.set(indicateur.code, await MESURES[indicateur.code](cadre));
@@ -768,7 +769,10 @@ export async function lireIndicateursMgt(
       frequenceLibelle: FREQUENCES_INDICATEUR.find((f) => f.valeur === frequence)?.libelle ?? frequence,
       piloteId: reglage?.piloteId ?? null,
       pilote: nom(reglage?.pilote),
-      piloteRole: reglage?.pilote ? (reglage.pilote.intitulePoste ?? reglage.pilote.habilitation?.nom ?? "Collaborateur") : null,
+      piloteRole: reglage?.pilote ? (reglage.pilote.intitulePoste ?? (reglage.pilote.habilitation
+            ? // « Founder », jamais l'étoile ni le nom de gestion (passation 5.4.2).
+              nomDHabilitationAffiche(reglage.pilote.habilitation)
+            : null) ?? "Collaborateur") : null,
       commentaire: reglage?.commentaire ?? null,
       mesure: m,
       statut: statutIndicateur(m.valeur, cible, indicateur.sens),

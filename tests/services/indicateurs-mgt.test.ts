@@ -72,10 +72,12 @@ describe("qui voit la page des indicateurs qualité", () => {
     expect(JSON.stringify(fichier)).not.toContain("Fanny");
   });
 
-  it("seul le COSMIC FOUNDER règle et saisit ; un Founder est refusé", async () => {
+  it("seuls le COSMIC FOUNDER et Admin CRM règlent et saisissent ; Founder et Business Manager sont refusés", async () => {
     const { cosmic, founder } = await equipe();
     const reglage = { code: "COM_RDV", cible: "10", frequence: "MENSUELLE" };
     attendreEchec(await modifierReglageIndicateur(reglage, contexteDUn(founder)));
+    attendreEchec(await modifierReglageIndicateur(reglage, contexteDUn(await creerUtilisateur("MANAGER"))));
+    attendreReussite(await modifierReglageIndicateur(reglage, contexteDUn(await creerUtilisateur("ADMIN_CRM"))));
     attendreReussite(await modifierReglageIndicateur(reglage, contexteDUn(cosmic)));
     expect((await db.reglageIndicateurQualite.findUniqueOrThrow({ where: { code: "COM_RDV" } })).cibleCentiemes).toBe(1000);
 

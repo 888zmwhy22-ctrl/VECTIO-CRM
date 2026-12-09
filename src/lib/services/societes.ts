@@ -34,6 +34,7 @@ import { exigerDroit } from "@/lib/services/droits";
 import { journaliserCreation, journaliserModification } from "@/lib/services/journal";
 import { perimetreDe } from "@/lib/services/perimetre";
 import { comptesLibres } from "@/lib/prospection";
+import { refusSurLeCreateur } from "@/lib/services/compte-createur";
 
 export type SocieteAffichee = {
   code: string;
@@ -421,6 +422,10 @@ export async function rattacherAuxSocietes(
   });
   if (!fiche) return echecIntrouvable("Cet utilisateur n'existe plus.");
   if (fiche.anonymiseLe) return echecEtat("Cette fiche a été anonymisée : elle ne se modifie plus.");
+
+  // Les sociétés du compte créateur ne changent que par lui (09/12/2026).
+  const refusCreateur = await refusSurLeCreateur(utilisateurId, contexte);
+  if (refusCreateur) return refusCreateur;
 
   if (utilisateurId === contexte.utilisateurId && fiche.habilitation?.verrouillee !== true) {
     return echecDroit(

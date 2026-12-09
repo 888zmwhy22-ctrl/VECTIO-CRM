@@ -57,7 +57,8 @@ describe("lot J — la permission SUPPRIMER_DEFINITIVEMENT", () => {
   it("est portée par les deux Founders, jamais par le Business Manager", () => {
     for (const habilitation of HABILITATIONS_INITIALES) {
       const porte = habilitation.permissions.includes("SUPPRIMER_DEFINITIVEMENT");
-      expect(porte, habilitation.code).toBe(["COSMIC_FOUNDER", "FOUNDER"].includes(habilitation.code));
+      // Et Admin CRM, qui porte tout le catalogue (règle 61).
+      expect(porte, habilitation.code).toBe(["COSMIC_FOUNDER", "ADMIN_CRM", "FOUNDER"].includes(habilitation.code));
     }
   });
 

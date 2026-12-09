@@ -167,11 +167,12 @@ describe("les droits sont ceux des services, pour toutes les habilitations", () 
    */
   const ATTENDU: Record<string, { compte: boolean; besoin: boolean; candidat: boolean }> = {
     COSMIC_FOUNDER: { compte: true, besoin: true, candidat: true },
+    ADMIN_CRM: { compte: true, besoin: true, candidat: true },
     FOUNDER: { compte: true, besoin: true, candidat: true },
     MANAGER: { compte: true, besoin: true, candidat: true },
   };
 
-  it("les trois habilitations livrées sont couvertes", () => {
+  it("les quatre habilitations livrées sont couvertes", () => {
     expect(Object.keys(ATTENDU).sort()).toEqual(
       HABILITATIONS_INITIALES.map((habilitation) => habilitation.code).sort(),
     );

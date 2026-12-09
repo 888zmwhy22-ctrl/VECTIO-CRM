@@ -359,6 +359,28 @@ décision, pas paraphraser le *quoi* du code.
     d'abord ; et personne ne change sa propre habilitation ni ne se désactive.
     L'écran grise ce qu'il refuserait, mais c'est le service qui décide.
 
+    **LE COMPTE CRÉATEUR EST PROTÉGÉ** (09/12/2026, `docs/PASSATION.md`
+    5.4, `services/compte-createur.ts`). Une colonne, `createurDuCrm`, une
+    seule fiche en base (index unique partiel), posée par la commande
+    `creer-fondateur -- --marquer-createur` et par AUCUN écran.
+    `refusSurLeCreateur` refuse à TOUT autre — un autre COSMIC FOUNDER, un
+    Admin CRM, l'API — de changer son habilitation, son nom, son activation,
+    ses sociétés, son responsable ou son agence, d'organiser son départ, de
+    le supprimer, de l'anonymiser, de transférer son portefeuille, de faire
+    partir le responsable dont il dépend, et de l'emprunter en « voir
+    comme » : « Ce compte est celui du créateur du CRM : lui seul peut le
+    modifier. » (manque `COMPTE_CREATEUR`, nature REFUS). Ce refus et
+    `refusDernierFondateur` sont DISTINCTS et se vérifient l'un après
+    l'autre : l'un protège une personne, l'autre le CRM.
+    Lui seul LÈVE la protection, depuis Mon profil, en retapant son nom
+    (`leverProtectionCreateur`, comparé par le service, motif facultatif,
+    ligne `DECISION` au journal, jamais en « voir comme ») ; il la REMET tant
+    qu'il porte l'habilitation verrouillée (`remettreProtectionCreateur`),
+    sinon par la commande. Protection levée, il perd aussi le pouvoir de
+    donner Admin CRM (règle 61). Un compte créateur PERDU se désactive par
+    `creer-fondateur -- --desactiver-createur` : le secours n'exige jamais
+    de SQL à la main (`docs/EXPLOITATION.md`, section 5).
+
     **LE MODE « VOIR COMME » N'ÉCRIT RIEN**, et cette garantie tient à UNE
     fonction : `exigerEcriture` (`droits.ts`), appelée par `exigerDroit` ET par
     `exigerPermission`, c'est-à-dire par les deux seules portes que traverse
@@ -1311,7 +1333,11 @@ décision, pas paraphraser le *quoi* du code.
 
     Tout se confirme en retapant le nom, comparé par le SERVICE. Le dernier
     COSMIC FOUNDER actif ne part pas (`refusDernierFondateur`, écrit une fois
-    pour les trois portes), et personne ne se fait partir soi-même. Les trois
+    pour les trois portes), et personne ne se fait partir soi-même. Depuis le
+    09/12/2026, les trois portes refusent aussi le COMPTE CRÉATEUR
+    (`refusSurLeCreateur`, règle 15) et, sauf pour lui, une personne qui
+    porte Admin CRM (`refusSurAdminCrm`, règle 61) — `refusCommun`, dans cet
+    ordre : soi-même, créateur, Admin CRM, dernier fondateur. Les trois
     gestes restent HORS du catalogue d'API : ils ne se défont pas.
 
     **UN DÉSACTIVÉ QUITTE LES SÉLECTEURS, LES FILTRES ET LES IMPORTS**, mais
@@ -1802,7 +1828,8 @@ décision, pas paraphraser le *quoi* du code.
     « Qualité ISO 9001 », `docs/ISO9001-CORRESPONDANCE.md`). Interrupteur
     `QUALITE_ISO` (règle 40).
 
-    **DEPUIS LE LOT 15, LA QUALITÉ EST AU COSMIC FOUNDER SEUL** (règle 55) :
+    **DEPUIS LE LOT 15, LA QUALITÉ EST AU COSMIC FOUNDER SEUL** (règle 55 ;
+    et à Admin CRM depuis le 09/12/2026, règle 61) :
     `refusQualite` (`droits.ts`, case `QUALITE_PILOTER`) ferme chaque service
     de la qualité. Ce qui suit vaut pour qui l'a. Les autres ne gardent que
     « Signaler une réclamation » (`QUALITE_DECLARER`, `declarerReclamation`).
@@ -2117,13 +2144,14 @@ décision, pas paraphraser le *quoi* du code.
     faire valider par un avocat, formulations à risque, sections et rubriques
     absentes d'un modèle, objectifs qualité tenus ou non. Le SERVICE qui en
     rend un appelle `voitLesConseils` (permission `VOIR_CONSEILS_DIRECTION`,
-    COSMIC FOUNDER seul) et rend `null` aux autres — jamais un écran qui le
-    cache. Une ACTION REQUISE (pièce manquante, point de suivi à faire) reste
-    à qui doit agir. Déposer un modèle (`GERER_MODELES_DOCUMENTS`) et piloter
-    la qualité (`QUALITE_PILOTER`) sont réservés au COSMIC FOUNDER ; contrôles
-    de mise en ligne, signalements et erreurs le sont par leur propre
-    permission. `tests/conseils-direction.test.ts` vérifie qu'aucune autre
-    habilitation livrée, ni en base, ne les porte.
+    COSMIC FOUNDER et Admin CRM — règle 61) et rend `null` aux autres —
+    jamais un écran qui le cache. Une ACTION REQUISE (pièce manquante, point
+    de suivi à faire) reste à qui doit agir. Déposer un modèle
+    (`GERER_MODELES_DOCUMENTS`) et piloter la qualité (`QUALITE_PILOTER`)
+    sont réservés au COSMIC FOUNDER et à Admin CRM ; contrôles de mise en
+    ligne, signalements et erreurs le sont par leur propre permission.
+    `tests/conseils-direction.test.ts` vérifie qu'aucune autre habilitation
+    livrée — ni Founder, ni Business Manager —, ni en base, ne les porte.
 
 50. **Un document se classe à sa naissance, sous une RÉFÉRENCE, et garde ce
     qu'il a reçu** (lot 11a, ISO 9001 7.5, interrupteur
@@ -2267,7 +2295,8 @@ décision, pas paraphraser le *quoi* du code.
       (`voitLeDocument`, règle 51), hors de cette porte.
 
 53. **Le journal des modifications ne se lit que par le COSMIC FOUNDER**
-    (lot 13, interrupteur `JOURNAL_RESERVE`, permission `VOIR_JOURNAL`).
+    (et Admin CRM depuis le 09/12/2026, règle 61 ; lot 13, interrupteur
+    `JOURNAL_RESERVE`, permission `VOIR_JOURNAL`).
     Savoir qui a changé quoi, et quand, sur chaque fiche, c'est surveiller
     le travail de chacun : Louis l'a réservé.
 
@@ -2292,7 +2321,8 @@ décision, pas paraphraser le *quoi* du code.
       que la section Administration), et l'export RGPD d'une personne, qui lit
       `db.journalModification` lui-même et garde son journal (droit d'accès).
     - `tests/journal-reserve.test.ts` vérifie qu'aucune autre habilitation
-      livrée, ni en base, ne porte `VOIR_JOURNAL` ; `npm run test:ecrans`
+      livrée que COSMIC FOUNDER et Admin CRM — ni Founder, ni Business
+      Manager —, ni en base, ne porte `VOIR_JOURNAL` ; `npm run test:ecrans`
       (contrôle 32) l'éprouve à l'écran, dans les deux sens.
 
 54. **Pas de double appel : un contact suivi par un collègue ou chez un
@@ -2331,7 +2361,7 @@ décision, pas paraphraser le *quoi* du code.
       `clauseStatut` le dit « à appeler » après 30 jours de silence ; la
       réservation d'un collègue vaut toujours.
     - **LIBÉRER** (`libererReservation`) : qui suit, sa ligne (`ascendantsDe`),
-      ou `LIBERER_RESERVATIONS` (COSMIC FOUNDER seul, vérifié par
+      ou `LIBERER_RESERVATIONS` (COSMIC FOUNDER et Admin CRM, vérifié par
       `tests/services/reservations.test.ts`). Jamais en « voir comme ». Une
       ligne `liberations_reservations` par fiche au même numéro, et une ligne
       `DECISION` au journal du contact. Elle lève les échanges SAISIS avant
@@ -2346,7 +2376,8 @@ décision, pas paraphraser le *quoi* du code.
 
     - **LA QUALITÉ** : registre, réclamations, points de suivi, enquêtes,
       prestataires, indicateurs, dossier ISO et relances de Ma journée se
-      ferment par `refusQualite` (`QUALITE_PILOTER`, COSMIC FOUNDER seul) —
+      ferment par `refusQualite` (`QUALITE_PILOTER`, COSMIC FOUNDER et Admin
+      CRM — règle 61) —
       « introuvable » pour les autres, onglet et ⌘K compris. SEULE EXCEPTION :
       « Signaler une réclamation » (`QUALITE_DECLARER`), un bouton sur les
       fiches et dans ⌘K. La réclamation part chez qui pilote
@@ -2390,6 +2421,9 @@ décision, pas paraphraser le *quoi* du code.
       synchronisation, les alertes financières, les exports financiers et
       `consulterChiffresFinanciers` (la porte de l'API). `lireChiffresFinanciers`
       reste le CALCUL que relisent objectifs, variable et challenges.
+    - **ADMIN CRM** (09/12/2026, règle 61) porte tout le catalogue : ce que
+      cette règle réserve au COSMIC FOUNDER (`QUALITE_PILOTER`), Admin CRM l'a
+      aussi ; Founder et Business Manager restent refusés.
     - `tests/services/visibilite-lot15.test.ts` éprouve chaque case dans les
       deux sens ; `npm run test:ecrans` (contrôle 35) l'éprouve à l'écran.
 
@@ -2629,7 +2663,7 @@ décision, pas paraphraser le *quoi* du code.
       `claudeReunionsActif` et `claudeActualitesActif` restent en base, ni lus
       ni écrits, depuis les lots 0 bis et H),
       éteints par défaut, basculés par `basculerClaude` (`services/activation-claude.ts`,
-      permission `ACTIVER_CLAUDE`, COSMIC FOUNDER seul, journalisés). Effectif
+      permission `ACTIVER_CLAUDE`, COSMIC FOUNDER et Admin CRM, journalisés). Effectif
       = bascule ET clé posée (`IA_FOURNISSEUR=claude` et `CLE_API_ANTHROPIC`
       résolue, `cleAnthropicPosee`). Sans clé, on ne peut qu'ÉTEINDRE, et
       l'écran grise en renvoyant à EXPLOITATION § 4.9. Toute question « Claude
@@ -2667,17 +2701,52 @@ décision, pas paraphraser le *quoi* du code.
       (`refusAvantAppel`) ; un modèle sans tarif est refusé — sinon il
       échapperait au plafond. L'alerte se calcule à l'affichage (Ma journée,
       règle 20). Changer de modèle = ajouter son tarif d'abord.
+    - **ADMIN CRM** active Claude comme le COSMIC FOUNDER (règle 61) ; le
+      Founder et le Business Manager restent refusés, et le test le vérifie.
     - `tests/services/ia-claude.test.ts` ; `npm run test:ecrans`
       (contrôle 39 : sans clé, tout reste éteint).
 
-61. **Trois habilitations livrées : COSMIC FOUNDER, Founder, Business
-    Manager** (décision de Louis du 07/12/2026, migration
+61. **Quatre habilitations livrées : COSMIC FOUNDER, Admin CRM, Founder,
+    Business Manager** (Admin CRM depuis le 09/12/2026, migration
+    `20261231200000_compte_createur_admin_crm`, `docs/PASSATION.md` 5.3 ;
+    les trois autres : décision de Louis du 07/12/2026, migration
     `20261219090000_trois_habilitations`). Directeur, Responsable, Recruteur,
     Alternant et toute habilitation composée à l'écran sont ARCHIVÉES, pas
     supprimées : le journal les désigne (règle 8). Chaque utilisateur qui en
     portait une passe sur Business Manager, au journal (origine
     `MIGRATION`) ; les Founders gardent la leur, et un utilisateur SANS
     habilitation reste sans — la migration n'ouvre l'accès à personne.
+    - **ADMIN CRM** (code `ADMIN_CRM`) porte TOUTES les permissions du
+      catalogue, comme COSMIC FOUNDER — `tests/services/compte-createur.test.ts`
+      le vérifie, livrée comme en base — mais N'EST PAS verrouillée : elle se
+      modifie et s'attribue normalement, et N'EST PAS rattachée au Groupe
+      d'office (on la rattache à la main). Elle ne compte pas parmi les
+      « fondateurs actifs » (`refusDernierFondateur` lit `verrouillee`) et ne
+      change pas ses propres sociétés. Partout où une règle réserve un droit
+      au COSMIC FOUNDER par une PERMISSION (49, 53, 54, 55, 60, 76), Admin CRM
+      l'a aussi ; Founder et Business Manager restent refusés. De même pour ce
+      qui est réservé aux « deux Founders » (exports, règle 52 ; suppression
+      définitive, règle 70 ; saisie financière, règle 57) : Admin CRM le porte.
+      **« LOUIS SEUL »** (`refusSurAdminCrm`, `services/habilitations.ts`) :
+      attribuer, modifier, dupliquer, archiver ou retirer Admin CRM, et
+      désactiver, faire partir ou anonymiser qui la porte, c'est le COMPTE
+      CRÉATEUR seul (règle 15) — pas un autre COSMIC FOUNDER, pas un Admin
+      CRM. Un Admin CRM gère tous les autres utilisateurs et habilitations.
+      Réserve à connaître : rien n'empêche un Admin CRM de COMPOSER une
+      nouvelle habilitation qui porterait tout le catalogue (règle 15 :
+      on ne donne que ce qu'on a) ; seul le nom « Admin CRM » est gardé.
+    - **COSMIC FOUNDER NE S'ATTRIBUE JAMAIS DEPUIS L'ÉCRAN**
+      (`refusDAttribution`, API comprise) : seule la commande
+      `creer-fondateur` le pose (règle 10).
+    - **VOIE A, LE NOM D'AFFICHAGE** (`Habilitation.nomAffiche`,
+      `src/lib/habilitations-affichage.ts`) : COSMIC FOUNDER se LIT
+      « Founder » ; son nom en base, celui des messages et du journal, ne
+      change pas (règle 14). Là où l'on attribue, l'écran montre « Founder —
+      COSMIC FOUNDER » (`libelleDAttribution`). Le compte créateur porte
+      « Founder ★ », info-bulle « Créateur du CRM », SEULEMENT pour qui a
+      `GERER_UTILISATEURS` (`etoileVisible`) — liste des utilisateurs,
+      organigramme, Mon profil, en-tête ; pour les autres, « Founder » sans
+      étoile. `npm run test:ecrans` (contrôle 63).
     - **BUSINESS MANAGER** garde le code `MANAGER` (règle 14) : socle
       opérationnel du Manager, `VOIR_REMUNERATIONS_RECRUTEMENT`,
       `VOIR_REMUNERATIONS_MISSIONS`, `QUALITE_DECLARER` ; ni
@@ -3216,7 +3285,8 @@ décision, pas paraphraser le *quoi* du code.
       saisies. Chaque mesure rend ses FICHES : un total et son détail
       comptent la même chose. Une valeur absente vaut « — », jamais zéro.
     - **QUI** : `voitLesIndicateursQualite` (Founders) lit la page et, avec
-      la règle 52, l'exporte ; `QUALITE_PILOTER` (COSMIC FOUNDER) règle
+      la règle 52, l'exporte ; `QUALITE_PILOTER` (COSMIC FOUNDER et Admin
+      CRM, règle 61) règle
       cibles, fréquences, pilotes, délais, saisit les chiffres du mois et
       tient les registres (`services/registres-qualite.ts`, journalisés).
       Les règles 42 et 55 ne changent pas.

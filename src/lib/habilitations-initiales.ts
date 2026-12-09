@@ -18,7 +18,7 @@
  *
  *  L'ORDRE EST CELUI DE L'ÉCRAN : du plus étendu au plus restreint.
  *
- *  TROIS DEPUIS LE 07/12/2026 (décision de Louis) : COSMIC FOUNDER, Founder
+ *  TROIS DEPUIS LE 07/12/2026, QUATRE DEPUIS LE 09/12/2026 (Admin CRM) — décisions de Louis : COSMIC FOUNDER, Founder
  *  et Business Manager (code MANAGER). Directeur, Responsable, Recruteur et
  *  Alternant ont été ARCHIVÉS par la migration `trois_habilitations`, leurs
  *  porteurs passés sur Business Manager. Les tests gardent ces quatre profils
@@ -27,12 +27,17 @@
  * =============================================================================
  */
 
-import type { Permission, Portee } from "@/lib/permissions";
+import { TOUTES_LES_PERMISSIONS, type Permission, type Portee } from "@/lib/permissions";
 
 export type HabilitationInitiale = {
   /** Code stable, jamais renommé : c'est par lui qu'on la désigne. */
   code: string;
   nom: string;
+  /**
+   * Nom d'AFFICHAGE, facultatif (voie A du 09/12/2026) : COSMIC FOUNDER se
+   * lit « Founder ». Le `nom` reste le nom de gestion, unique en base.
+   */
+  nomAffiche?: string;
   description: string;
   portee: Portee;
   accueil: "pilotage" | "jour" | "pipeline";
@@ -57,6 +62,7 @@ export const HABILITATIONS_INITIALES: readonly HabilitationInitiale[] = [
   {
     code: "COSMIC_FOUNDER",
     nom: "COSMIC FOUNDER",
+    nomAffiche: "Founder",
     description:
       "Toutes les permissions, sans exception. Verrouillée : ni modifiable, ni archivable.",
     portee: "GROUPE",
@@ -135,6 +141,24 @@ export const HABILITATIONS_INITIALES: readonly HabilitationInitiale[] = [
       "QUALITE_PILOTER",
       "RH_ENTRETIENS",
     ],
+  },
+  {
+    // ADMIN CRM (décisions de Louis du 09/12/2026, passation section 5.3) :
+    // TOUT le catalogue, comme COSMIC FOUNDER, mais NI verrouillée NI
+    // rattachée au Groupe d'office — on la rattache dans ses sociétés. Elle se
+    // donne, se modifie et se retire par le CRÉATEUR seul (`refusSurAdminCrm`).
+    // `TOUTES_LES_PERMISSIONS` et non une liste : une permission ajoutée au
+    // catalogue lui revient d'office ici, et la migration qui l'ajoute à COSMIC
+    // FOUNDER doit l'ajouter à Admin CRM — `tests/admin-crm.test.ts` le vérifie.
+    code: "ADMIN_CRM",
+    nom: "Admin CRM",
+    description:
+      "Toutes les permissions. S'attribue, se modifie et se retire par le créateur du CRM seulement. À rattacher au Groupe dans ses sociétés.",
+    portee: "GROUPE",
+    accueil: "pilotage",
+    vuePilotage: "direction",
+    verrouillee: false,
+    permissions: TOUTES_LES_PERMISSIONS,
   },
   {
     code: "FOUNDER",

@@ -47,6 +47,7 @@ import {
 import { nomComplet } from "@/lib/utils";
 import { contexteLecture, utilisateurCourant } from "@/lib/utilisateur-courant";
 import { LigneUtilisateur } from "@/app/administration/utilisateurs/ligne-utilisateur";
+import { etoileVisible } from "@/lib/habilitations-affichage";
 
 export const metadata: Metadata = { title: "Utilisateurs" };
 export const dynamic = "force-dynamic";
@@ -115,14 +116,16 @@ export default async function PageUtilisateurs({
     const sienne = habilitationId
       ? toutes.find((habilitation) => habilitation.id === habilitationId)
       : undefined;
+    // « Founder — COSMIC FOUNDER » et « Founder » : les deux noms là où l'on
+    // attribue, pour ne jamais confondre (passation 5.4.2).
     const liste = ouvertes.map((habilitation) => ({
       id: habilitation.id,
-      nom: habilitation.nom,
+      nom: habilitation.libelleAttribution,
       attribuable: habilitation.attribuable,
     }));
 
     if (sienne && sienne.archiveLe !== null) {
-      liste.push({ id: sienne.id, nom: `${sienne.nom} (archivée)`, attribuable: false });
+      liste.push({ id: sienne.id, nom: `${sienne.libelleAttribution} (archivée)`, attribuable: false });
     }
     return liste;
   }
@@ -166,7 +169,7 @@ export default async function PageUtilisateurs({
               options: [
                 ...ouvertes.map((habilitation) => ({
                   valeur: habilitation.id,
-                  libelle: habilitation.nom,
+                  libelle: habilitation.libelleAttribution,
                   ton: "neutre" as const,
                 })),
                 // LE FILTRE LE PLUS UTILE DES DEUX : les personnes sans
@@ -229,7 +232,7 @@ export default async function PageUtilisateurs({
                     prenom: utilisateur.prenom,
                     nom: utilisateur.nom,
                     habilitationId: utilisateur.habilitationId,
-                    habilitationNom: utilisateur.habilitation.nom,
+                    habilitationNom: utilisateur.habilitation.nomAffiche,
                     intitulePoste: utilisateur.intitulePoste,
                     actif: utilisateur.actif,
                     anonymise: utilisateur.anonymiseLe !== null,
@@ -240,6 +243,10 @@ export default async function PageUtilisateurs({
                     // texte : un objet Date ne se sérialise pas.
                     derniereConnexionLe:
                       utilisateur.derniereConnexionLe?.toISOString() ?? null,
+                    createur: {
+                      etoile: utilisateur.createurDuCrm && etoileVisible(contexte),
+                      protege: utilisateur.createurDuCrm && utilisateur.id !== moi?.id,
+                    },
                   }}
                 />
               ))}

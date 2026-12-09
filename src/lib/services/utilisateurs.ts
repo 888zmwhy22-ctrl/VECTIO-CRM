@@ -30,12 +30,15 @@ import { estOngletTableauDeBord, type OngletTableauDeBord } from "@/lib/plan-du-
 import { lireTailleTexte, lireTheme, type TailleTexte, type Theme } from "@/lib/referentiels";
 import { autresOnglets, schemaOngletTableauDeBord } from "@/lib/validations";
 import { estRattacheAuGroupe } from "@/lib/rattachement-groupe";
-import { contientTexte } from "@/lib/utils";
+import { nomDHabilitationAffiche } from "@/lib/habilitations-affichage";
+import { contientTexte, nomComplet, normaliser } from "@/lib/utils";
 import {
   schemaChoixUtilisateur,
   schemaIdentiteConnectee,
   schemaInvitation,
+  schemaLeverProtectionCreateur,
   schemaPreferences,
+  schemaRemettreProtectionCreateur,
   schemaTelephonePro,
   schemaUtilisateur,
 } from "@/lib/validations";
@@ -64,9 +67,10 @@ import {
   type AccueilDuRole,
   type VuePilotage,
 } from "@/lib/services/droits";
-import { refusDAttribution } from "@/lib/services/habilitations";
+import { refusDAttribution, refusSurAdminCrm } from "@/lib/services/habilitations";
+import { refusSurLeCreateur } from "@/lib/services/compte-createur";
 import { verifierSocietesAttribuables } from "@/lib/services/societes";
-import { journaliserCreation, journaliserModification } from "@/lib/services/journal";
+import { journaliserCreation, journaliserDecision, journaliserModification } from "@/lib/services/journal";
 
 /** Le message d'un refus d'accès, le même dans tous les cas (voir plus bas). */
 export const MESSAGE_SANS_ACCES =
@@ -87,7 +91,18 @@ export type UtilisateurCourant = {
   habilitation: HabilitationEffective & {
     accueil: AccueilDuRole;
     vuePilotage: VuePilotage;
+    /**
+     * Le nom qu'on LIT (voie A du 09/12/2026) : « Founder » pour COSMIC
+     * FOUNDER. `nom` reste le nom de gestion, celui des messages et du journal.
+     */
+    nomAffiche: string;
   };
+  /**
+   * Le compte créateur du CRM (09/12/2026). L'étoile qui le dit ne s'affiche
+   * qu'à qui gère les utilisateurs (`etoileVisible`) : les écrans décident à
+   * partir du contexte du LECTEUR, jamais de cette seule valeur.
+   */
+  createurDuCrm: boolean;
   /**
    * Ses sociétés (lot 9d, règle 32) : avec l'habilitation, ce qui décide de
    * ce qu'elle voit. Lues en même temps, pour la même raison — chaque page en
@@ -141,10 +156,12 @@ const CHAMPS_UTILISATEUR = {
   ongletTableauDeBord: true,
   tailleTexte: true,
   theme: true,
+  createurDuCrm: true,
   habilitation: {
     select: {
       id: true,
       nom: true,
+      nomAffiche: true,
       portee: true,
       accueil: true,
       vuePilotage: true,
@@ -174,9 +191,11 @@ type FicheAvecHabilitation = {
   ongletTableauDeBord: string | null;
   tailleTexte: string;
   theme: string;
+  createurDuCrm: boolean;
   habilitation: {
     id: string;
     nom: string;
+    nomAffiche: string | null;
     portee: string;
     accueil: string;
     vuePilotage: string;
@@ -212,6 +231,7 @@ function versUtilisateur<T extends FicheAvecHabilitation>(fiche: T) {
     habilitation: {
       id: source?.id ?? null,
       nom: source?.nom ?? "Aucune habilitation",
+      nomAffiche: source ? nomDHabilitationAffiche(source) : "Aucune habilitation",
       portee: lirePortee(source?.portee),
       accueil: lireAccueil(source?.accueil),
       vuePilotage: lireVuePilotage(source?.vuePilotage),
@@ -604,7 +624,10 @@ export async function inviterUtilisateur(
   // ON N'ATTRIBUE PAS PLUS LARGE QUE SOI (garde-fou du service des
   // habilitations) : sans ce contrôle, inviter serait le chemin le plus court
   // pour fabriquer un COSMIC FOUNDER complaisant.
-  const refusAttribution = await refusDAttribution(donnees.habilitationId, contexte);
+  const refusAttribution =
+    (await refusDAttribution(donnees.habilitationId, contexte)) ??
+    // Admin CRM ne se donne que par le créateur du CRM (09/12/2026).
+    (await refusSurAdminCrm([donnees.habilitationId], contexte));
   if (refusAttribution) {
     blocages.push({ champ: "habilitationId", motif: sansPoint(refusAttribution.message) });
   }
@@ -735,6 +758,12 @@ export async function modifierUtilisateur(
     return echecEtat("Cette fiche a été anonymisée : elle ne se modifie plus.");
   }
 
+  // LE COMPTE CRÉATEUR NE SE MODIFIE QUE PAR LUI-MÊME (09/12/2026) : ni son
+  // nom, ni son habilitation, ni son activation — pas même par un autre COSMIC
+  // FOUNDER. Vérifié AVANT les autres refus : c'est la raison la plus forte.
+  const refusCreateur = await refusSurLeCreateur(id, contexte);
+  if (refusCreateur) return refusCreateur;
+
   // PERSONNE NE MODIFIE SA PROPRE HABILITATION. Se l'accorder serait le
   // chemin le plus court vers tous les droits ; se la retirer, le plus court
   // vers la porte fermée.
@@ -753,6 +782,16 @@ export async function modifierUtilisateur(
   const estDesactive = actuel.actif && !analyse.data.actif;
   if (id === contexte.utilisateurId && estDesactive) {
     return echec("Vous ne pouvez pas vous désactiver vous-même.");
+  }
+
+  // ADMIN CRM : la donner, la retirer, ou désactiver qui la porte, c'est le
+  // créateur seul (09/12/2026). L'actuelle ET la voulue sont en jeu.
+  if (changeDHabilitation || estDesactive) {
+    const refusAdmin = await refusSurAdminCrm(
+      changeDHabilitation ? [actuel.habilitationId, analyse.data.habilitationId] : [actuel.habilitationId],
+      contexte,
+    );
+    if (refusAdmin) return refusAdmin;
   }
 
   if (changeDHabilitation || estDesactive) {
@@ -831,6 +870,8 @@ export type MonProfil = UtilisateurCourant & {
   derniereConnexionLe: Date | null;
   /** Lot « Documents de mission » : imprimé sur l'ordre de mission. */
   telephone: string | null;
+  /** Porte l'habilitation verrouillée : peut remettre la protection de créateur. */
+  habilitationVerrouillee: boolean;
 };
 
 export async function lireMonProfil(
@@ -855,7 +896,7 @@ export async function lireMonProfil(
 
   if (!fiche) return echecIntrouvable("Votre fiche est introuvable.");
 
-  return reussite(versUtilisateur(fiche));
+  return reussite({ ...versUtilisateur(fiche), habilitationVerrouillee: fiche.habilitation?.verrouillee === true });
 }
 
 /**
@@ -923,6 +964,109 @@ export async function enregistrerMonTelephone(
       return { telephone: apres.telephone };
     }),
   );
+}
+
+// -----------------------------------------------------------------------------
+//  4. La protection du compte créateur (09/12/2026)
+// -----------------------------------------------------------------------------
+
+/**
+ * LE CRÉATEUR LÈVE SA PROPRE PROTECTION, depuis Mon profil (passation 5.4.1).
+ * Lui seul : aucun identifiant n'est reçu, sa fiche est celle du contexte. Il
+ * retape son nom, comparé ici ; rien en « voir comme » (`exigerEcriture`).
+ * Journalisé : la valeur du champ, et une ligne DÉCISION avec le motif s'il
+ * est donné (règle 62).
+ *
+ * Une fois levée, `refusSurLeCreateur` ne joue plus : seul
+ * `refusDernierFondateur` protège encore son accès, comme celui de tout
+ * COSMIC FOUNDER. Il perd aussi le pouvoir de donner Admin CRM, réservé au
+ * compte créateur, jusqu'à ce qu'il la remette.
+ */
+export async function leverProtectionCreateur(
+  saisie: unknown,
+  contexte: Contexte,
+): Promise<ResultatService<{ createurDuCrm: false }>> {
+  const analyse = schemaLeverProtectionCreateur.safeParse(saisie);
+  if (!analyse.success) return echecValidation(analyse.error);
+  if (!contexte.utilisateurId) return echecDroit(MESSAGE_SANS_ACCES);
+  const refus = exigerEcriture(contexte);
+  if (refus) return refus;
+
+  const id = contexte.utilisateurId;
+  const avant = await db.utilisateur.findUnique({ where: { id } });
+  if (!avant) return echecIntrouvable("Votre fiche est introuvable.");
+  if (!avant.createurDuCrm) {
+    return echecEtat("Votre compte n'est pas protégé comme compte créateur : il n'y a rien à lever.");
+  }
+  if (normaliser(analyse.data.confirmation) !== normaliser(nomComplet(avant.prenom, avant.nom))) {
+    return echec(
+      `Le nom retapé ne correspond pas : tapez « ${nomComplet(avant.prenom, avant.nom)} » pour confirmer.`,
+      { confirmation: ["Le nom ne correspond pas."] },
+    );
+  }
+
+  await db.$transaction(async (transaction) => {
+    const apres = await transaction.utilisateur.update({ where: { id }, data: { createurDuCrm: false } });
+    await journaliserModification(transaction, "UTILISATEUR", id, avant, apres, contexte);
+    await journaliserDecision(
+      transaction,
+      "UTILISATEUR",
+      id,
+      "createurDuCrm",
+      `Protection de créateur levée${analyse.data.motif ? ` — motif : ${analyse.data.motif}` : ""}`,
+      contexte,
+    );
+  });
+  return reussite({ createurDuCrm: false });
+}
+
+/**
+ * LA REMETTRE : le créateur seul, tant qu'il porte encore l'habilitation
+ * verrouillée (passation 5.4.1). Concrètement, la personne connectée, active,
+ * COSMIC FOUNDER, et aucun autre compte ne porte la marque (l'index unique
+ * partiel le garantit de toute façon). Sinon, la commande en base.
+ */
+export async function remettreProtectionCreateur(
+  saisie: unknown,
+  contexte: Contexte,
+): Promise<ResultatService<{ createurDuCrm: true }>> {
+  const analyse = schemaRemettreProtectionCreateur.safeParse(saisie ?? {});
+  if (!analyse.success) return echecValidation(analyse.error);
+  if (!contexte.utilisateurId) return echecDroit(MESSAGE_SANS_ACCES);
+  const refus = exigerEcriture(contexte);
+  if (refus) return refus;
+
+  const id = contexte.utilisateurId;
+  const avant = await db.utilisateur.findUnique({
+    where: { id },
+    include: { habilitation: { select: { verrouillee: true } } },
+  });
+  if (!avant) return echecIntrouvable("Votre fiche est introuvable.");
+  if (avant.createurDuCrm) return reussite({ createurDuCrm: true });
+  if (!avant.actif || avant.habilitation?.verrouillee !== true) {
+    return echecDroit(
+      "Seul le créateur du CRM remet sa protection, tant qu'il porte l'habilitation verrouillée. Sinon, elle se pose en base (npm run creer-fondateur -- --marquer-createur).",
+    );
+  }
+  const autre = await db.utilisateur.findFirst({ where: { createurDuCrm: true }, select: { prenom: true, nom: true } });
+  if (autre) {
+    return echecEtat(`${nomComplet(autre.prenom, autre.nom)} porte déjà la marque de créateur du CRM : il n'y en a qu'une.`);
+  }
+
+  await db.$transaction(async (transaction) => {
+    const { habilitation: _ignoree, ...fiche } = avant;
+    const apres = await transaction.utilisateur.update({ where: { id }, data: { createurDuCrm: true } });
+    await journaliserModification(transaction, "UTILISATEUR", id, fiche, apres, contexte);
+    await journaliserDecision(
+      transaction,
+      "UTILISATEUR",
+      id,
+      "createurDuCrm",
+      `Protection de créateur remise${analyse.data.motif ? ` — motif : ${analyse.data.motif}` : ""}`,
+      contexte,
+    );
+  });
+  return reussite({ createurDuCrm: true });
 }
 
 /**

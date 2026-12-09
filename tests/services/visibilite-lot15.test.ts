@@ -30,7 +30,9 @@ import {
   creerCompte,
   creerMissionEnBase,
   creerUtilisateur,
+  porteToutLeCatalogue,
 } from "../outils";
+import { refusQualite } from "@/lib/services/droits";
 
 const NOUVELLES = [
   "VOIR_FINANCE",
@@ -47,12 +49,21 @@ function bm(utilisateur: { id: string; code: string }, ...cases: Parameters<type
   return contexteDUn(utilisateur, contexteDuCodeAvec(utilisateur.code, ...cases));
 }
 
+describe("la qualité : COSMIC FOUNDER et Admin CRM, jamais Founder ni Business Manager", () => {
+  it("refusQualite, dans les deux sens", () => {
+    expect(refusQualite(contexteDUn({ id: "x", code: "COSMIC_FOUNDER" }))).toBeNull();
+    expect(refusQualite(contexteDUn({ id: "x", code: "ADMIN_CRM" }))).toBeNull();
+    expect(refusQualite(contexteDUn({ id: "x", code: "FOUNDER" }))).not.toBeNull();
+    expect(refusQualite(contexteDUn({ id: "x", code: "MANAGER" }))).not.toBeNull();
+  });
+});
+
 describe("les nouvelles cases ne sont posées que sur les deux Founders", () => {
   it("COSMIC FOUNDER et Founder les portent ; Business Manager les deux cases de rémunération seulement", () => {
     for (const habilitation of HABILITATIONS_INITIALES) {
       for (const permission of NOUVELLES) {
         const attendu =
-          habilitation.code === "COSMIC_FOUNDER" ||
+          porteToutLeCatalogue(habilitation) ||
           habilitation.code === "FOUNDER" ||
           // Bascule à trois habilitations (07/12/2026) : décision de Louis.
           (habilitation.code === "MANAGER" && REMUNERATIONS_BM.includes(permission));
@@ -73,7 +84,7 @@ describe("les nouvelles cases ne sont posées que sur les deux Founders", () => 
     });
     for (const ligne of lignes) {
       expect(
-        ligne.habilitation.verrouillee ||
+        porteToutLeCatalogue(ligne.habilitation) ||
           ligne.habilitation.code === "FOUNDER" ||
           (ligne.habilitation.code === "MANAGER" && REMUNERATIONS_BM.includes(ligne.permission as (typeof NOUVELLES)[number])),
       ).toBe(true);

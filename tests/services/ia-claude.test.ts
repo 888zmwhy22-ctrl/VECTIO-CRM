@@ -202,13 +202,25 @@ describe("ce qui part chez Claude", () => {
 });
 
 describe("activer Claude, sans livraison", () => {
-  it("seul le COSMIC FOUNDER porte la permission, livrée comme en base", async () => {
+  it("seuls le COSMIC FOUNDER et Admin CRM portent la permission, livrée comme en base", async () => {
     const porteurs = HABILITATIONS_INITIALES.filter((h) => h.permissions.includes("ACTIVER_CLAUDE")).map((h) => h.code);
-    expect(porteurs).toEqual(["COSMIC_FOUNDER"]);
+    expect(porteurs.sort()).toEqual(["ADMIN_CRM", "COSMIC_FOUNDER"]);
     await creerUtilisateur("COSMIC_FOUNDER");
     await creerUtilisateur("FOUNDER");
-    const enBase = await db.permissionHabilitation.findMany({ where: { permission: "ACTIVER_CLAUDE" }, select: { habilitation: { select: { code: true } } } });
-    expect(enBase.map((p) => p.habilitation.code)).toEqual(["COSMIC_FOUNDER"]);
+    const enBase = await db.permissionHabilitation.findMany({
+      where: { permission: "ACTIVER_CLAUDE", habilitation: { code: { in: HABILITATIONS_INITIALES.map((h) => h.code) } } },
+      select: { habilitation: { select: { code: true } } },
+    });
+    expect([...new Set(enBase.map((p) => p.habilitation.code))].sort()).toEqual(["ADMIN_CRM", "COSMIC_FOUNDER"]);
+  });
+
+  it("Admin CRM bascule Claude ; Founder et Business Manager restent refusés", async () => {
+    const admin = await creerUtilisateur("ADMIN_CRM");
+    const founder = await creerUtilisateur("FOUNDER");
+    const bm = await creerUtilisateur("MANAGER");
+    attendreReussite(await basculerClaude({ usage: "DOSSIER", actif: false }, contexteDUn(admin)));
+    attendreEchec(await basculerClaude({ usage: "DOSSIER", actif: false }, contexteDUn(founder)));
+    attendreEchec(await basculerClaude({ usage: "DOSSIER", actif: false }, contexteDUn(bm)));
   });
 
   it("refuse sans la permission, et sans clé — éteindre passe toujours", async () => {
