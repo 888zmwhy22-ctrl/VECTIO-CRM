@@ -19,6 +19,7 @@
 import { revalidatePath } from "next/cache";
 import { creerAgence, modifierAgence, rattacherUtilisateur } from "@/lib/services/agences";
 import { reattribuerPortefeuille } from "@/lib/services/perimetre";
+import { deleguerSignature } from "@/lib/services/signataires";
 import { definirReferents, enregistrerCoordonneesSociete, enregistrerSociete } from "@/lib/services/societes";
 import { appelerService, echecFormulaire, lireFormulaire } from "@/lib/actions-serveur";
 import { contexteCourant } from "@/lib/utilisateur-courant";
@@ -67,6 +68,17 @@ export async function enregistrerRattachement(
 
   rafraichirPartout();
   return { succes: true, id: resultat.donnees.id };
+}
+
+/** 09/12/2026 : à qui un manager délègue la signature de la PTF, de l'ordre de mission et des entretiens. */
+export async function enregistrerDelegationSignature(id: string, donnees: FormData): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => deleguerSignature(id, { delegataireId: String(donnees.get("delegataireId") ?? "") }, await contexteCourant()),
+    "Cette délégation n'a pas pu être enregistrée.",
+  );
+  if (!resultat.succes) return echecFormulaire(resultat, donnees);
+  revalidatePath("/administration/organigramme");
+  return { succes: true, id };
 }
 
 export async function reattribuer(donnees: FormData): Promise<ResultatAction> {

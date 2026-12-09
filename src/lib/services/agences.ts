@@ -87,6 +87,7 @@ export async function lireOrganigramme(contexte: Contexte) {
         actif: true,
         responsableId: true,
         agenceId: true,
+        delegationSignatureAId: true,
         _count: { select: { equipe: true } },
       },
     }),

@@ -49,21 +49,23 @@ export function cleAnthropicPosee(): boolean {
 }
 
 /** Les usages de Claude, chacun avec sa bascule (une colonne de `parametres_pilotage`). */
-export const USAGES_CLAUDE = ["DOSSIER", "PROFILS"] as const;
+export const USAGES_CLAUDE = ["DOSSIER", "PROFILS", "DOCUMENTS"] as const;
 export type UsageClaude = (typeof USAGES_CLAUDE)[number];
 
 const CHAMP_DE_L_USAGE = {
   DOSSIER: "claudeDossierActif",
   PROFILS: "claudeProfilsActif",
+  DOCUMENTS: "claudeDocumentsActif",
 } as const satisfies Record<UsageClaude, string>;
 
 /** Ce que dit un refus quand l'usage n'est pas activé. */
 export const LIBELLE_USAGE_CLAUDE: Record<UsageClaude, string> = {
   DOSSIER: "le dossier de compétences",
   PROFILS: "la détection des profils",
+  DOCUMENTS: "la PTF et l'ordre de mission",
 };
 
-type ParUsage = { dossier: boolean; profils: boolean };
+type ParUsage = { dossier: boolean; profils: boolean; documents: boolean };
 
 export type EtatActivationClaude = {
   clePosee: boolean;
@@ -77,12 +79,14 @@ export async function etatActivationClaude(): Promise<EtatActivationClaude> {
   const bascules: ParUsage = {
     dossier: parametres.claudeDossierActif,
     profils: parametres.claudeProfilsActif,
+    documents: parametres.claudeDocumentsActif,
   };
   return {
     clePosee,
     bascules,
     dossier: clePosee && bascules.dossier,
     profils: clePosee && bascules.profils,
+    documents: clePosee && bascules.documents,
   };
 }
 
@@ -97,7 +101,7 @@ export async function dossierCompetencesOuvert(): Promise<boolean> {
 }
 
 const schemaActivation = z.object({
-  usage: z.enum(USAGES_CLAUDE, { message: "Un usage de Claude : dossier ou profils." }),
+  usage: z.enum(USAGES_CLAUDE, { message: "Un usage de Claude : dossier, profils ou documents." }),
   actif: z.boolean(),
 });
 

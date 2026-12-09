@@ -19,6 +19,7 @@ import { ReclamationsDeLaFiche } from "@/components/qualite/liste-reclamations";
 import { SuiviDuConsultant } from "@/components/qualite/sections-suivi";
 import { EvaluationsDuPrestataire } from "@/components/qualite/evaluations-prestataire";
 import { LienDossierRh } from "@/components/rh/lien-dossier-rh";
+import { SupportsEntretien } from "@/components/rh/supports-entretien";
 import { lireJournalReserve } from "@/lib/services/journal";
 import { lireFicheConsultant, type FicheConsultant } from "@/lib/services/consultants";
 import { FormulaireSalaire } from "@/app/consultants/[id]/formulaire-salaire";
@@ -39,7 +40,7 @@ import { SelecteurRapide } from "@/components/ui/selecteur-rapide";
 import { BoutonDossierCompetences } from "@/components/dossier/bouton-dossier-competences";
 import { dossierCompetencesOuvert } from "@/lib/services/activation-claude";
 import { changerStatutPersonne } from "@/app/candidats/actions";
-import { STATUTS_PERSONNE, statutPersonneDe } from "@/lib/referentiels";
+import { STATUTS_PERSONNE, remunerationDe, statutPersonneDe } from "@/lib/referentiels";
 
 export const dynamic = "force-dynamic";
 
@@ -307,6 +308,8 @@ export default async function FicheConsultantPage({
         <EvaluationsDuPrestataire contexte={contexte} candidatId={consultant.id} />
 
         <LienDossierRh contexte={contexte} candidatId={consultant.id} />
+
+        <SupportsEntretien contexte={contexte} candidatId={consultant.id} salarie={remunerationDe(consultant.propositionContrat ?? consultant.typeContrat) === "SALAIRE"} />
 
         <ReclamationsDeLaFiche
           contexte={contexte}

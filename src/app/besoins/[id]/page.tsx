@@ -41,6 +41,8 @@ import { contexteLecture } from "@/lib/utilisateur-courant";
 import { fonctionActive } from "@/lib/interrupteurs";
 import { candidatsPourPtc, lirePtfDuBesoin } from "@/lib/services/documents-mission";
 import { GenererDocument } from "@/components/documents/generer-document";
+import { RedactionDocuments } from "@/app/besoins/[id]/redaction-documents";
+import { lireRedactionPourEcran } from "@/lib/services/redaction-documents";
 import { CandidatsPositionnes } from "@/app/besoins/[id]/candidats-positionnes";
 import { etatActivationClaude } from "@/lib/services/activation-claude";
 import { ClotureBesoin } from "@/app/besoins/[id]/cloture-besoin";
@@ -128,6 +130,8 @@ export default async function FicheBesoin({
   const candidatsPtc = ptcPossible ? await candidatsPourPtc(besoin.id, contexte) : null;
   // Lot 12 : les PTF du besoin se retrouvent ici, pour qui le voit.
   const ptfs = fonctionActive("DOCUMENTS_MISSION") ? await lirePtfDuBesoin(besoin.id, contexte) : [];
+  // 09/12/2026 : les passages libres de la PTF et de l'ordre de mission.
+  const redaction = fonctionActive("DOCUMENTS_MISSION") ? await lireRedactionPourEcran(besoin.id, contexte) : null;
 
   const statut = lireReferentiel(STATUTS_BESOIN, besoin.statut);
   const priorite = lireReferentiel(PRIORITES, besoin.priorite);
@@ -351,6 +355,22 @@ export default async function FicheBesoin({
                     <GenererDocument type="PTC" ficheId={besoin.id} libelle="La PTF" candidats={candidatsPtc.donnees} />
                   </div>
                 ) : null}
+              </Carte>
+            ) : null}
+
+            {redaction?.succes && (redaction.donnees.redaction || redaction.donnees.peutModifier) ? (
+              <Carte data-redaction-besoin>
+                <EnTeteCarte
+                  titre="Passages de la PTF et de l'ordre de mission"
+                  sousTitre="Contexte, objectifs, méthodologie et objet de la mission : en langage de prestation, jamais de mise à disposition."
+                />
+                <RedactionDocuments
+                  besoinId={besoin.id}
+                  redaction={redaction.donnees.redaction}
+                  telQueRedige={redaction.donnees.redaction?.telQueRedige ?? false}
+                  claudeDisponible={redaction.donnees.claudeDisponible}
+                  peutModifier={redaction.donnees.peutModifier}
+                />
               </Carte>
             ) : null}
 

@@ -238,9 +238,12 @@ describe("le BM qui porte la mission fait démarrer le candidat d'un autre", () 
     const vigilance = attendreReussite(await demarrage.lireDemarrage(mission.id, contexteBruno)).manquesHorsPanneau.filter(
       (entree) => entree.code === "DEMARRAGE_VIGILANCE",
     );
+    // 09/12/2026 : l'attestation fiscale et la RC Pro s'y ajoutent.
     expect(vigilance.map((entree) => entree.libelle)).toEqual([
       expect.stringContaining("URSSAF"),
       expect.stringContaining("immatriculation"),
+      expect.stringContaining("fiscale"),
+      expect.stringContaining("RC professionnelle"),
     ]);
     await joindrePiecesDeVigilance(candidat.id, mission.id);
     attendreReussite(await demarrage.demarrer(mission.id, { demarrageReelLe: "2026-12-01" }, PIECES, contexteBruno));

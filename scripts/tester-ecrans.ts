@@ -3440,12 +3440,13 @@ async function claudeResteEteint(utilisateurs: Personne[]) {
   const page = await ouvrir("/administration/ia", fondateur);
   const bascules = [...page.html.matchAll(/<input[^>]*data-bascule-claude="([A-Z]+)"[^>]*>/g)];
   verifier(
-    "Administration › IA : « Activer Claude », clé absente, deux interrupteurs grisés (plus d’analyse de réunion ni d’actualités)",
+    "Administration › IA : « Activer Claude », clé absente, trois interrupteurs grisés — dossier, profils, PTF et ordre de mission (plus d’analyse de réunion ni d’actualités)",
     page.statut === 200 &&
       page.html.includes("data-activation-claude") &&
       page.html.includes("data-cle-absente") &&
       page.texte.includes("Clé Anthropic absente") &&
-      bascules.length === 2 &&
+      bascules.length === 3 &&
+      bascules.some((b) => b[1] === "DOCUMENTS") &&
       bascules.every((b) => /\sdisabled(?:=""|\s|>|\/)/.test(b[0])),
     `Statut ${page.statut}, ${bascules.length} interrupteur(s).`,
   );
@@ -4333,6 +4334,42 @@ async function leModeAppelSuitEtDitCeQuIlCache(utilisateurs: Personne[]) {
   }
 }
 
+async function lesDocumentsOntUnSignataire(utilisateurs: Personne[]) {
+  titre("60. Documents générés : la délégation de signature se règle dans l'organigramme, la fiche besoin offre ses passages, l'ordre de mission dit qui signe");
+  const cosmic = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  const bm = await unBusinessManagerSansEquipe(utilisateurs);
+  if (!cosmic || !bm) return verifier("un COSMIC FOUNDER et un Business Manager existent dans le jeu de démonstration", false);
+  const organigramme = await ouvrir("/administration/organigramme", cosmic);
+  verifier("l'organigramme offre la délégation de signature", organigramme.statut === 200 && organigramme.html.includes("data-delegation-signature"), `Statut ${organigramme.statut}.`);
+
+  const besoin = await db.besoin.findFirst({
+    orderBy: { id: "asc" },
+    where: { proprietaireId: { not: null }, archiveLe: null, supprimeLe: null, proprietaire: { actif: true } },
+    select: { id: true, entite: true, proprietaire: { select: { id: true } } },
+  });
+  const porteur = besoin ? utilisateurs.find((u) => u.id === besoin.proprietaire?.id) : undefined;
+  verifier("un besoin actif et son porteur existent dans le jeu de démonstration", Boolean(besoin && porteur));
+  if (besoin && porteur) {
+    const fiche = await ouvrir(`/besoins/${besoin.id}`, porteur, besoin.entite);
+    verifier("la fiche besoin offre les passages de la PTF et de l'ordre de mission à son porteur", fiche.statut === 200 && fiche.html.includes("data-redaction-besoin"), `Statut ${fiche.statut}.`);
+    const etranger = utilisateurs.find((u) => u.id !== porteur.id && u.habilitation === "MANAGER");
+    if (etranger) {
+      const vue = await ouvrir(`/besoins/${besoin.id}`, etranger, besoin.entite);
+      verifier("…et pas de bouton d'écriture à qui ne peut pas modifier le besoin", !vue.html.includes("data-rediger-claude") && !vue.html.includes("data-redaction-edition"));
+    }
+  }
+
+  const freelance = await db.mission.findFirst({
+    orderBy: { id: "asc" },
+    where: { archiveLe: null, supprimeLe: null, candidat: { typeContrat: "FREELANCE" } },
+    select: { id: true, entite: true },
+  });
+  if (freelance) {
+    const page = await ouvrir(`/missions/${freelance.id}`, cosmic, freelance.entite);
+    verifier("la mission d'un freelance ne propose pas d'ordre de mission", page.statut === 200 && !page.texte.includes("Générer l'ordre de mission"), `Statut ${page.statut}.`);
+  }
+}
+
 async function leTableauDeBordLisible(utilisateurs: Personne[]) {
   titre("57. Tableau de bord lisible : tiroir de détail, vocabulaire du recrutement, « Mon équipe » sans défilement");
   const fondateur = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
@@ -4756,6 +4793,7 @@ async function main() {
     await leTableauDeBordLisible(utilisateurs);
     await leModeAppelSimple(utilisateurs);
     await leModeAppelSuitEtDitCeQuIlCache(utilisateurs);
+    await lesDocumentsOntUnSignataire(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {

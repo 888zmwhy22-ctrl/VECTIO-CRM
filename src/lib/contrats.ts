@@ -21,6 +21,7 @@
 
 import { cleJour } from "@/lib/periodes";
 import { dateDocument } from "@/lib/documents-mission";
+import { qualiteDansUnePhrase } from "@/lib/signataires";
 import { CONTRATS_TRAVAIL, STATUTS_CADRE, TYPES_CONTRAT, lireReferentiel, remunerationDe, type EtapeModele } from "@/lib/referentiels";
 
 // -----------------------------------------------------------------------------
@@ -98,6 +99,26 @@ export function proposerModeles<M extends ConditionsModele & { etape: string | n
   return { retenus, aRenseigner: [...aRenseigner] };
 }
 
+/**
+ * QUEL DOCUMENT POUR QUI (décisions de Louis du 09/12/2026) : une étape que
+ * le CRM ne génère PAS pour cette fiche, et pourquoi — `null` sinon.
+ *    · le contrat de travail d'un salarié en CDI se génère dans PAYFIT : le
+ *      CRM rappelle seulement de déposer le contrat signé ;
+ *    · le contrat de sous-traitance ne concerne qu'un freelance ou un porté
+ *      (payés au TJM, règle 35) — jamais un salarié.
+ * Un statut encore inconnu n'écarte rien : la fiche dit quoi renseigner.
+ */
+export function etapeHorsCrm(etape: EtapeModele, faits: FaitsDeLaFiche): string | null {
+  const remuneration = remunerationDe(faits.statut);
+  if (etape === "RH_PLUS" && remuneration === "SALAIRE" && faits.contrat === "CDI") {
+    return "Le contrat de travail en CDI se génère dans Payfit : déposez ici le contrat signé.";
+  }
+  if (etape === "D_PLUS" && faits.statut && remuneration !== "TJM") {
+    return "Le contrat de sous-traitance ne concerne qu'un freelance ou un porté.";
+  }
+  return null;
+}
+
 /** Ce que génère chaque étape, pour dire QUEL modèle manque. */
 /** « de contrat », mais « d'avenant » : l'élision devant une voyelle ou un h muet. */
 function deOuD(mot: string): string {
@@ -171,7 +192,8 @@ const CHAMPS_COMMUNS: readonly Champ[] = [
   { nom: "societe_forme", libelle: "Forme juridique et capital de la société" },
   { nom: "societe_representant", libelle: "Représentant légal de la société" },
   { nom: "societe_representant_qualite", libelle: "Qualité du représentant légal" },
-  { nom: "signataire", libelle: "Qui génère le document" },
+  { nom: "societe_representant_qualite_phrase", libelle: "Qualité du représentant, dans une phrase (« présidente »)" },
+  { nom: "signataire", libelle: "Le signataire : le représentant légal de la société (Administration › Organigramme)" },
 ];
 
 /**
@@ -219,6 +241,12 @@ const CHAMPS_MISSION: readonly Champ[] = [
   { nom: "debut", libelle: "Début de la mission" },
   { nom: "fin", libelle: "Fin de la mission (renouvellements signés compris)" },
   { nom: "lieu", libelle: "Lieu de la mission" },
+  { nom: "jours_prevus", libelle: "Jours ouvrés prévus (taux d'occupation compris)" },
+  { nom: "tjm_achat_nombre", libelle: "TJM d'achat, sans unité (« 550 », pour « … euros HT par jour »)" },
+  { nom: "montant_prevu_ht", libelle: "Montant total prévu, sans unité (« 12 100,00 ») : TJM d'achat × jours prévus" },
+  { nom: "sous_traitant_raison_sociale", libelle: "Sous-traitant : raison sociale (porté : la société de portage)" },
+  { nom: "sous_traitant_siren", libelle: "Sous-traitant : SIREN (porté : la société de portage)" },
+  { nom: "sous_traitant_adresse", libelle: "Sous-traitant : adresse (porté : la société de portage)" },
   { nom: "renouvellement_debut", libelle: "Renouvellement : début" },
   { nom: "renouvellement_fin", libelle: "Renouvellement : fin" },
 ];
@@ -276,6 +304,7 @@ function communs(faits: FaitsCommunsContrat): ValeursContrat {
     societe_siren: faits.societe?.siren ? faits.societe.siren.replace(/^(\d{3})(\d{3})(\d{3})$/, "$1 $2 $3") : null,
     societe_representant: faits.societe?.representant ?? null,
     societe_representant_qualite: faits.societe?.representantQualite ?? null,
+    societe_representant_qualite_phrase: qualiteDansUnePhrase(faits.societe?.representantQualite ?? null),
     signataire: faits.signataire,
     // D3 : jamais dans le CRM. Le moteur les imprime « [à compléter] ».
     date_naissance: null,
@@ -357,6 +386,10 @@ export type FaitsMissionContrat = {
   fin: Date | null;
   lieu: string | null;
   renouvellement: { debut: Date | null; fin: Date | null } | null;
+  /** Le montant prévu (`montantPrevu`) : jours et centimes, s'ils sont connus. */
+  prevu?: MontantPrevu;
+  /** Porté : la société de portage contracte. Freelance : sa société, que le CRM ne tient pas. */
+  portage?: boolean;
 };
 
 /** Contrat de sous-traitance, avenant. */
@@ -377,6 +410,12 @@ export function valeursContratMission(
     lieu: mission.lieu,
     renouvellement_debut: mission.renouvellement ? dateDocument(mission.renouvellement.debut) : null,
     renouvellement_fin: mission.renouvellement ? dateDocument(mission.renouvellement.fin) : null,
+    jours_prevus: mission.prevu?.connu ? mission.prevu.jours.toLocaleString("fr-FR") : null,
+    tjm_achat_nombre: mission.tjmAchat === null ? null : mission.tjmAchat.toLocaleString("fr-FR"),
+    montant_prevu_ht: mission.prevu?.connu ? (euros(mission.prevu.centimes) ?? "").replace(/\s*€$/, "") : null,
+    sous_traitant_raison_sociale: mission.portage ? consultant.portageRaisonSociale : null,
+    sous_traitant_siren: mission.portage ? consultant.portageSiren : null,
+    sous_traitant_adresse: mission.portage ? consultant.portageAdresse : null,
   };
 }
 
@@ -458,11 +497,11 @@ export function vigilanceExigee(statut: string | null, montant: MontantPrevu): b
   return !montant.connu || montant.centimes >= SEUIL_VIGILANCE_CENTIMES;
 }
 
-export type PieceVigilance = "ATTESTATION_VIGILANCE" | "IMMATRICULATION" | "LISTE_SALARIES_ETRANGERS" | "ATTESTATION_RC_PRO";
+export type PieceVigilance = "ATTESTATION_VIGILANCE" | "IMMATRICULATION" | "LISTE_SALARIES_ETRANGERS" | "ATTESTATION_FISCALE" | "ATTESTATION_RC_PRO";
 
 export type EtatPiece = {
   type: PieceVigilance;
-  /** Exigée par la loi ; la RC pro ne l'est pas (un rappel seulement). */
+  /** Exigée : par la loi, et depuis le 09/12/2026 la régularité fiscale et la RC pro (décision de Louis). */
   obligatoire: boolean;
   /** La date portée par la dernière pièce déposée, « AAAA-MM-JJ ». */
   date: string | null;
@@ -487,7 +526,9 @@ export function etatVigilance(
     { type: "ATTESTATION_VIGILANCE", obligatoire: true },
     { type: "IMMATRICULATION", obligatoire: true },
     ...(options.portage ? [{ type: "LISTE_SALARIES_ETRANGERS" as const, obligatoire: true }] : []),
-    { type: "ATTESTATION_RC_PRO", obligatoire: false },
+    // 09/12/2026 : la régularité fiscale s'ajoute, la RC pro devient exigée.
+    { type: "ATTESTATION_FISCALE", obligatoire: true },
+    { type: "ATTESTATION_RC_PRO", obligatoire: true },
   ];
   return types.map(({ type, obligatoire }) => {
     const dates = pieces
@@ -532,6 +573,13 @@ export function preuvesImmatriculation(portage: boolean): string {
     : "un Kbis, un avis de situation INSEE (SIRENE) ou une carte d'artisan";
 }
 
+const PIECE_EN_CLAIR: Record<Exclude<PieceVigilance, "IMMATRICULATION">, string> = {
+  ATTESTATION_VIGILANCE: "une attestation de vigilance URSSAF de moins de six mois",
+  LISTE_SALARIES_ETRANGERS: "la liste des salariés étrangers de la société de portage, de moins de six mois",
+  ATTESTATION_FISCALE: "une attestation de régularité fiscale de moins de six mois",
+  ATTESTATION_RC_PRO: "une attestation d'assurance RC professionnelle en cours de validité",
+};
+
 export function manquesVigilanceAuDPlus(etats: readonly EtatPiece[], aujourdhui: string, portage = false): string[] {
   const manques: string[] = [];
   for (const piece of etats) {
@@ -541,11 +589,7 @@ export function manquesVigilanceAuDPlus(etats: readonly EtatPiece[], aujourdhui:
         manques.push(`une preuve d'immatriculation de moins de trois mois (${preuvesImmatriculation(portage)})`);
       }
     } else if (piece.etat === "MANQUANTE" || piece.etat === "ECHUE") {
-      manques.push(
-        piece.type === "ATTESTATION_VIGILANCE"
-          ? "une attestation de vigilance URSSAF de moins de six mois"
-          : "la liste des salariés étrangers de la société de portage, de moins de six mois",
-      );
+      manques.push(PIECE_EN_CLAIR[piece.type]);
     }
   }
   return manques;

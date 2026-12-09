@@ -1035,6 +1035,11 @@ export const TYPES_DOCUMENT = [
   // et lus par la ligne hiérarchique et les RH — pas par tout le vivier.
   { valeur: "BILAN_SIGNE", libelle: "Bilan annuel signé", ton: "premium" },
   { valeur: "ENTRETIEN_PARCOURS_SIGNE", libelle: "Compte rendu d'entretien de parcours", ton: "premium" },
+  // 09/12/2026 : les supports d'entretien GÉNÉRÉS depuis la fiche consultant
+  // (modèle de sa société), à imprimer et faire signer. Même lecture que le
+  // dossier RH ; la version signée se dépose comme Bilan ou Entretien signé.
+  { valeur: "ENTRETIEN_ANNUEL", libelle: "Support d'entretien annuel", ton: "premium" },
+  { valeur: "ENTRETIEN_PROFESSIONNEL", libelle: "Support d'entretien professionnel", ton: "premium" },
   // --- Lot 11b : les contrats, générés au bon moment (plan, étape 2) ---
   { valeur: "PROMESSE_EMBAUCHE", libelle: "Promesse d'embauche", ton: "accent", aide: "Générée à la Propal, puis signée." },
   { valeur: "PERIODE_ESSAI", libelle: "Courrier de période d'essai", ton: "accent", aide: "Fin ou renouvellement de la période d'essai." },
@@ -1059,7 +1064,19 @@ export const TYPES_DOCUMENT = [
     ton: "attention",
     aide: "Société de portage seulement (D8254-2) ; tous les six mois.",
   },
-  { valeur: "ATTESTATION_RC_PRO", libelle: "Attestation RC professionnelle", ton: "neutre", aide: "Facultative, avec un rappel." },
+  {
+    // 09/12/2026 (décision de Louis) : exigée avant le contrat de sous-traitance.
+    valeur: "ATTESTATION_FISCALE",
+    libelle: "Attestation de régularité fiscale",
+    ton: "attention",
+    aide: "Exigée avant le contrat de sous-traitance ; à renouveler tous les six mois.",
+  },
+  {
+    valeur: "ATTESTATION_RC_PRO",
+    libelle: "Attestation RC professionnelle",
+    ton: "attention",
+    aide: "Exigée avant le contrat de sous-traitance (09/12/2026) ; à renouveler tous les six mois.",
+  },
   // --- Lot 11b : le contrat client, rattaché au COMPTE ---
   { valeur: "CONTRAT_CLIENT", libelle: "Contrat client", ton: "info", aide: "Contrat-cadre, référencement : rappel deux mois avant l'échéance." },
 ] as const satisfies readonly EntreeReferentiel<string>[];
@@ -1067,7 +1084,7 @@ export const TYPES_DOCUMENT = [
 export type TypeDocument = (typeof TYPES_DOCUMENT)[number]["valeur"];
 
 /** Q3b : les pièces du dossier RH. Elles ne suivent pas la règle ordinaire de la fiche. */
-export const TYPES_DOCUMENT_RH: readonly TypeDocument[] = ["BILAN_SIGNE", "ENTRETIEN_PARCOURS_SIGNE"];
+export const TYPES_DOCUMENT_RH: readonly TypeDocument[] = ["BILAN_SIGNE", "ENTRETIEN_PARCOURS_SIGNE", "ENTRETIEN_ANNUEL", "ENTRETIEN_PROFESSIONNEL"];
 
 export function estDocumentRh(type: string): boolean {
   return (TYPES_DOCUMENT_RH as readonly string[]).includes(type);
@@ -1685,6 +1702,8 @@ export const OBJETS_JOURNALISES = [
   // Même lot : la correspondance d'une issue d'appel Flunter avec les nôtres.
   { valeur: "ISSUE_FLUNTER", libelle: "Issue d'appel Flunter", ton: "neutre" },
   { valeur: "SOURCE_CANDIDAT", libelle: "Source des candidats", ton: "neutre" },
+  // 09/12/2026 : les passages de PTF et d'ordre de mission rédigés depuis un besoin.
+  { valeur: "REDACTION_DOCUMENTS", libelle: "Rédaction de PTF et d'ordre de mission", ton: "neutre" },
   { valeur: "API", libelle: "API", ton: "neutre" },
   // L'export CSV des traces d'accès est lui-même une sortie de données.
   { valeur: "TRACES_ACCES", libelle: "Traces d'accès", ton: "neutre" },

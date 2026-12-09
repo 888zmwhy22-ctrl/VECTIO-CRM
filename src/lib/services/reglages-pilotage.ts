@@ -62,6 +62,7 @@ export async function lireParametresPilotage(): Promise<
     | "alerteIaDollarsMois"
     | "claudeDossierActif"
     | "claudeProfilsActif"
+    | "claudeDocumentsActif"
   >
 > {
   const parametres = await db.parametresPilotage.findUnique({ where: { id: ID_GENERAL } });
@@ -82,6 +83,7 @@ export async function lireParametresPilotage(): Promise<
       alerteIaDollarsMois: 80,
       claudeDossierActif: false,
       claudeProfilsActif: false,
+      claudeDocumentsActif: false,
     }
   );
 }

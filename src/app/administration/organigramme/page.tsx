@@ -38,6 +38,7 @@ import { nomComplet } from "@/lib/utils";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 import { FormulaireAgence } from "@/app/administration/organigramme/formulaire-agence";
 import { LigneRattachement } from "@/app/administration/organigramme/ligne-rattachement";
+import { LigneDelegation } from "@/app/administration/organigramme/ligne-delegation";
 import { FormulaireReattribution } from "@/app/administration/organigramme/formulaire-reattribution";
 
 export const metadata: Metadata = { title: "Organigramme" };
@@ -180,6 +181,7 @@ export default async function PageOrganigramme() {
               <LigneTableau>
                 <Th>Collaborateur</Th>
                 <Th>Responsable et agence</Th>
+                <Th title="La PTF, l'ordre de mission et les entretiens de son équipe : il signe, ou l'un de ses N-1 directs">Signature</Th>
                 <Th>Équipe</Th>
               </LigneTableau>
             </EnTeteTableau>
@@ -215,6 +217,19 @@ export default async function PageOrganigramme() {
                         )}
                         agences={agencesOuvertes}
                       />
+                    </Td>
+                    <Td>
+                      {collaborateur.actif && collaborateur._count.equipe > 0 ? (
+                        <LigneDelegation
+                          collaborateurId={collaborateur.id}
+                          delegataireId={collaborateur.delegationSignatureAId}
+                          equipe={collaborateurs
+                            .filter((n1) => n1.actif && n1.responsableId === collaborateur.id)
+                            .map((n1) => ({ id: n1.id, libelle: nomComplet(n1.prenom, n1.nom) }))}
+                        />
+                      ) : (
+                        <span className="text-xs text-texte-doux">—</span>
+                      )}
                     </Td>
                     <Td className="whitespace-nowrap text-xs text-texte-doux tabular-nums">
                       {collaborateur._count.equipe > 0

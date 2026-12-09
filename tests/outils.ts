@@ -335,7 +335,7 @@ export async function joindreDocument(candidatId: string, type: string, missionI
  * 5 000 € HT est refusé.
  */
 export async function joindrePiecesDeVigilance(candidatId: string, missionId: string, datePiece = new Date(Date.now() - 86_400_000)) {
-  for (const type of ["ATTESTATION_VIGILANCE", "IMMATRICULATION"]) {
+  for (const type of ["ATTESTATION_VIGILANCE", "IMMATRICULATION", "ATTESTATION_FISCALE", "ATTESTATION_RC_PRO"]) {
     const document = await joindreDocument(candidatId, type, missionId);
     await db.document.update({ where: { id: document.id }, data: { datePiece } });
   }

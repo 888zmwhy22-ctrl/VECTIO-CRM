@@ -129,6 +129,7 @@ function DeposerPiece({ missionId, portage, aujourdhui }: { missionId: string; p
       libelle: portage ? "Kbis de la société de portage" : "Preuve d'immatriculation (Kbis, avis SIRENE, carte d'artisan)",
     },
     ...(portage ? [{ valeur: "LISTE_SALARIES_ETRANGERS", libelle: "Liste des salariés étrangers" }] : []),
+    { valeur: "ATTESTATION_FISCALE", libelle: "Attestation de régularité fiscale" },
     { valeur: "ATTESTATION_RC_PRO", libelle: "Attestation RC professionnelle" },
   ];
   return (

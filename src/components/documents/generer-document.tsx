@@ -28,7 +28,7 @@ export function GenererDocument({
   libelle,
   candidats,
 }: {
-  type: "PTC" | "ORDRE_MISSION" | "SUIVI_MISSION";
+  type: "PTC" | "ORDRE_MISSION" | "SUIVI_MISSION" | "ENTRETIEN_ANNUEL" | "ENTRETIEN_PROFESSIONNEL";
   ficheId: string;
   libelle: string;
   /** PTC : les candidats positionnés, l'un d'eux est cité et reçoit le document. */
@@ -122,6 +122,20 @@ export function GenererDocument({
           ) : (
             <p>Modèle en vigueur : version {apercu.version}. Fichier : {apercu.nomFichier}</p>
           )}
+          {apercu.signataire ? <p data-signataire>Signé pour VECTIO par : {apercu.signataire}</p> : null}
+          {apercu.marchandage.length > 0 ? (
+            <div className="text-danger" data-marchandage>
+              <p className="font-semibold">
+                Génération refusée : ces champs laissent entendre une subordination au client (délit de marchandage). Corrigez la fiche
+                d&apos;origine.
+              </p>
+              <ul className="list-disc pl-5">
+                {apercu.marchandage.map((ligne) => (
+                  <li key={ligne}>{ligne}</li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
           {apercu.aCompleter.length > 0 ? (
             <div>
               <p className="font-semibold text-texte">S&apos;imprimeront « [à compléter] » :</p>
@@ -146,7 +160,7 @@ export function GenererDocument({
       ) : null}
       {genere ? (
         <p className="flex flex-wrap items-center gap-2 text-xs text-succes">
-          Document généré et rangé dans le dossier du candidat.
+          Document généré et rangé dans le dossier {type.startsWith("ENTRETIEN") ? "RH du consultant" : "du candidat"}.
           <a href={`/documents/${genere.id}`} className="inline-flex items-center gap-1 text-marque-texte hover:underline">
             <Download className="size-3.5" />
             {genere.nomFichier}
@@ -155,7 +169,7 @@ export function GenererDocument({
       ) : null}
       {erreur ? <p className="text-xs text-danger">{erreur}</p> : null}
       <div className="flex flex-wrap gap-2">
-        {apercu && apercu.version !== null && !genere ? (
+        {apercu && apercu.version !== null && apercu.marchandage.length === 0 && !genere ? (
           <Bouton type="button" taille="sm" variante="principal" disabled={enCours} onClick={generer}>
             Générer le .docx
           </Bouton>

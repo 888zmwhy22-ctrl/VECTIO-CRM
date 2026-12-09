@@ -304,6 +304,9 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     // branche. Sans trace, un cloisonnement deviendrait inexplicable.
     responsableId: lien("Responsable", "utilisateur"),
     agenceId: lien("Agence", "agence"),
+    // 09/12/2026 : à qui elle délègue la signature de la PTF, de l'ordre de
+    // mission et des entretiens (src/lib/signataires.ts).
+    delegationSignatureAId: lien("Délègue sa signature à", "utilisateur"),
     // Lot 9d : ses sociétés décident de ce qu'elle voit (règle 32). Ce n'est
     // pas une colonne — c'est la liste de ses rattachements, recopiée ici à
     // chaque changement, comme « consulting, mistral ».
@@ -564,6 +567,14 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
   },
   // Lot « Flunter » : à quelle issue du CRM répond une issue Flunter.
   // 09/12/2026 : la liste des sources se règle à l'écran ; le code ne change pas.
+  // 09/12/2026 : ce que Claude a rédigé pour un besoin, puis ce qu'on y corrige.
+  REDACTION_DOCUMENTS: {
+    besoinId: lien("Besoin", "besoin"),
+    contexte: texte("1.1 Contexte"),
+    objectifs: texte("1.2 Objectifs"),
+    methodologie: texte("Méthodologie"),
+    objetMission: texte("Objet de la mission"),
+  },
   SOURCE_CANDIDAT: {
     libelle: texte("Libellé"),
     ordre: nombre("Ordre"),
@@ -704,6 +715,7 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     alerteIaDollarsMois: nombre("Alerte de consommation de Claude ($)"),
     claudeDossierActif: { libelle: "Claude pour le dossier de compétences", genre: "booleen" },
     claudeProfilsActif: { libelle: "Claude pour la détection des profils", genre: "booleen" },
+    claudeDocumentsActif: { libelle: "Claude pour la PTF et l'ordre de mission", genre: "booleen" },
     claudeReunionsActif: { libelle: "Claude pour l'analyse de réunion", genre: "booleen" },
     claudeActualitesActif: { libelle: "Claude pour les actualités d'une entreprise", genre: "booleen" },
     // Lot « Intelligence de compte » : les poids du score de compte, et la

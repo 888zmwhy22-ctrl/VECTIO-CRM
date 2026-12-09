@@ -28,10 +28,20 @@ export const TYPES_MODELE_DOCUMENT = [
   // Lot « Dossier de compétences » : même dépôt, même versionnement ; le
   // remplissage est celui de `src/lib/documents/dossier-docx.ts`.
   { valeur: "DOSSIER_COMPETENCES", libelle: "Dossier de compétences", depuis: "CANDIDAT", typeDocument: "DOSSIER_COMPETENCES" },
-] as const satisfies readonly { valeur: string; libelle: string; depuis: "BESOIN" | "MISSION" | "CANDIDAT"; typeDocument: TypeDocument }[];
+  // 09/12/2026 (décision de Louis) : les supports d'entretien d'un consultant
+  // SALARIÉ, générés depuis sa fiche avec le modèle de sa société.
+  { valeur: "ENTRETIEN_ANNUEL", libelle: "Entretien annuel", depuis: "CONSULTANT", typeDocument: "ENTRETIEN_ANNUEL" },
+  { valeur: "ENTRETIEN_PROFESSIONNEL", libelle: "Entretien professionnel", depuis: "CONSULTANT", typeDocument: "ENTRETIEN_PROFESSIONNEL" },
+] as const satisfies readonly {
+  valeur: string;
+  libelle: string;
+  depuis: "BESOIN" | "MISSION" | "CANDIDAT" | "CONSULTANT";
+  typeDocument: TypeDocument;
+}[];
 
 /** L'interrupteur qui ouvre chaque type (règle 40). */
 export function interrupteurDuModele(type: TypeModeleDocument): "DOCUMENTS_MISSION" | "DOSSIER_COMPETENCES" {
+  // Les entretiens suivent les documents de mission : même modèle par société, même dépôt.
   return type === "DOSSIER_COMPETENCES" ? "DOSSIER_COMPETENCES" : "DOCUMENTS_MISSION";
 }
 
@@ -50,6 +60,24 @@ const SUIVI = [
   { nom: "suivi_telephone", libelle: "Responsable de suivi : téléphone (à saisir dans Mon profil)" },
 ];
 
+/** Qui signe pour VECTIO (décision de Louis du 09/12/2026, `src/lib/signataires.ts`). */
+const SIGNATAIRE = { nom: "signataire_nom", libelle: "Signataire : le manager du BM en charge, ou son délégataire (Organigramme)" };
+
+/** Ce que Claude rédige depuis le besoin, une fois, puis modifiable (docs/GUIDE_DOCUMENTS.md). */
+const REDACTION_PTF = [
+  { nom: "contexte", libelle: "1.1 Contexte : rédigé depuis le besoin (Claude, modifiable)" },
+  { nom: "objectifs", libelle: "1.2 Objectifs : rédigés depuis le besoin (Claude, modifiables)" },
+  { nom: "methodologie", libelle: "Méthodologie : complément facultatif (Claude, modifiable)" },
+];
+
+const ENTRETIEN = [
+  { nom: "date_entretien", libelle: "Date de l'entretien (laissée vide, à écrire le jour même)" },
+  { nom: "collaborateur", libelle: "Nom et prénom du collaborateur" },
+  { nom: "poste", libelle: "Poste occupé (fiche consultant)" },
+  { nom: "date_embauche", libelle: "Date d'embauche (date d'entrée, fiche consultant)" },
+  { nom: "manager_nom", libelle: "Entretien réalisé par : le manager du consultant, ou son délégataire" },
+];
+
 const POINTS_SUIVI = [1, 2, 3, 4, 5].flatMap((n) => [
   { nom: `suivi${n}_date`, libelle: `Point de suivi ${n} : date` },
   { nom: `suivi${n}_texte`, libelle: `Point de suivi ${n} : avec qui, signal et compte rendu « mission »` },
@@ -66,6 +94,10 @@ export const CHAMPS_MODELE: Record<TypeModeleDocument, readonly { nom: string; l
     { nom: "date_fin", libelle: "Livraison finale : début + durée du besoin" },
     ...SUIVI,
     { nom: "consultant", libelle: "Consultant proposé : trigramme, poste, expérience (si un candidat est choisi)" },
+    ...REDACTION_PTF,
+    { nom: "representant_nom", libelle: "Représentant légal de la société (Organigramme › coordonnées légales)" },
+    { nom: "representant_qualite", libelle: "Qualité du représentant, dans une phrase (« présidente »)" },
+    SIGNATAIRE,
     { nom: "date_document", libelle: "Date du jour" },
   ],
   ORDRE_MISSION: [
@@ -85,7 +117,7 @@ export const CHAMPS_MODELE: Record<TypeModeleDocument, readonly { nom: string; l
     { nom: "collaborateur_email", libelle: "Collaborateur : e-mail (fiche candidat)" },
     { nom: "reference_projet", libelle: "Référence projet : référence du besoin" },
     { nom: "objet", libelle: "Objet de la mission : intitulé du besoin" },
-    { nom: "objet_details", libelle: "Détail de l'objet (description du besoin, une ligne par ligne)" },
+    { nom: "objet_details", libelle: "Détail de l'objet : rédigé depuis le besoin (Claude, modifiable), sinon sa description" },
     { nom: "date_debut", libelle: "Date de démarrage prévue" },
     { nom: "date_fin", libelle: "Date de fin prévue" },
     { nom: "duree", libelle: "Durée de la mission (durée du besoin, en mois)" },
@@ -93,10 +125,11 @@ export const CHAMPS_MODELE: Record<TypeModeleDocument, readonly { nom: string; l
     { nom: "case_transports", libelle: "Case « transports en commun » (fiche mission)" },
     { nom: "case_forfait", libelle: "Case « forfait de 4 € par jour sur site » (fiche mission)" },
     { nom: "case_ticket", libelle: "Case « ticket restaurant » (fiche mission)" },
+    SIGNATAIRE,
     { nom: "date_document", libelle: "Date du jour" },
   ],
   DOSSIER_COMPETENCES: [
-    { nom: "bm_nom", libelle: "Pied de page : le BM qui envoie le dossier" },
+    { nom: "bm_nom", libelle: "Pied de page : le BM en charge (porteur du besoin, sinon du candidat)" },
     { nom: "bm_telephone", libelle: "Pied de page : son téléphone (Mon profil)" },
     { nom: "bm_email", libelle: "Pied de page : son e-mail" },
   ],
@@ -107,8 +140,11 @@ export const CHAMPS_MODELE: Record<TypeModeleDocument, readonly { nom: string; l
     { nom: "date_debut", libelle: "Début de mission (réel, sinon prévu)" },
     { nom: "date_fin", libelle: "Fin de mission (réelle, sinon prévue)" },
     ...POINTS_SUIVI,
+    ...SUIVI,
     { nom: "date_document", libelle: "Date du jour" },
   ],
+  ENTRETIEN_ANNUEL: [...ENTRETIEN, ...SUIVI, { nom: "date_document", libelle: "Date du jour" }],
+  ENTRETIEN_PROFESSIONNEL: [...ENTRETIEN, ...SUIVI, { nom: "date_document", libelle: "Date du jour" }],
 };
 
 /**
@@ -210,7 +246,23 @@ export type FaitsCommuns = {
   /** Le porteur : le BM de la mission, sinon du besoin. */
   porteur: Personne | null;
   aujourdHui: Date;
+  /** Qui signe pour VECTIO (« Louis DUBARRY ») : `null` = « [à compléter] ». */
+  signataire?: string | null;
+  /** Le représentant légal de la société porteuse (clause 4.4 de la PTF). */
+  representant?: { nom: string | null; qualite: string | null } | null;
+  /** Les passages rédigés depuis le besoin (Claude, puis modifiés), s'il y en a. */
+  redaction?: RedactionDuBesoin | null;
 };
+
+export type RedactionDuBesoin = { contexte: string; objectifs: string; methodologie: string | null; objetMission: string };
+
+/** Un texte en lignes : vides retirées. */
+function lignesDe(texte: string | null | undefined): string[] {
+  return (texte ?? "")
+    .split(/\r?\n/)
+    .map((ligne) => ligne.trim())
+    .filter(Boolean);
+}
 
 function adresseDe(compte: FaitsCommuns["compte"]): string | null {
   const ville = [compte.codePostal, compte.ville].filter(Boolean).join(" ");
@@ -267,6 +319,13 @@ export function valeursPtc(
     ...suivi(faits.porteur),
     // Une valeur vide fait disparaître le paragraphe conditionnel.
     consultant: consultant || "",
+    contexte: faits.redaction?.contexte ?? null,
+    objectifs: faits.redaction?.objectifs ?? null,
+    // Facultative : vide, le paragraphe conditionnel disparaît.
+    methodologie: faits.redaction?.methodologie ?? "",
+    representant_nom: faits.representant?.nom ?? null,
+    representant_qualite: faits.representant?.qualite ?? null,
+    signataire_nom: faits.signataire ?? null,
     date_document: dateDocument(faits.aujourdHui),
   };
 }
@@ -292,10 +351,8 @@ const coche = (oui: boolean) => (oui ? "X" : " ");
 
 export function valeursOrdreDeMission(faits: FaitsMission): ValeursDocument {
   const { besoin, mission } = faits;
-  const details = (besoin.description ?? "")
-    .split(/\r?\n/)
-    .map((ligne) => ligne.trim())
-    .filter(Boolean);
+  // L'objet rédigé (Claude, puis relu) prime ; sinon la description du besoin.
+  const details = faits.redaction ? lignesDe(faits.redaction.objetMission) : lignesDe(besoin.description);
   return {
     numero: `${reference(besoin.numero)}-OM${faits.rang}`,
     ...suivi(faits.porteur),
@@ -321,6 +378,32 @@ export function valeursOrdreDeMission(faits: FaitsMission): ValeursDocument {
     case_transports: coche(mission.fraisTransportsEnCommun),
     case_forfait: coche(mission.fraisForfaitSite),
     case_ticket: coche(mission.fraisTicketRestaurant),
+    signataire_nom: faits.signataire ?? null,
+    date_document: dateDocument(faits.aujourdHui),
+  };
+}
+
+export type FaitsEntretien = {
+  collaborateur: { prenom: string; nom: string };
+  poste: string | null;
+  entreeLe: Date | null;
+  /** Le manager du consultant, ou son délégataire. */
+  signataire: string | null;
+  /** Le BM en charge : le porteur de sa mission en cours, sinon de la dernière. */
+  porteur: Personne | null;
+  aujourdHui: Date;
+};
+
+/** Entretien annuel et entretien professionnel : les mêmes faits, deux modèles. */
+export function valeursEntretien(faits: FaitsEntretien): ValeursDocument {
+  return {
+    // Laissée VIDE, pas « à compléter » : elle s'écrit le jour de l'entretien.
+    date_entretien: "",
+    collaborateur: [faits.collaborateur.prenom, faits.collaborateur.nom.toUpperCase()].filter(Boolean).join(" "),
+    poste: faits.poste,
+    date_embauche: dateDocument(faits.entreeLe),
+    manager_nom: faits.signataire,
+    ...suivi(faits.porteur),
     date_document: dateDocument(faits.aujourdHui),
   };
 }
@@ -338,6 +421,7 @@ export function valeursSuiviDeMission(faits: FaitsMission & { points: readonly P
     mission: besoin.titre,
     date_debut: dateDocument(mission.demarrageReelLe ?? mission.demarragePrevuLe),
     date_fin: dateDocument(mission.finReelleLe ?? mission.finPrevueLe),
+    ...suivi(faits.porteur),
     date_document: dateDocument(faits.aujourdHui),
   };
   const points = [...faits.points].sort((a, b) => a.faitLe.getTime() - b.faitLe.getTime());

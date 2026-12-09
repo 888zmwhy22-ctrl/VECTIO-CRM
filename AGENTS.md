@@ -3142,6 +3142,49 @@ décision, pas paraphraser le *quoi* du code.
       `tests/services/mode-appel-suivant.test.ts` ; `npm run test:ecrans`
       (contrôles 13, 58 et 59).
 
+75. **Un document généré a toujours un signataire, et ne parle jamais de
+    mise à disposition** (décisions de Louis du 09/12/2026,
+    `docs/GUIDE_DOCUMENTS.md`).
+
+    - **QUI SIGNE SE LIT, IL NE SE SAISIT PAS** (`src/lib/signataires.ts`,
+      pur ; `services/signataires.ts`) : contrats, avenants et la clause
+      « représenté par … » de la PTF → le REPRÉSENTANT LÉGAL de la société
+      (coordonnées légales, règle 51) ; PTF et ordre de mission → le manager
+      du BM en charge (premier ascendant actif) ; entretiens → le manager du
+      consultant. Dans les deux derniers cas, son DÉLÉGATAIRE s'il en a un
+      (`Utilisateur.delegationSignatureAId`, `deleguerSignature`, droit de
+      gérer l'organigramme, journalisé) — un N-1 DIRECT et actif, sinon la
+      délégation tombe d'elle-même. Sans manager : le représentant légal
+      (`signataireDuDocument`) ; sans lui non plus, la génération est
+      REFUSÉE (`SANS_SIGNATAIRE`). Un BM ne signe que par délégation. Tout se
+      recalcule à la génération ; un document déjà généré ne change pas.
+    - **QUEL DOCUMENT POUR QUI** : l'ordre de mission et les entretiens
+      (annuel, professionnel — depuis la fiche consultant, modèle de la
+      société de sa mission, dossier RH) ne concernent qu'un SALARIÉ
+      (`remunerationDe` = SALAIRE) ; le contrat de sous-traitance qu'un
+      freelance ou un porté ; un CDI se fait dans Payfit — sa génération est
+      MASQUÉE (`etapeHorsCrm`, `src/lib/contrats.ts`), rien n'est effacé.
+    - **PIÈCES D'UN SOUS-TRAITANT** : immatriculation (< 3 mois), vigilance
+      URSSAF et attestation FISCALE (< 6 mois), RC Pro en cours — toutes
+      exigées au D+ dès la vigilance (règle 51) et avant de générer le
+      contrat de sous-traitance, quel que soit le montant
+      (`piecesManquantesAvantSousTraitance`).
+    - **CLAUDE RÉDIGE QUATRE PASSAGES, UNE FOIS PAR BESOIN** (règle 60, usage
+      `DOCUMENTS`, case `claudeDocumentsActif`) : contexte, objectifs,
+      méthodologie (facultative) de la PTF et objet de l'ordre de mission,
+      depuis le besoin SANS le client (`redigerDocumentsParIa`). Gardés
+      (`redactions_documents_ia`), modifiables par qui modifie le besoin
+      (`modifierRedaction`, objet `REDACTION_DOCUMENTS`). Jamais un contrat,
+      un montant, une date ni un nom.
+    - **LE DÉLIT DE MARCHANDAGE SE VÉRIFIE EN UN ENDROIT**
+      (`src/lib/marchandage.ts`, mots entiers, sans accents) : une réponse de
+      Claude ou une correction à la main qui le contient est REFUSÉE ; un
+      champ REMPLI PAR LE CRM qui le contient fait refuser la génération
+      (`marchandageDe`, l'aperçu le nomme). Le texte des modèles ne se
+      réécrit pas : il se signale à Louis.
+    - `tests/signataires.test.ts`, `tests/services/documents-signataires.test.ts` ;
+      `npm run test:ecrans` (contrôle 60).
+
 ## Avant de livrer
 
 ```bash

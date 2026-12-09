@@ -42,7 +42,9 @@ import {
   typeModele,
   valeursOrdreDeMission,
   valeursPtc,
+  valeursEntretien,
   valeursSuiviDeMission,
+  CHAMPS_MODELE,
   type FaitsMission,
   type Personne,
   type TypeModeleDocument,
@@ -72,6 +74,10 @@ import {
   type FichierRecu,
 } from "@/lib/services/documents";
 import type { Document } from "@/generated/prisma/client";
+import { champsEnMarchandage } from "@/lib/marchandage";
+import { representantLegal, SANS_SIGNATAIRE, signataireDuBmEnCharge, signataireDuDocument, signataireDuManagerDuConsultant } from "@/lib/services/signataires";
+import { lireRedactionDuBesoin } from "@/lib/services/redaction-documents";
+import { refusEcritureRhDuConsultant } from "@/lib/services/competences";
 
 /**
  * Une pièce DÉPOSÉE : un document généré par le CRM n'est jamais signé, et ne
@@ -347,8 +353,8 @@ export async function lireVersionModele(
 
 const schemaGeneration = z.object({
   // Le dossier de compétences a son propre chemin (`dossier-competences.ts`).
-  type: z.enum(["PTC", "ORDRE_MISSION", "SUIVI_MISSION"]),
-  /** L'identifiant du besoin (PTC) ou de la mission (ordre, suivi). */
+  type: z.enum(["PTC", "ORDRE_MISSION", "SUIVI_MISSION", "ENTRETIEN_ANNUEL", "ENTRETIEN_PROFESSIONNEL"]),
+  /** L'identifiant du besoin (PTC), de la mission (ordre, suivi) ou du consultant (entretiens). */
   ficheId: z.string().trim().min(1),
   /** PTC : le candidat positionné à proposer. */
   candidatId: z
@@ -368,7 +374,19 @@ type Preparation = {
   nomFichier: string;
   /** Les points de suivi au-delà des cinq blocs du modèle : comptés, jamais tus. */
   pointsHorsModele: number;
+  /** « Louis DUBARRY, par délégation de … » : l'écran le dit avant de générer ; `null` sans signataire. */
+  signataire?: string | null;
 };
+
+/**
+ * DÉLIT DE MARCHANDAGE (décision de Louis du 09/12/2026) : un champ REMPLI
+ * PAR LE CRM qui laisse entendre une subordination au client fait refuser la
+ * génération. Le texte du modèle n'est pas lu ici : il se signale au dépôt.
+ */
+function marchandageDe(preparation: Pick<Preparation, "type" | "valeurs">): string[] {
+  const libelles = new Map(CHAMPS_MODELE[preparation.type].map((champ) => [champ.nom, champ.libelle]));
+  return champsEnMarchandage(preparation.valeurs, libelles);
+}
 
 function personne(fiche: { prenom: string; nom: string; email: string | null; telephone?: string | null } | null): Personne | null {
   return fiche ? { prenom: fiche.prenom, nom: fiche.nom, email: fiche.email, telephone: fiche.telephone ?? null } : null;
@@ -421,23 +439,36 @@ async function preparer(
           : "Choisissez le candidat proposé : la PTF est rangée dans son dossier.",
       );
     }
+    const [ligne, representant, redaction] = await Promise.all([
+      signataireDuBmEnCharge(besoin.proprietaireId),
+      representantLegal(besoin.entite),
+      lireRedactionDuBesoin(besoin.id),
+    ]);
+    const signataire = await signataireDuDocument(ligne, besoin.entite);
+    if (!signataire) return echecEtat(SANS_SIGNATAIRE);
     return reussite({
       type: entree.type,
       entite: besoin.entite,
       candidat,
       besoinId: besoin.id,
       missionId: null,
+      signataire: signataire.phrase,
       valeurs: valeursPtc({
         besoin,
         compte: besoin.compte,
         porteur: personne(besoin.proprietaire),
         aujourdHui: maintenant,
+        signataire: signataire.nom,
+        representant: { nom: representant.nom, qualite: representant.qualiteDansUnePhrase },
+        redaction,
         consultant: { prenom: candidat.prenom, nom: candidat.nom, poste: candidat.titre, anneesExperience: candidat.anneesExperience },
       }),
       nomFichier: `PTF ${reference(besoin.numero)} ${besoin.compte.nom}.docx`,
       pointsHorsModele: 0,
     });
   }
+
+  if (type.depuis === "CONSULTANT") return preparerEntretien(entree, contexte, maintenant);
 
   const mission = await db.mission.findUnique({
     where: { id: entree.ficheId },
@@ -490,16 +521,24 @@ async function preparer(
   const nomPersonne = `${mission.candidat.nom.toUpperCase()} ${mission.candidat.prenom}`;
 
   if (entree.type === "ORDRE_MISSION") {
-    // Lot A : un ordre de mission ne se donne qu'à un SALARIÉ ; un freelance
-    // ou un porté a son contrat de prestation (décision de Louis du 08/12/2026).
-    if (remunerationDe(mission.candidat.propositionContrat ?? mission.candidat.typeContrat) === "TJM") {
-      return echec("Un ordre de mission ne concerne qu'un salarié : un freelance ou un porté a son contrat de prestation.");
+    // Lot A : un ordre de mission ne se donne qu'à un SALARIÉ de VECTIO
+    // (CDI, CDD) ; un freelance ou un porté a son contrat de sous-traitance
+    // (décisions de Louis du 08 et du 09/12/2026). Un statut « l'un ou
+    // l'autre » ou inconnu n'est PAS un salarié : on le précise d'abord.
+    if (remunerationDe(mission.candidat.propositionContrat ?? mission.candidat.typeContrat) !== "SALAIRE") {
+      return echec(
+        "Un ordre de mission ne concerne qu'un salarié de VECTIO (CDI, CDD) : un freelance ou un porté a son contrat de sous-traitance. Précisez le statut du consultant s'il est salarié.",
+      );
     }
     // Le rang suit les ordres déjà GÉNÉRÉS pour cette mission : un second
     // ordre (après une correction de dates) ne reprend pas le même numéro.
     const deja = await db.document.count({ where: { missionId: mission.id, type: "ORDRE_MISSION", modeleVersionId: { not: null } } });
-    const valeurs = valeursOrdreDeMission({ ...faits, rang: deja + 1 });
+    const [ligne, redaction] = await Promise.all([signataireDuBmEnCharge(mission.proprietaireId), lireRedactionDuBesoin(mission.besoin.id)]);
+    const signataire = await signataireDuDocument(ligne, mission.entite);
+    if (!signataire) return echecEtat(SANS_SIGNATAIRE);
+    const valeurs = valeursOrdreDeMission({ ...faits, rang: deja + 1, signataire: signataire.nom, redaction });
     return reussite({
+      signataire: signataire.phrase,
       type: entree.type,
       entite: mission.entite,
       candidat,
@@ -528,6 +567,71 @@ async function preparer(
   });
 }
 
+/**
+ * ENTRETIEN ANNUEL ET PROFESSIONNEL (décision de Louis du 09/12/2026) :
+ * depuis la fiche d'un consultant SALARIÉ, avec le modèle de SA société — celle
+ * de sa mission en cours, sinon de la dernière. Signé par son manager, ou le
+ * délégataire de celui-ci. Écrit par qui écrit son dossier RH (sa ligne,
+ * `RH_ENTRETIENS`), et lu comme lui (`TYPES_DOCUMENT_RH`).
+ */
+async function preparerEntretien(
+  entree: z.infer<typeof schemaGeneration>,
+  contexte: Contexte,
+  maintenant: Date,
+): Promise<ResultatService<Preparation>> {
+  const refus = await refusEcritureRhDuConsultant(entree.ficheId, contexte);
+  if (refus) return refus;
+  const candidat = await db.candidat.findUnique({
+    where: { id: entree.ficheId },
+    select: {
+      id: true,
+      prenom: true,
+      nom: true,
+      titre: true,
+      entreeLe: true,
+      managerId: true,
+      typeContrat: true,
+      propositionContrat: true,
+      archiveLe: true,
+      anonymiseLe: true,
+      missions: {
+        where: { ...ACTIF, statut: { not: "ANNULEE_AVANT_DEMARRAGE" } },
+        orderBy: { demarragePrevuLe: "desc" },
+        select: { entite: true, statut: true, proprietaire: { select: CHAMPS_PERSONNE } },
+      },
+    },
+  });
+  if (!candidat) return echecIntrouvable("Ce consultant n'existe plus.");
+  if (candidat.anonymiseLe) return echec("Ce consultant a été anonymisé : on ne lui joint plus de document.");
+  if (candidat.archiveLe) return echec("Ce consultant est archivé : restaurez-le d'abord.");
+  if (remunerationDe(candidat.propositionContrat ?? candidat.typeContrat) !== "SALAIRE") {
+    return echec("Les entretiens annuel et professionnel concernent un salarié de VECTIO : un freelance ou un porté a son évaluation de prestataire.");
+  }
+  const mission = candidat.missions.find((m) => m.statut === "EN_COURS") ?? candidat.missions[0];
+  if (!mission) return echecEtat("Ce consultant n'a encore aucune mission : sa société, donc son modèle d'entretien, n'est pas connue.");
+  const signataire = await signataireDuDocument(await signataireDuManagerDuConsultant(candidat.managerId), mission.entite);
+  if (!signataire) return echecEtat(SANS_SIGNATAIRE);
+  const libelleType = entree.type === "ENTRETIEN_ANNUEL" ? "Entretien annuel" : "Entretien professionnel";
+  return reussite({
+    type: entree.type,
+    entite: mission.entite,
+    candidat: { id: candidat.id, prenom: candidat.prenom, nom: candidat.nom },
+    besoinId: null,
+    missionId: null,
+    signataire: signataire.phrase,
+    valeurs: valeursEntretien({
+      collaborateur: candidat,
+      poste: candidat.titre,
+      entreeLe: candidat.entreeLe,
+      signataire: signataire.nom,
+      porteur: personne(mission.proprietaire),
+      aujourdHui: maintenant,
+    }),
+    nomFichier: `${libelleType} ${candidat.nom.toUpperCase()} ${candidat.prenom}.docx`,
+    pointsHorsModele: 0,
+  });
+}
+
 export async function modeleEnVigueur(type: TypeModeleDocument, entite: string) {
   return db.modeleDocumentVersion.findFirst({
     where: { modele: { type, entite } },
@@ -552,6 +656,10 @@ export type ApercuGeneration = {
    * ne peut pas ouvrir.
    */
   depot: { peutDeposer: boolean; qui: string[] } | null;
+  /** Qui signera, pour un document qui a un signataire ; `null` sinon. */
+  signataire: string | null;
+  /** Les champs remplis par le CRM qui tombent sous le délit de marchandage : la génération sera refusée. */
+  marchandage: string[];
 };
 
 /** Ce que la génération produirait : l'écran le montre avant le clic. */
@@ -569,6 +677,8 @@ export async function apercevoirGeneration(
   const { type, entite, valeurs, pointsHorsModele, nomFichier } = preparation.donnees;
   const version = await modeleEnVigueur(type, entite);
   return reussite({
+    signataire: preparation.donnees.signataire ?? null,
+    marchandage: marchandageDe(preparation.donnees),
     libelleType: typeModele(type)!.libelle,
     aCompleter: champsACompleter(valeurs, type),
     pointsHorsModele,
@@ -602,6 +712,12 @@ export async function genererDocumentMission(
   const preparation = await preparer(analyse.data, contexte, maintenant);
   if (!preparation.succes) return preparation;
   const { type, entite, candidat, besoinId, missionId, valeurs, nomFichier, pointsHorsModele } = preparation.donnees;
+  const marchandage = marchandageDe(preparation.donnees);
+  if (marchandage.length > 0) {
+    return echec(
+      `Ce document laisserait entendre une subordination au client (délit de marchandage) — corrigez la fiche d'origine : ${marchandage.join(" ; ")}.`,
+    );
+  }
 
   const version = await modeleEnVigueur(type, entite);
   if (!version) {
