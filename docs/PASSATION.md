@@ -441,6 +441,11 @@ dernier. Aujourd'hui, Louis est protégé parce qu'il est seul.
 
 ### 5.2 Le verrou proposé
 
+> **Remplacé par la section 5.4** (demande de Louis du 09/12/2026) : le verrou
+> porte désormais sur le compte du **créateur**, pas sur toute fiche qui porte
+> l'habilitation verrouillée. Ce qui suit reste pour mémoire ; la limite
+> (accès direct à la base) et le geste de secours valent tels quels.
+
 Une règle, écrite une fois (`refusSurLeFondateurVerrouille`, appelée par toutes
 les portes qui touchent une fiche d'utilisateur) :
 
@@ -525,6 +530,183 @@ deux gestes restent les siens.
   **pas** nommer un Founder (qui porte la finance qu'il n'a pas). Nommer un
   Founder restera un geste de Louis. C'est cohérent avec le verrou.
 
+### 5.4 Compte créateur protégé et renommage
+
+> **Proposé, pas codé** (demande de Louis du 09/12/2026). Il remplace le
+> verrou de la section 5.2. Il se code comme un lot ordinaire, sur une
+> branche, avec ses tests dans les deux sens.
+
+#### 5.4.1 Le compte créateur protégé
+
+**La marque.** La fiche Utilisateur reçoit une case `createurDuCrm` (oui/non,
+fausse par défaut). C'est une colonne ajoutée, donc une migration additive
+(règle 2). Un index unique PARTIEL garantit qu'**un seul** compte la porte. Elle
+n'est posée sur le compte de Louis qu'**une fois**, par une commande lancée
+par Louis avec l'accès à la base, sur le modèle de `creer-fondateur`. Aucune
+adresse n'est écrite dans le code (règle 12). **Aucun écran ne la pose sur
+quelqu'un d'autre** : sinon, n'importe quel administrateur pourrait se
+déclarer créateur.
+
+**Ce que personne d'autre que Louis ne peut faire sur ce compte** — pas même
+un autre COSMIC FOUNDER, ni un Admin CRM, ni par l'API (règle 22). Une seule
+fonction le refuse, `refusSurLeCreateur`. Elle est appelée par toutes les
+portes qui touchent une fiche d'utilisateur, au même endroit que
+`refusDernierFondateur` :
+
+- changer ou retirer son habilitation (rétrograder) ;
+- le désactiver ;
+- organiser son départ, l'anonymiser, le supprimer (règle 31) ;
+- changer son adresse de connexion, ses sociétés, son responsable ;
+- transférer son portefeuille d'office ;
+- « voir comme » lui. C'est déjà impossible aujourd'hui, puisqu'on n'emprunte
+  pas des yeux qui voient plus loin que les siens. La règle le redit
+  explicitement.
+
+Le refus est un message clair, avec un manque de type REFUS (règle 41) :
+« Ce compte est celui du créateur du CRM : lui seul peut le modifier. »
+L'écran grise ces gestes, mais c'est le service qui décide (règle 15).
+
+**Lever la protection : Louis seul.**
+
+- Le geste se fait dans Mon profil : « Lever la protection de créateur ».
+- Louis le confirme en **retapant son nom**, comparé par le service, comme
+  pour un départ.
+- Le geste est journalisé (action `DECISION`, motif facultatif, règle 62).
+- Il est impossible en « voir comme » (`exigerEcriture`).
+- **Remettre** la protection : Louis seul aussi, tant qu'il porte encore
+  l'habilitation verrouillée. Sinon, par la commande en base.
+
+**Comment cela s'articule avec « au moins un fondateur actif »**
+(`refusDernierFondateur`). Ce sont deux garde-fous **distincts**, vérifiés
+l'un après l'autre. Aucun ne remplace l'autre.
+
+| Situation | `refusSurLeCreateur` | `refusDernierFondateur` | Résultat |
+|---|---|---|---|
+| Un autre COSMIC FOUNDER veut rétrograder Louis (protégé) | refuse | — | **Refusé** |
+| Louis veut changer **sa propre** habilitation ou se désactiver | — | — | **Refusé** par la règle qui existe déjà : personne ne change sa propre habilitation ni ne se désactive |
+| Louis a levé la protection ; un autre COSMIC FOUNDER le rétrograde, et Louis n'est pas le dernier | ne joue plus | laisse passer | **Permis** (journalisé) |
+| Louis a levé la protection, mais il est le dernier COSMIC FOUNDER actif | ne joue plus | refuse | **Refusé** |
+| On veut rétrograder un **autre** COSMIC FOUNDER (non créateur), qui n'est pas le dernier | ne joue pas | laisse passer | **Permis** |
+| Le même, s'il est le dernier actif | ne joue pas | refuse | **Refusé** |
+
+En clair :
+
+- **La protection du créateur protège une personne** : Louis.
+- **« Au moins un fondateur actif » protège le CRM** : il reste toujours
+  quelqu'un qui détient toutes les clés.
+
+Tant que Louis est protégé et actif, il est de toute façon un fondateur actif.
+Le second garde-fou ne sert donc qu'aux autres porteurs, ou à Louis une fois
+la protection levée. Un second COSMIC FOUNDER **peut** désormais exister sans
+menacer Louis. La section 5.2 proposait d'interdire de l'attribuer depuis
+l'écran ; ce n'est plus nécessaire, mais **Louis peut garder cette
+interdiction s'il le souhaite** (à décider, section 6).
+
+**Limites, inchangées** :
+
+- Le verrou tient **dans le CRM**. Qui écrit directement dans la base de
+  production peut tout changer. C'est pourquoi Jérémy reste en lecture seule
+  sur la production (section 3).
+- Le filet de Louis reste `creer-fondateur --rouvrir`.
+- Une conséquence voulue : si Louis perd son compte Microsoft, **personne**
+  ne peut le désactiver depuis l'écran. Seul le geste de secours en base agit.
+  À écrire dans EXPLOITATION avec le lot.
+
+#### 5.4.2 Renommer l'affichage : « Founder » et « Founder ★ »
+
+⚠️ **Une contradiction avec l'existant — à trancher par Louis avant de coder.**
+En base, le nom d'une habilitation est **unique** (`Habilitation.nom @unique`).
+On ne peut donc pas renommer l'habilitation COSMIC FOUNDER en « Founder » :
+c'est déjà le nom de l'habilitation de tes associés. Il y a deux voies :
+
+- **A (recommandée) : un nom d'affichage à part.** On ajoute une colonne
+  facultative, `nomAffiche`, non unique (migration additive). Elle vaut
+  « Founder » pour COSMIC FOUNDER et reste vide pour les autres habilitations.
+  - Le code `COSMIC_FOUNDER` ne change pas (règle 14), et le `nom` non plus.
+  - Les écrans de gestion gardent donc un nom qui distingue les deux
+    habilitations.
+  - Les tests et `test:ecrans` qui cherchent « COSMIC FOUNDER » restent
+    valables.
+- **B : retirer l'unicité du nom.** Deux habilitations s'appelleraient
+  « Founder » jusque dans l'écran des habilitations. Personne ne les
+  distinguerait au moment d'attribuer, ce qui revient à confier une
+  habilitation qui porte toutes les clés en croyant en donner une autre. **À
+  éviter.**
+
+Ce qui suit décrit la voie A.
+
+**La règle d'affichage**, écrite une fois (`nomDHabilitationAffiche`, calculée
+**côté serveur**, jamais cachée par un écran seul, règle 15) :
+
+1. Le nom montré est `nomAffiche` s'il existe, sinon `nom`. COSMIC FOUNDER
+   s'affiche donc « Founder », avec toutes ses permissions et son verrou.
+2. Pour le compte créateur, et **seulement si celui qui regarde porte
+   `GERER_UTILISATEURS`**, on ajoute « ★ » avec l'info-bulle « Créateur du
+   CRM ». Pour tout autre lecteur, le serveur n'envoie ni l'étoile ni
+   l'info-bulle : elles ne sont pas dans la page, même cachées.
+3. **Écran des habilitations** (`GERER_HABILITATIONS`) : il montre le nom
+   d'affichage **et** le nom de gestion. Exemple :
+   « Founder — COSMIC FOUNDER · verrouillée · 63 permissions ». Chaque
+   permission reste listée et cochée, comme aujourd'hui. Les listes qui
+   servent à **attribuer** une habilitation (invitation, fiche utilisateur)
+   montrent aussi les deux, pour qu'on ne confonde jamais les deux « Founder ».
+4. **Journal** : chaque changement d'habilitation garde le nom de gestion
+   (« COSMIC FOUNDER »), et le renommage d'affichage lui-même se journalise.
+   Le nom est sobre, les droits ne sont pas masqués.
+
+**Où le nom d'une habilitation s'affiche aujourd'hui.** C'est vérifié dans le
+code :
+
+- Mon profil (en haut à droite, sa propre habilitation seulement) ;
+- Administration › Utilisateurs (liste et invitation, `GERER_UTILISATEURS`) ;
+- Administration › Organigramme (`GERER_ORGANIGRAMME`) ;
+- Administration › Habilitations (`GERER_HABILITATIONS`) ;
+- et un repli dans les indicateurs qualité : le « pilote » d'un indicateur
+  est désigné par son intitulé de poste, sinon par le nom de son habilitation.
+
+**Aucun écran du tableau de bord n'affiche une habilitation.** Le Founder et
+le Business Manager n'ont ni `GERER_UTILISATEURS`, ni `GERER_ORGANIGRAMME`, ni
+`GERER_HABILITATIONS`. Ils n'ouvrent donc ni l'organigramme ni une fiche
+d'utilisateur, aujourd'hui comme demain.
+
+#### 5.4.3 Ce que voit chacun
+
+On suppose que l'Admin CRM (section 5.3) porte `GERER_UTILISATEURS`,
+`GERER_HABILITATIONS` et `GERER_ORGANIGRAMME`.
+
+| Écran | Business Manager | Founder associé | Admin CRM (et Louis) |
+|---|---|---|---|
+| **Organigramme** | N'y a pas accès (tuile absente, adresse « introuvable ») | N'y a pas accès | Louis apparaît « Louis Dubarry — **Founder ★** » ; survol de l'étoile : « Créateur du CRM ». Les gestes sur sa fiche (responsable, sociétés, réattribution) sont grisés, avec la raison |
+| **Fiches utilisateur** (Administration › Utilisateurs) | N'y a pas accès | N'y a pas accès | Ligne de Louis : « **Founder ★** », info-bulle « Créateur du CRM ». La liste d'habilitations montre « Founder — COSMIC FOUNDER » et « Founder ». Désactiver, changer l'habilitation, organiser un départ, anonymiser : grisés pour Louis, et refusés par le service si on force |
+| **Mon profil** (sa propre fiche) | « Business Manager » | « Founder » | Admin CRM : « Admin CRM ». **Louis** voit « Founder ★ » (il porte `GERER_UTILISATEURS`), et le bouton « Lever la protection de créateur » |
+| **Habilitations** | N'y a pas accès | N'y a pas accès | « Founder — COSMIC FOUNDER · verrouillée », toutes ses permissions listées ; et « Founder », celle des associés, à côté |
+| **Tableau de bord** (Ma journée, blocs, « Mon équipe », grille) | Aucune habilitation affichée. Louis, s'il apparaît, n'est qu'un nom | Idem. Dans « Mon équipe » (portée groupe), Louis est une ligne à son nom, **sans** « Founder » ni étoile | Idem : le tableau de bord ne montre aucune habilitation, donc pas d'étoile |
+| **Indicateurs qualité** (pilote d'un indicateur) | N'y a pas accès | Si Louis pilote un indicateur sans intitulé de poste renseigné : « **Founder** » (aujourd'hui, « COSMIC FOUNDER »), sans étoile | Idem, sans étoile : l'étoile ne vit que dans les écrans de gestion des personnes |
+| **« Voir comme »** | — | — | L'Admin CRM ne peut pas « voir comme » Louis. En « voir comme » un Business Manager, il voit ce que voit ce Business Manager, donc pas d'étoile |
+| **Journal des modifications** | — | — | Réservé à Louis (`VOIR_JOURNAL`, règle 53). Il y lit le nom de gestion « COSMIC FOUNDER » et la levée ou la remise de la protection |
+
+**Ce que montre ce tableau** : pour un Business Manager ou un Founder associé,
+Louis est un nom, et « Founder » là où une habilitation apparaît. L'étoile ne
+s'affiche qu'à qui gère les personnes, qui a besoin de savoir que ce compte ne
+se touche pas.
+
+#### 5.4.4 Ce que le lot devra mettre à jour
+
+- AGENTS.md :
+  - règle 15 (le refus du créateur, à côté du verrou de l'habilitation) ;
+  - règle 31 (une quatrième garde à côté de `refusDernierFondateur`) ;
+  - règle 61 (le nom d'affichage).
+  Partout ailleurs, « COSMIC FOUNDER » reste le nom de gestion et ne change
+  pas.
+- `REFERENCES_A_UN_UTILISATEUR` : n'est pas touché (aucune relation nouvelle).
+- Les tests :
+  - `tests/services/utilisateurs.test.ts` : chaque geste refusé à un second
+    COSMIC FOUNDER posé en base, et permis une fois la protection levée ;
+  - le tableau de l'articulation ci-dessus, ligne par ligne ;
+  - `test:ecrans` : un nouveau contrôle, où l'étoile est **absente** du HTML
+    pour un Business Manager et pour un Founder, et **présente** pour qui
+    gère les utilisateurs.
+
 ---
 
 ## 6. La liste à cocher
@@ -559,5 +741,8 @@ deux gestes restent les siens.
 **Les décisions de Louis**
 - [ ] Les règles qui changent de titulaire (4.3)
 - [ ] Admin CRM : avec ou sans qualité et modèles ; avec ou sans le business (5.3)
-- [ ] Le verrou du COSMIC FOUNDER : à coder (5.2)
+- [ ] Le verrou du COSMIC FOUNDER : remplacé par le compte créateur protégé (5.4)
 - [ ] Qui fait l'export de secours mensuel de la production (1.6)
+- [ ] Compte créateur protégé : d'accord sur la règle et son articulation (5.4.1)
+- [ ] Renommage : voie A (nom d'affichage à part) ou B (5.4.2)
+- [ ] Garder ou non l'interdiction d'attribuer COSMIC FOUNDER depuis l'écran (5.4.1)
