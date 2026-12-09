@@ -705,13 +705,15 @@ décision, pas paraphraser le *quoi* du code.
       `tableau-de-bord.ts` assemblent, ils ne comptent ni ne jugent.
 
     - **Le recrutement PAR PERSONNE aussi** (09/12/2026) :
-      `lireEvenementsRecrutement` (`indicateurs.ts`) compte sourcés (porteur
-      du candidat, `creeLe`), entretiens faits (`intervieweurId`,
-      `dateEntretien`), CV envoyés, RT, R+ et D+ (porteur du CANDIDAT — côté
-      business, c'est le porteur du positionnement). Aucune colonne ne dit qui
-      a créé un candidat ni qui a fait chaque étape d'un positionnement
-      (`etapeParId`, lot I, ne garde que la dernière) : d'où ces porteurs. Le
-      bloc Recrutement et le tableau « Mon équipe » le relisent ; les « no go »
+      `lireEvenementsRecrutement` (`indicateurs.ts`) compte sourcés
+      (« Sourcé par », `sourceParId`, `creeLe` — règle 72), entretiens faits
+      (`intervieweurId`, `dateEntretien`), CV envoyés, RT, R+ et D+ (porteur
+      du CANDIDAT — côté business, c'est le porteur du positionnement). Aucune
+      colonne ne dit qui a fait chaque étape d'un positionnement
+      (`etapeParId`, lot I, ne garde que la dernière) : d'où le porteur.
+      Chaque fait porte la SOURCE du candidat : le tableau « Par source »
+      (`tableauParSource`, pur) les regroupe sans requête à lui. Le bloc
+      Recrutement et le tableau « Mon équipe » le relisent ; les « no go »
       passent par `lireMotifsNoGo` (`tableau-recrutement.ts`).
 
     - Les **filtres de tableau de bord** (ingénieur d'affaires, agence,
@@ -2759,8 +2761,11 @@ décision, pas paraphraser le *quoi* du code.
       des lignes ; absent sans n-1. Un clic ouvre la personne SEULE
       (`equipe=seul-<id>`, `PREFIXE_PERSONNE_SEULE`) ; le service refuse
       toute personne hors de la cascade, sauf portée « groupe ». En dessous :
-      chiffres de l'équipe (`lireChiffres`), « no go » des entretiens menés
-      par les personnes affichées, et la grille « Détail par semaine ». Les
+      « Par source » (09/12/2026 : sourcés, RT, R+, D+ par outil — une ligne
+      par source active, même à zéro), chiffres de l'équipe (`lireChiffres`),
+      « no go » des entretiens menés par les personnes affichées, et la
+      grille « Détail par semaine ». Une case de « Mon équipe » sans objectif
+      montre le chiffre seul, jamais un anneau vide. Les
       onglets Business et Recrutement sont SUPPRIMÉS (lot E) ; leur adresse
       ramène au tableau. `tests/services/tableau-de-bord-par-personne.test.ts` ;
       `npm run test:ecrans` (contrôle 54 : blocs selon la permission, « Mon
@@ -2805,7 +2810,7 @@ décision, pas paraphraser le *quoi* du code.
 
 65. **L'administration se range, elle ne perd rien** (décision de Louis du
     08/12/2026, maquette : artifact privé « VECTIO CRM — Administration avant
-    / après »). Les 29 tuiles (28, plus Animations au lot G) restent dans `TUILES_ADMINISTRATION`, mêmes
+    / après »). Les 30 tuiles (28, plus Animations au lot G et Sources des candidats le 09/12/2026) restent dans `TUILES_ADMINISTRATION`, mêmes
     adresses, mêmes conditions — ⌘K et le menu les lisent toujours à plat.
     Chacune porte une `section` (cinq, `SECTIONS_ADMINISTRATION`), et au
     besoin `avancee` (« Réglages avancés », replié) ou `dans` (lien
@@ -2822,9 +2827,9 @@ décision, pas paraphraser le *quoi* du code.
     « Appels à l'IA » ne se propose qu'avec `GERER_UTILISATEURS`, la
     condition de `listerAppelsIa` : proposée à tous, elle menait un Founder
     à « introuvable ».
-    `tests/administration-regroupement.test.ts` fige les 29 adresses et les
+    `tests/administration-regroupement.test.ts` fige les 30 adresses et les
     tuiles de chaque habilitation ; `npm run test:ecrans` (contrôle 46) ouvre
-    chacune des 29 pages pour qui y a droit.
+    chacune des 30 pages pour qui y a droit.
 
 66. **L'onglet « Alertes » rassemble ce qui attend un geste, et ne recalcule
     rien** (lot D, décisions de Louis du 08/12/2026). `lireAlertesDuTableau`
@@ -2994,6 +2999,50 @@ décision, pas paraphraser le *quoi* du code.
     du besoin, règle 41). Un nouveau lien de création d'un candidat pointe
     vers `/candidats/sourcing`, jamais ailleurs. `tests/services/sourcing.test.ts` ;
     `npm run test:ecrans` (contrôle 55).
+
+72. **Qui a sourcé, d'où vient le candidat** (décision de Louis du
+    09/12/2026, `services/sources-candidat.ts`). Aucune prime de sourcing :
+    le variable ne change pas.
+
+    - **« SOURCÉ PAR » N'EST PAS LE PORTEUR** (`Candidat.sourceParId`) : posé
+      par qui CRÉE la fiche — sourcing éclair, import (qui importe, même si
+      la colonne « responsable » désigne un autre porteur), formulaire,
+      API —, il ne change que par `GERER_SOURCING` (les deux Founders),
+      jamais en « voir comme ». Absent d'une modification = inchangé. Le
+      porteur (`proprietaireId`) suit le candidat et ne bouge pas pour
+      autant. Au départ d'un collaborateur, « Sourcé par » reste : c'est un
+      fait (`REFERENCES_A_UN_UTILISATEUR`). La migration
+      `recrutement_source_par` l'a rempli avec le porteur d'alors, une ligne
+      `MIGRATION` au journal par fiche (« repris »).
+    - **LA SOURCE EST L'OUTIL** (table `sources_candidat`, Administration ›
+      Sources des candidats, `GERER_SOURCING`, journalisée, objet
+      `SOURCE_CANDIDAT`) : LinkedIn, Malt, Collective, HelloWork, APEC,
+      Indeed, Welcome to the Jungle, Free-Work, Candidature spontanée,
+      Cooptation, Réseau personnel, Salon / école, Vivier interne, Autre. Le
+      `code` ne change jamais (règle 14) ; on renomme, on ordonne, on
+      archive — rien ne se supprime. « Job board » (`JOBBOARD`) est ARCHIVÉ :
+      les fiches le gardent, à reclasser à la main ; IMPORT_EXCEL et
+      SAISIE_MANUELLE sont techniques et ne se choisissent pas.
+      `SOURCES_CANDIDAT` (`referentiels.ts`) n'est plus que le catalogue des
+      libellés connus du code ; un libellé se lit par `libelleDeSource`.
+    - **UNE SEULE VÉRIFICATION** : `preparerSourceEtSourcePar` — création,
+      modification, sourcing éclair. Une source active (ou l'actuelle,
+      inchangée) ; la COOPTATION (`coopteParUtilisateurId`,
+      `coopteParCandidatId` — un CONSULTANT —, `coopteParNom`, un seul des
+      trois) n'existe qu'avec la source « Cooptation » et se vide sinon. Le
+      nom libre d'un coopteur est un TIERS : vidé à l'anonymisation (règle
+      16), rendu par l'export RGPD.
+    - **LE SOURCING ÉCLAIR** choisit la source en PUCES, d'un clic
+      (`ChoixSource`, `src/components/candidats/choix-source.tsx`, aussi
+      dans le formulaire) ; un lien LinkedIn ou Malt collé la pré-remplit
+      (`sourceDuLien`). L'import lit l'outil (« Malt », « WTTJ »…).
+    - **LES CHIFFRES** : « Sourcés » compte par « Sourcé par », RT, R+ et D+
+      par qui suit le candidat (règle 21) ; « Par source » regroupe les
+      mêmes faits par outil.
+    - `tests/services/sources-candidat.test.ts` ; `npm run test:ecrans`
+      (contrôle 56 : filtre « Sourcé par » dans les deux sens, puces sans
+      « Job board », administration aux Founders seuls, total « Par source »
+      = carte « Candidats sourcés »).
 
 ## Avant de livrer
 

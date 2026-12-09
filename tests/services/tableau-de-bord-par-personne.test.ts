@@ -58,7 +58,8 @@ async function pyramide() {
 async function parcoursComplet(porteurId: string, intervieweurId: string, quand = DANS_LE_MOIS, entite = "mistral") {
   const compte = await creerCompte(`Client ${porteurId.slice(-4)} ${Math.random()}`);
   const besoin = await creerBesoinEnBase({ compteId: compte.id, proprietaireId: porteurId, entite });
-  const candidat = await creerCandidatEnBase({ proprietaireId: porteurId });
+  // Sourcé ET suivi par le même (le cas courant) ; « Sourcé par » distinct est éprouvé à part.
+  const candidat = await creerCandidatEnBase({ proprietaireId: porteurId, sourceParId: porteurId });
   await db.candidat.update({ where: { id: candidat.id }, data: { creeLe: quand } });
   await db.entretien.create({
     data: { candidatId: candidat.id, niveau: 1, dateEntretien: quand, intervieweurId, compteRendu: "RAS", avis: "GO" },

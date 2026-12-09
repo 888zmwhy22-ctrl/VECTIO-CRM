@@ -275,7 +275,8 @@ describe("règle 32 — plusieurs sociétés, et le vivier commun", () => {
     const libre = await listerCandidats({}, contexte);
     const ligne = libre.lignes.find((candidat) => candidat.id === consultant.id);
     expect(ligne?.intercontratChez).toEqual({ societe: "VECTIO CONSULTING", porteur: "Sofia Martin" });
-    expect(ligne?.sourcePar).toBe("Sofia Martin");
+    // Elle le SUIT ; « Sourcé par » (09/12/2026) est un autre fait, vide ici.
+    expect(ligne?.suiviPar).toBe("Sofia Martin");
   });
 });
 

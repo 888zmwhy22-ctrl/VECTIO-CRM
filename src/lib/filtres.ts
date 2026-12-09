@@ -171,7 +171,9 @@ export const schemaFiltresCandidats = z.object({
   statut: parmi(valeursAutorisees(STATUTS_CANDIDAT)),
   seniorite: parmi(valeursAutorisees(SENIORITES)),
   typeContrat: parmi(valeursAutorisees(TYPES_CONTRAT)),
-  source: parmi(valeursAutorisees(SOURCES_CANDIDAT)),
+  // 09/12/2026 : les sources vivent en base ; un code inconnu ne trouve rien.
+  source: texte,
+  sourceParId: texte,
   disponibleSousJours: entier,
   conservation: parmi(["echue", "bientot"]),
   ...pagination,

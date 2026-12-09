@@ -385,6 +385,57 @@ Claude (`claudeReunionsActif`) et à `MENU_COURT` pour ses liens.
 - le reste de Claude (dossier, profils, actualités) et `Calendars.Read`
   (rendez-vous passés) ne dépendaient pas de l'analyse.
 
+### Recrutement : qui a sourcé, d'où vient le candidat (09/12/2026)
+
+Règle 72. `tests/services/sources-candidat.test.ts` ; `npm run test:ecrans`
+(contrôle 56).
+
+Choix pris sans attendre :
+- « Sourcé par » à l'import = qui lance l'import (la colonne « responsable »
+  du fichier reste le PORTEUR) ;
+- au départ d'un collaborateur, « Sourcé par » ne se transfère pas : c'est
+  un fait, pas un portefeuille ;
+- « Job board » est archivé dans la liste (plus proposé), gardé sur les
+  fiches ; le filtre de la liste des candidats le propose encore
+  (« (archivée) ») pour les retrouver et les reclasser ;
+- l'import reconnaît désormais Malt, Indeed, APEC, Welcome to the Jungle,
+  HelloWork, Collective, Free-Work comme sources à part ;
+- « Coopté par » : un collègue, un CONSULTANT (statut consultant, que l'on
+  voit) ou un nom libre ; le nom libre part à l'anonymisation ;
+- un profil Malt collé dans le sourcing éclair va dans la note de l'échange
+  (aucun champ « Malt » sur la fiche) ;
+- « Par source » montre toutes les sources actives, même à zéro, plus les
+  anciennes qui ont des chiffres sur la période ; il suit le filtre
+  « équipe » du tableau de bord ;
+- la colonne « Sourcé par » de la liste des consultants dit désormais le
+  vrai sourceur (elle montrait le porteur) ;
+- le jeu de démonstration pose « Sourcé par » = porteur, et un coopteur
+  (« Julien Morel ») sur Karim Benali.
+
+- [ ] Recette : Administration › Réglages avancés › Sources des candidats —
+      la liste de départ, « Job board » dans « Archivées » ; ajouter
+      « Talent.io », le renommer, le monter, l'archiver, le réactiver
+- [ ] Recette : en Business Manager, la tuile n'existe pas et l'adresse
+      `/administration/sources-candidat` répond « introuvable »
+- [ ] Recette : Nouveau candidat (sourcing éclair) — les sources en puces,
+      un clic ; coller un lien LinkedIn puis un lien Malt d'un inconnu — la
+      puce est déjà choisie ; « Cooptation » — « Coopté par » apparaît
+- [ ] Recette : créer un candidat — sa fiche dit « Sourcé par : vous »
+      (carte Suivi) et la source ; en Founder, « Modifier » propose « Sourcé
+      par » ; en Business Manager, non
+- [ ] Recette : liste des candidats — colonne « Sourcé par » (avec l'outil
+      dessous) distincte de « Suivi par » ; filtre « Sourcé par » ; filtre
+      « Source » sur « Job board (archivée) » pour retrouver les anciens
+- [ ] Recette : une fiche « Job board » — « Modifier » garde « Job board »
+      sans rien demander ; la passer en « Indeed » ; « Job board » n'est
+      plus proposé ensuite
+- [ ] Recette : tableau de bord — « Candidats sourcés » suit « Sourcé
+      par » ; tableau « Par source » sous le bloc Recrutement, total des
+      sourcés = la carte ; « Mon équipe » sans objectif : le chiffre seul
+- [ ] Recette : journal d'un candidat existant (COSMIC FOUNDER) — une ligne
+      « Sourcé par » d'origine migration
+- [ ] Recette : variable d'un Business Manager — inchangé
+
 ### Créer un candidat, c'est le sourcing éclair (09/12/2026)
 
 Règle 71. `tests/services/sourcing.test.ts` ; `npm run test:ecrans`

@@ -24,7 +24,9 @@ import { EnTetePage } from "@/components/layout/en-tete-page";
 import { Carte, EtatVide, ActionEtatVide } from "@/components/ui/primitives";
 import { Badge } from "@/components/ui/badge";
 import { SourcingEclair } from "@/app/candidats/sourcing/sourcing-eclair";
-import { listerOptionsUtilisateurs } from "@/lib/options-formulaire";
+import { listerOptionsConsultants, listerOptionsUtilisateurs } from "@/lib/options-formulaire";
+import { lireSourcesCandidat, optionsDeSources } from "@/lib/services/sources-candidat";
+import { perimetreDe } from "@/lib/services/perimetre";
 import { lireStatsSourcing } from "@/lib/services/indicateurs";
 import { listerSourcesRecemment } from "@/lib/services/sourcing";
 import { lireBesoin } from "@/lib/services/besoins";
@@ -52,12 +54,16 @@ export default async function PageSourcing({ searchParams }: { searchParams: Pro
   }
 
   const besoinId = typeof parametres.besoin === "string" ? parametres.besoin : null;
-  const [stats, recents, intervieweurs, moi, besoin] = await Promise.all([
+  const [stats, recents, intervieweurs, moi, besoin, sources, consultants] = await Promise.all([
     lireStatsSourcing(contexte),
     listerSourcesRecemment(contexte),
     listerOptionsUtilisateurs(),
     utilisateurCourant(),
     besoinId ? besoinDOrigine(besoinId, contexte) : null,
+    // 09/12/2026 : les sources actives, en puces ; les consultants qui
+    // peuvent avoir coopté.
+    lireSourcesCandidat(),
+    perimetreDe(contexte).then((perimetre) => listerOptionsConsultants(perimetre)),
   ]);
 
   return (
@@ -84,6 +90,8 @@ export default async function PageSourcing({ searchParams }: { searchParams: Pro
             besoin={besoin}
             intervieweurs={intervieweurs}
             moi={moi ? { id: moi.id, nom: nomComplet(moi.prenom, moi.nom) } : null}
+            sources={optionsDeSources(sources)}
+            consultants={consultants}
           />
         </div>
 

@@ -477,6 +477,7 @@ describe("l'heure réelle ne se lit qu'aux points d'entrée des services", () =>
     "postes.ts": { nombre: 4, raison: "POINT D'ENTRÉE — le poste occupé aujourd'hui, pour trois lectures ; HORODATAGE — archiveLe." },
     "preparation.ts": { nombre: 1, raison: "POINT D'ENTRÉE — preparerRendezVous." },
     "rapprochements.ts": { nombre: 1, raison: "HORODATAGE — confirmeLe." },
+    "sources-candidat.ts": { nombre: 1, raison: "HORODATAGE — archiveLe d'une source des candidats." },
     "recrutement.ts": { nombre: 1, raison: "POINT D'ENTRÉE — changerEtapeCandidat." },
     "utilisateurs.ts": { nombre: 2, raison: "HORODATAGE et CHRONOMÈTRE — derniereConnexionLe, au plus une écriture par intervalle." },
   };

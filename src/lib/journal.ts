@@ -375,6 +375,10 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     etape: referentiel("Étape", ETAPES_RECRUTEMENT),
     statut: referentiel("Statut", STATUTS_CANDIDAT),
     source: referentiel("Source", SOURCES_CANDIDAT),
+    sourceParId: lien("Sourcé par", "utilisateur"),
+    coopteParUtilisateurId: lien("Coopté par (collègue)", "utilisateur"),
+    coopteParCandidatId: lien("Coopté par (consultant)", "candidat"),
+    coopteParNom: texte("Coopté par"),
     propositionContrat: referentiel("Contrat proposé", TYPES_CONTRAT),
     propositionMontant: nombre("Montant proposé (ancienne saisie)"),
     propositionSalaireCentimes: montant("Salaire proposé (brut annuel)"),
@@ -559,6 +563,12 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     lignes: nombre("Lignes exportées"),
   },
   // Lot « Flunter » : à quelle issue du CRM répond une issue Flunter.
+  // 09/12/2026 : la liste des sources se règle à l'écran ; le code ne change pas.
+  SOURCE_CANDIDAT: {
+    libelle: texte("Libellé"),
+    ordre: nombre("Ordre"),
+    archiveLe: { libelle: "Archivée le", genre: "dateHeure" },
+  },
   ISSUE_FLUNTER: {
     libelleFlunter: texte("Issue Flunter"),
     issueAppel: texte("Issue du CRM"),

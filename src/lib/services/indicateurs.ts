@@ -322,6 +322,8 @@ export type EvenementRecrutement = {
   date: Date;
   /** Qui le compte. `null` pour un candidat sans porteur. */
   personneId: string | null;
+  /** La source du CANDIDAT (« LINKEDIN »…) : le tableau « Par source » (09/12/2026). */
+  source: string;
 };
 
 /**
@@ -329,7 +331,7 @@ export type EvenementRecrutement = {
  *
  * | Indicateur  | Fiche          | Daté par          | Compté pour                  |
  * |-------------|----------------|-------------------|------------------------------|
- * | Sourcé      | candidat       | `creeLe`          | son porteur (qui l'a sourcé) |
+ * | Sourcé      | candidat       | `creeLe`          | « Sourcé par » (`sourceParId`)|
  * | Entretien   | entretien      | `dateEntretien`   | qui l'a mené (`intervieweur`)|
  * | CV envoyé   | positionnement | `creeLe`          | le porteur du CANDIDAT       |
  * | RT          | positionnement | `rtLe`            | le porteur du CANDIDAT       |
@@ -339,10 +341,14 @@ export type EvenementRecrutement = {
  * POURQUOI LE PORTEUR DU CANDIDAT, et non celui du positionnement : côté
  * business, un CV envoyé compte pour qui le suit (`lireEvenementsActivite`) ;
  * côté recrutement, il dit ce que deviennent les candidats que J'AI
- * recrutés. Le porteur d'un candidat ne change pas au démarrage (règle 37) :
- * c'est lui qui « a sourcé ». Aucune colonne ne dit qui a CRÉÉ la fiche ni
- * qui a fait chaque étape d'un positionnement — `etapeParId` (lot I) ne
- * garde que la DERNIÈRE —, d'où ces porteurs.
+ * recrutés. Le porteur d'un candidat ne change pas au démarrage (règle 37).
+ * « SOURCÉ » SEUL suit `sourceParId` (décision de Louis du 09/12/2026) : qui
+ * a créé la fiche, distinct de qui la suit. Aucune colonne ne dit qui a
+ * fait chaque étape d'un positionnement — `etapeParId` (lot I) ne garde que
+ * la DERNIÈRE —, d'où le porteur pour les autres étapes.
+ *
+ * CHAQUE FAIT PORTE LA SOURCE DU CANDIDAT : le tableau « Par source » les
+ * regroupe, sans requête à lui (règle 21).
  *
  * LE PÉRIMÈTRE est celui des chiffres (sans accès partagés) : un fait ne
  * compte que si son auteur y est. Un candidat n'a pas de société ; les
@@ -363,13 +369,16 @@ export async function lireEvenementsRecrutement(
     candidat: { is: candidatsDuPerimetre },
     besoin: { is: { ...ACTIF, ...portee, ...societes } },
   };
-  const porteurDuCandidat = { candidat: { select: { proprietaireId: true } } } as const;
+  const porteurDuCandidat = { candidat: { select: { proprietaireId: true, source: true } } } as const;
 
   const [sources, entretiens, cvEnvoyes, rt, rPlus, dPlus] = await Promise.all([
-    db.candidat.findMany({ where: { ...candidatsDuPerimetre, creeLe: periode }, select: { creeLe: true, proprietaireId: true } }),
+    db.candidat.findMany({
+      where: { ...ACTIF, ...dans("sourceParId"), creeLe: periode },
+      select: { creeLe: true, sourceParId: true, source: true },
+    }),
     db.entretien.findMany({
       where: { ...ACTIF, ...dans("intervieweurId"), dateEntretien: periode, candidat: { is: ACTIF } },
-      select: { dateEntretien: true, intervieweurId: true },
+      select: { dateEntretien: true, intervieweurId: true, candidat: { select: { source: true } } },
     }),
     db.positionnement.findMany({ where: { ...positionnement, creeLe: periode }, select: { creeLe: true, ...porteurDuCandidat } }),
     db.positionnement.findMany({ where: { ...positionnement, rtLe: periode }, select: { rtLe: true, ...porteurDuCandidat } }),
@@ -380,15 +389,19 @@ export async function lireEvenementsRecrutement(
     }),
   ]);
 
-  const fait = (indicateur: IndicateurRecrutement, date: Date | null, personneId: string | null): EvenementRecrutement[] =>
-    date ? [{ indicateur, date, personneId }] : [];
+  const fait = (
+    indicateur: IndicateurRecrutement,
+    date: Date | null,
+    personneId: string | null,
+    source: string,
+  ): EvenementRecrutement[] => (date ? [{ indicateur, date, personneId, source }] : []);
   return [
-    ...sources.flatMap((c) => fait("SOURCE", c.creeLe, c.proprietaireId)),
-    ...entretiens.flatMap((e) => fait("ENTRETIEN", e.dateEntretien, e.intervieweurId)),
-    ...cvEnvoyes.flatMap((p) => fait("CV_ENVOYE", p.creeLe, p.candidat.proprietaireId)),
-    ...rt.flatMap((p) => fait("RT", p.rtLe, p.candidat.proprietaireId)),
-    ...rPlus.flatMap((p) => fait("R_PLUS", p.rPlusLe, p.candidat.proprietaireId)),
-    ...dPlus.flatMap((m) => fait("D_PLUS", m.demarrageReelLe, m.candidat.proprietaireId)),
+    ...sources.flatMap((c) => fait("SOURCE", c.creeLe, c.sourceParId, c.source)),
+    ...entretiens.flatMap((e) => fait("ENTRETIEN", e.dateEntretien, e.intervieweurId, e.candidat.source)),
+    ...cvEnvoyes.flatMap((p) => fait("CV_ENVOYE", p.creeLe, p.candidat.proprietaireId, p.candidat.source)),
+    ...rt.flatMap((p) => fait("RT", p.rtLe, p.candidat.proprietaireId, p.candidat.source)),
+    ...rPlus.flatMap((p) => fait("R_PLUS", p.rPlusLe, p.candidat.proprietaireId, p.candidat.source)),
+    ...dPlus.flatMap((m) => fait("D_PLUS", m.demarrageReelLe, m.candidat.proprietaireId, m.candidat.source)),
   ];
 }
 /** Un fait marquant : une fiche, une date, et le motif d'une perte. */

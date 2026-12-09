@@ -107,6 +107,7 @@ import { lireCalendrier } from "@/lib/services/calendrier";
 import type { Calendrier } from "@/lib/calendrier";
 import { perimetreDe } from "@/lib/services/perimetre";
 import { lireMotifsNoGo } from "@/lib/services/tableau-recrutement";
+import { libelleDeSource, lireSourcesCandidat, type SourceDuCandidat } from "@/lib/services/sources-candidat";
 import { lireChiffresFinanciers, lireMargeReelle, SANS_ACTIVITE } from "@/lib/services/pilotage";
 
 /** Les lignes de la grille, dans l'ordre de la maquette. */
@@ -388,7 +389,7 @@ export async function lireTableauDeBord(
     voitToutLeMonde ? racinesDuGroupe.flatMap((fiche) => pyramide.cascade(fiche.id)) : maCascade
   ).filter((ligne) => ligne.id !== moi);
 
-  const [jauges, recrutement, motifsNoGo, equipeTableau, grille] = await Promise.all([
+  const [jauges, { jauges: recrutement, parSource }, motifsNoGo, equipeTableau, grille] = await Promise.all([
     lireJauges({
       contexte,
       perimetre,
@@ -487,6 +488,7 @@ export async function lireTableauDeBord(
       aLaPermission(contexte, "FIXER_OBJECTIFS") && (n1.length > 0 || !ficheMoi?.responsableId),
     jauges,
     recrutement,
+    parSource,
     motifsNoGo,
     equipeTableau,
     grille,
@@ -811,6 +813,9 @@ export const COLONNES_RECRUTEMENT: readonly { indicateur: IndicateurRecrutement;
  * période, compté par `lireEvenementsRecrutement` — le seul endroit qui le
  * compte (règle 21). Aucun objectif de recrutement n'existe au catalogue
  * (`INDICATEURS_OBJECTIF`) : la cible reste vide, l'anneau aussi.
+ *
+ * Et LE TABLEAU « PAR SOURCE » (09/12/2026), tiré des MÊMES faits : pour
+ * chaque outil, combien de sourcés, de RT, de R+ et de D+ sur la période.
  */
 async function lireJaugesRecrutement(p: {
   perimetre: Perimetre;
@@ -820,10 +825,13 @@ async function lireJaugesRecrutement(p: {
   periodicite: PeriodiciteObjectif;
   portee: Portee;
   maintenant: Date;
-}): Promise<Jauge[]> {
-  const evenements = await lireEvenementsRecrutement(p.perimetre, { debut: p.debut, fin: p.fin, portee: p.portee });
+}): Promise<{ jauges: Jauge[]; parSource: LigneParSource[] }> {
+  const [evenements, sources] = await Promise.all([
+    lireEvenementsRecrutement(p.perimetre, { debut: p.debut, fin: p.fin, portee: p.portee }),
+    lireSourcesCandidat(),
+  ]);
   const pasSerie = pasDeLaSerie(p.debut, p.fin, p.periodicite, p.maintenant);
-  return INDICATEURS_RECRUTEMENT.map((indicateur) => {
+  const jauges = INDICATEURS_RECRUTEMENT.map((indicateur) => {
     const faits = faitsRecrutementDe(evenements, p.membres, indicateur);
     return {
       indicateur,
@@ -846,6 +854,43 @@ async function lireJaugesRecrutement(p: {
       moisDeReference: null,
     };
   });
+  return { jauges, parSource: tableauParSource(evenements, p.membres, sources) };
+}
+
+/** Les étapes du tableau « Par source », dans l'ordre de l'entonnoir. */
+export const COLONNES_PAR_SOURCE: readonly { indicateur: IndicateurRecrutement; libelle: string }[] = [
+  { indicateur: "SOURCE", libelle: "Sourcés" },
+  { indicateur: "RT", libelle: "RT" },
+  { indicateur: "R_PLUS", libelle: "R+" },
+  { indicateur: "D_PLUS", libelle: "D+" },
+];
+
+export type LigneParSource = { code: string; libelle: string; compte: Record<IndicateurRecrutement, number> };
+
+/**
+ * Regroupe les faits par source du candidat : une ligne par source ACTIVE
+ * (même à zéro — voir qu'un outil ne rapporte rien est la question), plus
+ * toute autre source qui a un fait (« Job board », « Import Excel »…).
+ * Pur : testé sans base.
+ */
+export function tableauParSource(
+  evenements: readonly EvenementRecrutement[],
+  membres: readonly string[],
+  sources: readonly SourceDuCandidat[],
+): LigneParSource[] {
+  const vide = () => Object.fromEntries(INDICATEURS_RECRUTEMENT.map((i) => [i, 0])) as Record<IndicateurRecrutement, number>;
+  const parCode = new Map<string, Record<IndicateurRecrutement, number>>();
+  for (const source of sources) if (!source.archivee) parCode.set(source.code, vide());
+  for (const fait of evenements) {
+    if (fait.personneId === null || !membres.includes(fait.personneId)) continue;
+    const compte = parCode.get(fait.source) ?? vide();
+    compte[fait.indicateur] += 1;
+    parCode.set(fait.source, compte);
+  }
+  const ordre = (code: string) => sources.find((source) => source.code === code)?.ordre ?? 10_000;
+  return [...parCode.entries()]
+    .map(([code, compte]) => ({ code, libelle: libelleDeSource(code, sources), compte }))
+    .sort((a, b) => ordre(a.code) - ordre(b.code) || a.libelle.localeCompare(b.libelle, "fr"));
 }
 
 function faitsRecrutementDe(

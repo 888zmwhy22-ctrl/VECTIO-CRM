@@ -18,6 +18,7 @@
  * =============================================================================
  */
 
+import { ChoixSource, type OptionSource } from "@/components/candidats/choix-source";
 import { ChampSalaire } from "@/components/ui/champ-salaire";
 import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
@@ -34,10 +35,10 @@ import {
   AVIS_ENTRETIEN,
   LEVIERS,
   MOTIFS_NO_GO,
-  SOURCES_CANDIDAT,
   TYPES_CONTRAT,
   libelle,
   remunerationDe,
+  sourceDuLien,
 } from "@/lib/referentiels";
 import { cn, formaterDateHeure } from "@/lib/utils";
 import type { CandidatConnu, LectureCv } from "@/lib/services/sourcing";
@@ -59,11 +60,6 @@ const CONTRATS_SOURCING = [
   { valeur: "PORTAGE", libelle: "Portage" },
 ] as const;
 
-/** Les sources qu'on choisit en sourçant : ni l'import, ni la « saisie manuelle », qui n'en est pas une. */
-const SOURCES_SOURCING = SOURCES_CANDIDAT.filter(
-  (source) => source.valeur !== "IMPORT_EXCEL" && source.valeur !== "SAISIE_MANUELLE",
-);
-
 const FORMATS_CV = ".pdf,.docx,.doc,.odt";
 const MEMOIRE_SOURCE = "vectio:sourcing:source";
 
@@ -79,6 +75,10 @@ type Fiche = {
   competences: string;
   typeContrat: string;
   source: string;
+  /** Cooptation (09/12/2026) : un seul des trois, si la source est « Cooptation ». */
+  coopteParUtilisateurId: string;
+  coopteParCandidatId: string;
+  coopteParNom: string;
   // Ce qu'exige l'entrée en EC1, saisi seulement pour un entretien.
   disponibleLe: string;
   autorisationTravail: string;
@@ -101,6 +101,9 @@ const FICHE_VIDE: Fiche = {
   competences: "",
   typeContrat: "",
   source: "",
+  coopteParUtilisateurId: "",
+  coopteParCandidatId: "",
+  coopteParNom: "",
   disponibleLe: "",
   autorisationTravail: "",
   titreSejourJusquau: "",
@@ -141,8 +144,13 @@ export function SourcingEclair({
   intervieweurs,
   moi,
   besoin = null,
+  sources,
+  consultants,
 }: {
   intervieweurs: OptionSimple[];
+  /** 09/12/2026 : les sources ACTIVES, choisies d'un clic (Administration › Sources). */
+  sources: OptionSource[];
+  consultants: OptionSimple[];
   moi: { id: string; nom: string } | null;
   /** Le besoin d'où l'on vient, lu par la page dans le périmètre : le candidat lui est proposé. */
   besoin?: BesoinDOrigine | null;
@@ -173,8 +181,18 @@ export function SourcingEclair({
   // La dernière source choisie est relue au moment où une fiche s'ouvre — dans
   // le geste, pas au rendu : le serveur n'a pas de stockage local, et la lire
   // au rendu ferait diverger l'hydratation.
-  const avecSourceMemorisee = (actuelle: Fiche): Fiche =>
-    actuelle.source ? actuelle : { ...actuelle, source: lireSourceMemorisee() };
+  // Une source archivée depuis n'est plus proposée.
+  const avecSourceMemorisee = (actuelle: Fiche): Fiche => {
+    if (actuelle.source) return actuelle;
+    const memorisee = lireSourceMemorisee();
+    return sources.some((source) => source.valeur === memorisee) ? { ...actuelle, source: memorisee } : actuelle;
+  };
+  // Un lien LinkedIn ou Malt dit d'où vient la personne (09/12/2026) : il
+  // l'emporte sur la source mémorisée, jamais sur un choix fait à la main.
+  const sourceDeLien = (texte: string) => {
+    const code = sourceDuLien(texte);
+    return code && sources.some((source) => source.valeur === code) ? code : null;
+  };
 
   // LA RECHERCHE INSTANTANÉE : on attend que la frappe se pose un quart de
   // seconde, puis on interroge tout le vivier. Un seul délai, annulé à la
@@ -257,13 +275,17 @@ export function SourcingEclair({
     // numéro va dans la bonne case.
     const texte = saisie.trim();
     setFiche((brute) => {
-      const actuelle = avecSourceMemorisee(brute);
+      const lien = sourceDeLien(texte);
+      const actuelle = lien && !brute.source ? { ...brute, source: lien } : avecSourceMemorisee(brute);
       if (texte.includes("@")) return { ...actuelle, email: texte };
       if (/linkedin\.com\//i.test(texte)) return { ...actuelle, linkedinUrl: texte };
+      // Un profil Malt n'a pas de champ à lui : il part dans les notes de l'échange.
+      if (lien === "MALT") return actuelle;
       if (/^[+\d\s().-]+$/.test(texte)) return { ...actuelle, telephone: texte };
       const [prenom, ...reste] = texte.split(/\s+/);
       return { ...actuelle, prenom: prenom ?? "", nom: reste.join(" ") };
     });
+    if (sourceDeLien(texte) === "MALT") setNoteEchange((note) => note || `Profil Malt : ${texte}`);
     setNouveau(true);
     setConfirmation(null);
     setRienGarde(false);
@@ -488,17 +510,33 @@ export function SourcingEclair({
                 </button>
               );
             })}
-            <div className="ml-auto flex min-w-56 flex-col gap-1">
-              <ListeChoix
-                aria-label="D'où vient ce candidat ?"
-                options={SOURCES_SOURCING}
-                valeur={fiche.source}
-                surChangement={maj("source")}
-                placeholder="D'où vient-il ? (obligatoire)"
-                enErreur={Boolean(erreurDe("source"))}
-                messageErreur={erreurDe("source")}
-              />
-            </div>
+          </div>
+
+          {/* 09/12/2026 : la source en un clic — l'outil, pas « job board ». */}
+          <div role="group" aria-label="D'où vient ce candidat ?" className="space-y-1.5">
+            <span className="text-xs font-semibold text-texte-doux">D&apos;où vient-il ? (obligatoire)</span>
+            <ChoixSource
+              mode="puces"
+              sources={sources}
+              valeur={fiche.source}
+              surChangement={maj("source")}
+              utilisateurs={intervieweurs}
+              consultants={consultants}
+              cooptation={{
+                coopteParUtilisateurId: fiche.coopteParUtilisateurId || null,
+                coopteParCandidatId: fiche.coopteParCandidatId || null,
+                coopteParNom: fiche.coopteParNom || null,
+              }}
+              surCooptation={(cooptation) =>
+                setFiche((actuelle) => ({
+                  ...actuelle,
+                  coopteParUtilisateurId: cooptation.coopteParUtilisateurId ?? "",
+                  coopteParCandidatId: cooptation.coopteParCandidatId ?? "",
+                  coopteParNom: cooptation.coopteParNom ?? "",
+                }))
+              }
+              messageErreur={erreurDe("source") ?? erreurDe("coopteParNom") ?? erreurDe("coopteParUtilisateurId") ?? erreurDe("coopteParCandidatId")}
+            />
           </div>
 
           {/* L'échange : appel ou SMS, et une note facultative. */}

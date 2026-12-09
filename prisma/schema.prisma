@@ -335,6 +335,8 @@ model Utilisateur {
 
   // Recrutement
   candidatsSuivis         Candidat[]              @relation("ProprietaireCandidat")
+  candidatsSources        Candidat[]              @relation("SourceParCandidat")
+  candidatsCooptes        Candidat[]              @relation("CoopteParUtilisateur")
   positionnementsSuivis   Positionnement[]        @relation("ProprietairePositionnement")
   missionsPortees         Mission[]               @relation("PorteurMission")
   missionsDemarrees       Mission[]               @relation("PorteurAuDPlus")
@@ -592,7 +594,7 @@ model Compte {
   archiveLe    DateTime?
   // Suppression définitive (lot J) : la ligne reste, cachée PARTOUT ;
   // qui l'a supprimée est au journal (action SUPPRESSION).
-  supprimeLe DateTime?
+  supprimeLe   DateTime?
   archiveParId String?
   archivePar   Utilisateur? @relation("ArchivageCompte", fields: [archiveParId], references: [id], onDelete: SetNull)
 
@@ -753,7 +755,7 @@ model Contact {
   archiveLe    DateTime?
   // Suppression définitive (lot J) : la ligne reste, cachée PARTOUT ;
   // qui l'a supprimée est au journal (action SUPPRESSION).
-  supprimeLe DateTime?
+  supprimeLe   DateTime?
   archiveParId String?
   archivePar   Utilisateur? @relation("ArchivageContact", fields: [archiveParId], references: [id], onDelete: SetNull)
 
@@ -1014,7 +1016,7 @@ model Besoin {
   archiveLe    DateTime?
   // Suppression définitive (lot J) : la ligne reste, cachée PARTOUT ;
   // qui l'a supprimée est au journal (action SUPPRESSION).
-  supprimeLe DateTime?
+  supprimeLe   DateTime?
   archiveParId String?
   archivePar   Utilisateur? @relation("ArchivageBesoin", fields: [archiveParId], references: [id], onDelete: SetNull)
 
@@ -1127,8 +1129,26 @@ model Candidat {
   /// Voir STATUTS_CANDIDAT : en process, en veille, écarté, désisté, consultant.
   /// L'étape dit JUSQU'OÙ il est allé, le statut s'il y est encore.
   statut String @default("EN_PROCESS")
-  /// Voir SOURCES_CANDIDAT.
+  /// Le CODE d'une source de la table `sources_candidat` (09/12/2026 : la
+  /// liste se règle dans l'administration). Les codes d'avant (« JOBBOARD »)
+  /// restent tels quels ; IMPORT_EXCEL et SAISIE_MANUELLE sont techniques.
   source String @default("SAISIE_MANUELLE")
+
+  /// QUI A SOURCÉ (09/12/2026) : posé à la création (sourcing éclair,
+  /// import, API) par qui crée la fiche ; seul `GERER_SOURCING` le change.
+  /// Distinct du porteur (`proprietaireId`), qui SUIT le candidat. La
+  /// migration l'a rempli avec le porteur d'alors (« repris », au journal).
+  sourceParId String?
+  sourcePar   Utilisateur? @relation("SourceParCandidat", fields: [sourceParId], references: [id], onDelete: SetNull)
+
+  /// Cooptation : un collègue, un consultant, ou un nom libre (un TIERS —
+  /// vidé à l'anonymisation, règle 16). Un seul des trois en pratique.
+  coopteParUtilisateurId String?
+  coopteParUtilisateur   Utilisateur? @relation("CoopteParUtilisateur", fields: [coopteParUtilisateurId], references: [id], onDelete: SetNull)
+  coopteParCandidatId    String?
+  coopteParCandidat      Candidat?    @relation("CooptationCandidat", fields: [coopteParCandidatId], references: [id], onDelete: SetNull)
+  cooptes                Candidat[]   @relation("CooptationCandidat")
+  coopteParNom           String?
 
   // --- Propal (proposition faite au candidat) ---
   /// SALARIE | FREELANCE : la nature de ce qui est proposé.
@@ -1247,7 +1267,7 @@ model Candidat {
   archiveLe    DateTime?
   // Suppression définitive (lot J) : la ligne reste, cachée PARTOUT ;
   // qui l'a supprimée est au journal (action SUPPRESSION).
-  supprimeLe DateTime?
+  supprimeLe   DateTime?
   archiveParId String?
   archivePar   Utilisateur? @relation("ArchivageCandidat", fields: [archiveParId], references: [id], onDelete: SetNull)
 
@@ -1288,6 +1308,8 @@ model Candidat {
   @@index([cleNom])
   @@index([etape, statut])
   @@index([proprietaireId])
+  @@index([sourceParId])
+  @@index([source])
   @@index([dernierContactLe])
   @@index([titreSejourJusquau])
   @@index([archiveLe])
@@ -1337,7 +1359,7 @@ model Entretien {
   archiveLe    DateTime?
   // Suppression définitive (lot J) : la ligne reste, cachée PARTOUT ;
   // qui l'a supprimée est au journal (action SUPPRESSION).
-  supprimeLe DateTime?
+  supprimeLe   DateTime?
   archiveParId String?
   archivePar   Utilisateur? @relation("ArchivageEntretien", fields: [archiveParId], references: [id], onDelete: SetNull)
 
@@ -1390,7 +1412,7 @@ model Positionnement {
   archiveLe    DateTime?
   // Suppression définitive (lot J) : la ligne reste, cachée PARTOUT ;
   // qui l'a supprimée est au journal (action SUPPRESSION).
-  supprimeLe DateTime?
+  supprimeLe   DateTime?
   archiveParId String?
   archivePar   Utilisateur? @relation("ArchivagePositionnement", fields: [archiveParId], references: [id], onDelete: SetNull)
 
@@ -1499,7 +1521,7 @@ model Document {
   archiveLe    DateTime?
   // Suppression définitive (lot J) : la ligne reste, cachée PARTOUT ;
   // qui l'a supprimée est au journal (action SUPPRESSION).
-  supprimeLe DateTime?
+  supprimeLe   DateTime?
   archiveParId String?
   archivePar   Utilisateur? @relation("ArchivageDocument", fields: [archiveParId], references: [id], onDelete: SetNull)
 
@@ -1691,7 +1713,7 @@ model Mission {
   archiveLe    DateTime?
   // Suppression définitive (lot J) : la ligne reste, cachée PARTOUT ;
   // qui l'a supprimée est au journal (action SUPPRESSION).
-  supprimeLe DateTime?
+  supprimeLe   DateTime?
   archiveParId String?
   archivePar   Utilisateur? @relation("ArchivageMission", fields: [archiveParId], references: [id], onDelete: SetNull)
 
@@ -1766,7 +1788,7 @@ model Renouvellement {
   archiveLe    DateTime?
   // Suppression définitive (lot J) : la ligne reste, cachée PARTOUT ;
   // qui l'a supprimée est au journal (action SUPPRESSION).
-  supprimeLe DateTime?
+  supprimeLe   DateTime?
   archiveParId String?
   archivePar   Utilisateur? @relation("ArchivageRenouvellement", fields: [archiveParId], references: [id], onDelete: SetNull)
 
@@ -1873,7 +1895,7 @@ model Activite {
   archiveLe    DateTime?
   // Suppression définitive (lot J) : la ligne reste, cachée PARTOUT ;
   // qui l'a supprimée est au journal (action SUPPRESSION).
-  supprimeLe DateTime?
+  supprimeLe   DateTime?
   archiveParId String?
   archivePar   Utilisateur? @relation("ArchivageActivite", fields: [archiveParId], references: [id], onDelete: SetNull)
 
@@ -1960,7 +1982,7 @@ model Tache {
   archiveLe    DateTime?
   // Suppression définitive (lot J) : la ligne reste, cachée PARTOUT ;
   // qui l'a supprimée est au journal (action SUPPRESSION).
-  supprimeLe DateTime?
+  supprimeLe   DateTime?
   archiveParId String?
   archivePar   Utilisateur? @relation("ArchivageTache", fields: [archiveParId], references: [id], onDelete: SetNull)
 
@@ -4794,7 +4816,7 @@ model ExperienceCandidat {
   archiveLe    DateTime?
   // Suppression définitive (lot J) : la ligne reste, cachée PARTOUT ;
   // qui l'a supprimée est au journal (action SUPPRESSION).
-  supprimeLe DateTime?
+  supprimeLe   DateTime?
   archiveParId String?
   archivePar   Utilisateur? @relation("ArchivageExperience", fields: [archiveParId], references: [id], onDelete: SetNull)
 
@@ -4944,7 +4966,7 @@ model ModeleDocument {
   retireLe      DateTime?
   // Suppression définitive (lot J) : la ligne reste, cachée PARTOUT ;
   // qui l'a supprimée est au journal (action SUPPRESSION).
-  supprimeLe DateTime?
+  supprimeLe    DateTime?
 
   // --- Lot 11b : où il est proposé, et pour qui (vide = peu importe) ---
   etape            String?
@@ -5155,7 +5177,7 @@ model PosteCharge {
   retireDepuis String?
   // Suppression définitive (lot J) : la ligne reste, cachée PARTOUT ;
   // qui l'a supprimée est au journal (action SUPPRESSION).
-  supprimeLe DateTime?
+  supprimeLe   DateTime?
 
   creeParId String?
   creePar   Utilisateur? @relation("PosteChargeCreePar", fields: [creeParId], references: [id], onDelete: SetNull)
@@ -5328,11 +5350,11 @@ model Animation {
   deposeParId String?
   deposePar   Utilisateur? @relation("DepotAnimation", fields: [deposeParId], references: [id], onDelete: SetNull)
 
-  retireLe DateTime?
+  retireLe   DateTime?
   // Suppression définitive (lot J) : la ligne reste, cachée PARTOUT ;
   // qui l'a supprimée est au journal (action SUPPRESSION).
   supprimeLe DateTime?
-  creeLe   DateTime  @default(now())
+  creeLe     DateTime  @default(now())
 
   /// Lot I : le titre donné par qui l'a déposée (« Billet de 100 »).
   titre String?
@@ -5427,4 +5449,22 @@ model DossierCompetencesIa {
 
   @@index([candidatId])
   @@map("dossiers_competences_ia")
+}
+
+/// LES SOURCES D'UN CANDIDAT (09/12/2026, décision de Louis) : les vrais
+/// outils (LinkedIn, Malt, Indeed…), réglés par les Founders dans
+/// Administration › Sources des candidats (`GERER_SOURCING`), sans livraison.
+/// Le `code` est recopié sur chaque fiche et dans le journal : il ne change
+/// jamais (règle 14) ; on renomme le LIBELLÉ. Rien ne se supprime : une
+/// source s'archive, ses candidats la gardent. Journalisée (objet
+/// `SOURCE_CANDIDAT`).
+model SourceCandidat {
+  code      String    @id
+  libelle   String
+  ordre     Int       @default(0)
+  archiveLe DateTime?
+  creeLe    DateTime  @default(now())
+  modifieLe DateTime  @updatedAt
+
+  @@map("sources_candidat")
 }

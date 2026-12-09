@@ -2445,6 +2445,17 @@ async function main() {
     await db.mission.update({ where: { id: mission.id }, data: { porteurAuDPlusId: mission.proprietaireId } });
   }
 
+  // 09/12/2026 : les candidats de démonstration sont écrits directement en
+  // base ; « Sourcé par » y vaut leur porteur, comme la migration l'a fait
+  // pour les fiches existantes. Karim a été coopté (la fiche le montre).
+  for (const candidat of await db.candidat.findMany({
+    where: { sourceParId: null, proprietaireId: { not: null } },
+    select: { id: true, proprietaireId: true },
+  })) {
+    await db.candidat.update({ where: { id: candidat.id }, data: { sourceParId: candidat.proprietaireId } });
+  }
+  await db.candidat.updateMany({ where: { email: "karim.benali@exemple.test" }, data: { coopteParNom: "Julien Morel" } });
+
   console.log(
     `✅ Terminé : ${nbComptes} comptes, ${nbContacts} contacts, ${nbListes} listes, ` +
       `${nbBesoins} besoins, ${nbActivites} échanges, ${nbTaches} tâches, ` +

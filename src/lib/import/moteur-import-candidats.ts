@@ -179,13 +179,21 @@ const SYNONYMES_STATUTS: Record<string, string> = {
   "pas interesse": "DESISTE",
 };
 
+// 09/12/2026 : les outils ont chacun leur source ; « Job board » n'est plus
+// reconnu que s'il est écrit tel quel (une ancienne colonne), et il est archivé.
 const SYNONYMES_SOURCES: Record<string, string> = {
   linkedin: "LINKEDIN",
-  welcome: "JOBBOARD",
-  wttj: "JOBBOARD",
-  indeed: "JOBBOARD",
-  malt: "JOBBOARD",
-  apec: "JOBBOARD",
+  welcome: "WTTJ",
+  wttj: "WTTJ",
+  indeed: "INDEED",
+  malt: "MALT",
+  apec: "APEC",
+  hellowork: "HELLOWORK",
+  "hello work": "HELLOWORK",
+  collective: "COLLECTIVE",
+  "free-work": "FREE_WORK",
+  freework: "FREE_WORK",
+  "free work": "FREE_WORK",
   "job board": "JOBBOARD",
   jobboard: "JOBBOARD",
   coopt: "COOPTATION",
@@ -196,6 +204,7 @@ const SYNONYMES_SOURCES: Record<string, string> = {
   salon: "SALON",
   ecole: "SALON",
   forum: "SALON",
+  vivier: "VIVIER_INTERNE",
 };
 
 /** « Oui », « X », « 1 », « vrai » : l'opposition est exprimée. */
@@ -240,6 +249,15 @@ export async function executerImportCandidats({
   };
 
   const responsables = await preparerResolutionResponsable(proprietaireId ?? contexte.utilisateurId);
+  // Les sources de la table (une source ajoutée à l'écran se reconnaît par son
+  // libellé), puis le catalogue du code pour les anciennes.
+  const sourcesConnues = [
+    ...(await db.sourceCandidat.findMany({ orderBy: { ordre: "asc" }, select: { code: true, libelle: true } })).map((source) => ({
+      valeur: source.code,
+      libelle: source.libelle,
+    })),
+    ...SOURCES_CANDIDAT,
+  ];
 
   /** Valeurs lues mais non comprises, par colonne : signalées, jamais inventées. */
   const incomprises = new Map<string, { nombre: number; exemple: string }>();
@@ -355,7 +373,7 @@ export async function executerImportCandidats({
         ) ?? "EN_VEILLE";
       const source =
         referentielOuSignale("Source", champ("source"), (valeur) =>
-          lireReferentielLibre(valeur, SOURCES_CANDIDAT, SYNONYMES_SOURCES),
+          lireReferentielLibre<string>(valeur, sourcesConnues, SYNONYMES_SOURCES),
         ) ?? "IMPORT_EXCEL";
       const dateCollecte = datePasseeOuSignale("Date de collecte", champ("dateCollecte"));
       const dernierContactLe = datePasseeOuSignale("Dernier contact", champ("dernierContactLe"));
@@ -496,6 +514,8 @@ export async function executerImportCandidats({
             statut,
             source,
             proprietaireId: responsable,
+            // 09/12/2026 : qui importe a sourcé (le porteur peut être un autre).
+            sourceParId: contexte.utilisateurId,
             dateCollecte: dateCollecte ?? maintenant,
             dernierContactLe,
             optOut: opposition,

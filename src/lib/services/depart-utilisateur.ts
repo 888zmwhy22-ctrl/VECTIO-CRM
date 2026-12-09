@@ -226,6 +226,10 @@ export const REFERENCES_A_UN_UTILISATEUR: readonly Reference[] = [
   { modele: "PointSuivi", colonne: "archiveParId", libelle: "point(s) de suivi archivé(s)", compter: (id) => db.pointSuivi.count({ where: { archiveParId: id } }) },
   { modele: "EnqueteSatisfaction", colonne: "saisieParId", libelle: "enquête(s) de satisfaction saisie(s)", compter: (id) => db.enqueteSatisfaction.count({ where: { saisieParId: id } }) },
   { modele: "Candidat", colonne: "managerId", libelle: "consultant(s) managé(s)", compter: (id) => db.candidat.count({ where: { managerId: id } }) },
+  // 09/12/2026 : qui a sourcé (un fait, il ne se transfère pas au départ) et
+  // le collègue qui a coopté.
+  { modele: "Candidat", colonne: "sourceParId", libelle: "candidat(s) sourcé(s)", compter: (id) => db.candidat.count({ where: { sourceParId: id } }) },
+  { modele: "Candidat", colonne: "coopteParUtilisateurId", libelle: "candidat(s) coopté(s)", compter: (id) => db.candidat.count({ where: { coopteParUtilisateurId: id } }) },
   { modele: "ModeleBilan", colonne: "publieParId", libelle: "modèle(s) de bilan publié(s)", compter: (id) => db.modeleBilan.count({ where: { publieParId: id } }) },
   { modele: "BilanAnnuel", colonne: "utilisateurId", libelle: "bilan(s) annuel(s) le concernant", compter: (id) => db.bilanAnnuel.count({ where: { utilisateurId: id } }) },
   { modele: "BilanAnnuel", colonne: "responsableId", libelle: "bilan(s) annuel(s) en responsable", compter: (id) => db.bilanAnnuel.count({ where: { responsableId: id } }) },
