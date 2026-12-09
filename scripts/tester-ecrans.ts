@@ -3938,48 +3938,54 @@ async function lesCelebrationsJusquAuClic(utilisateurs: Personne[]) {
 }
 
 /**
- * 52. LA FINANCE DES MISSIONS EST AUX FOUNDERS (décision de Louis du
- * 08/12/2026) : le Business Manager garde le TJM vendu de sa mission, sans
- * bandeau de CA ni de marge, sans coût ni marge sur la fiche mission, sans
- * marge sur la fiche compte ; un Founder voit tout.
+ * 52. AUCUN CHIFFRE FINANCIER DANS LES MISSIONS (décision de Louis du
+ * 10/12/2026, qui remplace « la finance des missions est aux Founders ») :
+ * ni bandeau de CA ou de marge, ni coût ni marge sur la fiche mission, ni
+ * « CA du mois » sur la fiche compte, ni coût calculé sur la fiche
+ * consultant — POUR TOUT LE MONDE, Founders compris. Le TJM vendu reste, et
+ * « Missions en cours ». Les HNO (une saisie, pas un agrégat) restent aux
+ * Founders. La finance vit dans Finance et Direction.
  */
 async function laFinanceDesMissionsAuxFounders(utilisateurs: Personne[]) {
-  titre("52. Missions : coût, marge et totaux aux Founders ; le Business Manager garde le TJM vendu");
+  titre("52. Missions : aucun CA, aucune marge, aucun coût, pour personne ; le TJM vendu reste");
   const fondateur = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
   const managers = new Set(utilisateurs.filter((u) => u.habilitation === "MANAGER").map((u) => u.id));
   const mission = await db.mission.findFirst({
     where: { archiveLe: null, supprimeLe: null, statut: "EN_COURS", proprietaireId: { in: [...managers] } },
     orderBy: ORDRE_FIXE,
-    select: { id: true, compteId: true, tjmVendu: true, proprietaireId: true },
+    select: { id: true, compteId: true, candidatId: true, tjmVendu: true, proprietaireId: true },
   });
   const bm = utilisateurs.find((u) => u.id === mission?.proprietaireId);
   if (!fondateur || !mission || !bm) return verifier("une mission en cours portée par un Business Manager existe dans le jeu de démonstration", false);
 
-  const listeBm = await ouvrir("/missions?statut=EN_COURS&portee=groupe", bm);
-  verifier("la liste s'ouvre pour le Business Manager", listeBm.statut === 200, `Statut ${listeBm.statut}.`);
-  verifier("sans bandeau « Chiffre d'affaires » ni « Marge »", !listeBm.texte.includes("Chiffre d'affaires") && !/\nMarge\n/.test(listeBm.texte));
-  verifier("sans marge sur les lignes, avec le TJM vendu", !/marge \d/.test(listeBm.texte) && listeBm.texte.includes("TJM vendu"));
-  const listeFondateur = await ouvrir("/missions?statut=EN_COURS&portee=groupe", fondateur);
-  verifier("un Founder voit le bandeau et les marges", listeFondateur.texte.includes("Chiffre d'affaires") && /\nMarge\n/.test(listeFondateur.texte));
-
+  for (const [qui, lecteur] of [["le Business Manager", bm], ["un Founder", fondateur]] as const) {
+    const liste = await ouvrir("/missions?statut=EN_COURS&portee=groupe", lecteur);
+    verifier(`liste des missions pour ${qui} : « Missions en cours » et le TJM vendu`, liste.statut === 200 && liste.texte.includes("Missions en cours") && liste.texte.includes("TJM vendu"), `Statut ${liste.statut}.`);
+    verifier(
+      `liste des missions pour ${qui} : ni « Chiffre d'affaires » ni « Marge »`,
+      !liste.texte.includes("Chiffre d'affaires") && !/\nMarge\n/.test(liste.texte) && !/marge \d/i.test(liste.texte),
+    );
+    const fiche = await ouvrir(`/missions/${mission.id}`, lecteur);
+    verifier(
+      `fiche mission pour ${qui} : le TJM vendu, ni coût ni marge affichés`,
+      fiche.statut === 200 && fiche.texte.includes("TJM vendu") && !/\nMarge\n/.test(fiche.texte) && !fiche.html.includes("data-marge-mission"),
+      `Statut ${fiche.statut}.`,
+    );
+    const compte = await ouvrir(`/comptes/${mission.compteId}`, lecteur);
+    verifier(`fiche compte pour ${qui} : plus de « CA du mois »`, compte.statut === 200 && !compte.texte.includes("CA du mois") && !/marge \d/i.test(compte.texte), `Statut ${compte.statut}.`);
+    const consultant = await ouvrir(`/consultants/${mission.candidatId}`, lecteur);
+    verifier(
+      `fiche consultant pour ${qui} : ni coût calculé ni marge par mission`,
+      consultant.statut === 200 && !consultant.texte.includes("Coût journalier calculé") && !/marge \d/i.test(consultant.texte),
+      `Statut ${consultant.statut}.`,
+    );
+  }
   const ficheBm = await ouvrir(`/missions/${mission.id}`, bm);
-  verifier(
-    "fiche mission du Business Manager : le TJM vendu, ni coût ni marge, ni HNO",
-    ficheBm.statut === 200 &&
-      ficheBm.texte.includes("TJM vendu") &&
-      !ficheBm.texte.includes("Coût journalier") &&
-      !/\nMarge\n/.test(ficheBm.texte) &&
-      !ficheBm.html.includes("Ajouter des HNO"),
-    `Statut ${ficheBm.statut}.`,
-  );
   const ficheFondateur = await ouvrir(`/missions/${mission.id}`, fondateur);
   verifier(
-    "la même fiche pour un Founder : coût, marge et HNO",
-    ficheFondateur.texte.includes("Coût journalier") && /\nMarge\n/.test(ficheFondateur.texte) && ficheFondateur.html.includes("Ajouter des HNO"),
+    "les HNO (une saisie) restent aux Founders, jamais au Business Manager",
+    !ficheBm.html.includes("Ajouter des HNO") && ficheFondateur.html.includes("Ajouter des HNO"),
   );
-
-  const compteBm = await ouvrir(`/comptes/${mission.compteId}`, bm);
-  verifier("fiche compte du Business Manager : pas de marge dans « CA du mois »", compteBm.statut === 200 && !/marge \d/.test(compteBm.texte), `Statut ${compteBm.statut}.`);
 }
 
 /**
@@ -4039,7 +4045,7 @@ async function laCreationParLeSourcing(utilisateurs: Personne[]) {
     tableau.statut === 200 &&
       !tableau.html.includes("data-nouveau-candidat-tableau") &&
       fragment(tableau.texte, "Recrutement ·").length > 0 &&
-      !fragment(tableau.texte, "Recrutement ·", "Par source").includes("Nouveau candidat"),
+      !fragment(tableau.texte, "Recrutement ·", "Mon équipe").includes("Nouveau candidat"),
     "Le tableau de bord mène encore au sourcing.",
   );
 
@@ -4171,15 +4177,37 @@ async function leSourcingParPersonneEtParSource(utilisateurs: Personne[]) {
     verifier("… et pas à un Business Manager", refus.statut === 404 || !refus.html.includes("data-ajouter-source"), `Statut ${refus.statut}.`);
   }
 
-  // « Par source » : son total de sourcés est la carte « Candidats sourcés ».
+  // 10/12/2026 (décision de Louis) : « Par source » et « Par origine »
+  // QUITTENT le tableau de bord pour la page Indicateurs qualité, où le total
+  // des sourcés compte les candidats créés dans le mois (« Sourcé par »).
   const tableau = await ouvrir("/tableau-de-bord?onglet=activite", fondateur);
-  const carte = tableau.html.match(/data-indicateur="SOURCE"[^>]*data-realise="(\d+)"/)?.[1];
-  const total = tableau.html.match(/<tr[^>]*data-total-par-source[^>]*>[\s\S]*?data-indicateur="SOURCE"[^>]*data-realise="(\d+)"/)?.[1];
   verifier(
-    "tableau de bord : le total « Par source » des sourcés égale la carte « Candidats sourcés »",
-    tableau.html.includes("data-tableau-par-source") && carte !== undefined && carte === total,
-    `Carte ${carte ?? "absente"}, total ${total ?? "absent"}.`,
+    "tableau de bord : ni « Par source » ni « Par origine »",
+    tableau.statut === 200 && !tableau.html.includes("data-tableau-par-source") && !tableau.html.includes("data-tableau-par-origine"),
+    "Un des deux tableaux est encore sur le tableau de bord.",
   );
+  const maintenant = new Date();
+  const mois = `${maintenant.getFullYear()}-${String(maintenant.getMonth() + 1).padStart(2, "0")}`;
+  const qualite = await ouvrir(`/qualite/indicateurs?societe=groupe&mois=${mois}`, fondateur);
+  const total = qualite.html.match(/<tr[^>]*data-total-par-source[^>]*>[\s\S]*?data-indicateur="SOURCE"[^>]*data-realise="(\d+)"/)?.[1];
+  const debutMois = new Date(maintenant.getFullYear(), maintenant.getMonth(), 1);
+  const sources = await db.candidat.count({
+    where: { sourceParId: { not: null }, creeLe: { gte: debutMois, lte: maintenant }, supprimeLe: null },
+  });
+  verifier(
+    "Indicateurs qualité : « Par origine » et « Par source » s'affichent",
+    qualite.statut === 200 && qualite.html.includes("data-tableau-par-source") && qualite.html.includes("data-tableau-par-origine"),
+    `Statut ${qualite.statut}.`,
+  );
+  verifier(
+    "…et le total des sourcés du mois retombe sur les candidats créés dans le mois",
+    total !== undefined && Number(total) <= sources && (sources === 0 || Number(total) > 0),
+    `Total ${total ?? "absent"}, candidats sourcés en base ${sources}.`,
+  );
+  if (bm) {
+    const refus = await ouvrir(`/qualite/indicateurs?mois=${mois}`, bm);
+    verifier("…et un Business Manager ne les voit pas", !refus.html.includes("data-tableau-par-source"), `Statut ${refus.statut}.`);
+  }
 }
 
 /**
@@ -4387,7 +4415,7 @@ async function leTableauDeBordLisible(utilisateurs: Personne[]) {
   verifier("les ETP n'ouvrent rien (un stock)", !ouvrables.includes("BUSINESS:ETP"), "La carte ETP s'ouvre.");
   verifier("plus de bloc « Détail de la case » en bas de page", !page.texte.includes("Détail de la case"), "Le bloc est encore là.");
 
-  const recrutement = fragment(page.texte, "Recrutement ·", "Par source");
+  const recrutement = fragment(page.texte, "Recrutement ·", "Mon équipe");
   verifier(
     "bloc Recrutement : « Candidats en RT », « Candidats R+ », « RH+ »",
     ["Candidats en RT", "Candidats R+", "RH+"].every((mot) => recrutement.includes(mot)),
@@ -4830,6 +4858,7 @@ async function main() {
     await lesObjectifsEnCascade(utilisateurs);
     await lEtoileDuCreateur(utilisateurs);
     await lesPermissionsReservees(utilisateurs);
+    await lOrganigrammeDessine(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
@@ -4844,6 +4873,59 @@ async function main() {
   }
 
   process.exit(echecs === 0 ? 0 : 1);
+}
+
+/**
+ * 65. L'ORGANIGRAMME DESSINÉ (décision de Louis du 10/12/2026) : un arbre
+ * par société, une bulle par personne EN POSTE, chaque N-1 sous SON
+ * responsable de la même société ; chaque bulle mène à son rattachement, où
+ * les gestes restent ; un Business Manager n'ouvre pas l'écran.
+ */
+async function lOrganigrammeDessine(utilisateurs: Personne[]) {
+  titre("65. Organigramme : des bulles par société, reliées à leur responsable, les gestes toujours là");
+  const cosmic = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  const bm = await unBusinessManagerSansEquipe(utilisateurs);
+  if (!cosmic || !bm) return verifier("un COSMIC FOUNDER et un Business Manager existent", false);
+  const page = await ouvrir("/administration/organigramme", cosmic);
+  verifier("l'organigramme s'ouvre et dessine au moins un arbre", page.statut === 200 && page.html.includes("data-arbre-societe="), `Statut ${page.statut}.`);
+
+  const fiches = await db.utilisateur.findMany({
+    where: { actif: true },
+    orderBy: ORDRE_FIXE,
+    select: { id: true, responsableId: true, societes: { select: { societeCode: true } } },
+  });
+  const parId = new Map(fiches.map((f) => [f.id, f]));
+  // Chaque section : ses bulles, et pour chaque bulle son parent dans le dessin.
+  const sections = page.html.split(/data-arbre-societe="/).slice(1);
+  const ecarts: string[] = [];
+  const dessines = new Set<string>();
+  for (const section of sections) {
+    const code = section.slice(0, section.indexOf('"'));
+    const pile: string[] = [];
+    // Les balises d'ouverture et de fermeture de <li data-noeud> donnent la profondeur.
+    for (const m of section.matchAll(/<li data-noeud="([^"]+)"|<\/li>/g)) {
+      if (m[1]) {
+        const parent = pile[pile.length - 1] ?? null;
+        dessines.add(m[1]);
+        const fiche = parId.get(m[1]);
+        if (!fiche) ecarts.push(`${m[1]} dessiné mais pas en poste`);
+        else if (parent && fiche.responsableId !== parent) ecarts.push(`${m[1]} sous ${parent}, responsable ${fiche.responsableId} (${code})`);
+        pile.push(m[1]);
+      } else {
+        pile.pop();
+      }
+    }
+  }
+  verifier("chaque N-1 est dessiné sous SON responsable", ecarts.length === 0, ecarts.slice(0, 3).join(" ; "));
+  const absents = fiches.filter((f) => !dessines.has(f.id));
+  verifier("chaque personne en poste a sa bulle", absents.length === 0, `${absents.length} absente(s).`);
+  const inactif = await db.utilisateur.findFirst({ where: { actif: false }, orderBy: ORDRE_FIXE, select: { id: true } });
+  verifier("une personne désactivée n'a pas de bulle", !inactif || !page.html.includes(`data-bulle="${inactif.id}"`));
+  const sansCible = [...page.html.matchAll(/href="#rattachement-([^"]+)"/g)].filter((m) => !page.html.includes(`id="rattachement-${m[1]}"`));
+  verifier("chaque bulle mène à son rattachement, où les gestes restent", sansCible.length === 0 && page.html.includes("data-delegation-signature"));
+
+  const pourLeBm = await ouvrir("/administration/organigramme", bm);
+  verifier("un Business Manager n'ouvre pas l'organigramme", pourLeBm.statut === 404 && !pourLeBm.html.includes("data-arbre-societe="), `Statut ${pourLeBm.statut}.`);
 }
 
 /**
@@ -4887,6 +4969,32 @@ async function lesObjectifsEnCascade(utilisateurs: Personne[]) {
   verifier("…et pas l'objectif qu'il a reçu à modifier", !pourLeBm.html.includes('aria-label="Modifier : R+ — '));
   const ailleurs = await ouvrir(`/pilotage/objectifs?personne=${cosmic.id}`, bm);
   verifier("un BM n'ouvre pas la répartition de quelqu'un hors de son équipe", !ailleurs.html.includes(`Périmètre de ${cosmic.prenom}`));
+
+  // 10/12/2026 : le même sens partout, R+ → Calls, et une période qui change les chiffres.
+  const etapes = [...page.html.matchAll(/data-etape="([A-Z_]+)"/g)].map((m) => m[1]);
+  verifier(
+    "le bandeau va de R+ à Calls : R+, RT, CV envoyés, Besoins, RDV, P+, Calls",
+    etapes.slice(0, 7).join(",") === "R_PLUS,RT,CV_ENVOYE,BESOIN,RDV,P_PLUS,COLD_CALL",
+    `Ordre lu : ${etapes.slice(0, 7).join(", ") || "aucun"}.`,
+  );
+  verifier("le sélecteur de période est là, avec ses positions", /data-periodicite="[A-Z]+"/.test(page.html) && page.html.includes('data-segment="SEMAINE"') && page.html.includes('data-segment="ANNEE"'));
+  const faitsDe = (html: string) =>
+    new Map(
+      // React glisse « <!-- --> » entre un nombre et son texte (pièges connus).
+      [...html.matchAll(/data-fait-societe="([A-Z_]+)"[^>]*>([\s\S]*?)fait/g)].map((m) => [m[1], Number(m[2].replace(/<[^>]*>/g, "").replace(/\D/g, ""))]),
+    );
+  const mois = await ouvrir("/pilotage/objectifs?periodicite=MOIS", cosmic);
+  const annee = await ouvrir("/pilotage/objectifs?periodicite=ANNEE", cosmic);
+  const semaine = await ouvrir("/pilotage/objectifs?periodicite=SEMAINE", cosmic);
+  const faitsMois = faitsDe(mois.html);
+  const faitsAnnee = faitsDe(annee.html);
+  const plusPetits = [...faitsMois].filter(([cle, n]) => (faitsAnnee.get(cle) ?? -1) < n);
+  verifier(
+    "l'année compte au moins autant que le mois, étape par étape",
+    faitsMois.size > 0 && faitsAnnee.size === faitsMois.size && plusPetits.length === 0,
+    plusPetits.map(([cle]) => cle).join(", ") || `${faitsMois.size} / ${faitsAnnee.size} étapes lues.`,
+  );
+  verifier("en vue Semaine, plus de « Cette semaine : … »", semaine.statut === 200 && !semaine.html.includes("data-cette-semaine"));
 }
 
 /**

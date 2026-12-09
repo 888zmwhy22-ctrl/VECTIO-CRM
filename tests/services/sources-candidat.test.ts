@@ -21,6 +21,7 @@ import * as candidats from "@/lib/services/candidats";
 import * as sources from "@/lib/services/sources-candidat";
 import * as sourcing from "@/lib/services/sourcing";
 import * as tableauDeBord from "@/lib/services/tableau-de-bord";
+import * as originesEtSources from "@/lib/services/origines-et-sources";
 import { anonymiserCandidat } from "@/lib/services/rgpd-candidats";
 import { executerImportCandidats } from "@/lib/import/moteur-import-candidats";
 import { SOURCES_INITIALES, sourceDuLien } from "@/lib/referentiels";
@@ -282,24 +283,28 @@ describe("tableau de bord : « Sourcés » par « Sourcé par », le reste par l
     expect(ligne(bm.id)?.recrutement.SOURCE.cible).toBeNull();
   });
 
-  it("« Par source » : une ligne par outil actif, avec sourcés et RT de la période", async () => {
+  it("« Par source » vit sur Indicateurs qualité : une ligne par outil actif, sourcés et RT du mois", async () => {
     const { founder, bm, collegue } = await equipe();
     await candidatAvecRt(bm.id, bm.id, "MALT");
     await candidatAvecRt(bm.id, collegue.id, "MALT");
     await candidatAvecRt(collegue.id, collegue.id, "LINKEDIN");
     await candidatAvecRt(collegue.id, collegue.id, "JOBBOARD");
 
-    const parSource = (await lire(founder)).parSource;
-    const ligne = (code: string) => parSource.find((l) => l.code === code)?.compte;
+    const lu = attendreReussite(await originesEtSources.lireOriginesEtSources({ societe: "groupe", mois: "2026-11" }, contexteDUn(founder), MAINTENANT))!;
+    const ligne = (code: string) => lu.parSource.find((l) => l.code === code)?.compte;
     expect(ligne("MALT")).toMatchObject({ SOURCE: 2, RT: 2, R_PLUS: 0, RH_PLUS: 0 });
     expect(ligne("LINKEDIN")).toMatchObject({ SOURCE: 1, RT: 1 });
     // Une ancienne source qui a des faits apparaît ; une active sans fait aussi, à zéro.
     expect(ligne("JOBBOARD")).toMatchObject({ SOURCE: 1, RT: 1 });
     expect(ligne("APEC")).toMatchObject({ SOURCE: 0, RT: 0 });
-    expect(parSource[0].code).toBe("LINKEDIN");
+    expect(lu.parSource[0].code).toBe("LINKEDIN");
 
-    // Benoît seul : ses sourcés à lui, et les RT des candidats qu'il suit.
-    const sienne = (await lire(bm)).parSource.find((l) => l.code === "MALT")?.compte;
-    expect(sienne).toMatchObject({ SOURCE: 2, RT: 1 });
+    // Un autre mois ne compte rien.
+    const octobre = attendreReussite(await originesEtSources.lireOriginesEtSources({ societe: "groupe", mois: "2026-10" }, contexteDUn(founder), MAINTENANT))!;
+    expect(octobre.parSource.find((l) => l.code === "MALT")?.compte.SOURCE).toBe(0);
+
+    // Le tableau de bord ne le porte plus ; un Business Manager ne le lit pas.
+    expect("parSource" in (await lire(founder))).toBe(false);
+    attendreEchec(await originesEtSources.lireOriginesEtSources({ societe: "groupe", mois: "2026-11" }, contexteDUn(bm), MAINTENANT));
   });
 });

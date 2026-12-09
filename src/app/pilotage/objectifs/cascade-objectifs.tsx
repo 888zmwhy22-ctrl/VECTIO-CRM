@@ -5,8 +5,8 @@
  *  Objectifs en cascade : le bandeau de société et « Mon périmètre »
  *  (décision de Louis du 09/12/2026)
  * =============================================================================
- *  EN HAUT, l'entonnoir de la société : Calls → RDV → Besoins → CV envoyés →
- *  RT → R+. Chaque étape : l'objectif en gros, une barre (vert, orange,
+ *  EN HAUT, l'entonnoir de la société, dans le MÊME sens que le tableau
+ *  (10/12/2026) : R+ → RT → CV envoyés → Besoins → RDV → P+ → Calls. Chaque étape : l'objectif en gros, une barre (vert, orange,
  *  rouge) et « 1 240 faits · 62 % ». Le taux est sur la flèche ; un Founder
  *  le change d'un clic, et les objectifs proposés suivent.
  *
@@ -23,8 +23,10 @@
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Loader2 } from "lucide-react";
-import { Carte, EnTeteCarte } from "@/components/ui/primitives";
+import { ArrowRight, ChevronRight, Loader2 } from "lucide-react";
+import { Carte } from "@/components/ui/primitives";
+import { CADRE_CARTE_CHIFFRE } from "@/components/ui/carte-chiffre";
+import { TRANSITION_ENTRE } from "@/lib/objectifs-cascade";
 import { cn } from "@/lib/utils";
 import type { CascadeDeLaPeriode, CaseCascade } from "@/lib/services/objectifs-cascade";
 import type { EtatRepartition } from "@/lib/objectifs-cascade";
@@ -162,8 +164,10 @@ export function BandeauSociete({
   jusquEnDecembre: boolean;
 }) {
   const router = useRouter();
-  const tauxDe = (de: string, vers: string) => bandeau.taux.find((t) => t.de === de && t.vers === vers) ?? null;
-  const rdvDepuisPPlus = bandeau.taux.find((t) => t.transition === "P_PLUS_RDV")!;
+  const tauxVers = (colonne: string) => {
+    const transition = TRANSITION_ENTRE[colonne as keyof typeof TRANSITION_ENTRE];
+    return transition ? (bandeau.taux.find((t) => t.transition === transition) ?? null) : null;
+  };
 
   const enregistrerObjectif = (colonne: string) => async (texte: string) => {
     const resultat = await fixerObjectifSociete({
@@ -186,40 +190,35 @@ export function BandeauSociete({
   const libelleSource = { SAISI: "taux saisi", REEL: "taux réel des six derniers mois", DEFAUT: "taux par défaut" } as const;
 
   return (
-    <Carte>
-      <div data-bandeau-societe={bandeau.code}>
-      <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-bordure px-5 py-3">
-        <h2 className="text-base font-semibold text-texte">{bandeau.nom}</h2>
-        <p className="text-sm text-texte-doux">
+    <section data-bandeau-societe={bandeau.code} className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-sm font-semibold tracking-wide text-texte uppercase">{bandeau.nom}</h2>
+        <div className="flex flex-wrap items-center gap-3 text-sm text-texte-doux">
           {bandeau.repartition?.phrase ? (
-            <span
-              className={cn(
-                "mr-3 rounded-full px-2 py-0.5 text-xs font-medium text-texte",
-                classeBadge(bandeau.repartition.etat),
-              )}
-            >
+            <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-medium text-texte", classeBadge(bandeau.repartition.etat))}>
               {bandeau.repartition.phrase}
             </span>
           ) : null}
           {bandeau.semaine ? (
-            <>
+            <span data-cette-semaine>
               Cette semaine :{" "}
               <strong className="text-texte tabular-nums">{bandeau.semaine.rPlus ?? "—"}</strong> R+ ·{" "}
-              <strong className="text-texte tabular-nums">{bandeau.semaine.calls === null ? "—" : nombre(bandeau.semaine.calls)}</strong>{" "}
-              calls
-            </>
+              <strong className="text-texte tabular-nums">{bandeau.semaine.calls === null ? "—" : nombre(bandeau.semaine.calls)}</strong> calls
+            </span>
           ) : null}
-        </p>
+        </div>
       </div>
-      <ol className="flex flex-wrap items-stretch gap-1 px-3 py-4 lg:flex-nowrap">
+      <ol className="flex flex-wrap items-stretch gap-1.5 xl:flex-nowrap">
         {bandeau.etapes.map((etape, rang) => {
-          const precedente = rang > 0 ? bandeau.etapes[rang - 1] : null;
-          const taux = precedente ? tauxDe(precedente.colonne, etape.colonne) : null;
+          const taux = rang > 0 ? tauxVers(etape.colonne) : null;
           return (
-            <li key={etape.colonne} className="flex min-w-0 flex-1 items-stretch gap-1">
+            <li key={etape.colonne} className="flex min-w-36 flex-1 items-stretch gap-1.5">
               {taux ? (
-                <span className="flex shrink-0 flex-col items-center justify-center px-1 text-xs text-texte-doux" title={libelleSource[taux.source]}>
-                  <ArrowRight className="size-4 text-texte-faible" />
+                <span
+                  className="flex w-12 shrink-0 flex-col items-center justify-center gap-0.5 text-xs whitespace-nowrap text-texte-doux"
+                  title={`${taux.libelle} · ${libelleSource[taux.source]}`}
+                >
+                  <ArrowRight className="size-3.5 text-texte-faible" aria-hidden />
                   {bandeau.modifiable ? (
                     <ValeurModifiable
                       valeur={enPourcentage(taux.pourMille)}
@@ -236,9 +235,9 @@ export function BandeauSociete({
                   )}
                 </span>
               ) : null}
-              <div className="flex min-w-0 flex-1 flex-col gap-1.5 rounded-lg bg-surface-basse px-3 py-2.5" data-etape={etape.colonne}>
-                <span className="text-xs font-medium tracking-wide text-texte-faible uppercase">{etape.libelle}</span>
-                <span className="text-chiffre leading-none font-extrabold">
+              <div className={cn(CADRE_CARTE_CHIFFRE, "flex min-w-0 flex-1 flex-col gap-2 p-4")} data-etape={etape.colonne}>
+                <span className="label-vectio">{etape.libelle}</span>
+                <span className="text-chiffre leading-none font-extrabold tracking-tight">
                   {bandeau.modifiable ? (
                     <ValeurModifiable
                       valeur={etape.objectif === null ? "" : nombre(etape.objectif)}
@@ -253,7 +252,7 @@ export function BandeauSociete({
                   )}
                 </span>
                 <Barre fait={etape.fait} objectif={etape.objectif} ton={etape.ton} />
-                <span className="text-xs text-texte-doux tabular-nums">
+                <span className="text-xs text-texte-doux tabular-nums" data-fait-societe={etape.colonne}>
                   {nombre(etape.fait)} fait{etape.fait > 1 ? "s" : ""}
                   {etape.pourcentage !== null ? ` · ${etape.pourcentage} %` : ""}
                 </span>
@@ -262,23 +261,7 @@ export function BandeauSociete({
           );
         })}
       </ol>
-      <p className="border-t border-bordure px-5 py-2 text-xs text-texte-doux" title={libelleSource[rdvDepuisPPlus.source]}>
-        P+ tenus en RDV :{" "}
-        {bandeau.modifiable ? (
-          <ValeurModifiable
-            valeur={enPourcentage(rdvDepuisPPlus.pourMille)}
-            proposee={rdvDepuisPPlus.source !== "SAISI"}
-            libelle={`Taux P+ → RDV — ${bandeau.nom}`}
-            suffixe=" %"
-            enregistrer={enregistrerTaux("P_PLUS_RDV")}
-            className="text-xs"
-          />
-        ) : (
-          <span className="tabular-nums">{enPourcentage(rdvDepuisPPlus.pourMille)} %</span>
-        )}
-      </p>
-      </div>
-    </Carte>
+    </section>
   );
 }
 
@@ -342,15 +325,15 @@ export function TableauPerimetre({
     return null;
   };
 
-  const caseObjectif = (
+  /** Le contenu d'une case : « fait / objectif », puis une barre fine. */
+  const contenuCase = (
     cellule: CaseCascade,
     libelle: string,
     enregistrer: ((texte: string) => Promise<string | null>) | null,
     cle: string,
   ) => (
-    <td
-      key={cle}
-      className="px-2 py-2 text-right align-top"
+    <div
+      className="flex flex-col items-end"
       data-proposee={cellule.proposee ? "oui" : "non"}
       // La valeur EXACTE de la case, pour `npm run test:ecrans` : les mois
       // affichés retombent sur l'année, le total réparti sur ses lignes.
@@ -358,7 +341,7 @@ export function TableauPerimetre({
       data-valeur={cellule.valeur === null ? undefined : cellule.valeur}
     >
       <span className="inline-flex items-baseline justify-end gap-1 tabular-nums">
-        <span className={cn(cellule.valeur === null ? "text-texte-faible" : "text-texte")}>{nombre(cellule.fait)}</span>
+        <span className={cn("font-semibold", cellule.valeur === null ? "text-texte-faible" : "text-texte")}>{nombre(cellule.fait)}</span>
         <span className="text-texte-faible">/</span>
         {enregistrer && cellule.modifiable ? (
           <ValeurModifiable
@@ -368,119 +351,143 @@ export function TableauPerimetre({
             enregistrer={enregistrer}
           />
         ) : (
-          <span className={cn(cellule.proposee || cellule.valeur === null ? "text-texte-doux italic" : "text-texte")}>
+          <span className={cn(cellule.proposee || cellule.valeur === null ? "text-texte-doux italic" : "text-texte-doux")}>
             {cellule.valeur === null ? "—" : nombre(cellule.valeur)}
           </span>
         )}
       </span>
-      <span className="mt-1 block">
+      <span className="mt-1.5 block w-16">
         <Barre fait={cellule.fait} objectif={cellule.valeur} ton={cellule.ton} />
       </span>
+    </div>
+  );
+  const caseObjectif = (...args: Parameters<typeof contenuCase>) => (
+    <td key={args[3]} className="px-3 py-3 text-right align-middle">
+      {contenuCase(...args)}
     </td>
   );
 
+  /** Une personne : ses initiales dans une pastille, son nom, rien d'autre. */
+  const personne = (nom: string, lien?: string, moi = false) => (
+    <span className="flex min-w-0 items-center gap-2.5">
+      <span
+        className={cn(
+          "flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold",
+          moi ? "bg-marque text-sur-marque" : "bg-survol text-texte-doux",
+        )}
+        aria-hidden
+      >
+        {initiales(nom)}
+      </span>
+      {lien ? (
+        <Link href={lien} className="group flex min-w-0 items-center gap-1 font-medium text-texte hover:text-marque-texte">
+          <span className="truncate">{nom}</span>
+          <ChevronRight className="size-3.5 shrink-0 text-texte-faible group-hover:text-marque-texte" aria-hidden />
+        </Link>
+      ) : (
+        <span className="truncate font-medium text-texte">{nom}</span>
+      )}
+    </span>
+  );
+
   const titre = titulaire.estMoi ? "Mon périmètre" : `Périmètre de ${titulaire.nom}`;
+  const ligneDe = "border-b border-bordure/70";
   return (
-    <Carte>
-      <EnTeteCarte
-        titre={titre}
-        sousTitre={
-          sansEquipe
-            ? tableau.responsable
-              ? `Votre objectif est fixé par ${tableau.responsable}. Chaque case : fait / objectif.`
-              : "Chaque case : fait / objectif."
-            : "Votre part perso et ce que vous confiez à chacun. Chaque case : fait / objectif. Les R+ se tapent, le reste est proposé en gris jusqu'à ce que vous le tapiez."
-        }
-        action={
-          tableau.retour ? (
-            <Link href={lienPersonne(tableau.retour)} className="text-sm text-marque-texte hover:underline">
-              ← Remonter d&apos;un niveau
-            </Link>
-          ) : undefined
-        }
-      />
+    <Carte className="overflow-hidden">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-bordure px-5 py-4">
+        <div>
+          <h2 className="text-sm font-semibold text-texte">{titre}</h2>
+          <p className="mt-0.5 text-xs text-texte-doux">fait / objectif</p>
+        </div>
+        {tableau.retour ? (
+          <Link href={lienPersonne(tableau.retour)} className="text-sm text-marque-texte hover:underline">
+            ← Remonter d&apos;un niveau
+          </Link>
+        ) : null}
+      </div>
       <div>
         <table className="w-full table-fixed text-sm">
           <thead>
-            <tr className="border-b border-bordure">
-              <th className="w-56 px-4 py-2 text-left text-xs font-medium tracking-wide text-texte-faible uppercase" />
+            <tr className="border-b border-bordure bg-surface-basse">
+              <th className="w-56 px-5 py-2.5 text-left">
+                <span className="label-vectio">Personne</span>
+              </th>
               {colonnes.map((c) => (
-                <th key={c.colonne} className="px-2 py-2 text-right text-xs font-medium tracking-wide text-texte-faible uppercase">
-                  {c.libelle}
+                <th key={c.colonne} className="px-3 py-2.5 text-right">
+                  <span className="label-vectio">{c.libelle}</span>
                 </th>
               ))}
             </tr>
           </thead>
-          <tbody className="divide-y divide-bordure">
-            <tr className="bg-surface-basse" data-ligne="perimetre">
-              <th scope="row" className="px-4 py-2 text-left align-top font-semibold text-texte">
-                {sansEquipe ? (titulaire.estMoi ? "Mon objectif" : `Objectif de ${titulaire.nom}`) : titulaire.estMoi ? "Objectif de mon périmètre" : "Objectif du périmètre"}
-              </th>
-              {colonnes.map((c) =>
-                caseObjectif(
-                  tableau.perimetre[c.colonne],
-                  `${c.libelle} — ${titre}`,
-                  enregistrerPerimetre(titulaire.id, c.colonne),
-                  `perimetre|${c.colonne}`,
-                ),
-              )}
-            </tr>
-            {tableau.perso ? (
-              <tr data-ligne="perso">
-                <th scope="row" className="px-4 py-2 text-left align-top font-medium text-texte">
-                  {titulaire.estMoi ? "Ma part perso" : `Part perso de ${titulaire.nom}`}
+          <tbody>
+            {sansEquipe ? (
+              // Sans N-1 : une seule ligne, la sienne — son objectif EST sa part.
+              <tr className={ligneDe} data-ligne="perimetre">
+                <th scope="row" className="px-5 py-3 text-left font-normal">
+                  {personne(titulaire.nom, undefined, titulaire.estMoi)}
                 </th>
                 {colonnes.map((c) =>
-                  caseObjectif(tableau.perso![c.colonne], `Part perso ${c.libelle}`, enregistrerPerso(c.colonne), `perso|${c.colonne}`),
+                  caseObjectif(tableau.perimetre[c.colonne], `${c.libelle} — ${titre}`, enregistrerPerimetre(titulaire.id, c.colonne), `perimetre|${c.colonne}`),
                 )}
               </tr>
-            ) : null}
-            {tableau.n1.map((ligne) => (
-              <tr key={ligne.id} data-ligne={`n1|${ligne.id}`}>
-                <th scope="row" className="px-4 py-2 text-left align-top font-medium">
-                  <Link href={lienPersonne(ligne.id)} className="text-marque-texte hover:underline">
-                    {ligne.nom}
-                  </Link>
-                  <span className="block text-xs font-normal text-texte-doux">
-                    {ligne.tailleEquipe > 1 ? `Équipe de ${ligne.tailleEquipe}` : "Seul"}
-                  </span>
-                </th>
-                {colonnes.map((c) =>
-                  caseObjectif(ligne.cases[c.colonne], `${c.libelle} — ${ligne.nom}`, enregistrerPerimetre(ligne.id, c.colonne), `${ligne.id}|${c.colonne}`),
-                )}
-              </tr>
-            ))}
-            {tableau.total ? (
-              <tr className="border-t-2 border-bordure-forte" data-ligne="total">
-                <th scope="row" className="px-4 py-2 text-left align-top font-semibold text-texte">
-                  Total réparti
-                </th>
-                {colonnes.map((c) => {
-                  const total = tableau.total![c.colonne];
-                  return (
-                    <td
-                      key={c.colonne}
-                      className="px-2 py-2 text-right align-top"
-                      data-total={c.colonne}
-                      data-somme={total.valeur}
-                      data-etat={total.etat.etat}
-                    >
-                      <span className="tabular-nums text-texte">{nombre(total.valeur)}</span>
-                      {total.phrase ? (
-                        <span className={cn("mt-1 block rounded-md px-1.5 py-0.5 text-xs text-texte", classeBadge(total.etat))}>
-                          {total.phrase}
+            ) : (
+              <>
+                <tr className={ligneDe} data-ligne="perso">
+                  <th scope="row" className="px-5 py-3 text-left font-normal">
+                    {personne(titulaire.nom, undefined, titulaire.estMoi)}
+                  </th>
+                  {colonnes.map((c) =>
+                    caseObjectif(tableau.perso![c.colonne], `Part perso ${c.libelle}`, enregistrerPerso(c.colonne), `perso|${c.colonne}`),
+                  )}
+                </tr>
+                {tableau.n1.map((ligne) => (
+                  <tr key={ligne.id} className={cn(ligneDe, "hover:bg-survol/50")} data-ligne={`n1|${ligne.id}`}>
+                    <th scope="row" className="px-5 py-3 text-left font-normal">
+                      {personne(ligne.nom, ligne.aDesN1 ? lienPersonne(ligne.id) : undefined)}
+                    </th>
+                    {colonnes.map((c) =>
+                      caseObjectif(ligne.cases[c.colonne], `${c.libelle} — ${ligne.nom}`, enregistrerPerimetre(ligne.id, c.colonne), `${ligne.id}|${c.colonne}`),
+                    )}
+                  </tr>
+                ))}
+                {/* Le pied : l'objectif du périmètre, et ce que la répartition en laisse. */}
+                <tr className="bg-surface-basse" data-ligne="total">
+                  <th scope="row" className="px-5 py-3 text-left font-semibold text-texte">
+                    Total du périmètre
+                  </th>
+                  {colonnes.map((c) => {
+                    const total = tableau.total![c.colonne];
+                    return (
+                      <td key={c.colonne} className="px-3 py-3 text-right align-middle">
+                        {contenuCase(tableau.perimetre[c.colonne], `${c.libelle} — ${titre}`, enregistrerPerimetre(titulaire.id, c.colonne), `perimetre|${c.colonne}`)}
+                        <span className="mt-1 block" data-total={c.colonne} data-somme={total.valeur} data-etat={total.etat.etat}>
+                          {total.phrase && total.etat.etat !== "TOUT_REPARTI" ? (
+                            <span className={cn("inline-block rounded-full px-2 py-0.5 text-xs text-texte", classeBadge(total.etat))}>
+                              {total.phrase}
+                            </span>
+                          ) : null}
                         </span>
-                      ) : null}
-                    </td>
-                  );
-                })}
-              </tr>
-            ) : null}
+                      </td>
+                    );
+                  })}
+                </tr>
+              </>
+            )}
           </tbody>
         </table>
       </div>
     </Carte>
   );
+}
+
+/** Les initiales d'un nom : « Louis Dubarry » → « LD ». */
+function initiales(nom: string): string {
+  return nom
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((mot) => mot[0]!.toUpperCase())
+    .join("");
 }
 
 /**

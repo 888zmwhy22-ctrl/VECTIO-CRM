@@ -34,12 +34,14 @@ import {
 import { lireOrganigramme } from "@/lib/services/agences";
 import { listerSocietes } from "@/lib/services/societes";
 import { SocietesDuGroupe } from "@/app/administration/organigramme/societes";
-import { nomComplet } from "@/lib/utils";
+import { cn, nomComplet } from "@/lib/utils";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 import { FormulaireAgence } from "@/app/administration/organigramme/formulaire-agence";
 import { LigneRattachement } from "@/app/administration/organigramme/ligne-rattachement";
 import { LigneDelegation } from "@/app/administration/organigramme/ligne-delegation";
 import { FormulaireReattribution } from "@/app/administration/organigramme/formulaire-reattribution";
+import { ArbreOrganigramme, type FicheBulle } from "@/app/administration/organigramme/arbre-organigramme";
+import { arbresParSociete } from "@/lib/organigramme";
 import { ETOILE_CREATEUR, INFO_BULLE_CREATEUR, etoileVisible, nomDHabilitationAffiche } from "@/lib/habilitations-affichage";
 
 export const metadata: Metadata = { title: "Organigramme" };
@@ -85,6 +87,33 @@ export default async function PageOrganigramme() {
       nomComplet(collaborateur.prenom, collaborateur.nom),
     ]),
   );
+  // L'organigramme dessiné (10/12/2026) : les personnes en poste, par société.
+  const actifs = collaborateurs.filter((c) => c.actif);
+  const nomsAgences = new Map(agences.map((agence) => [agence.id, agence.nom]));
+  const fiches = new Map<string, FicheBulle>(
+    actifs.map((c) => [
+      c.id,
+      {
+        nom: nomComplet(c.prenom, c.nom),
+        initiales: `${c.prenom.trim()[0] ?? ""}${c.nom.trim()[0] ?? ""}`.toUpperCase(),
+        role: c.habilitation ? nomDHabilitationAffiche(c.habilitation) : "Sans habilitation",
+        poste: c.intitulePoste,
+        agence: c.agenceId ? (nomsAgences.get(c.agenceId) ?? null) : null,
+        etoile: c.createurDuCrm && voitLEtoile ? ` ${ETOILE_CREATEUR}` : null,
+      },
+    ]),
+  );
+  const arbres = arbresParSociete(
+    actifs.map((c) => ({
+      id: c.id,
+      responsableId: c.responsableId,
+      societes: c.societes.map((s) => s.societeCode),
+      auGroupeDOffice: c.habilitation?.verrouillee === true,
+    })),
+    societes.map((s) => ({ code: s.code, nom: s.nom, couvreLeGroupe: s.couvreLeGroupe })),
+    contexte.utilisateurId ?? null,
+  );
+
   const sansResponsable = collaborateurs.filter(
     (collaborateur) => collaborateur.actif && !collaborateur.responsableId,
   );
@@ -174,6 +203,25 @@ export default async function PageOrganigramme() {
         </Carte>
 
         {/* ------------------------------------------------------------------ */}
+        {/*  L'organigramme dessiné (10/12/2026) : qui dépend de qui, par       */}
+        {/*  société. Chaque bulle mène à son rattachement, juste en dessous.   */}
+        {/* ------------------------------------------------------------------ */}
+        <section className="space-y-3">
+          <div>
+            <h2 className="text-sm font-semibold text-texte">Organigramme</h2>
+            <p className="text-xs text-texte-doux">
+              Du haut vers les N-1, par société. Une grande équipe s&apos;ouvre repliée ; un clic sur une bulle mène à son
+              rattachement.
+            </p>
+          </div>
+          {arbres.length === 0 ? (
+            <EtatVide titre="Personne en poste" description="Invitez un collaborateur depuis Utilisateurs : il paraîtra ici." rienAFaire />
+          ) : (
+            <ArbreOrganigramme arbres={arbres} fiches={fiches} moiId={contexte.utilisateurId ?? null} />
+          )}
+        </section>
+
+        {/* ------------------------------------------------------------------ */}
         {/*  2. Les rattachements                                               */}
         {/* ------------------------------------------------------------------ */}
         <Carte>
@@ -195,7 +243,8 @@ export default async function PageOrganigramme() {
                 return (
                   <LigneTableau
                     key={collaborateur.id}
-                    className={collaborateur.actif ? undefined : "opacity-60"}
+                    id={`rattachement-${collaborateur.id}`}
+                    className={cn("scroll-mt-24 target:bg-marque/10", collaborateur.actif ? undefined : "opacity-60")}
                   >
                     <Td>
                       <p className="font-medium">

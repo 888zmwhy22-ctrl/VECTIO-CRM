@@ -19,6 +19,7 @@ import Link from "next/link";
 import { Carte } from "@/components/ui/primitives";
 import { BoutonDetail } from "@/app/tableau-de-bord/detail-tableau";
 import { cn } from "@/lib/utils";
+import { arborescence, type NoeudArborescence } from "@/lib/arborescence";
 
 type Cellule = { realise: number; cible: number | null };
 type Colonne = { indicateur: string; libelle: string };
@@ -51,6 +52,9 @@ export function TableauMonEquipe({
 }) {
   const [vue, setVue] = useState<Vue>("BUSINESS");
   const colonnes = vue === "BUSINESS" ? colonnesBusiness : colonnesRecrutement;
+  // La hiérarchie, ASSUMÉE (10/12/2026) : des traits fins relient chaque N-1
+  // à son manager, mis en avant ; les chiffres restent alignés à droite.
+  const noeuds = arborescence(lignes.map((ligne) => ligne.profondeur));
   const cellules = (source: { business: Record<string, Cellule>; recrutement: Record<string, Cellule> }) =>
     vue === "BUSINESS" ? source.business : source.recrutement;
 
@@ -88,52 +92,76 @@ export function TableauMonEquipe({
       </div>
       <table className="w-full table-fixed text-sm">
         <colgroup>
-          <col className="w-[28%]" />
+          <col className="w-[30%]" />
           {colonnes.map((colonne) => (
             <col key={colonne.indicateur} />
           ))}
         </colgroup>
         <thead>
-          <tr className="text-xs text-texte-doux">
-            <th className="px-1.5 py-1 text-left font-semibold">Personne</th>
+          <tr className="border-b border-bordure">
+            <th className="px-2 py-2 text-left">
+              <span className="label-vectio">Personne</span>
+            </th>
             {colonnes.map((colonne) => (
-              <th key={colonne.indicateur} className="px-1 py-1 text-right font-semibold leading-tight">
-                {colonne.libelle}
+              <th key={colonne.indicateur} className="px-2 py-2 text-right leading-tight">
+                <span className="label-vectio">{colonne.libelle}</span>
               </th>
             ))}
           </tr>
         </thead>
         <tbody>
-          {lignes.map((ligne) => (
-            <tr
-              key={ligne.id}
-              data-personne={ligne.id}
-              className={ligne.id === selection ? "border-t border-bordure bg-marque/10" : "border-t border-bordure"}
-            >
-              <td className="truncate px-1.5 py-1.5">
-                <Link
-                  href={ligne.href}
-                  title={ligne.nom}
-                  className="font-medium text-marque-texte hover:underline"
-                  style={{ paddingLeft: `${Math.min(ligne.profondeur, 4) * 0.75}rem` }}
-                >
-                  {ligne.nom}
-                </Link>
-              </td>
-              {colonnes.map((colonne) => (
-                <CaseEquipe
-                  key={colonne.indicateur}
-                  cellule={cellules(ligne)[colonne.indicateur]}
-                  vue={vue}
-                  indicateur={colonne.indicateur}
-                  libelle={`${colonne.libelle} · ${ligne.nom}`}
-                  personneId={ligne.id}
-                />
-              ))}
-            </tr>
-          ))}
-          <tr className="border-t-2 border-bordure-forte font-semibold" data-total-equipe>
-            <td className="px-1.5 py-1.5 text-texte">Total équipe</td>
+          {lignes.map((ligne, i) => {
+            const noeud = noeuds[i]!;
+            return (
+              <tr
+                key={ligne.id}
+                data-personne={ligne.id}
+                data-profondeur={noeud.profondeur}
+                data-manager={noeud.aUneEquipe ? "" : undefined}
+                className={cn(
+                  "border-b border-bordure/60 transition-colors hover:bg-survol/60",
+                  noeud.aUneEquipe && "bg-surface-basse/70",
+                  ligne.id === selection && "bg-marque/10 hover:bg-marque/10",
+                )}
+              >
+                <td className="p-0">
+                  <div className="flex h-11 items-stretch pl-2">
+                    <Liaisons noeud={noeud} />
+                    <Link
+                      href={ligne.href}
+                      title={ligne.nom}
+                      className="flex min-w-0 items-center gap-2 py-1.5 pr-2 hover:text-marque-texte"
+                    >
+                      <span
+                        aria-hidden
+                        className={cn(
+                          "flex shrink-0 items-center justify-center rounded-full font-semibold",
+                          noeud.aUneEquipe
+                            ? "size-7 bg-marque text-xs text-sur-marque"
+                            : "size-6 border border-bordure bg-surface text-xs text-texte-doux",
+                        )}
+                      >
+                        {initiales(ligne.nom)}
+                      </span>
+                      <span className={cn("truncate", noeud.aUneEquipe ? "font-semibold text-texte" : "text-texte")}>{ligne.nom}</span>
+                    </Link>
+                  </div>
+                </td>
+                {colonnes.map((colonne) => (
+                  <CaseEquipe
+                    key={colonne.indicateur}
+                    cellule={cellules(ligne)[colonne.indicateur]}
+                    vue={vue}
+                    indicateur={colonne.indicateur}
+                    libelle={`${colonne.libelle} · ${ligne.nom}`}
+                    personneId={ligne.id}
+                  />
+                ))}
+              </tr>
+            );
+          })}
+          <tr className="border-t-2 border-bordure-forte bg-surface-basse font-semibold" data-total-equipe>
+            <td className="px-3 py-2.5 text-texte">Total équipe</td>
             {colonnes.map((colonne) => (
               <CaseEquipe key={colonne.indicateur} cellule={cellules(total)[colonne.indicateur]} vue={vue} indicateur={colonne.indicateur} />
             ))}
@@ -163,17 +191,19 @@ function CaseEquipe({
   personneId?: string;
 }) {
   const realise = cellule?.realise ?? 0;
+  // L'objectif occupe TOUJOURS la même largeur, vide ou non : le chiffre
+  // fait reste aligné d'une ligne à l'autre, jamais décalé par un « /12 ».
   const contenu = (
-    <>
+    <span className="inline-flex items-baseline justify-end">
       <span className={realise > 0 ? "font-semibold text-texte" : "text-texte-doux"}>{realise}</span>
-      {cellule?.cible !== null && cellule?.cible !== undefined ? (
-        <span className="text-xs text-texte-doux">/{cellule.cible}</span>
-      ) : null}
-    </>
+      <span className="inline-block w-8 text-left text-xs text-texte-doux">
+        {cellule?.cible !== null && cellule?.cible !== undefined ? `/${cellule.cible}` : ""}
+      </span>
+    </span>
   );
   return (
     <td
-      className="px-1 py-1 text-right tabular-nums"
+      className="px-2 py-1 text-right tabular-nums"
       data-indicateur={indicateur}
       data-realise={realise}
       data-cible={cellule?.cible ?? ""}
@@ -191,4 +221,36 @@ function CaseEquipe({
       )}
     </td>
   );
+}
+
+/**
+ * Les traits de liaison d'une ligne : un guide vertical par niveau
+ * au-dessus d'elle (s'il continue), puis son propre coude « ├ » ou « └ ».
+ * Des jetons de bordure, jamais une couleur en dur (règle 1).
+ */
+function Liaisons({ noeud }: { noeud: NoeudArborescence }) {
+  if (noeud.profondeur === 0) return null;
+  return (
+    <span aria-hidden className="flex shrink-0 items-stretch">
+      {noeud.guides.map((continue_, k) => (
+        <span key={k} className="relative w-5">
+          {continue_ ? <span className="absolute inset-y-0 left-2.5 w-px bg-bordure-forte" /> : null}
+        </span>
+      ))}
+      <span className="relative w-5">
+        <span className={cn("absolute top-0 left-2.5 w-px bg-bordure-forte", noeud.derniere ? "h-1/2" : "bottom-0")} />
+        <span className="absolute top-1/2 left-2.5 h-px w-2.5 bg-bordure-forte" />
+      </span>
+    </span>
+  );
+}
+
+/** Les initiales d'un nom : « Louis Dubarry » → « LD ». */
+function initiales(nom: string): string {
+  return nom
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((mot) => mot[0]!.toUpperCase())
+    .join("");
 }

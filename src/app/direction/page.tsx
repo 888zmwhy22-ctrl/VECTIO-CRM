@@ -28,7 +28,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { EnTetePage } from "@/components/layout/en-tete-page";
-import { BoutonLien, Carte } from "@/components/ui/primitives";
+import { BoutonLien } from "@/components/ui/primitives";
+import { CADRE_CARTE_CHIFFRE, CarteChiffre, SelecteurSegmente, TitreSection, type TonCarte } from "@/components/ui/carte-chiffre";
+import { Activity, CalendarDays, Euro, Landmark, TrendingUp, type LucideIcon } from "lucide-react";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 import { aLaPermission } from "@/lib/services/droits";
 import { lireEspaceFinance, SOCIETE_GROUPE, type LigneEspaceFinance } from "@/lib/services/pilotage";
@@ -75,6 +77,15 @@ const partDuCa = (marge: number | null, ca: number | null) =>
 
 /** Les grandes cartes : elles disent le total de la plage et choisissent l'indicateur. */
 const CARTES: CleIndicateur[] = ["CA", "MARGE", "OCCUPATION", "EBITDA"];
+
+/** L'icône et le ton de chaque carte : le langage des cartes Missions (10/12/2026). */
+const APPARENCE: Record<CleIndicateur, { icone: LucideIcon; ton: TonCarte }> = {
+  CA: { icone: Euro, ton: "marque" },
+  MARGE: { icone: TrendingUp, ton: "succes" },
+  OCCUPATION: { icone: Activity, ton: "attention" },
+  EBITDA: { icone: Landmark, ton: "premium" },
+  EBIT: { icone: Landmark, ton: "neutre" },
+};
 
 /** Les indicateurs de la courbe : tous, dans toutes les vues. */
 const INDICATEURS = {
@@ -271,26 +282,31 @@ export default async function PageDirection({ searchParams }: { searchParams: Pr
         {/* ---------------------------------------------------------------- */}
         <div className="space-y-3">
           <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2" data-espace-finance-societe={espace.societe}>
-              {espace.societes.length > 1 ? (
-                <Pastille href={adresse({ societe: SOCIETE_GROUPE })} active={espace.societe === SOCIETE_GROUPE}>
-                  Groupe
-                </Pastille>
-              ) : null}
-              {espace.societes.map((societe) => (
-                <Pastille key={societe.code} href={adresse({ societe: societe.code })} active={espace.societe === societe.code}>
-                  {societe.nom}
-                </Pastille>
-              ))}
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2" data-espace-finance-vue={espace.vue}>
-            {VUES_FINANCE.map((vue: VueFinance) => (
-              <Pastille key={vue} href={adresse({ vue, plage: PLAGE_PAR_DEFAUT[vue], fin: null })} active={espace.vue === vue}>
-                {LIBELLES_VUES[vue]}
-              </Pastille>
-            ))}
+            <SelecteurSegmente
+              libelle="Société"
+              data-espace-finance-societe={espace.societe}
+              options={[
+                ...(espace.societes.length > 1
+                  ? [{ cle: SOCIETE_GROUPE, libelle: "Groupe", href: adresse({ societe: SOCIETE_GROUPE }), actif: espace.societe === SOCIETE_GROUPE }]
+                  : []),
+                ...espace.societes.map((societe) => ({
+                  cle: societe.code,
+                  libelle: societe.nom,
+                  href: adresse({ societe: societe.code }),
+                  actif: espace.societe === societe.code,
+                })),
+              ]}
+            />
+            <SelecteurSegmente
+              libelle="Vue"
+              data-espace-finance-vue={espace.vue}
+              options={VUES_FINANCE.map((vue: VueFinance) => ({
+                cle: vue,
+                libelle: LIBELLES_VUES[vue],
+                href: adresse({ vue, plage: PLAGE_PAR_DEFAUT[vue], fin: null }),
+                actif: espace.vue === vue,
+              }))}
+            />
           </div>
 
           {/* ← la plage → : sur sa ligne, pour que la flèche ne parte jamais seule à la ligne. */}
@@ -316,11 +332,15 @@ export default async function PageDirection({ searchParams }: { searchParams: Pr
               </Link>
             )}
             <span className="mx-1 h-5 w-px bg-bordure" aria-hidden />
-            {PLAGES[espace.vue].map((plage) => (
-              <Pastille key={plage} href={adresse({ plage })} active={espace.plage === plage} petite>
-                {libellePlage(espace.vue, plage, true)}
-              </Pastille>
-            ))}
+            <SelecteurSegmente
+              libelle="Plage"
+              options={PLAGES[espace.vue].map((plage) => ({
+                cle: String(plage),
+                libelle: libellePlage(espace.vue, plage, true),
+                href: adresse({ plage }),
+                actif: espace.plage === plage,
+              }))}
+            />
           </div>
 
         </div>
@@ -329,7 +349,7 @@ export default async function PageDirection({ searchParams }: { searchParams: Pr
         {/*  Les grandes cartes : le total de la plage, à date et prévu.      */}
         {/*  Un clic choisit l'indicateur de la courbe et du tableau court.   */}
         {/* ---------------------------------------------------------------- */}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4" data-cartes-finance data-espace-finance-indicateur={indicateur}>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4" data-cartes-finance data-espace-finance-indicateur={indicateur}>
           {CARTES.map((cle) => {
             const t = espace.total;
             const { prevu, reel: aDate, prevuIncomplet, reelIncomplet } = valeursLisibles(cle, t);
@@ -358,32 +378,30 @@ export default async function PageDirection({ searchParams }: { searchParams: Pr
                   ? "* hors missions sans coût connu."
                   : undefined;
             return (
-              <Link
+              <CarteChiffre
                 key={cle}
                 href={adresse({ indicateur: cle })}
-                aria-current={indicateur === cle ? "true" : undefined}
+                active={indicateur === cle}
                 data-carte-finance={cle}
-                className={cn(
-                  "rounded-xl border bg-surface-haute px-5 py-4 transition-colors hover:bg-survol",
-                  indicateur === cle ? "border-marque ring-2 ring-marque" : "border-bordure",
-                )}
+                libelle={INDICATEURS[cle].libelle}
+                icone={APPARENCE[cle].icone}
+                ton={APPARENCE[cle].ton}
+                valeur={<span data-export-chiffre={`${INDICATEURS[cle].libelle} à date`}>{grand}</span>}
+                suffixe={partADate !== null ? `${partADate} %` : undefined}
+                precision={
+                  <span className="tabular-nums">
+                    {indicative ? "À date" : "Réel"}
+                    {t.reelEstime ? " (estimé)" : ""} · prévu {petit}
+                    {partPrevue !== null ? ` · ${partPrevue} %` : ""}
+                  </span>
+                }
               >
-                <span className="block text-sm font-semibold text-texte-doux">{INDICATEURS[cle].libelle}</span>
-                <span className="mt-1 block text-chiffre text-texte tabular-nums" data-export-chiffre={`${INDICATEURS[cle].libelle} à date`}>
-                  {grand}
-                  {partADate !== null ? <span className="ml-2 text-sm font-semibold text-texte-doux">{partADate} %</span> : null}
-                </span>
-                <span className="mt-1 block text-sm text-texte-doux tabular-nums">
-                  {indicative ? "À date" : "Réel"}
-                  {t.reelEstime ? " (estimé)" : ""} · prévu {petit}
-                  {partPrevue !== null ? ` · ${partPrevue} %` : ""}
-                </span>
                 {pourquoi ? (
                   <span className="mt-1 block text-xs text-texte-doux" data-carte-pourquoi>
                     {pourquoi}
                   </span>
                 ) : null}
-              </Link>
+              </CarteChiffre>
             );
           })}
         </div>
@@ -392,7 +410,12 @@ export default async function PageDirection({ searchParams }: { searchParams: Pr
         {/*  Aujourd'hui : la marge et l'EBITDA du jour, le mois à date        */}
         {/* ---------------------------------------------------------------- */}
         {aujourdhui ? (
-          <Carte className="space-y-1.5 px-5 py-4" data-aujourdhui>
+          <section className={cn(CADRE_CARTE_CHIFFRE, "flex items-start gap-4")} data-aujourdhui>
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-marque/25 bg-marque/10 text-marque-texte">
+              <CalendarDays className="size-4" strokeWidth={2} />
+            </span>
+            <div className="min-w-0 flex-1 space-y-1.5">
+            <p className="label-vectio">Aujourd&apos;hui</p>
             {aujourdhui.jourOuvre ? (
               <p className="text-sm text-texte">
                 Aujourd&apos;hui, {quiGagne} gagne{" "}
@@ -436,16 +459,17 @@ export default async function PageDirection({ searchParams }: { searchParams: Pr
             ) : aujourdhui.chargesProposees ? (
               <p className="text-xs text-texte-doux">Charges du mois reprises du dernier mois saisi, au prorata des jours ouvrés.</p>
             ) : null}
-          </Carte>
+            </div>
+          </section>
         ) : null}
 
         {/* ---------------------------------------------------------------- */}
         {/*  La courbe                                                        */}
         {/* ---------------------------------------------------------------- */}
-        <Carte className="px-3 pt-4 pb-2 sm:px-5">
-          <p className="px-2 text-sm font-semibold text-texte">
+        <section className={cn(CADRE_CARTE_CHIFFRE, "space-y-3")}>
+          <TitreSection>
             {INDICATEURS[indicateur].libelle} · {nomSociete}
-          </p>
+          </TitreSection>
           {courbeVide ? (
             // Une courbe sans aucun point serait un cadre muet : on dit pourquoi.
             <p className="flex h-40 items-center justify-center px-4 text-center text-sm text-texte-doux" data-courbe-vide>
@@ -461,20 +485,20 @@ export default async function PageDirection({ searchParams }: { searchParams: Pr
               indicative={indicative}
             />
           )}
-        </Carte>
+        </section>
 
         {/* ---------------------------------------------------------------- */}
         {/*  Le tableau court : l'indicateur choisi, prévu, à date, écart     */}
         {/* ---------------------------------------------------------------- */}
-        <Carte className="overflow-hidden">
+        <section className={cn(CADRE_CARTE_CHIFFRE, "overflow-hidden p-0")}>
           <table className="w-full text-sm" data-tableau-indicateur={indicateur}>
-            <caption className="px-5 pt-4 pb-2 text-left text-sm font-semibold text-texte">
+            <caption className="px-5 pt-5 pb-3 text-left text-sm font-semibold text-texte">
               {INDICATEURS[indicateur].libelle} · {nomSociete}
             </caption>
             <thead className="border-b border-bordure bg-surface-basse">
               <tr>
                 {["Période", "Prévu", indicative ? "À date" : "Réel", "Écart"].map((titre, i) => (
-                  <th key={titre} scope="col" className={cn("px-3.5 py-3 text-xs font-semibold text-texte-doux uppercase", i === 0 ? "text-left" : "text-right")}>
+                  <th key={titre} scope="col" className={cn("label-vectio px-5 py-3", i === 0 ? "text-left" : "text-right")}>
                     {titre}
                   </th>
                 ))}
@@ -516,12 +540,12 @@ export default async function PageDirection({ searchParams }: { searchParams: Pr
               })}
             </tbody>
           </table>
-        </Carte>
+        </section>
 
         {/* ---------------------------------------------------------------- */}
         {/*  Le détail, replié : tous les indicateurs, à l'euro               */}
         {/* ---------------------------------------------------------------- */}
-        <Carte className="overflow-hidden">
+        <section className={cn(CADRE_CARTE_CHIFFRE, "overflow-hidden p-0")}>
           <details data-detail-indicateurs>
             <summary className="cursor-pointer px-5 py-3 text-sm font-semibold text-marque-texte">
               Tous les indicateurs, à l&apos;euro près
@@ -628,24 +652,8 @@ export default async function PageDirection({ searchParams }: { searchParams: Pr
               </p>
             ) : null}
           </div>
-        </Carte>
+        </section>
       </div>
     </>
-  );
-}
-
-function Pastille({ href, active, petite, children }: { href: string; active: boolean; petite?: boolean; children: React.ReactNode }) {
-  return (
-    <Link
-      href={href}
-      aria-current={active ? "page" : undefined}
-      className={cn(
-        "rounded-full border px-3 font-medium transition-colors",
-        petite ? "py-0.5 text-xs" : "py-1 text-sm",
-        active ? "border-marque bg-marque text-sur-marque" : "border-bordure bg-surface-haute text-texte hover:bg-survol",
-      )}
-    >
-      {children}
-    </Link>
   );
 }

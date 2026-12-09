@@ -1103,6 +1103,37 @@ Choix pris sans attendre (questions restées sans réponse) :
       lit la part perso puis le périmètre
 - [ ] Recette : lancer `scripts/sql/bilan-objectifs-cascade.sql` sur la recette
 
+### Design premium : un seul langage visuel (10/12/2026)
+
+Règles 55, 63, 72 et 77 (nouvelle). Aucune migration. `npm run test:ecrans`
+(contrôles 52, 56, 62, 65).
+
+Choix pris sans attendre :
+- Missions : le formulaire de modification garde le champ « coût journalier »
+  (Founders, `FINANCE_MODIFIER_COUTS`) et les HNO restent sur la fiche : ce
+  sont des SAISIES qui nourrissent Direction, pas des chiffres affichés. Le
+  « Chiffre d'affaires » d'une ENTREPRISE (donnée de l'annuaire) reste sur la
+  fiche compte : ce n'est pas le CA d'une mission.
+- Organigramme : une personne de deux sociétés paraît dans les deux arbres ;
+  une personne sans société paraît sous « Sans société ». Les gestes restent
+  dans le tableau « Rattachements », sous l'arbre (un clic sur la bulle y
+  mène) plutôt que dans la bulle.
+- « Par source » et « Par origine » sur Indicateurs qualité : le mois de la
+  page, la société choisie ou le Groupe.
+
+- [ ] Recette Objectifs : le bandeau société et « Mon périmètre » vont de R+
+      à Calls ; Semaine / Mois / Trimestre / Année changent les faits ; pas
+      de « Cette semaine » en vue Semaine ; une ligne par personne
+- [ ] Recette Tableau de bord : plus de « Par source » ni « Par origine » ;
+      « Mon équipe » en arborescence, chiffres alignés
+- [ ] Recette Indicateurs qualité : « Par source » et « Par origine » présents
+- [ ] Recette Missions (Founder ET BM) : ni CA ni marge ni coût, ni sur la
+      liste ni sur les fiches mission, compte, consultant ; TJM vendu présent
+- [ ] Recette Finance et Direction : mêmes cartes que Missions, filtres et
+      contenu inchangés
+- [ ] Recette Organigramme : un arbre par société, repli d'une grande équipe,
+      clic sur une bulle → son rattachement
+
 ## Décisions de la nuit du 08/12 à relire
 
 > Prises seul, sans attendre, selon la consigne : « l'option la plus simple et

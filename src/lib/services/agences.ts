@@ -84,7 +84,9 @@ export async function lireOrganigramme(contexte: Contexte) {
         nom: true,
         email: true,
         intitulePoste: true,
-        habilitation: { select: { id: true, nom: true, nomAffiche: true } },
+        habilitation: { select: { id: true, nom: true, nomAffiche: true, verrouillee: true } },
+        // 10/12/2026 : l'organigramme se dessine par société.
+        societes: { select: { societeCode: true } },
         actif: true,
         // 09/12/2026 : le rattachement du compte créateur ne change que par
         // lui. L'étoile, elle, ne s'affiche qu'à qui gère les utilisateurs —
