@@ -66,6 +66,7 @@ export async function GET(requete: Request, { params }: { params: Promise<{ quoi
           source: un(brut.source),
           compteId: un(brut.compte),
           optOutSeulement: un(brut.optOut) === "1",
+          sansTelephone: un(brut.telephone) === "sans",
         },
         contexte,
         maintenant,

@@ -370,6 +370,12 @@ export const PERMISSIONS = [
     aide: "L'historique des fiches (compte, contact, besoin, candidat, consultant, mission, réclamation) : qui a changé quoi, et quand. Ouvre aussi les traces d'accès, avec leur propre permission. Sans cette case, la carte « Journal des modifications » n'apparaît nulle part. Réservée au COSMIC FOUNDER (lot 13).",
   },
   {
+    valeur: "VOIR_CONTACTS_RESERVES",
+    domaine: "ADMINISTRATION",
+    libelle: "Voir et appeler les contacts réservés aux autres",
+    aide: "Dans le Mode appel, garder les contacts réservés à un collègue (un échange récent), avec son nom en badge. Sans cette case, ils sortent du Mode appel de chacun sauf de celui qui les suit. Les contacts des clients restent derrière le filtre « Comptes : clients seulement ». Posée sur COSMIC FOUNDER et Founder (09/12/2026).",
+  },
+  {
     valeur: "LIBERER_RESERVATIONS",
     domaine: "ADMINISTRATION",
     libelle: "Libérer la réservation de n'importe quel contact",

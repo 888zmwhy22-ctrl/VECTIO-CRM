@@ -3005,7 +3005,20 @@ async function pasDeDoubleAppel(utilisateurs: Personne[]) {
       },
     });
     verifier("après l'appel du Manager, il reste dans SON mode appel", await dansLeModeAppel(appelant));
-    verifier("après l'appel du Manager, il sort du mode appel de son responsable", !(await dansLeModeAppel(responsable)));
+    // Depuis le 09/12/2026, un Founder (VOIR_CONTACTS_RESERVES) voit le réservé, badge au nom de qui suit.
+    const voitLesReserves = (
+      await db.permissionHabilitation.findMany({
+        orderBy: { id: "asc" },
+        where: { permission: "VOIR_CONTACTS_RESERVES", habilitation: { utilisateurs: { some: { id: responsable.id } } } },
+        select: { id: true },
+      })
+    ).length > 0;
+    verifier(
+      voitLesReserves
+        ? "après l'appel du Manager, son responsable Founder le voit encore, marqué « Réservé »"
+        : "après l'appel du Manager, il sort du mode appel de son responsable",
+      voitLesReserves ? await dansLeModeAppel(responsable) : !(await dansLeModeAppel(responsable)),
+    );
     // Lot 18 : sans base de prospection, c'est la fiche (ci-dessous) qui dit qui suit.
     if (!MODE_APPEL_SEUL_TOUJOURS) {
       const base = await ouvrir(`/prospection?${criteres}`, responsable, societe);
@@ -4247,6 +4260,79 @@ async function leModeAppelSimple(utilisateurs: Personne[]) {
   }
 }
 
+async function leModeAppelSuitEtDitCeQuIlCache(utilisateurs: Personne[]) {
+  titre("59. Mode appel : « Tous » par défaut, la colonne Relance ne dit qu'une date, ce qui est caché se dit, les réservés aux Founders");
+  const bm = await unBusinessManagerSansEquipe(utilisateurs);
+  const fondateur = utilisateurs.find((u) => u.habilitation === "FOUNDER") ?? utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  if (!bm || !fondateur) return verifier("un Business Manager et un Founder existent dans le jeu de démonstration", false);
+  const societes = await db.utilisateurSociete.findMany({ orderBy: { societeCode: "asc" }, where: { utilisateurId: bm.id }, select: { societeCode: true } });
+  const societe = societes.map((s) => s.societeCode).find((c) => c !== "groupe") ?? "mistral";
+  const collegue = await db.utilisateur.findFirst({
+    orderBy: { id: "asc" },
+    where: { actif: true, id: { notIn: [bm.id, fondateur.id] }, societes: { some: { societeCode: societe } } },
+    select: { id: true, prenom: true },
+  });
+  if (!collegue) return verifier("un collègue de la même société existe dans le jeu de démonstration", false);
+  const marque = `Suivant${Date.now().toString(36)}`;
+  // Un compte LIBRE (sans porteur) : ses contacts libres sont à tous (règle 17).
+  const libre = await db.compte.create({ data: { nom: `Libre ${marque}`, entite: societe } });
+  const client = await db.compte.create({ data: { nom: `Client ${marque}`, entite: societe, proprietaireId: bm.id, dejaClientAvantCrm: true } });
+  const contact = (prenom: string, compteId: string, extra: Record<string, unknown> = {}) =>
+    db.contact.create({ data: { prenom, nom: marque, compteId, entite: societe, telephone: numeroDeControle(), ...extra } });
+  const premier = await contact("Paula", libre.id);
+  const second = await contact("Simon", libre.id);
+  const troisieme = await contact("Tina", libre.id, { statut: "NRP" });
+  const reserve = await contact("Rita", libre.id);
+  const sansNumero = await contact("Nils", libre.id, { telephone: null });
+  const chezLeClient = await contact("Cora", client.id, { proprietaireId: bm.id });
+  const activites = await Promise.all([
+    // Un appel décroché par un collègue réserve Rita (règle 54).
+    db.activite.create({ data: { type: "APPEL", sujet: "Appel", contactId: reserve.id, auteurId: collegue.id, dateActivite: new Date(Date.now() - 86_400_000) } }),
+    // Un « ne répond pas » SANS relance : la colonne Relance reste vide.
+    db.activite.create({ data: { type: "APPEL", sujet: "Appel", issueAppel: "NRP", contactId: troisieme.id, auteurId: bm.id, dateActivite: new Date(Date.now() - 3 * 86_400_000) } }),
+  ]);
+  try {
+    const accueil = await ouvrir("/comptes", bm, societe);
+    verifier("le menu ouvre le Mode appel sans « Mes contacts » imposé", accueil.html.includes('href="/prospection/appel"') && !accueil.html.includes("/prospection/appel?porteur="),
+      `Statut ${accueil.statut} ; liens : ${[...accueil.html.matchAll(/href="([^"]*prospection\/appel[^"]*)"/g)].map((m) => m[1]).slice(0, 4).join(" ")}`,
+    );
+
+    const depuis = encodeURIComponent(new Date(Date.now() + 1000).toISOString());
+    const page = await ouvrir(`/prospection/appel?q=${marque}&depuis=${depuis}`, bm, societe);
+    verifier("le Mode appel s'ouvre", page.statut === 200, `Statut ${page.statut}.`);
+    verifier("« À appeler » vaut « Tous » par défaut", /data-statut="TOUS"[^>]*aria-pressed="true"|aria-pressed="true"[^>]*data-statut="TOUS"/.test(page.html));
+    const lignes = [...page.html.matchAll(/data-ligne-appel="([^"]+)"/g)].map((m) => m[1]);
+    verifier("les trois appelables sont dans la liste, pas un seul", [premier.id, second.id, troisieme.id].every((id) => lignes.includes(id)), `${lignes.length} lignes.`);
+    verifier("un Business Manager ne voit ni le client, ni le réservé par un collègue", !lignes.includes(chezLeClient.id) && !lignes.includes(reserve.id));
+    verifier("…ni le contact sans numéro", !lignes.includes(sansNumero.id));
+
+    const cellules = [...page.html.matchAll(/data-colonne-relance="">([\s\S]*?)<\/td>/g)].map((m) => m[1].replace(/<[^>]+>/g, "").trim());
+    verifier(
+      "la colonne Relance ne dit qu'une date, ou rien",
+      cellules.length === lignes.length && cellules.every((c) => c === "" || c === "Aujourd&#x27;hui" || /^\d{2}\/\d{2}$/.test(c)),
+      cellules.filter((c) => c && !/^\d{2}\/\d{2}$/.test(c)).join(" | "),
+    );
+
+    const ligneCache = fragment(page.texte.replace(/\s+/g, " "), "non affiché", "Contact").replace(/\s+/g, " ");
+    verifier("la ligne « non affichés » est là", page.html.includes("data-non-affiches="), ligneCache.slice(0, 200));
+    verifier("…elle nomme le client, la réservation et son auteur", page.html.includes('data-motif-non-affiche="CLIENTS"') && page.html.includes('data-motif-non-affiche="RESERVES"') && page.texte.includes(`réservé par ${collegue.prenom}`));
+    verifier("…et « sans téléphone » mène aux contacts à compléter", page.html.includes('data-motif-non-affiche="SANS_TELEPHONE"') && page.html.includes("/comptes?onglet=contacts&amp;telephone=sans"));
+    const aCompleter = await ouvrir(`/comptes?onglet=contacts&telephone=sans&q=${marque}`, bm, societe);
+    verifier("Comptes & contacts liste le contact sans numéro, pas les autres", aCompleter.html.includes(`/contacts/${sansNumero.id}`) && !aCompleter.html.includes(`/contacts/${premier.id}`),
+      `Statut ${aCompleter.statut} ; Nils ${aCompleter.html.includes(sansNumero.id)}, Paula ${aCompleter.html.includes(premier.id)} ; ${fragment(aCompleter.texte, "Contacts").slice(0, 300).replace(/\s+/g, " ")}`);
+
+    const vueFondateur = await ouvrir(`/prospection/appel?q=${marque}&depuis=${depuis}`, fondateur, societe);
+    const lignesFondateur = [...vueFondateur.html.matchAll(/data-ligne-appel="([^"]+)"/g)].map((m) => m[1]);
+    verifier("un Founder voit le contact réservé, badge au nom de qui le suit", lignesFondateur.includes(reserve.id) && vueFondateur.html.includes("data-reserve-par="));
+    verifier("…mais jamais le client sans le filtre", !lignesFondateur.includes(chezLeClient.id));
+  } finally {
+    const maintenant = new Date();
+    await db.activite.updateMany({ where: { id: { in: activites.map((a) => a.id) } }, data: { archiveLe: maintenant } });
+    await db.contact.updateMany({ where: { id: { in: [premier.id, second.id, troisieme.id, reserve.id, sansNumero.id, chezLeClient.id] } }, data: { archiveLe: maintenant } });
+    await db.compte.updateMany({ where: { id: { in: [libre.id, client.id] } }, data: { archiveLe: maintenant } });
+  }
+}
+
 async function leTableauDeBordLisible(utilisateurs: Personne[]) {
   titre("57. Tableau de bord lisible : tiroir de détail, vocabulaire du recrutement, « Mon équipe » sans défilement");
   const fondateur = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
@@ -4669,6 +4755,7 @@ async function main() {
     await leSourcingParPersonneEtParSource(utilisateurs);
     await leTableauDeBordLisible(utilisateurs);
     await leModeAppelSimple(utilisateurs);
+    await leModeAppelSuitEtDitCeQuIlCache(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {

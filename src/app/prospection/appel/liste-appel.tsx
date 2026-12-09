@@ -34,6 +34,8 @@ export type LigneListeAppel = {
   /** ISO : traverse la frontière serveur → client sans surprise. */
   relanceLe: string | null;
   appeleAujourdhui: string | null;
+  /** Founders (09/12/2026) : le collègue à qui ce contact est réservé. */
+  reservePar: string | null;
   href: string;
 };
 
@@ -41,16 +43,23 @@ const TON_ISSUE = new Map<string, (typeof ISSUES_APPEL)[number]["ton"]>(ISSUES_A
 
 function BadgeResultat({ issue }: { issue: string | null }) {
   if (!issue) return <span className="text-texte-faible">—</span>;
+  // « Rappeler le… » se lisait comme une date de relance dans la colonne
+  // voisine (09/12/2026) : la liste dit « À rappeler », la date est à droite.
+  const texte = issue === "RAPPELER" ? "À rappeler" : libelle(ISSUES_APPEL, issue).replace("…", "");
   return (
     <Badge petit ton={TON_ISSUE.get(issue) ?? "neutre"}>
-      {libelle(ISSUES_APPEL, issue).replace("…", "")}
+      {texte}
     </Badge>
   );
 }
 
-/** « Aujourd'hui », « 12/12 », et « en retard » quand l'échéance est passée. */
+/**
+ * LA DATE DE RELANCE PRÉVUE, ET RIEN D'AUTRE (09/12/2026) : « Aujourd'hui »,
+ * « 12/12 », en gras quand l'échéance est passée ; vide sans relance. Le
+ * dernier résultat a sa propre colonne.
+ */
 function Relance({ le }: { le: string | null }) {
-  if (!le) return <span className="text-texte-faible">—</span>;
+  if (!le) return <span aria-label="Aucune relance prévue" />;
   const date = new Date(le);
   const aujourdhui = format(new Date(), "yyyy-MM-dd");
   const jour = format(date, "yyyy-MM-dd");
@@ -86,11 +95,13 @@ export function ListeAppel({
         <tr className="border-b border-bordure">
           <th className="w-[40%] px-3 py-2">Nom · poste · entreprise</th>
           <th className="w-[21%] px-2 py-2">Téléphone</th>
-          <th className="w-[19%] px-2 py-2">Résultat</th>
+          <th className="w-[19%] px-2 py-2">Dernier résultat</th>
           <th className="w-[8%] px-1 py-2 text-right" title="Tentatives d'appel">
             Tent.
           </th>
-          <th className="w-[12%] px-2 py-2">Relance</th>
+          <th className="w-[12%] px-2 py-2" title="Date de la relance prévue">
+            Relance
+          </th>
         </tr>
       </thead>
       <tbody>
@@ -120,6 +131,13 @@ export function ListeAppel({
                 >
                   {ligne.nom}
                 </Link>
+                {ligne.reservePar ? (
+                  <span data-reserve-par={ligne.reservePar} className="mt-0.5 block">
+                    <Badge petit ton="attention" title={`Réservé par ${ligne.reservePar}`}>
+                      Réservé · {ligne.reservePar}
+                    </Badge>
+                  </span>
+                ) : null}
                 {/* Le poste et l'entreprise sous le nom : à 1 280 px, sept colonnes
                     côte à côte coupaient chacune au milieu d'un mot. */}
                 <span className="block truncate text-xs text-texte-doux">
@@ -131,7 +149,7 @@ export function ListeAppel({
                 <BadgeResultat issue={ligne.appeleAujourdhui ?? ligne.dernierResultat} />
               </td>
               <td className="px-1 py-2 text-right tabular-nums">{ligne.tentatives}</td>
-              <td className="truncate px-2 py-2">
+              <td className="truncate px-2 py-2" data-colonne-relance="">
                 <Relance le={ligne.relanceLe} />
               </td>
             </tr>

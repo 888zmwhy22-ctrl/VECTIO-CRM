@@ -445,6 +445,51 @@ champs vides (règle 5), 500 contacts par envoi.
       sont VOS contacts
 - [ ] Recette : une liste de 200 contacts — tout tient, la liste défile seule
 
+### Mode appel : on passe au suivant, et l'écran dit ce qu'il cache (09/12/2026)
+
+Règles 54, 58 et 74. `tests/services/mode-appel-suivant.test.ts` ;
+`npm run test:ecrans` (contrôles 34 et 59).
+
+Ce qui était cassé :
+- « Session terminée » après un seul appel : le menu ouvrait « Aujourd'hui ·
+  Mes contacts » (`porteur=moi`), une sélection d'un ou deux contacts. Le
+  service passait bien au suivant — il n'y en avait pas. Le menu et la bulle
+  ouvrent désormais `/prospection/appel`, et « À appeler » vaut « Tous » par
+  défaut (relances du jour, puis jamais appelés, puis le reste). Ma journée
+  garde « Aujourd'hui · mes contacts ».
+- colonne « Relance » : le code n'y mettait déjà que la date d'une relance
+  prévue ; la confusion venait du badge « Rappeler le… » de la colonne
+  voisine, qui se lisait comme une date. Le badge dit « À rappeler », la
+  colonne s'appelle « Dernier résultat », et une relance absente est une
+  cellule VIDE (plus de « — »). Le test garde cette règle ; il n'a pas pu
+  être rouge avant, faute de défaut dans le calcul.
+- le filtre « sans téléphone » de Comptes & contacts : le périmètre (rendu
+  sous `AND`) écrasait la clause — trouvé par le contrôle d'écran 59.
+
+Choix pris sans attendre :
+- nouvelle permission `VOIR_CONTACTS_RESERVES` (COSMIC FOUNDER et Founder,
+  migration `voir_contacts_reserves`, additive) : un contact réservé par un
+  collègue reste dans leur Mode appel, badge « Réservé · Prénom Nom ». On ne
+  décide pas par le nom de l'habilitation (règle 15). Un client reste
+  derrière « Comptes : clients » pour tout le monde.
+- sous les filtres, une ligne discrète : « N contacts non affichés : X sans
+  téléphone, Y clients, Z réservé par … » — plus les opposés, les ESN
+  concurrentes, ceux suivis par un collègue et ceux hors du filtre « À
+  appeler ». « sans téléphone » ouvre `/comptes?onglet=contacts&telephone=sans`.
+- un filtre enregistré SANS statut s'ouvre désormais sur « Tous ».
+- le lien du menu « Mode appel » a changé d'adresse (`?porteur=moi` retiré),
+  pas de libellé ni de place.
+
+- [ ] Recette : Mode appel depuis le menu — « Tous » est sélectionné ;
+      après « Répondeur », le contact suivant se charge ; « Session
+      terminée » seulement quand la liste n'a plus personne à appeler
+- [ ] Recette : colonne « Relance » — une date seulement pour un contact
+      avec une relance prévue, vide sinon
+- [ ] Recette : la ligne « non affichés » sous les filtres, et son lien
+      « sans téléphone » vers Comptes & contacts
+- [ ] Recette : en Founder, un contact réservé par un Business Manager porte
+      le badge « Réservé · … » ; en Business Manager, il n'apparaît pas
+
 ### Tableau de bord propre et lisible (09/12/2026)
 
 Règle 73. `tests/services/detail-tableau-de-bord.test.ts` ; `npm run

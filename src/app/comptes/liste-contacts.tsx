@@ -50,6 +50,7 @@ type ParametresRecherche = {
   source?: string;
   compte?: string;
   optOut?: string;
+  telephone?: string;
   archives?: string;
   page?: string;
 };
@@ -76,6 +77,7 @@ export async function ListeContacts({
     source: parametres.source,
     compteId: parametres.compte,
     optOutSeulement: parametres.optOut === "1",
+    sansTelephone: parametres.telephone === "sans",
   };
   // Lot J : le nombre d'archivés, pour « Voir les archivés (n) ».
   const { total: archives } = await listerContacts({ vue: "archives", ...filtresContacts, page: 1, parPage: 1 }, contexte);
@@ -92,6 +94,7 @@ export async function ListeContacts({
       source: parametres.source,
       compteId: parametres.compte,
       optOutSeulement: parametres.optOut === "1",
+      sansTelephone: parametres.telephone === "sans",
       page,
       parPage: PAR_PAGE,
     },
@@ -106,9 +109,11 @@ export async function ListeContacts({
         onglets={onglets}
         titre="Comptes & contacts"
         sousTitre={
-          compteFiltre
-            ? `Contacts rattachés à ${compteFiltre.nom}.`
-            : "Toutes les personnes identifiées chez vos prospects et clients."
+          parametres.telephone === "sans"
+            ? "Contacts sans téléphone : ajoutez un numéro pour pouvoir les appeler depuis le Mode appel."
+            : compteFiltre
+              ? `Contacts rattachés à ${compteFiltre.nom}.`
+              : "Toutes les personnes identifiées chez vos prospects et clients."
         }
         actions={
           <>

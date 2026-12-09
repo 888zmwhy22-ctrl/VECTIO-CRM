@@ -149,8 +149,9 @@ export const MENU = [
   {
     titre: "Prospection",
     entrees: [
-      // MES contacts à appeler — « moi » est résolu par la page.
-      { cle: "mode-appel", libelle: "Mode appel", href: "/prospection/appel?porteur=moi", condition: permission("PROSPECTION_VOIR") },
+      // Tous les prospects appelables (09/12/2026) : « Mes contacts » vidait la
+      // session au premier appel. Libellé et place inchangés (règle 34).
+      { cle: "mode-appel", libelle: "Mode appel", href: "/prospection/appel", condition: permission("PROSPECTION_VOIR") },
       { cle: "besoins", libelle: "Besoins & RT", href: "/besoins", condition: permission("PROSPECTION_VOIR") },
       { cle: "comptes", libelle: "Comptes & contacts", href: "/comptes", condition: permission("PROSPECTION_VOIR") },
     ],

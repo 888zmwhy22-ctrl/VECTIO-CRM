@@ -52,7 +52,11 @@ export const FILTRES_PAR_DEFAUT: FiltresBase = {
   compteId: null,
   localisation: null,
   seniorites: [],
-  statut: "AUJOURDHUI",
+  // « TOUS » PAR DÉFAUT (décision de Louis du 09/12/2026) : le Mode appel
+  // s'ouvre sur tous les prospects appelables, dans l'ordre relances du jour,
+  // jamais appelés, puis les autres. Sur « Aujourd'hui », un appel suffisait à
+  // vider la session alors qu'il restait des gens à appeler.
+  statut: "TOUS",
   comptes: "CLIENTS_DABORD",
   listeId: null,
   porteurId: null,
@@ -194,7 +198,9 @@ export function filtresParDefaut(filtres: FiltresBase): boolean {
  * celle que « Ma journée » compte — le même objet, donc le même nombre.
  */
 export function filtresProspectionDuJour(utilisateurId: string): FiltresBase {
-  return { ...FILTRES_PAR_DEFAUT, porteurId: utilisateurId };
+  // « Ma journée » compte ce qui est à faire AUJOURD'HUI, chez soi : elle garde
+  // son statut quand le défaut du Mode appel passe à « Tous » (09/12/2026).
+  return { ...FILTRES_PAR_DEFAUT, statut: "AUJOURDHUI", porteurId: utilisateurId };
 }
 
 /**

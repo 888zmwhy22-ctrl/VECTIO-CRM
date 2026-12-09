@@ -192,7 +192,7 @@ export async function contactsChezUnClient(contactIds: readonly string[]): Promi
 }
 
 /** Pourquoi un contact ne se démarche pas — ou rien. */
-export type Blocage = { type: "CLIENT" | "RESERVE"; libelle: string; parId: string | null };
+export type Blocage = { type: "CLIENT" | "RESERVE"; libelle: string; parId: string | null; parNom: string | null };
 
 /**
  * Ce qui écarte chaque contact du mode appel de `contexte` : chez un client
@@ -225,7 +225,7 @@ export async function blocagesDeDemarchage(
   ]);
   for (const id of contactIds) {
     if (clients.has(id) && !clientsAppelables) {
-      blocages.set(id, { type: "CLIENT", libelle: libelleReservation({ type: "CLIENT", gerePar: clients.get(id) ?? null }), parId: null });
+      blocages.set(id, { type: "CLIENT", libelle: libelleReservation({ type: "CLIENT", gerePar: clients.get(id) ?? null }), parId: null, parNom: null });
       continue;
     }
     const reservation = reservations.get(id) ?? null;
@@ -234,6 +234,7 @@ export async function blocagesDeDemarchage(
         type: "RESERVE",
         libelle: libelleReservation({ type: "RESERVE", par: reservation.parNom, jusquAu: reservation.jusquAu }),
         parId: reservation.parId,
+        parNom: reservation.parNom,
       });
     }
   }

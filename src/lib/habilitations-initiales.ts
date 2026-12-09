@@ -77,6 +77,8 @@ export const HABILITATIONS_INITIALES: readonly HabilitationInitiale[] = [
       // Lot C : l'écran Direction, aux deux Founders seulement.
       "VOIR_DIRECTION",
       "VOIR_INDICATEURS_QUALITE",
+      // 09/12/2026 : le Mode appel des Founders garde les contacts réservés aux autres.
+      "VOIR_CONTACTS_RESERVES",
       "VOIR_REMUNERATIONS_RECRUTEMENT",
       "VOIR_REMUNERATIONS_MISSIONS",
       "VOIR_VARIABLES_DE_TOUS",
@@ -155,6 +157,8 @@ export const HABILITATIONS_INITIALES: readonly HabilitationInitiale[] = [
       // Lot C : l'écran Direction, aux deux Founders seulement.
       "VOIR_DIRECTION",
       "VOIR_INDICATEURS_QUALITE",
+      // 09/12/2026 : le Mode appel des Founders garde les contacts réservés aux autres.
+      "VOIR_CONTACTS_RESERVES",
       "VOIR_REMUNERATIONS_RECRUTEMENT",
       "VOIR_REMUNERATIONS_MISSIONS",
       "VOIR_VARIABLES_DE_TOUS",

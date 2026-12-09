@@ -74,6 +74,12 @@ export type FiltresContacts = {
   source?: string | null;
   compteId?: string | null;
   optOutSeulement?: boolean;
+  /**
+   * Ceux qu'on ne peut pas appeler faute de numéro (09/12/2026) : la ligne
+   * « sans téléphone » du Mode appel ouvre cette liste pour les compléter.
+   * Les opposés au démarchage n'y sont pas : on ne les appellera pas.
+   */
+  sansTelephone?: boolean;
   page?: number | null;
   parPage?: number | null;
 };
@@ -97,6 +103,13 @@ function clauseContacts(filtres: FiltresContacts): Prisma.ContactWhereInput {
   if (filtres.source) clause.source = filtres.source;
   if (filtres.compteId) clause.compteId = filtres.compteId;
   if (filtres.optOutSeulement) clause.optOut = true;
+  if (filtres.sansTelephone) {
+    clause.AND = [
+      { optOut: false },
+      { OR: [{ mobile: null }, { mobile: "" }] },
+      { OR: [{ telephone: null }, { telephone: "" }] },
+    ];
+  }
 
   return clause;
 }
@@ -125,7 +138,9 @@ export async function listerContacts(filtres: FiltresContacts, contexte: Context
   const perimetre = await perimetreDe(contexte);
   // Comme la liste des comptes (08/12/2026) : jamais un contact d'un compte
   // attribué à un autre, et les contacts libres de tout le groupe.
-  const clause = { ...clauseContacts(filtres), ...filtreContactsProspection(perimetre) };
+  // Deux clauses côte à côte, jamais étalées : le filtre de périmètre rend la
+  // sienne sous `AND`, qui écrasait le `AND` du filtre « sans téléphone ».
+  const clause: Prisma.ContactWhereInput = { AND: [clauseContacts(filtres), filtreContactsProspection(perimetre)] };
 
   const [total, contacts, compteFiltre] = await Promise.all([
     db.contact.count({ where: clause }),
