@@ -172,6 +172,11 @@ export const REFERENCES_A_UN_UTILISATEUR: readonly Reference[] = [
   { modele: "MontantCharge", colonne: "saisiParId", libelle: "montant(s) de charges saisi(s)", compter: (id) => db.montantCharge.count({ where: { saisiParId: id } }) },
   { modele: "ObjectifMensuel", colonne: "fixeParId", libelle: "objectif(s) mensuel(s) fixé(s)", compter: (id) => db.objectifMensuel.count({ where: { fixeParId: id } }) },
   { modele: "ObjectifHebdomadaire", colonne: "fixeParId", libelle: "objectif(s) de semaine fixé(s)", compter: (id) => db.objectifHebdomadaire.count({ where: { fixeParId: id } }) },
+  // Objectifs en cascade (09/12/2026).
+  { modele: "ObjectifMensuel", colonne: "partPersoFixeeParId", libelle: "part(s) perso choisie(s)", compter: (id) => db.objectifMensuel.count({ where: { partPersoFixeeParId: id } }) },
+  { modele: "ObjectifHebdomadaire", colonne: "partPersoFixeeParId", libelle: "part(s) perso de semaine choisie(s)", compter: (id) => db.objectifHebdomadaire.count({ where: { partPersoFixeeParId: id } }) },
+  { modele: "ObjectifSociete", colonne: "fixeParId", libelle: "objectif(s) de société fixé(s)", compter: (id) => db.objectifSociete.count({ where: { fixeParId: id } }) },
+  { modele: "TauxEntonnoir", colonne: "fixeParId", libelle: "taux d'entonnoir fixé(s)", compter: (id) => db.tauxEntonnoir.count({ where: { fixeParId: id } }) },
   { modele: "CalendrierAnnee", colonne: "modifieParId", libelle: "réglage(s) du calendrier modifié(s)", compter: (id) => db.calendrierAnnee.count({ where: { modifieParId: id } }) },
   { modele: "ParametresPilotage", colonne: "modifieParId", libelle: "réglage(s) du pilotage modifié(s)", compter: (id) => db.parametresPilotage.count({ where: { modifieParId: id } }) },
   { modele: "ModeleInformationRgpd", colonne: "modifieParId", libelle: "modèle d'email RGPD modifié", compter: (id) => db.modeleInformationRgpd.count({ where: { modifieParId: id } }) },

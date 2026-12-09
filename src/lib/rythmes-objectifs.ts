@@ -308,6 +308,12 @@ export type ObjectifARepartir = {
   indicateur: string;
   prospectsSeulement: boolean;
   cible: Fraction;
+  /**
+   * OBJECTIFS EN CASCADE (09/12/2026) : la part perso, saisie ou proposée,
+   * d'une colonne de l'entonnoir. Absente, la part reste « cible − somme des
+   * N-1 » (ETP, D+).
+   */
+  partPerso?: Fraction | null;
 };
 
 export type ObjectifReparti = {
@@ -318,10 +324,15 @@ export type ObjectifReparti = {
   cible: number;
   /** La somme attribuée à ses n-1 directs. */
   reparti: number;
-  /** Sa part : cible − réparti. Calculée, jamais stockée. */
+  /**
+   * Sa part : la part perso CHOISIE (ou proposée) pour une colonne de
+   * l'entonnoir ; sinon cible − réparti. Sans N-1, la cible.
+   */
   part: number;
-  /** Vrai si l'on a attribué PLUS que son objectif — comparé EXACTEMENT. */
+  /** Vrai si part + réparti dépasse l'objectif — comparé EXACTEMENT. */
   depasse: boolean;
+  /** Ce qui reste à répartir : cible − part − réparti, jamais moins de zéro. */
+  nonReparti: number;
   /** N-1 directs dont l'objectif ne se compare pas (« prospects » contre total). */
   nonComparables: number;
 };
@@ -349,6 +360,7 @@ export function repartirObjectifs(
         reparti: 0,
         part: enNombre(objectif.cible),
         depasse: false,
+        nonReparti: 0,
         nonComparables: 0,
       };
     }
@@ -360,7 +372,10 @@ export function repartirObjectifs(
       if (attribue.prospectsSeulement === objectif.prospectsSeulement) reparti = plus(reparti, attribue.cible);
       else nonComparables += 1;
     }
-    const part = moins(objectif.cible, reparti);
+    const aDesN1 = (n1Directs.get(objectif.utilisateurId) ?? []).length > 0;
+    const choisie = aDesN1 && objectif.partPerso ? objectif.partPerso : null;
+    const part = !aDesN1 && objectif.partPerso ? objectif.cible : (choisie ?? moins(objectif.cible, reparti));
+    const ecart = moins(objectif.cible, plus(part, reparti));
     return {
       utilisateurId: objectif.utilisateurId,
       indicateur: objectif.indicateur,
@@ -368,7 +383,8 @@ export function repartirObjectifs(
       cible: enNombre(objectif.cible),
       reparti: enNombre(reparti),
       part: enNombre(part),
-      depasse: comparer(part, ZERO) < 0,
+      depasse: choisie ? comparer(ecart, ZERO) < 0 : comparer(part, ZERO) < 0,
+      nonReparti: comparer(ecart, ZERO) > 0 ? enNombre(ecart) : 0,
       nonComparables,
     };
   });

@@ -143,6 +143,8 @@ async function main() {
   await db.challenge.deleteMany();
   await db.rythmeObjectif.deleteMany();
   // Lot C (08/12/2026) : les objectifs de la semaine pointent vers leur objectif annuel.
+  await db.objectifSociete.deleteMany();
+  await db.tauxEntonnoir.deleteMany();
   await db.objectifHebdomadaire.deleteMany();
   await db.objectifAnnuel.deleteMany();
   await db.calendrierAnnee.deleteMany();

@@ -907,9 +907,9 @@ async function lesObjectifsEtLaCharge(admin: Personne, sansReglage: Personne) {
 
   const objectifsAdmin = await ouvrir("/pilotage/objectifs", admin);
   verifier(
-    `${admin.habilitation} : la grille des objectifs propose des cases à saisir`,
-    // La case « Cold calls » de quelqu'un : la première colonne du mois.
-    objectifsAdmin.statut === 200 && objectifsAdmin.html.includes('aria-label="Cold calls — '),
+    `${admin.habilitation} : le tableau des objectifs propose des cases à saisir`,
+    // Objectifs en cascade (09/12/2026) : la colonne R+ d'un N-1.
+    objectifsAdmin.statut === 200 && objectifsAdmin.html.includes('aria-label="Modifier : R+ — '),
     "Aucune case modifiable pour qui est au sommet de la pyramide.",
   );
 }
@@ -4827,6 +4827,7 @@ async function main() {
     await leModeAppelSuitEtDitCeQuIlCache(utilisateurs);
     await lesDocumentsOntUnSignataire(utilisateurs);
     await lesIndicateursQualite(utilisateurs);
+    await lesObjectifsEnCascade(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
@@ -4841,6 +4842,49 @@ async function main() {
   }
 
   process.exit(echecs === 0 ? 0 : 1);
+}
+
+/**
+ * 62. OBJECTIFS EN CASCADE (décision de Louis du 09/12/2026). Le total
+ * réparti est la somme exacte de la part perso et des N-1 ; un Founder règle
+ * les sociétés, un BM sans équipe ne voit que son objectif et le bandeau de
+ * sa société, en lecture ; aucun texte technique ; on n'ouvre pas la
+ * répartition de quelqu'un hors de son équipe.
+ */
+async function lesObjectifsEnCascade(utilisateurs: Personne[]) {
+  titre("62. Objectifs en cascade : périmètre = part perso + N-1, sociétés aux Founders, BM en lecture");
+  const cosmic = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  const bm = await unBusinessManagerSansEquipe(utilisateurs);
+  if (!cosmic || !bm) return verifier("un COSMIC FOUNDER et un Business Manager sans équipe existent", false);
+
+  const page = await ouvrir("/pilotage/objectifs", cosmic);
+  verifier("la page des objectifs s'ouvre", page.statut === 200, `Statut ${page.statut}.`);
+  verifier("un Founder règle l'objectif d'une société", page.html.includes('aria-label="Modifier : Objectif R+ — '));
+  verifier("…et ses taux", page.html.includes('aria-label="Modifier : Taux RT → R+ — '));
+  const techniques = ["réparti ·", "ta part", "mois ÷", "proposé :"].filter((mot) => page.html.includes(mot));
+  verifier("aucun texte technique dans l'écran", techniques.length === 0, techniques.join(", "));
+
+  // Le total réparti = part perso + chaque N-1, colonne par colonne.
+  const valeurs = new Map<string, number>();
+  for (const [, cle, valeur] of page.html.matchAll(/data-objectif="([^"]+)" data-valeur="([^"]+)"/g)) valeurs.set(cle, Number(valeur));
+  const ecarts: string[] = [];
+  let totaux = 0;
+  for (const [, colonne, somme] of page.html.matchAll(/data-total="([^"]+)" data-somme="([^"]+)"/g)) {
+    totaux += 1;
+    const attendu = [...valeurs]
+      .filter(([cle]) => cle.endsWith(`|${colonne}`) && !cle.startsWith("perimetre|"))
+      .reduce((total, [, v]) => total + v, 0);
+    if (attendu !== Number(somme)) ecarts.push(`${colonne} : total ${somme}, lignes ${attendu}`);
+  }
+  verifier(`le total réparti retombe sur ses lignes (${totaux} colonnes)`, totaux > 0 && ecarts.length === 0, ecarts.join(" ; ") || "Aucun total affiché.");
+
+  const pourLeBm = await ouvrir("/pilotage/objectifs", bm);
+  verifier("un BM sans équipe ouvre ses objectifs", pourLeBm.statut === 200, `Statut ${pourLeBm.statut}.`);
+  verifier("…sans part perso ni total réparti : son objectif EST sa part", !pourLeBm.html.includes('data-ligne="perso"') && !pourLeBm.html.includes('data-ligne="total"'));
+  verifier("…le bandeau de sa société, en lecture seule", pourLeBm.html.includes("data-bandeau-societe=") && !pourLeBm.html.includes('aria-label="Modifier : Objectif R+ — '));
+  verifier("…et pas l'objectif qu'il a reçu à modifier", !pourLeBm.html.includes('aria-label="Modifier : R+ — '));
+  const ailleurs = await ouvrir(`/pilotage/objectifs?personne=${cosmic.id}`, bm);
+  verifier("un BM n'ouvre pas la répartition de quelqu'un hors de son équipe", !ailleurs.html.includes(`Périmètre de ${cosmic.prenom}`));
 }
 
 main().catch((erreur) => {

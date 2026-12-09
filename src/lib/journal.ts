@@ -717,6 +717,9 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     prospectsSeulement: { libelle: "Prospects seulement", genre: "booleen" },
     origine: referentiel("Origine", ORIGINES_OBJECTIF_MENSUEL),
     fixeParId: lien("Fixé par", "utilisateur"),
+    // Objectifs en cascade (09/12/2026) : la part que la personne garde.
+    partPerso: texte("Part perso"),
+    partPersoFixeeParId: lien("Part perso choisie par", "utilisateur"),
   },
   // Lot C : l'objectif d'une semaine, un nombre entier.
   OBJECTIF_HEBDO: {
@@ -724,6 +727,24 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     semaine: texte("Semaine du"),
     valeur: texte("Valeur"),
     prospectsSeulement: { libelle: "Prospects seulement", genre: "booleen" },
+    fixeParId: lien("Fixé par", "utilisateur"),
+    partPerso: texte("Part perso"),
+    partPersoFixeeParId: lien("Part perso choisie par", "utilisateur"),
+  },
+  // Objectifs en cascade (09/12/2026) : l'objectif d'une société, par mois.
+  OBJECTIF_SOCIETE: {
+    societeCode: texte("Société"),
+    annee: nombre("Année"),
+    mois: nombre("Mois"),
+    indicateur: texte("Indicateur"),
+    valeur: texte("Valeur"),
+    fixeParId: lien("Fixé par", "utilisateur"),
+  },
+  // Un taux de l'entonnoir, en pour mille.
+  TAUX_ENTONNOIR: {
+    societeCode: texte("Société"),
+    transition: texte("Étape"),
+    pourMille: nombre("Taux (pour mille)"),
     fixeParId: lien("Fixé par", "utilisateur"),
   },
   // Lot 17 : ce que les Founders saisissent dans l'espace Finance. Les
