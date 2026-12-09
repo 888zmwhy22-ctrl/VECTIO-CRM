@@ -891,3 +891,80 @@ body {
     display: none !important;
   }
 }
+
+/* -----------------------------------------------------------------------------
+ *  L'organigramme dessiné (Administration › Organigramme, 10/12/2026)
+ * -----------------------------------------------------------------------------
+ *  Des traits fins, en jeton (`bordure-forte`), tracés par des pseudo-éléments :
+ *  chaque équipe est une rangée centrée sous son responsable, reliée par un
+ *  trait horizontal coupé aux deux bouts et un trait vertical par personne.
+ *  Les coins s'arrondissent pour un dessin net, sans flèche.
+ * -------------------------------------------------------------------------- */
+.organigramme-rangee {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  gap: 0;
+  padding-top: 1.25rem;
+}
+.organigramme-rangee > li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 1.25rem 0.5rem 0;
+}
+.organigramme-rangee > li::before,
+.organigramme-rangee > li::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 50%;
+  width: 50%;
+  height: 1.25rem;
+  border-top: 1px solid var(--color-bordure-forte);
+}
+.organigramme-rangee > li::after {
+  right: auto;
+  left: 50%;
+  border-left: 1px solid var(--color-bordure-forte);
+}
+.organigramme-rangee > li:only-child::before,
+.organigramme-rangee > li:only-child::after {
+  border-top: 0;
+}
+.organigramme-rangee > li:only-child {
+  padding-top: 0;
+}
+.organigramme-rangee > li:first-child::before,
+.organigramme-rangee > li:last-child::after {
+  border: 0;
+}
+.organigramme-rangee > li:last-child::before {
+  border-right: 1px solid var(--color-bordure-forte);
+  border-top-right-radius: 0.5rem;
+}
+.organigramme-rangee > li:first-child::after {
+  border-top-left-radius: 0.5rem;
+}
+/* Le trait qui descend du responsable vers la rangée de ses N-1. */
+.organigramme-enfants::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  height: 1.25rem;
+  border-left: 1px solid var(--color-bordure-forte);
+}
+/* La racine d'un arbre n'a rien au-dessus d'elle. */
+.organigramme-racines > li::before,
+.organigramme-racines > li::after {
+  display: none;
+}
+.organigramme-racines > li {
+  padding-top: 0;
+}
+.organigramme-racines {
+  padding-top: 0;
+  gap: 2.5rem;
+}

@@ -4858,6 +4858,7 @@ async function main() {
     await lesObjectifsEnCascade(utilisateurs);
     await lEtoileDuCreateur(utilisateurs);
     await lesPermissionsReservees(utilisateurs);
+    await lOrganigrammeDessine(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
@@ -4872,6 +4873,59 @@ async function main() {
   }
 
   process.exit(echecs === 0 ? 0 : 1);
+}
+
+/**
+ * 65. L'ORGANIGRAMME DESSINÉ (décision de Louis du 10/12/2026) : un arbre
+ * par société, une bulle par personne EN POSTE, chaque N-1 sous SON
+ * responsable de la même société ; chaque bulle mène à son rattachement, où
+ * les gestes restent ; un Business Manager n'ouvre pas l'écran.
+ */
+async function lOrganigrammeDessine(utilisateurs: Personne[]) {
+  titre("65. Organigramme : des bulles par société, reliées à leur responsable, les gestes toujours là");
+  const cosmic = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  const bm = await unBusinessManagerSansEquipe(utilisateurs);
+  if (!cosmic || !bm) return verifier("un COSMIC FOUNDER et un Business Manager existent", false);
+  const page = await ouvrir("/administration/organigramme", cosmic);
+  verifier("l'organigramme s'ouvre et dessine au moins un arbre", page.statut === 200 && page.html.includes("data-arbre-societe="), `Statut ${page.statut}.`);
+
+  const fiches = await db.utilisateur.findMany({
+    where: { actif: true },
+    orderBy: ORDRE_FIXE,
+    select: { id: true, responsableId: true, societes: { select: { societeCode: true } } },
+  });
+  const parId = new Map(fiches.map((f) => [f.id, f]));
+  // Chaque section : ses bulles, et pour chaque bulle son parent dans le dessin.
+  const sections = page.html.split(/data-arbre-societe="/).slice(1);
+  const ecarts: string[] = [];
+  const dessines = new Set<string>();
+  for (const section of sections) {
+    const code = section.slice(0, section.indexOf('"'));
+    const pile: string[] = [];
+    // Les balises d'ouverture et de fermeture de <li data-noeud> donnent la profondeur.
+    for (const m of section.matchAll(/<li data-noeud="([^"]+)"|<\/li>/g)) {
+      if (m[1]) {
+        const parent = pile[pile.length - 1] ?? null;
+        dessines.add(m[1]);
+        const fiche = parId.get(m[1]);
+        if (!fiche) ecarts.push(`${m[1]} dessiné mais pas en poste`);
+        else if (parent && fiche.responsableId !== parent) ecarts.push(`${m[1]} sous ${parent}, responsable ${fiche.responsableId} (${code})`);
+        pile.push(m[1]);
+      } else {
+        pile.pop();
+      }
+    }
+  }
+  verifier("chaque N-1 est dessiné sous SON responsable", ecarts.length === 0, ecarts.slice(0, 3).join(" ; "));
+  const absents = fiches.filter((f) => !dessines.has(f.id));
+  verifier("chaque personne en poste a sa bulle", absents.length === 0, `${absents.length} absente(s).`);
+  const inactif = await db.utilisateur.findFirst({ where: { actif: false }, orderBy: ORDRE_FIXE, select: { id: true } });
+  verifier("une personne désactivée n'a pas de bulle", !inactif || !page.html.includes(`data-bulle="${inactif.id}"`));
+  const sansCible = [...page.html.matchAll(/href="#rattachement-([^"]+)"/g)].filter((m) => !page.html.includes(`id="rattachement-${m[1]}"`));
+  verifier("chaque bulle mène à son rattachement, où les gestes restent", sansCible.length === 0 && page.html.includes("data-delegation-signature"));
+
+  const pourLeBm = await ouvrir("/administration/organigramme", bm);
+  verifier("un Business Manager n'ouvre pas l'organigramme", pourLeBm.statut === 404 && !pourLeBm.html.includes("data-arbre-societe="), `Statut ${pourLeBm.statut}.`);
 }
 
 /**
@@ -4915,6 +4969,32 @@ async function lesObjectifsEnCascade(utilisateurs: Personne[]) {
   verifier("…et pas l'objectif qu'il a reçu à modifier", !pourLeBm.html.includes('aria-label="Modifier : R+ — '));
   const ailleurs = await ouvrir(`/pilotage/objectifs?personne=${cosmic.id}`, bm);
   verifier("un BM n'ouvre pas la répartition de quelqu'un hors de son équipe", !ailleurs.html.includes(`Périmètre de ${cosmic.prenom}`));
+
+  // 10/12/2026 : le même sens partout, R+ → Calls, et une période qui change les chiffres.
+  const etapes = [...page.html.matchAll(/data-etape="([A-Z_]+)"/g)].map((m) => m[1]);
+  verifier(
+    "le bandeau va de R+ à Calls : R+, RT, CV envoyés, Besoins, RDV, P+, Calls",
+    etapes.slice(0, 7).join(",") === "R_PLUS,RT,CV_ENVOYE,BESOIN,RDV,P_PLUS,COLD_CALL",
+    `Ordre lu : ${etapes.slice(0, 7).join(", ") || "aucun"}.`,
+  );
+  verifier("le sélecteur de période est là, avec ses positions", /data-periodicite="[A-Z]+"/.test(page.html) && page.html.includes('data-segment="SEMAINE"') && page.html.includes('data-segment="ANNEE"'));
+  const faitsDe = (html: string) =>
+    new Map(
+      // React glisse « <!-- --> » entre un nombre et son texte (pièges connus).
+      [...html.matchAll(/data-fait-societe="([A-Z_]+)"[^>]*>([\s\S]*?)fait/g)].map((m) => [m[1], Number(m[2].replace(/<[^>]*>/g, "").replace(/\D/g, ""))]),
+    );
+  const mois = await ouvrir("/pilotage/objectifs?periodicite=MOIS", cosmic);
+  const annee = await ouvrir("/pilotage/objectifs?periodicite=ANNEE", cosmic);
+  const semaine = await ouvrir("/pilotage/objectifs?periodicite=SEMAINE", cosmic);
+  const faitsMois = faitsDe(mois.html);
+  const faitsAnnee = faitsDe(annee.html);
+  const plusPetits = [...faitsMois].filter(([cle, n]) => (faitsAnnee.get(cle) ?? -1) < n);
+  verifier(
+    "l'année compte au moins autant que le mois, étape par étape",
+    faitsMois.size > 0 && faitsAnnee.size === faitsMois.size && plusPetits.length === 0,
+    plusPetits.map(([cle]) => cle).join(", ") || `${faitsMois.size} / ${faitsAnnee.size} étapes lues.`,
+  );
+  verifier("en vue Semaine, plus de « Cette semaine : … »", semaine.statut === 200 && !semaine.html.includes("data-cette-semaine"));
 }
 
 /**
