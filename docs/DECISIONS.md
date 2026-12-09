@@ -32,6 +32,7 @@ Chacune bloque quelque chose. La date est celle où la question s'est posée.
 
 | Depuis | Question | Ce qui en dépend | Qui tranche |
 |---|---|---|---|
+| 09/12/2026 | **Attribuer chaque étape du recrutement à son auteur exact, et fixer des objectifs de recrutement ?** Le tableau de bord compte RT, R+ et D+ du recrutement pour le porteur du CANDIDAT, et un sourcé pour son porteur actuel : aucune colonne ne dit qui a créé un candidat, et `etapeParId` ne garde que la dernière étape d'un positionnement. Ajouter `rtParId`, `rPlusParId`… (migration additive, remplies à partir de leur mise en service) et des objectifs « Sourcés » / « Entretiens » au catalogue (`INDICATEURS_OBJECTIF`) rendrait « ce que J'AI fait » exact à l'étape près, et allumerait les anneaux du bloc Recrutement. | Bloc Recrutement du tableau de bord, « Mon équipe » | Le propriétaire |
 | 04/12/2026 | **Les dossiers de compétences : générés par le CRM, ou faits ailleurs ?** Le point I2 n'est **pas tranché**. *En attendant, option C retenue par Louis le 04/12/2026 :* il garde son agent sur son Mac pour les dossiers de compétences, et les DÉPOSE À LA MAIN sur la fiche candidat (pièce « Dossier de compétences », dépôt ordinaire, .docx ou PDF, rangée sous la référence du candidat et visible comme les autres pièces). L'interrupteur `DOSSIER_COMPETENCES` est donc **éteint en recette comme en production** ; le code du générateur reste en place, allumé sur le poste pour les tests. Rallumer = passer `recette: true` dans `src/lib/interrupteurs.ts`. *Depuis le lot 20 (07/12/2026)*, le dossier s'ouvre AUSSI quand le COSMIC FOUNDER active « Claude · Dossier de compétences » (Administration › IA, clé posée) : la décision se prend alors à l'écran, sans livraison. | Le bouton « Dossier de compétences » de la fiche candidat et sa page | Le propriétaire |
 | 25/11/2026 | **Quel service d'IA pour l'assistant de compte (point I2) ?** *Décision reportée par Louis le 25/11/2026 : `ASSISTANT_COMPTE` reste éteint.* L'interface est prête (`src/lib/ia/assistant-compte.ts`, `assisterSurUnCompte` dans `services/ia.ts`), branchée sur aucun adaptateur, derrière l'interrupteur `ASSISTANT_COMPTE` éteint partout. Ce qui partirait ne porte ni nom de personne ni donnée de candidat ou de consultant. Brancher = choisir le service, écrire `assisterSurUnCompte` dans son adaptateur, allumer l'interrupteur en recette. | Résumé de compte, questions sur la carte, suggestions | Le propriétaire |
 | 25/11/2026 | **Revenir sur PostgreSQL Azure, et quand ?** La base est chez Supabase (Paris) depuis le 25/11/2026 : Microsoft n'a plus de capacité Burstable en France Central (support, demande n° 2611180050004621), et General Purpose coûte ≈ 10 fois plus. Le retour est écrit pas à pas (`EXPLOITATION.md` §3 bis) : `BASE_AZURE=true`, rôles, adresses au coffre, `transferer-la-base --source en-ligne`. Seule une création réussie prouve que la place est revenue. | Le coût (≈ 23 €/mois de Supabase Pro contre 0 € de B1ms pendant les gratuités) ; un seul fournisseur | Le propriétaire |
@@ -383,6 +384,66 @@ Claude (`claudeReunionsActif`) et à `MENU_COURT` pour ses liens.
 - `appels_ia` : les appels passés restent dans Appels à l'IA ;
 - le reste de Claude (dossier, profils, actualités) et `Calendars.Read`
   (rendez-vous passés) ne dépendaient pas de l'analyse.
+
+### Tableau de bord : Business et Recrutement, par personne (09/12/2026)
+
+Règles 21, 56 et 63. `tests/services/tableau-de-bord-par-personne.test.ts` ;
+`npm run test:ecrans` (contrôle 54).
+
+Constats :
+- `RECRUTEMENT_VOIR` ne MANQUAIT PAS : présente sur COSMIC FOUNDER, Founder
+  et Business Manager dans `habilitations-initiales.ts`, dans la migration
+  `habilitations` (jamais retirée depuis, `trois_habilitations` comprise), et
+  dans la base de démonstration comme dans la base réelle du Mac (lecture
+  seule). L'ancien « bloc Recrutement » était quatre tuiles SANS TITRE
+  visible, sous les taux de transformation, qui comptaient toute la base :
+  c'est très probablement pourquoi on ne le voyait pas. La base de recette
+  n'a pas été lue (règle 40) : le contrôle 54 vérifie le bloc pour les trois
+  habilitations sur la démo.
+- « Qui a fait l'étape » : seul le positionnement porte `etapeParId` (lot I),
+  et il ne garde que la DERNIÈRE étape. Aucune colonne ne dit qui a CRÉÉ un
+  candidat. D'où : sourcé = porteur du candidat ; entretien = qui l'a mené
+  (`intervieweurId`, rempli) ; CV envoyé, RT, R+, D+ côté recrutement =
+  porteur du CANDIDAT (côté business, porteur du positionnement, comme
+  avant). Pour attribuer chaque étape à son auteur exact, il faudrait des
+  colonnes `rtPar`, `rPlusPar`… — décision à prendre (section 3).
+
+Choix pris sans attendre :
+- « Qualifiés / entretiens faits » = entretiens MENÉS sur la période, tous
+  niveaux, comptés pour qui les a menés ;
+- la SOCIÉTÉ ne borne que positionnements et missions : un candidat et un
+  entretien n'ont pas de société (vivier commun) ;
+- « Mon équipe » : TOUTE la descendance (indentée), chacun ses PROPRES
+  chiffres — « Total équipe » est leur somme exacte, soi non compris ; le
+  tableau ne dépend pas du filtre « équipe » (on y choisit qui regarder) ;
+- « tout le monde » = la portée « groupe » (COSMIC FOUNDER, Founder), même
+  rattaché à une seule société : la règle 32 ouvre déjà toute la pyramide à
+  cette portée, et les sociétés bornent les CHIFFRES de chaque ligne (un
+  Founder Mistral voit Paul, mais pas ses R+ chez Consulting) ;
+- un clic ouvre la personne SEULE (`equipe=seul-<id>`), pas sa cascade ;
+- en vue SEMAINE, la carte compare à l'objectif de la semaine (saisi, sinon
+  proposé depuis le mois — lot C) ; « reste à faire ce mois » passe dessous ;
+- aucun objectif de RECRUTEMENT n'existe : les cartes Recrutement n'ont pas
+  d'anneau rempli. En créer (sourcés, entretiens) est une décision à part ;
+- « En process », « Sourcés sur 30 jours », « R+ récents » et « Titres de
+  séjour » quittent le tableau de bord (les titres de séjour restent dans
+  l'onglet Alertes) ; les « no go » ne comptent plus que les entretiens menés
+  par les personnes affichées, sur la période.
+
+- [ ] Recette, en COSMIC FOUNDER : sous les filtres, le bloc « Business »
+      (8 cartes) puis « Recrutement » (6 cartes), sans défiler sur un écran
+      de portable ; « Mon équipe » liste tout le monde, « Total équipe » en bas
+- [ ] Recette : filtre « Moi seul » — les deux blocs ne comptent que vos
+      propres P+, RT, candidats sourcés, entretiens menés
+- [ ] Recette : un clic sur un nom de « Mon équipe » — les blocs montrent
+      cette personne seule, sa ligne est surlignée ; « revenir à toute
+      l'équipe » ramène au total
+- [ ] Recette, en Founder : même chose ; en « voir comme » un Business
+      Manager sans équipe : pas de « Mon équipe », ses seuls chiffres
+- [ ] Recette : vue Semaine avec un objectif du mois — « 2 sur 3 » et
+      « reste à faire en décembre : N » sous la carte
+- [ ] Recette : changer la Société — Business et CV / RT / R+ / D+ du
+      recrutement bougent ; sourcés et entretiens ne bougent pas
 
 ### Missions : la finance aux Founders ; mode appel : tout savoir avant de composer (08/12/2026)
 

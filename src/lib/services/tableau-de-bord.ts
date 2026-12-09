@@ -80,16 +80,20 @@ import {
   type Contexte,
   type ResultatService,
 } from "@/lib/services/contexte";
-import { aLaPermission } from "@/lib/services/droits";
+import { aLaPermission, aPorteeGroupe } from "@/lib/services/droits";
 import {
   lireCroissanceOrganique,
   lireDetailIndicateur,
   lireEtpEnMission,
   lireEvenementsActivite,
   lireEvenementsPlanifies,
+  lireEvenementsRecrutement,
   type EtpEnMission,
+  type EvenementRecrutement,
+  type IndicateurRecrutement,
   type IndicateurActivite,
   type LigneDetailIndicateur,
+  INDICATEURS_RECRUTEMENT,
 } from "@/lib/services/indicateurs";
 import {
   compterPourObjectif,
@@ -102,6 +106,7 @@ import {
 import { lireCalendrier } from "@/lib/services/calendrier";
 import type { Calendrier } from "@/lib/calendrier";
 import { perimetreDe } from "@/lib/services/perimetre";
+import { lireMotifsNoGo } from "@/lib/services/tableau-recrutement";
 import { lireChiffresFinanciers, lireMargeReelle, SANS_ACTIVITE } from "@/lib/services/pilotage";
 
 /** Les lignes de la grille, dans l'ordre de la maquette. */
@@ -133,6 +138,12 @@ export const SEMAINES_A_VENIR = 8;
 /** Les choix du filtre « Équipe ». */
 export const EQUIPE_TOUTE = "equipe";
 export const EQUIPE_MOI = "moi";
+/**
+ * « Une personne seule » (tableau de bord par personne, 09/12/2026) : un
+ * clic sur une ligne du tableau « Mon équipe » filtre le tableau de bord sur
+ * CETTE personne, sans sa cascade — la ligne disait ses propres chiffres.
+ */
+export const PREFIXE_PERSONNE_SEULE = "seul-";
 
 export const LIBELLES_GRILLE: Record<IndicateurGrille, string> = {
   COLD_CALL: "Cold calls",
@@ -251,9 +262,10 @@ export type Jauge = {
   /** Pour la jauge ETP seulement. */
   etp: EtpEnMission | null;
   /**
-   * LOT 16 — EN VUE SEMAINE, pas d'objectif : `cible` est vide et la jauge
-   * dit ce qui reste à faire sur le MOIS (`moisDeReference`) — objectif du
-   * mois moins le réalisé du mois, jamais sous zéro.
+   * EN VUE SEMAINE (lot C, branché au tableau de bord le 09/12/2026) : la
+   * cible est celle de la SEMAINE, et la jauge dit aussi ce qui reste à faire
+   * sur le MOIS (`moisDeReference`) — objectif du mois moins le réalisé du
+   * mois, jamais sous zéro.
    */
   resteDuMois: number | null;
   moisDeReference: string | null;
@@ -324,37 +336,59 @@ export async function lireTableauDeBord(
   const moi = contexte.utilisateurId;
   if (!moi) return reussite(null);
 
-  const pyramide = await lirePyramide();
+  const [pyramide, perimetreChiffres] = await Promise.all([lirePyramide(), perimetreDe(contexte, { partages: false })]);
   const maCascade = pyramide.cascade(moi);
   const sousMoi = new Set(maCascade.map((ligne) => ligne.id));
+  // QUI JE PEUX REGARDER : ma cascade — et TOUT LE MONDE avec une portée
+  // « groupe » (COSMIC FOUNDER et Founder, décision de Louis du 09/12/2026).
+  // Règle 32 : la portée groupe ouvre toute la pyramide, et les sociétés
+  // bornent les chiffres (`perimetreChiffres` reste croisé partout). Jamais
+  // au-dessus ni à côté pour les autres.
+  const voitToutLeMonde = aPorteeGroupe(contexte);
+  const regardable = (id: string) =>
+    sousMoi.has(id) || (voitToutLeMonde && pyramide.parId.get(id)?.actif === true);
 
-  // LE FILTRE « ÉQUIPE » : moi seul, moi et toute ma cascade, ou une personne
-  // de ma cascade et la sienne. Rien au-dessus ni à côté.
+  // LE FILTRE « ÉQUIPE » : moi seul, moi et toute ma cascade, une personne et
+  // sa cascade, ou une personne SEULE (`seul-<id>`, depuis « Mon équipe »).
   const demande = analyse.data.equipe ?? EQUIPE_TOUTE;
   let racine = moi;
   let seul = false;
   if (demande === EQUIPE_MOI) seul = true;
   else if (demande !== EQUIPE_TOUTE) {
-    if (!sousMoi.has(demande) || demande === moi) {
+    const personneSeule = demande.startsWith(PREFIXE_PERSONNE_SEULE);
+    const id = personneSeule ? demande.slice(PREFIXE_PERSONNE_SEULE.length) : demande;
+    if (id === moi) seul = personneSeule;
+    else if (!regardable(id)) {
       return echecDroit("Cette personne n'est pas dans votre équipe : son tableau de bord ne vous est pas ouvert.");
+    } else {
+      racine = id;
+      seul = personneSeule;
     }
-    racine = demande;
   }
   const cascadeRacine = pyramide.cascade(racine);
-  const membres = seul ? [moi] : cascadeRacine.map((ligne) => ligne.id);
+  const membres = seul ? [racine] : cascadeRacine.map((ligne) => ligne.id);
   const enEquipe = !seul && membres.length > 1;
 
   const { debut, fin } = bornesPeriode(debutPeriode, periodicite);
   const calendrier = await lireCalendrier();
   const prorata = prorataEcoule(debut, fin, maintenant, calendrier);
-  const perimetreChiffres = await perimetreDe(contexte, { partages: false });
   // LES CHIFFRES DES MEMBRES, dans MON périmètre : croiser, jamais élargir.
   const perimetre = intersection(perimetreChiffres, membres);
   // Les objectifs se lisent sur toute la cascade de la racine : la part de
   // chacun dépend de ce qu'il a réparti à SES n-1, même en « moi seul ».
   const idsObjectifs = cascadeRacine.map((ligne) => ligne.id);
 
-  const [jauges, grille] = await Promise.all([
+  // MON ÉQUIPE : une ligne par personne sous moi — tout le monde pour une
+  // portée « groupe » —, ses PROPRES chiffres. Ne dépend pas du filtre
+  // « équipe » : c'est d'elle qu'on choisit qui regarder.
+  const racinesDuGroupe = [...pyramide.parId.values()].filter(
+    (fiche) => fiche.actif && !(fiche.responsableId && pyramide.parId.get(fiche.responsableId)?.actif),
+  );
+  const personnesEquipe = (
+    voitToutLeMonde ? racinesDuGroupe.flatMap((fiche) => pyramide.cascade(fiche.id)) : maCascade
+  ).filter((ligne) => ligne.id !== moi);
+
+  const [jauges, recrutement, motifsNoGo, equipeTableau, grille] = await Promise.all([
     lireJauges({
       contexte,
       perimetre,
@@ -372,9 +406,31 @@ export async function lireTableauDeBord(
       maintenant,
       calendrier,
     }),
+    lireJaugesRecrutement({ perimetre, membres, debut, fin, periodicite, portee, maintenant }),
+    lireMotifsNoGo({ intervieweurIds: perimetre.total ? membres : perimetre.utilisateurIds, debut, fin }),
+    personnesEquipe.length > 0
+      ? lireTableauEquipe({
+          contexte,
+          perimetreChiffres,
+          personnes: personnesEquipe.map((ligne) => ({
+            id: ligne.id,
+            nom: nomDe(pyramide.parId.get(ligne.id)),
+            profondeur: voitToutLeMonde ? ligne.profondeur : Math.max(0, ligne.profondeur - 1),
+          })),
+          n1Directs: pyramide.n1Directs,
+          cascade: (id) => pyramide.cascade(id).map((ligne) => ligne.id),
+          periodicite,
+          debutPeriode,
+          debut,
+          fin,
+          portee,
+          maintenant,
+          calendrier,
+        })
+      : Promise.resolve(null),
     lireGrille({
       perimetre,
-      membres: seul ? [{ id: moi, profondeur: 0 }] : cascadeRacine,
+      membres: seul ? [{ id: racine, profondeur: 0 }] : cascadeRacine,
       idsObjectifs,
       n1Directs: pyramide.n1Directs,
       portee,
@@ -385,6 +441,8 @@ export async function lireTableauDeBord(
 
   const ficheMoi = pyramide.parId.get(moi);
   const n1 = pyramide.n1Directs.get(moi) ?? [];
+  const equipeChoisie =
+    racine === moi ? (seul ? EQUIPE_MOI : EQUIPE_TOUTE) : seul ? `${PREFIXE_PERSONNE_SEULE}${racine}` : racine;
 
   return reussite({
     periodicite,
@@ -395,8 +453,9 @@ export async function lireTableauDeBord(
     estPeriodeCourante: debutPeriode === clePeriode(maintenant, periodicite),
     prorata,
     portee,
-    equipe: seul ? EQUIPE_MOI : racine === moi ? EQUIPE_TOUTE : racine,
+    equipe: equipeChoisie,
     racine: { id: racine, nom: nomDe(pyramide.parId.get(racine)) },
+    seul,
     enEquipe,
     tailleEquipe: membres.length,
     options: {
@@ -407,6 +466,17 @@ export async function lireTableauDeBord(
           valeur: id,
           libelle: `${nomDe(pyramide.parId.get(id))} (${pyramide.cascade(id).length})`,
         })),
+        // La personne choisie depuis « Mon équipe », si la liste ne l'a pas.
+        ...(equipeChoisie !== EQUIPE_TOUTE && equipeChoisie !== EQUIPE_MOI && !n1.includes(equipeChoisie)
+          ? [
+              {
+                valeur: equipeChoisie,
+                libelle: seul
+                  ? `${nomDe(pyramide.parId.get(racine))} seul·e`
+                  : `${nomDe(pyramide.parId.get(racine))} (${cascadeRacine.length})`,
+              },
+            ]
+          : []),
       ],
       portees: porteesChoisissables(contexte),
     },
@@ -416,6 +486,9 @@ export async function lireTableauDeBord(
     peutFixer:
       aLaPermission(contexte, "FIXER_OBJECTIFS") && (n1.length > 0 || !ficheMoi?.responsableId),
     jauges,
+    recrutement,
+    motifsNoGo,
+    equipeTableau,
     grille,
   });
 }
@@ -429,13 +502,13 @@ function nomDe(fiche: FichePyramide | undefined): string {
 }
 
 /**
- * LES JAUGES DE LA PÉRIODE. Depuis le lot 16, une SEMAINE n'a pas
- * d'objectif (décision de Louis du 07/12/2026) : on y montre le réalisé de
- * la semaine, et « reste à faire ce mois : N » — l'objectif du mois moins ce
- * que le mois a déjà produit. Le mois de référence est celui d'aujourd'hui
- * pour la semaine en cours, sinon celui du dernier jour de la semaine.
- * Les jauges du mois se lisent par le même calcul que la vue « Mois » :
- * les deux vues disent la même chose.
+ * LES JAUGES DE LA PÉRIODE. Une SEMAINE a son objectif depuis le lot C
+ * (saisi, sinon proposé depuis le mois) : la jauge le compare au réalisé de
+ * la semaine, et dit en plus « reste à faire ce mois : N » — l'objectif du
+ * mois moins ce que le mois a déjà produit. Le mois de référence est celui
+ * d'aujourd'hui pour la semaine en cours, sinon celui du dernier jour de la
+ * semaine. Les jauges du mois se lisent par le même calcul que la vue
+ * « Mois » : les deux vues disent la même chose.
  */
 async function lireJauges(p: ParametresJauges): Promise<Jauge[]> {
   if (p.periodicite !== "SEMAINE") return lireJaugesDeLaPeriode(p);
@@ -451,7 +524,9 @@ async function lireJauges(p: ParametresJauges): Promise<Jauge[]> {
       fin: mois.fin,
       prorata: prorataEcoule(mois.debut, mois.fin, p.maintenant, p.calendrier),
     }),
-    lireJaugesDeLaPeriode({ ...p, objectifsDe: { debut: cleMois, fin: cleJour(mois.fin) } }),
+    // Lot C, branché ici le 09/12/2026 : une semaine a SON objectif — saisi,
+    // sinon proposé depuis le mois (`lireObjectifsSurPeriode` le sait).
+    lireJaugesDeLaPeriode(p),
   ]);
   const libelleMois = libellePeriode(cleMois, "MOIS").toLowerCase();
   return deLaSemaine.map((jauge) => {
@@ -460,11 +535,9 @@ async function lireJauges(p: ParametresJauges): Promise<Jauge[]> {
       duMeme && duMeme.cible !== null && duMeme.realise !== null ? Math.max(0, duMeme.cible - duMeme.realise) : null;
     return {
       ...jauge,
-      cible: null,
-      mot: null,
+      // « saisi : 8 / mois… » ne dit rien d'une semaine : la proposition se
+      // lit dans « reste à faire ce mois ».
       explication: null,
-      reparti: null,
-      part: null,
       resteDuMois: reste,
       moisDeReference: duMeme && duMeme.cible !== null ? libelleMois : null,
     };
@@ -487,8 +560,6 @@ type ParametresJauges = {
   portee: Portee;
   maintenant: Date;
   calendrier: Calendrier;
-  /** Lot 16, vue semaine : les objectifs se lisent sur ce mois-là. */
-  objectifsDe?: { debut: string; fin: string };
 };
 
 /**
@@ -511,8 +582,8 @@ async function lireJaugesDeLaPeriode(p: ParametresJauges): Promise<Jauge[]> {
   const [objectifs, evenements, etp, croissance, finances, marge, serieFinances] = await Promise.all([
     lireObjectifsSurPeriode({
       utilisateurIds: p.idsObjectifs,
-      debut: p.objectifsDe?.debut ?? p.debutPeriode,
-      fin: p.objectifsDe?.fin ?? finPeriode,
+      debut: p.debutPeriode,
+      fin: finPeriode,
       indicateurs,
       calendrier: p.calendrier,
     }),
@@ -694,6 +765,192 @@ function cumulEtp(parPersonne: Map<string | null, EtpEnMission>, ids: readonly s
     for (const cle of Object.keys(cumul) as (keyof EtpEnMission)[]) cumul[cle] += sien[cle];
   }
   return cumul;
+}
+
+// -----------------------------------------------------------------------------
+//  Le recrutement et « Mon équipe » (tableau de bord par personne, 09/12/2026)
+// -----------------------------------------------------------------------------
+
+/** Les libellés du bloc Recrutement, dans l'ordre de l'entonnoir. */
+export const LIBELLES_RECRUTEMENT: Record<IndicateurRecrutement, string> = {
+  SOURCE: "Candidats sourcés",
+  ENTRETIEN: "Entretiens faits",
+  CV_ENVOYE: "CV envoyés",
+  RT: "RT",
+  R_PLUS: "R+",
+  D_PLUS: "D+",
+};
+
+/**
+ * Les colonnes « Business » du tableau « Mon équipe » et l'ordre des cartes
+ * du bloc Business : l'activité du mois (règle 63) puis les ETP en mission.
+ */
+export const COLONNES_BUSINESS: readonly { indicateur: string; libelle: string }[] = [
+  { indicateur: "P_PLUS", libelle: "P+" },
+  { indicateur: "RDV", libelle: "RDV" },
+  { indicateur: "BESOIN", libelle: "Besoins" },
+  { indicateur: "CV_ENVOYE", libelle: "CV" },
+  { indicateur: "RT", libelle: "RT" },
+  { indicateur: "R_PLUS", libelle: "R+" },
+  { indicateur: "D_PLUS", libelle: "D+" },
+  { indicateur: "ETP", libelle: "ETP" },
+];
+
+/** Les colonnes « Recrutement » du tableau « Mon équipe ». */
+export const COLONNES_RECRUTEMENT: readonly { indicateur: IndicateurRecrutement; libelle: string }[] = [
+  { indicateur: "SOURCE", libelle: "Sourcés" },
+  { indicateur: "ENTRETIEN", libelle: "Entretiens" },
+  { indicateur: "CV_ENVOYE", libelle: "CV" },
+  { indicateur: "RT", libelle: "RT" },
+  { indicateur: "R_PLUS", libelle: "R+" },
+  { indicateur: "D_PLUS", libelle: "D+" },
+];
+
+/**
+ * LES CARTES DU BLOC RECRUTEMENT : ce que les membres ont fait sur la
+ * période, compté par `lireEvenementsRecrutement` — le seul endroit qui le
+ * compte (règle 21). Aucun objectif de recrutement n'existe au catalogue
+ * (`INDICATEURS_OBJECTIF`) : la cible reste vide, l'anneau aussi.
+ */
+async function lireJaugesRecrutement(p: {
+  perimetre: Perimetre;
+  membres: readonly string[];
+  debut: Date;
+  fin: Date;
+  periodicite: PeriodiciteObjectif;
+  portee: Portee;
+  maintenant: Date;
+}): Promise<Jauge[]> {
+  const evenements = await lireEvenementsRecrutement(p.perimetre, { debut: p.debut, fin: p.fin, portee: p.portee });
+  const pasSerie = pasDeLaSerie(p.debut, p.fin, p.periodicite, p.maintenant);
+  return INDICATEURS_RECRUTEMENT.map((indicateur) => {
+    const faits = faitsRecrutementDe(evenements, p.membres, indicateur);
+    return {
+      indicateur,
+      libelle: LIBELLES_RECRUTEMENT[indicateur],
+      unite: "NOMBRE" as const,
+      prospectsSeulement: false,
+      cible: null,
+      realise: faits.length,
+      dontProspects: null,
+      reparti: null,
+      part: null,
+      realisePersonnel: null,
+      explication: null,
+      note: null,
+      fixePar: null,
+      serie: pasSerie.map((borne) => faits.filter((fait) => fait.date <= borne).length),
+      mot: null,
+      etp: null,
+      resteDuMois: null,
+      moisDeReference: null,
+    };
+  });
+}
+
+function faitsRecrutementDe(
+  evenements: readonly EvenementRecrutement[],
+  personnes: readonly string[],
+  indicateur: IndicateurRecrutement,
+): EvenementRecrutement[] {
+  return evenements.filter((e) => e.indicateur === indicateur && e.personneId !== null && personnes.includes(e.personneId));
+}
+
+/** Une case du tableau « Mon équipe » : ce qui est fait, face à l'objectif s'il existe. */
+export type CelluleEquipe = { realise: number; cible: number | null };
+
+export type LigneEquipe = {
+  id: string;
+  nom: string;
+  /** Rang dans l'organigramme, pour l'indentation (0 = n-1 direct). */
+  profondeur: number;
+  business: Record<string, CelluleEquipe>;
+  recrutement: Record<IndicateurRecrutement, CelluleEquipe>;
+};
+
+export type TableauEquipe = { lignes: LigneEquipe[]; total: Omit<LigneEquipe, "id" | "nom" | "profondeur"> };
+
+/**
+ * LE TABLEAU « MON ÉQUIPE » : une ligne par personne, ses PROPRES chiffres
+ * (pas ceux de sa cascade), si bien que la ligne « Total équipe » est la
+ * somme exacte des lignes. Mêmes services que les cartes (règle 21) : les
+ * événements d'activité, les ETP en mission, les faits du recrutement. Le
+ * périmètre est celui des chiffres, croisé avec les personnes : jamais
+ * élargi. L'objectif d'une ligne est SA PART (`repartirObjectifs`) — ce
+ * qu'elle a à faire elle-même, comme ses chiffres.
+ */
+async function lireTableauEquipe(p: {
+  contexte: Contexte;
+  perimetreChiffres: Perimetre;
+  personnes: readonly { id: string; nom: string; profondeur: number }[];
+  n1Directs: Map<string, string[]>;
+  cascade: (id: string) => string[];
+  periodicite: PeriodiciteObjectif;
+  debutPeriode: string;
+  debut: Date;
+  fin: Date;
+  portee: Portee;
+  maintenant: Date;
+  calendrier: Calendrier;
+}): Promise<TableauEquipe> {
+  const ids = p.personnes.map((personne) => personne.id);
+  const perimetre = intersection(p.perimetreChiffres, ids);
+  const indicateurs = COLONNES_BUSINESS.map((colonne) => colonne.indicateur).filter((indicateur) =>
+    indicateurAPeriodicite(indicateur, p.periodicite),
+  );
+  // Les objectifs se répartissent sur la cascade entière de chacun.
+  const idsObjectifs = [...new Set(ids.flatMap((id) => p.cascade(id)))];
+  const [evenements, etp, recrutement, objectifs] = await Promise.all([
+    lireEvenementsActivite(perimetre, { debut: p.debut, fin: p.fin, portee: p.portee }),
+    lireEtpEnMission(perimetre, { debut: p.debut, fin: p.fin, portee: p.portee, maintenant: p.maintenant }),
+    lireEvenementsRecrutement(perimetre, { debut: p.debut, fin: p.fin, portee: p.portee }),
+    lireObjectifsSurPeriode({
+      utilisateurIds: idsObjectifs,
+      debut: p.debutPeriode,
+      fin: cleJour(p.fin),
+      indicateurs,
+      calendrier: p.calendrier,
+    }),
+  ]);
+  const reparts = repartirObjectifs(objectifs, p.n1Directs);
+
+  const lignes: LigneEquipe[] = p.personnes.map((personne) => {
+    const business: Record<string, CelluleEquipe> = {};
+    for (const { indicateur } of COLONNES_BUSINESS) {
+      const objectif = reparts.find((o) => o.utilisateurId === personne.id && o.indicateur === indicateur) ?? null;
+      const realise =
+        indicateur === "ETP"
+          ? cumulEtp(etp.parPersonne, [personne.id]).etpCentiemes
+          : compterPourObjectif(evenements, [personne.id], indicateur, objectif?.prospectsSeulement ?? false);
+      business[indicateur] = { realise, cible: objectif ? objectif.part : null };
+    }
+    const recrutementDeLaLigne = Object.fromEntries(
+      INDICATEURS_RECRUTEMENT.map((indicateur) => [
+        indicateur,
+        { realise: faitsRecrutementDe(recrutement, [personne.id], indicateur).length, cible: null },
+      ]),
+    ) as Record<IndicateurRecrutement, CelluleEquipe>;
+    return { ...personne, business, recrutement: recrutementDeLaLigne };
+  });
+
+  const somme = (cellules: CelluleEquipe[]): CelluleEquipe => {
+    const cibles = cellules.map((cellule) => cellule.cible).filter((cible): cible is number => cible !== null);
+    return {
+      realise: cellules.reduce((total, cellule) => total + cellule.realise, 0),
+      cible: cibles.length > 0 ? cibles.reduce((total, cible) => total + cible, 0) : null,
+    };
+  };
+  return {
+    lignes,
+    total: {
+      business: Object.fromEntries(
+        COLONNES_BUSINESS.map(({ indicateur }) => [indicateur, somme(lignes.map((ligne) => ligne.business[indicateur]))]),
+      ),
+      recrutement: Object.fromEntries(
+        INDICATEURS_RECRUTEMENT.map((indicateur) => [indicateur, somme(lignes.map((ligne) => ligne.recrutement[indicateur]))]),
+      ) as Record<IndicateurRecrutement, CelluleEquipe>,
+    },
+  };
 }
 
 /** Le CA et la marge cumulés, de semaine en semaine, jusqu'à aujourd'hui. */

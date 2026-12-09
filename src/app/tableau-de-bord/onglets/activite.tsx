@@ -3,8 +3,11 @@
  *  Onglet « Tableau de bord » du tableau de bord (« Activité & objectifs » jusqu'au 07/12/2026) (lot 10b, maquette
  *  TableauDeBord.dc.html ; onglet depuis le lot 10h)
  * =============================================================================
- *  Moi et mon équipe, en cascade : les jauges des objectifs de la période,
- *  puis la grille d'activité. Un BM sans équipe ne voit que lui.
+ *  PAR PERSONNE depuis le 09/12/2026 (demande de Louis) : sous les mêmes
+ *  filtres, le bloc « Business » puis le bloc « Recrutement », en cartes
+ *  (anneau, « 3 sur 5 », courbe, taux depuis l'étape précédente) ; puis
+ *  « Mon équipe », une ligne par personne et le total. Un BM sans équipe ne
+ *  voit que lui ; « Moi » ne compte que ce que J'AI fait.
  *
  *  LE POSITIF EST MIS EN AVANT AUTANT QUE LES RETARDS : chaque jauge porte
  *  un petit mot (« Objectif atteint, bravo », « Dans les clous », « À
@@ -29,17 +32,27 @@ import { RafraichissementEnDirect } from "@/components/pilotage/rafraichissement
 import { FiltresTableauDeBord } from "@/app/tableau-de-bord/filtres";
 import { GrilleActivite } from "@/app/tableau-de-bord/grille-activite";
 import { formaterValeurIndicateur } from "@/lib/rythme";
-import { lireTableauDeBord, type Jauge } from "@/lib/services/tableau-de-bord";
+import Link from "next/link";
+import {
+  COLONNES_BUSINESS,
+  COLONNES_RECRUTEMENT,
+  EQUIPE_TOUTE,
+  lireTableauDeBord,
+  PREFIXE_PERSONNE_SEULE,
+  type CelluleEquipe,
+  type Jauge,
+  type LigneEquipe,
+  type TableauEquipe,
+} from "@/lib/services/tableau-de-bord";
 import { lireEtatsDesPoints } from "@/lib/services/points-hebdo";
 import { aLaPermission } from "@/lib/services/droits";
 import { semaineEcoulee } from "@/lib/point-hebdo";
 import { contexteLecture } from "@/lib/utilisateur-courant";
-import { MARCHES_BUSINESS, MARCHES_RECRUTEMENT, tauxEntreMarches, type MarcheAvecTaux } from "@/lib/taux-transformation";
+import { MARCHES_BUSINESS, tauxEntreMarches } from "@/lib/taux-transformation";
 import { Indicateur } from "@/components/ui/indicateur";
 import { lireChiffres } from "@/lib/services/pilotage";
-import { lireTableauRecrutement, JOURS_RECENTS } from "@/lib/services/tableau-recrutement";
 import { formaterNombre } from "@/lib/utils";
-import { AlarmClock, Briefcase, ChevronRight, CalendarCheck, ShieldAlert, UserMinus, UserPlus, Users } from "lucide-react";
+import { AlarmClock, Briefcase, CalendarCheck, UserMinus } from "lucide-react";
 
 /** Un paramètre d'adresse peut arriver plusieurs fois : on garde le premier, sciemment. */
 function premier(valeur: string | string[] | undefined): string | undefined {
@@ -67,6 +80,9 @@ function detailsDe(jauge: Jauge) {
     lignes.push(
       `croissance nette ${net >= 0 ? "+" : ""}${net} (${jauge.etp.demarrages} D+, ${jauge.etp.fins} fin${jauge.etp.fins > 1 ? "s" : ""})`,
     );
+  }
+  if (jauge.resteDuMois !== null && jauge.moisDeReference) {
+    lignes.push(`reste à faire en ${jauge.moisDeReference} : ${lire(jauge.resteDuMois)}`);
   }
   if (jauge.explication) lignes.push(jauge.explication);
   if (jauge.note) lignes.push(jauge.note);
@@ -126,32 +142,50 @@ export async function OngletActivite({
     semainePoint,
   );
 
-  // LOT S6 (« Simplification »), PERMANENT DEPUIS LE LOT E : UN tableau de
-  // bord. Les onglets Business et Recrutement sont supprimés ; leurs chiffres
-  // se lisent ici — par les MÊMES services (règle 21), et seulement pour qui
-  // les voyait : une équipe et `PLACEMENT_VOIR`, ou `RECRUTEMENT_VOIR`.
+  // LES CHIFFRES DE L'ÉQUIPE (missions, intercontrat, besoins actifs) : pour
+  // qui a une équipe et `PLACEMENT_VOIR`, par le service qui les calcule.
   const voitEquipe = tableau.enEquipe && aLaPermission(contexte, "PLACEMENT_VOIR");
+  // LE BLOC RECRUTEMENT (09/12/2026) : `RECRUTEMENT_VOIR`, que portent les
+  // trois habilitations livrées. Ses chiffres viennent du MÊME appel que les
+  // jauges business — mêmes personnes, même période, même société.
   const voitRecrutement = aLaPermission(contexte, "RECRUTEMENT_VOIR");
-  const [chiffresEquipe, recrutement] = await Promise.all([
-    voitEquipe ? lireChiffres({ portee: tableau.portee }, contexte) : Promise.resolve(null),
-    voitRecrutement ? lireTableauRecrutement({ portee: tableau.portee }) : Promise.resolve(null),
-  ]);
+  const chiffresEquipe = voitEquipe ? await lireChiffres({ portee: tableau.portee }, contexte) : null;
 
-  // LOT E : les taux de transformation. Les volumes sont ceux des jauges de
-  // la période (business) et de l'entonnoir du recrutement : rien n'est
+  // Les taux de transformation : les volumes des cartes, rien n'est
   // recompté ici, le calcul du taux est pur (`tauxEntreMarches`).
   const realiseDe = (indicateur: string) => tableau.jauges.find((jauge) => jauge.indicateur === indicateur)?.realise ?? null;
-  const tauxBusiness = tauxEntreMarches(
-    MARCHES_BUSINESS.map((marche) => ({ valeur: marche.valeur, libelle: marche.libelle, nombre: realiseDe(marche.valeur) })),
+  const tauxBusiness = new Map(
+    tauxEntreMarches(
+      MARCHES_BUSINESS.map((marche) => ({ valeur: marche.valeur, libelle: marche.libelle, nombre: realiseDe(marche.valeur) })),
+    ).map((marche, index) => [marche.valeur, { taux: marche.taux, depuis: index > 0 ? MARCHES_BUSINESS[index - 1].libelle : null }]),
   );
-  const tauxRecrutement = recrutement
-    ? tauxEntreMarches(
-        MARCHES_RECRUTEMENT.map((etape) => {
-          const marche = recrutement.entonnoir.find((m) => m.etape === etape);
-          return { valeur: etape, libelle: marche?.libelle ?? etape, nombre: marche?.atteinte ?? null };
-        }),
-      )
-    : null;
+  const tauxRecrutement = new Map(
+    tauxEntreMarches(
+      tableau.recrutement.map((jauge) => ({ valeur: jauge.indicateur, libelle: jauge.libelle, nombre: jauge.realise })),
+    ).map((marche, index) => [
+      marche.valeur,
+      { taux: marche.taux, depuis: index > 0 ? tableau.recrutement[index - 1].libelle : null },
+    ]),
+  );
+  // Le bloc Business : l'activité du mois puis les ETP, dans l'ordre décidé
+  // par Louis, et les autres objectifs fixés (cold calls, croissance) à la suite.
+  const ordreBusiness = COLONNES_BUSINESS.map((colonne) => colonne.indicateur);
+  const jaugesBusiness = [
+    ...ordreBusiness.flatMap((indicateur) => tableau.jauges.filter((jauge) => jauge.indicateur === indicateur)),
+    ...tableau.jauges.filter((jauge) => !ordreBusiness.includes(jauge.indicateur)),
+  ];
+
+  // Un clic sur une ligne de « Mon équipe » : le tableau de bord de cette
+  // personne SEULE, mêmes période et société.
+  const adresseDe = (equipe: string) => {
+    const suite = new URLSearchParams({ onglet: "activite" });
+    for (const cle of ["periodicite", "debut", "portee"]) {
+      const valeur = premier(parametres[cle]);
+      if (valeur) suite.set(cle, valeur);
+    }
+    suite.set("equipe", equipe);
+    return `/tableau-de-bord?${suite.toString()}`;
+  };
 
   const quiEtQuoi = tableau.enEquipe
     ? tableau.racine.id === contexte.utilisateurId
@@ -225,70 +259,58 @@ export async function OngletActivite({
           portees={tableau.options.portees}
         />
 
-        <Carte aria-label="Objectifs de la période" className="p-4 sm:p-5">
-          <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+        <Carte aria-label="Business" data-bloc-tableau="business" className="p-4 sm:p-5">
+          <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
             <h2 className="text-sm font-semibold text-texte">
-              Objectifs · {tableau.libellePeriode.toLowerCase()}
-              {tableau.enEquipe ? " · équipe" : ""}
+              Business · {tableau.libellePeriode.toLowerCase()}
             </h2>
             <RafraichissementEnDirect />
           </div>
-          {tableau.jauges.length === 0 ? (
-            <p className="text-sm text-texte-doux">
-              {tableau.periodicite === "SEMAINE" ? "Aucun objectif fixé pour ce mois." : "Aucun objectif fixé pour cette période."}
-              {tableau.peutFixer ? " Le bouton « Fixer les objectifs » permet d'en poser." : ""}
+          <GrilleDeJauges>
+            {jaugesBusiness.map((jauge) => (
+              <CarteJauge
+                key={jauge.indicateur + jauge.libelle}
+                jauge={jauge}
+                taux={tauxBusiness.get(jauge.indicateur) ?? null}
+                details={detailsDe(jauge)}
+              />
+            ))}
+          </GrilleDeJauges>
+          {tableau.peutFixer && jaugesBusiness.every((jauge) => jauge.cible === null) ? (
+            <p className="mt-3 text-xs text-texte-doux">
+              Aucun objectif fixé pour cette période : « Fixer les objectifs » permet d&apos;en poser.
             </p>
-          ) : (
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(13.5rem,1fr))] gap-3">
-              {tableau.jauges.map((jauge) => (
-                <JaugeRonde
-                  key={jauge.indicateur + jauge.libelle}
-                  libelle={jauge.libelle}
-                  // Une marge réelle incalculable n'affiche PAS de chiffre :
-                  // « coûts non renseignés », et la jauge reste vide.
-                  valeur={jauge.realise !== null ? formaterValeurIndicateur(jauge.unite, jauge.realise, true) : "—"}
-                  sur={
-                    jauge.cible !== null
-                      ? `sur ${formaterValeurIndicateur(jauge.unite, jauge.cible, true)}`
-                      : jauge.resteDuMois !== null
-                        ? // Lot 16 : une semaine n'a pas d'objectif — ce qui reste à faire sur le mois.
-                          `reste à faire en ${jauge.moisDeReference} : ${formaterValeurIndicateur(jauge.unite, jauge.resteDuMois, true)}`
-                        : null
-                  }
-                  ratio={
-                    jauge.realise === null
-                      ? null
-                      : jauge.cible !== null && jauge.cible > 0
-                        ? jauge.realise / jauge.cible
-                        : jauge.cible === 0
-                          ? 1
-                          : null
-                  }
-                  cible={jauge.cible}
-                  serie={jauge.serie}
-                  mot={jauge.mot}
-                  details={detailsDe(jauge)}
-                />
-              ))}
-            </div>
-          )}
-        </Carte>
-
-        <Carte aria-label="Taux de transformation" data-taux-transformation className="p-4 sm:p-5">
-          <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-            <h2 className="text-sm font-semibold text-texte">Taux de transformation · {tableau.libellePeriode.toLowerCase()}</h2>
-            <span className="text-xs text-texte-doux">Part de l&apos;étape précédente, sur la même période (peut dépasser 100 %)</span>
-          </div>
-          <FileDeTaux marches={tauxBusiness} />
-          {tauxRecrutement ? (
-            <div className="mt-4 border-t border-bordure pt-4">
-              <p className="mb-2 text-xs font-semibold tracking-wider text-texte-doux uppercase">
-                Recrutement · candidats ayant atteint chaque étape
-              </p>
-              <FileDeTaux marches={tauxRecrutement} />
-            </div>
           ) : null}
         </Carte>
+
+        {voitRecrutement ? (
+          <Carte aria-label="Recrutement" data-bloc-tableau="recrutement" className="p-4 sm:p-5">
+            <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="text-sm font-semibold text-texte">
+                Recrutement · {tableau.libellePeriode.toLowerCase()}
+              </h2>
+              <span className="text-xs text-texte-doux">
+                Candidats suivis et entretiens menés{tableau.seul || !tableau.enEquipe ? "" : " par l'équipe"} · pas
+                d&apos;objectif de recrutement à ce jour
+              </span>
+            </div>
+            <GrilleDeJauges>
+              {tableau.recrutement.map((jauge) => (
+                <CarteJauge key={jauge.indicateur} jauge={jauge} taux={tauxRecrutement.get(jauge.indicateur) ?? null} />
+              ))}
+            </GrilleDeJauges>
+          </Carte>
+        ) : null}
+
+        {tableau.equipeTableau ? (
+          <TableauMonEquipe
+            tableau={tableau.equipeTableau}
+            avecRecrutement={voitRecrutement}
+            selection={tableau.seul ? tableau.racine.id : null}
+            adresseDe={(id) => adresseDe(`${PREFIXE_PERSONNE_SEULE}${id}`)}
+            adresseEquipe={adresseDe(EQUIPE_TOUTE)}
+          />
+        ) : null}
 
         {chiffresEquipe ? (
           <section aria-label="Mon équipe" data-tableau-unique="equipe" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -327,53 +349,15 @@ export async function OngletActivite({
           </section>
         ) : null}
 
-        {recrutement ? (
-          <section aria-label="Recrutement" data-tableau-unique="recrutement" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <Indicateur
-              icone={Users}
-              libelle="En process"
-              valeur={recrutement.indicateurs.enProcess}
-              precision="Candidats suivis activement"
-              href="/candidats?affichage=colonnes"
-              ton="marque"
-            />
-            <Indicateur
-              icone={UserPlus}
-              libelle="Sourcés"
-              valeur={recrutement.indicateurs.sources30j}
-              precision={`Nouveaux candidats sur ${JOURS_RECENTS} jours`}
-              href="/candidats"
-              ton="premium"
-            />
-            <Indicateur
-              icone={CalendarCheck}
-              libelle="R+ récents"
-              valeur={recrutement.indicateurs.rPlus30j}
-              precision={`sur ${JOURS_RECENTS} jours · ${formaterNombre(recrutement.indicateurs.rtEnCours)} RT en cours`}
-              href="/besoins"
-              ton="succes"
-            />
-            {/* Les titres de séjour qui expirent : une alerte, plus une liste. */}
-            <Indicateur
-              icone={ShieldAlert}
-              libelle="Titres de séjour à renouveler"
-              valeur={recrutement.titresSejour.length}
-              precision="dans les 60 jours (ou expirés)"
-              href="/candidats"
-              ton={recrutement.titresSejour.length > 0 ? "danger" : "neutre"}
-            />
-          </section>
-        ) : null}
-
-        {/* LOT E : les statistiques du recrutement reviennent — pourquoi on
-            perd des candidats, depuis l'onglet Recrutement supprimé. */}
-        {recrutement && recrutement.motifsNoGo.length > 0 ? (
+        {/* Pourquoi on perd des candidats : les « no go » des entretiens
+            menés par les personnes affichées, sur la période. */}
+        {voitRecrutement && tableau.motifsNoGo.motifs.length > 0 ? (
           <Carte aria-label="Pourquoi on perd des candidats" data-tableau-unique="no-go" className="p-4 sm:p-5">
             <h2 className="mb-3 text-sm font-semibold text-texte">
-              Pourquoi on perd des candidats · {formaterNombre(recrutement.totalNoGo)} « no go »
+              Pourquoi on perd des candidats · {formaterNombre(tableau.motifsNoGo.total)} « no go »
             </h2>
             <ul className="space-y-2">
-              {recrutement.motifsNoGo.map((motif) => (
+              {tableau.motifsNoGo.motifs.map((motif) => (
                 <li key={motif.valeur} className="flex items-baseline justify-between gap-3 text-sm">
                   <span className="text-texte">{motif.libelle}</span>
                   <span className="text-texte-doux tabular-nums">
@@ -396,27 +380,171 @@ export async function OngletActivite({
   );
 }
 
-/** Les marches et, entre deux, la part qui passe à la suivante. */
-function FileDeTaux({ marches }: { marches: readonly MarcheAvecTaux[] }) {
+/** La grille des cartes : huit cartes tiennent sur deux lignes dès 1 280 px. */
+function GrilleDeJauges({ children }: { children: ReactNode }) {
+  return <div className="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-3">{children}</div>;
+}
+
+/**
+ * Une carte d'indicateur, dans le style des objectifs : l'anneau, « 3 sur 5 »
+ * quand un objectif existe, la courbe du cumul, et la part de l'étape
+ * précédente retrouvée ici.
+ */
+function CarteJauge({
+  jauge,
+  taux,
+  details,
+}: {
+  jauge: Jauge;
+  taux: { taux: number | null; depuis: string | null } | null;
+  details?: ReactNode;
+}) {
   return (
-    <ol className="flex flex-wrap items-stretch gap-1.5">
-      {marches.map((marche, index) => (
-        <li key={marche.valeur} className="flex items-center gap-1.5" data-marche={marche.valeur}>
-          {index > 0 ? (
-            <span className="flex flex-col items-center px-1 text-xs text-texte-doux" data-taux={marche.taux ?? ""}>
-              <ChevronRight aria-hidden className="size-3.5" />
-              {marche.taux !== null ? `${marche.taux} %` : "—"}
-            </span>
-          ) : null}
-          <span className="flex min-w-[4.5rem] flex-col items-center rounded-lg border border-bordure bg-surface-haute px-3 py-2">
-            <span className="text-xs text-texte-doux">{marche.libelle}</span>
-            <span className="text-lg font-extrabold text-texte tabular-nums">
-              {marche.nombre !== null ? formaterNombre(marche.nombre) : "—"}
-            </span>
-          </span>
-        </li>
+    <div data-indicateur={jauge.indicateur} data-realise={jauge.realise ?? ""} data-cible={jauge.cible ?? ""}>
+      <JaugeRonde
+        libelle={jauge.libelle}
+        // Une marge réelle incalculable n'affiche PAS de chiffre.
+        valeur={jauge.realise !== null ? formaterValeurIndicateur(jauge.unite, jauge.realise, true) : "—"}
+        sur={jauge.cible !== null ? `sur ${formaterValeurIndicateur(jauge.unite, jauge.cible, true)}` : null}
+        ratio={
+          jauge.realise === null
+            ? null
+            : jauge.cible !== null && jauge.cible > 0
+              ? jauge.realise / jauge.cible
+              : jauge.cible === 0
+                ? 1
+                : null
+        }
+        cible={jauge.cible}
+        serie={jauge.serie}
+        mot={jauge.mot}
+        details={
+          taux?.depuis || details ? (
+            <>
+              {taux?.depuis ? (
+                <p data-taux={taux.taux ?? ""}>
+                  {taux.taux !== null ? `${taux.taux} %` : "—"} des {taux.depuis}
+                </p>
+              ) : null}
+              {details}
+            </>
+          ) : null
+        }
+      />
+    </div>
+  );
+}
+
+/** Une case : le réalisé, et « sur N » quand un objectif existe. */
+function CaseEquipe({ cellule, unite }: { cellule: CelluleEquipe; unite: "NOMBRE" | "CENTIEMES" }) {
+  return (
+    <td className="px-2 py-2 text-right tabular-nums" data-realise={cellule.realise} data-cible={cellule.cible ?? ""}>
+      <span className="font-semibold text-texte">{formaterValeurIndicateur(unite, cellule.realise, true)}</span>
+      {cellule.cible !== null ? (
+        <span className="text-xs text-texte-doux"> sur {formaterValeurIndicateur(unite, cellule.cible, true)}</span>
+      ) : null}
+    </td>
+  );
+}
+
+/**
+ * « MON ÉQUIPE » : une ligne par personne, SES chiffres, et le total. Un
+ * clic sur un nom filtre le tableau de bord sur elle seule.
+ */
+function TableauMonEquipe({
+  tableau,
+  avecRecrutement,
+  selection,
+  adresseDe,
+  adresseEquipe,
+}: {
+  tableau: TableauEquipe;
+  avecRecrutement: boolean;
+  selection: string | null;
+  adresseDe: (id: string) => string;
+  adresseEquipe: string;
+}) {
+  const unite = (indicateur: string) => (indicateur === "ETP" ? "CENTIEMES" : "NOMBRE") as "NOMBRE" | "CENTIEMES";
+  const cellules = (ligne: Omit<LigneEquipe, "id" | "nom" | "profondeur">) => (
+    <>
+      {COLONNES_BUSINESS.map(({ indicateur }) => (
+        <CaseEquipe key={`b-${indicateur}`} cellule={ligne.business[indicateur]} unite={unite(indicateur)} />
       ))}
-    </ol>
+      {avecRecrutement
+        ? COLONNES_RECRUTEMENT.map(({ indicateur }) => (
+            <CaseEquipe key={`r-${indicateur}`} cellule={ligne.recrutement[indicateur]} unite="NOMBRE" />
+          ))
+        : null}
+    </>
+  );
+  return (
+    <Carte aria-label="Mon équipe" data-tableau-equipe className="p-4 sm:p-5">
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-sm font-semibold text-texte">Mon équipe · une ligne par personne</h2>
+        <span className="text-xs text-texte-doux">
+          Ses propres chiffres · cliquez un nom pour voir son tableau de bord ·{" "}
+          <Link href={adresseEquipe} className="text-marque-texte hover:underline">
+            revenir à toute l&apos;équipe
+          </Link>
+        </span>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-max text-sm">
+          <thead>
+            <tr className="text-xs text-texte-doux">
+              <th />
+              <th colSpan={COLONNES_BUSINESS.length} className="border-b border-bordure px-2 pb-1 text-left font-semibold uppercase">
+                Business
+              </th>
+              {avecRecrutement ? (
+                <th colSpan={COLONNES_RECRUTEMENT.length} className="border-b border-bordure px-2 pb-1 text-left font-semibold uppercase">
+                  Recrutement
+                </th>
+              ) : null}
+            </tr>
+            <tr className="text-xs text-texte-doux">
+              <th className="px-2 py-1 text-left font-semibold">Personne</th>
+              {COLONNES_BUSINESS.map((colonne) => (
+                <th key={`b-${colonne.indicateur}`} className="px-2 py-1 text-right font-semibold">
+                  {colonne.libelle}
+                </th>
+              ))}
+              {avecRecrutement
+                ? COLONNES_RECRUTEMENT.map((colonne) => (
+                    <th key={`r-${colonne.indicateur}`} className="px-2 py-1 text-right font-semibold">
+                      {colonne.libelle}
+                    </th>
+                  ))
+                : null}
+            </tr>
+          </thead>
+          <tbody>
+            {tableau.lignes.map((ligne) => (
+              <tr
+                key={ligne.id}
+                data-personne={ligne.id}
+                className={ligne.id === selection ? "border-t border-bordure bg-marque/10" : "border-t border-bordure"}
+              >
+                <td className="px-2 py-2">
+                  <Link
+                    href={adresseDe(ligne.id)}
+                    className="font-medium text-marque-texte hover:underline"
+                    style={{ paddingLeft: `${Math.min(ligne.profondeur, 4) * 0.75}rem` }}
+                  >
+                    {ligne.nom}
+                  </Link>
+                </td>
+                {cellules(ligne)}
+              </tr>
+            ))}
+            <tr className="border-t-2 border-bordure-forte font-semibold" data-total-equipe>
+              <td className="px-2 py-2 text-texte">Total équipe</td>
+              {cellules(tableau.total)}
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </Carte>
   );
 }
 
