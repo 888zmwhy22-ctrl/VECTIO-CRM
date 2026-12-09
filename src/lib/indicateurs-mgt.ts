@@ -198,7 +198,7 @@ export const INDICATEURS_MGT: readonly IndicateurMgt[] = [
     source: "CALCULE",
     fenetre: "TRIMESTRE",
     definition:
-      "Les départs du trimestre (collaborateurs désactivés, consultants salariés sortis par démission ou rupture de période d'essai) rapportés aux salariés présents au début du trimestre.",
+      "Les départs du trimestre (collaborateurs désactivés, consultants salariés sortis par démission ou rupture de période d'essai) rapportés à l'effectif du trimestre : les salariés suivis aujourd'hui plus ceux partis dans le trimestre.",
   },
   {
     code: "GRH_STAFFING",
