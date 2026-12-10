@@ -134,6 +134,9 @@ export async function listerConsultants(filtres: FiltresConsultants, maintenant 
       propositionContrat: true,
       localisation: true,
       consultantDepuisLe: true,
+      // Pour décider, ligne par ligne, qui peut y DÉPOSER une pièce (audit
+      // « moins de clics », ligne 15) : la décision même du service.
+      proprietaireId: true,
       proprietaire: { select: { prenom: true, nom: true } },
       sourcePar: { select: { prenom: true, nom: true } },
       missions: {

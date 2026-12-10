@@ -17,10 +17,10 @@
 
 import { createContext, useCallback, useContext, useMemo, useState, useTransition, type ReactNode } from "react";
 import Link from "next/link";
-import { ListPlus, X } from "lucide-react";
+import { ArrowRightLeft, ListMinus, ListPlus, X } from "lucide-react";
 import { Bouton } from "@/components/ui/primitives";
 import { ListeChoix } from "@/components/ui/liste-choix";
-import { ajouterContactsAListeEnMasse } from "@/app/listes/actions";
+import { ajouterContactsAListeEnMasse, sortirContactsDeListeEnMasse } from "@/app/listes/actions";
 
 type Selection = {
   choisis: ReadonlySet<string>;
@@ -172,6 +172,107 @@ export function BarreSelectionContacts({ listes }: { listes: readonly { id: stri
             <Bouton type="button" variante="principal" taille="sm" onClick={ajouter} disabled={!listeId || enCours}>
               <ListPlus className="size-3.5" />
               {enCours ? "Ajout…" : "Ajouter à la liste"}
+            </Bouton>
+            <button type="button" onClick={vider} aria-label="Vider la sélection" className="rounded p-1 text-texte-faible transition-colors hover:text-texte">
+              <X className="size-3.5" />
+            </button>
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+type BilanSortie = { traites: number; ecartes: { contactId: string; nom: string; raison: string }[] };
+
+/**
+ * DANS UNE LISTE (audit « moins de clics », ligne 13) : les contacts cochés
+ * se RETIRENT, ou se DÉPLACENT vers une autre liste. Le service nomme ceux
+ * qui restent (un opposé n'entre dans aucune liste) ; la page se rafraîchit.
+ */
+export function BarreSelectionDansListe({
+  listeId,
+  autresListes,
+}: {
+  listeId: string;
+  autresListes: readonly { id: string; nom: string }[];
+}) {
+  const { choisis, vider } = useSelection();
+  const [versId, setVersId] = useState("");
+  const [enCours, demarrer] = useTransition();
+  const [retour, setRetour] = useState<{ deplace: boolean; bilan: BilanSortie } | { erreur: string } | null>(null);
+  const nombre = choisis.size;
+
+  function sortir(vers: string | null) {
+    const ids = [...choisis];
+    demarrer(async () => {
+      const resultat = await sortirContactsDeListeEnMasse(listeId, vers, ids);
+      if (!resultat.succes) {
+        setRetour({ erreur: resultat.message });
+        return;
+      }
+      setRetour({ deplace: vers !== null, bilan: resultat.bilan });
+      vider();
+    });
+  }
+
+  if (nombre === 0 && !retour) return null;
+  const s = (n: number) => (n > 1 ? "s" : "");
+
+  return (
+    <div className="pointer-events-none fixed inset-x-0 bottom-6 z-40 flex justify-center px-4" data-barre-selection-liste="">
+      <div className="pointer-events-auto flex max-w-3xl flex-col items-center gap-2">
+        {retour ? (
+          <div
+            role={"erreur" in retour ? "alert" : "status"}
+            className="flex max-w-full items-start gap-3 rounded-xl border border-bordure bg-surface-haute px-4 py-3 text-sm shadow-lg"
+          >
+            {"erreur" in retour ? (
+              <p className="text-danger">{retour.erreur}</p>
+            ) : (
+              <div className="flex flex-col gap-1">
+                <p className="font-semibold text-texte" data-bilan-sortie={retour.bilan.traites}>
+                  {retour.bilan.traites} contact{s(retour.bilan.traites)} {retour.deplace ? "déplacé" : "retiré"}
+                  {s(retour.bilan.traites)}.
+                </p>
+                {retour.bilan.ecartes.length > 0 ? (
+                  <ul className="list-disc pl-5 text-xs text-texte-doux" data-contacts-ecartes={retour.bilan.ecartes.length}>
+                    {retour.bilan.ecartes.map((ecarte) => (
+                      <li key={ecarte.contactId}>
+                        <span className="font-semibold text-texte">{ecarte.nom}</span> reste dans la liste : {ecarte.raison}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </div>
+            )}
+            <button type="button" onClick={() => setRetour(null)} aria-label="Fermer le compte rendu" className="rounded p-1 text-texte-faible hover:text-texte">
+              <X className="size-3.5" />
+            </button>
+          </div>
+        ) : null}
+
+        {nombre > 0 ? (
+          <div className="flex flex-wrap items-center gap-3 rounded-full border border-bordure bg-surface-haute px-4 py-2 shadow-lg">
+            <span className="text-xs font-medium text-texte">
+              {nombre} contact{s(nombre)} sélectionné{s(nombre)}
+            </span>
+            <Bouton type="button" taille="sm" onClick={() => sortir(null)} disabled={enCours} data-retirer-selection="">
+              <ListMinus className="size-3.5" />
+              Retirer de la liste
+            </Bouton>
+            <ListeChoix
+              aria-label="Liste d'arrivée"
+              options={autresListes.map((liste) => ({ valeur: liste.id, libelle: liste.nom }))}
+              valeur={versId}
+              surChangement={setVersId}
+              placeholder="Déplacer vers…"
+              messageVide="Aucune autre liste que vous puissiez modifier."
+              className="min-w-48"
+            />
+            <Bouton type="button" variante="principal" taille="sm" onClick={() => sortir(versId)} disabled={!versId || enCours}>
+              <ArrowRightLeft className="size-3.5" />
+              {enCours ? "En cours…" : "Déplacer"}
             </Bouton>
             <button type="button" onClick={vider} aria-label="Vider la sélection" className="rounded p-1 text-texte-faible transition-colors hover:text-texte">
               <X className="size-3.5" />

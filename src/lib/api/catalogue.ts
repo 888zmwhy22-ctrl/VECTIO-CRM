@@ -78,6 +78,7 @@ import {
   schemaExperience,
   schemaAccordReference,
   schemaReconductionObjectifs,
+  schemaReconductionMois,
   schemaPentecote,
   schemaIssueRendezVous,
   schemaObjectif,
@@ -1293,6 +1294,17 @@ export const OPERATIONS: readonly Operation[] = [
     ecrit: true,
     entree: schemaReconductionObjectifs,
     appeler: ({ entree }, contexte) => objectifs.reconduireObjectifsAnneePrecedente(entree, contexte),
+  },
+  {
+    nom: "reconduire_objectifs_mois_precedent",
+    methode: "POST",
+    chemin: "/objectifs/reconduire-mois",
+    resume:
+      "Reprend sur le mois donné (« AAAA-MM-01 ») les objectifs du mois précédent que l'on peut fixer, sans remplacer un mois déjà fixé ni remplir un mois passé.",
+    objet: "OBJECTIF",
+    ecrit: true,
+    entree: schemaReconductionMois,
+    appeler: ({ entree }, contexte) => objectifs.reconduireObjectifsMoisPrecedent(entree, contexte),
   },
   // ---------------------------------------------------------------------------
   //  Ma journée et tableau de bord (lot 10b)

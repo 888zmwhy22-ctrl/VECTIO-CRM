@@ -1749,6 +1749,9 @@ model Mission {
   /// Où se déroule la mission : un texte libre (« Lyon, site client »),
   /// corrections terrain V1, point 7.
   lieu String?
+  /// AUCUN | PARTIEL | HYBRIDE | TOTAL — ce qui se vit en mission (audit
+  /// « moins de clics », ligne 12). Le besoin garde ce qui était demandé.
+  teletravail String?
 
   /// Lot « Documents de mission » : les trois cases « FRAIS » de l'ordre de
   /// mission (décision de Louis : elles se cochent depuis la mission). Une

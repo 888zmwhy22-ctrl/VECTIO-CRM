@@ -515,6 +515,7 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     // service — les anciennes lignes ci-dessus restent lisibles au journal.
     hnoDuMois: texte("HNO du mois"),
     lieu: texte("Lieu"),
+    teletravail: referentiel("Télétravail", TELETRAVAIL),
     // Lot « Documents de mission » : les cases « FRAIS » de l'ordre de mission.
     fraisTransportsEnCommun: { libelle: "Frais : transports en commun", genre: "booleen" },
     fraisForfaitSite: { libelle: "Frais : forfait de 4 € par jour sur site", genre: "booleen" },

@@ -281,8 +281,25 @@ décision que le service — contacts libres compris, rien en « voir comme ».
 
 **Non fait, à décider** : « nombre de postes » (ligne 9) n'existe pas dans
 le CRM — aucun champ ne le porte ; le créer est une migration (additive) à
-décider. Mobilité et télétravail du candidat restent au formulaire. Les
-lignes 11 à 15 attendent.
+décider. Mobilité et télétravail du candidat restent au formulaire.
+
+### Lignes 11 à 15 — livrées le 10/12/2026 (lot « Moins de clics 2 »)
+
+| # | Livré | Où |
+|---|---|---|
+| 11 | « Reconduire le mois précédent » (vue Mois, mois à venir) : chaque objectif mensuel de la personne que l'on peut fixer est recopié ; un mois déjà fixé — même vidé — n'est pas remplacé ; jamais un mois passé | `reconduireObjectifsMoisPrecedent` (`objectifs.ts`), API `reconduire_objectifs_mois_precedent` |
+| 12 | Fiche mission : démarrage prévu (avant le D+), démarrage réel (après), fin prévue, lieu, TÉLÉTRAVAIL (nouvelle colonne, migration additive `mission_teletravail`) ; repasse par `modifierMission` (alertes de fin resynchronisées) ; mission terminée ou annulée en lecture seule | `modifierChampMission`, `CHAMPS_MISSION_SUR_PLACE` |
+| 13 | Liste de prospection : cocher, « Retirer de la liste », « Déplacer vers… » ; un contact qui ne peut pas entrer dans la liste visée RESTE et est nommé ; journal « Listes » avant / après | `sortirContactsDeListe` (`listes.ts`), `BarreSelectionDansListe` |
+| 14 | « Inviter comme… » sur la ligne d'un collègue actif : prénom, nom, adresse, habilitation (la sienne par défaut) ; responsable, agence, sociétés recopiés ; `inviterUtilisateur` décide de tout (attribution, Admin CRM, permissions réservées) | `inviterCommeCollegue` (`utilisateurs.ts`), `inviter-comme.tsx` |
+| 15 | Consultants : « Pièce » sur la ligne, type puis fichier, envoyé dès le choix par le dépôt ordinaire (pièces RH exclues) | `deposerDocument`, `consultants/deposer-piece.tsx` |
+
+**Écarts voulus** : le STATUT et le CONSULTANT d'une mission ne s'ouvrent
+pas sur place — le statut change par ses gestes (D+, annulation, fin, avec
+leurs motifs), et une mission naît d'un positionnement (règle 18) : changer
+de consultant fausserait l'entonnoir. Occupation, TJM, coût et HNO restent
+au formulaire (Founders pour les deux derniers). La case « Pièce » ne
+s'offre que sur un consultant que l'on peut MODIFIER (`fichesModifiables`),
+plus strict que la fiche, où tout lecteur peut joindre une pièce.
 
 ### Le classement
 

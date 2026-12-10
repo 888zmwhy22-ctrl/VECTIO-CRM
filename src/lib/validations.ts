@@ -1461,6 +1461,8 @@ export const schemaMission = z.object({
   // Corrections terrain V1, point 7 : le lieu, et la correction du démarrage
   // RÉEL d'une mission déjà démarrée (le D+ lui-même passe par « Démarrer »).
   lieu: texteOptionnel,
+  // Audit « moins de clics », ligne 12 : absent, il garde sa valeur.
+  teletravail: enumOptionnel(valeursAutorisees(TELETRAVAIL)),
   demarrageReelLe: dateOptionnelle,
   // Lot « Documents de mission » : les cases « FRAIS » de l'ordre de mission.
   // ABSENTES, elles gardent leur valeur (règle 45 : un champ absent de la
@@ -1468,6 +1470,18 @@ export const schemaMission = z.object({
   fraisTransportsEnCommun: caseOptionnelle,
   fraisForfaitSite: caseOptionnelle,
   fraisTicketRestaurant: caseOptionnelle,
+});
+
+/**
+ * UN CHAMP D'UNE MISSION, CORRIGÉ SUR PLACE (audit « moins de clics »,
+ * ligne 12) : jamais un chiffre, un statut, le consultant ni le porteur. La
+ * valeur est validée par `schemaMission`, que `modifierChampMission` appelle.
+ */
+export const CHAMPS_MISSION_SUR_PLACE = ["demarragePrevuLe", "demarrageReelLe", "finPrevueLe", "lieu", "teletravail"] as const;
+export type ChampMissionSurPlace = (typeof CHAMPS_MISSION_SUR_PLACE)[number];
+export const schemaChampMissionSurPlace = z.object({
+  champ: z.enum(CHAMPS_MISSION_SUR_PLACE),
+  valeur: z.preprocess((v) => (v === null || v === undefined ? "" : v), z.string().max(500)),
 });
 
 /**
@@ -2411,6 +2425,17 @@ export const schemaPeriodeObjectifs = z.object({
  */
 export const schemaReconductionObjectifs = z.object({
   annee: z.coerce.number().int().min(2000).max(2100),
+});
+
+/**
+ * « Reconduire le mois précédent » (audit « moins de clics », ligne 11) : le
+ * premier jour du mois à remplir, « AAAA-MM-01 ».
+ */
+export const schemaReconductionMois = z.object({
+  debutPeriode: z
+    .string()
+    .trim()
+    .regex(/^\d{4}-(0[1-9]|1[0-2])-01$/, "Le premier jour d'un mois est attendu (AAAA-MM-01)."),
 });
 
 /** Le lundi de Pentecôte d'une année : férié ou travaillé. */

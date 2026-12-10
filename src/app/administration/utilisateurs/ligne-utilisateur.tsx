@@ -27,6 +27,7 @@ import { enregistrerUtilisateur } from "@/app/administration/utilisateurs/action
 import { SocietesUtilisateur } from "@/app/administration/utilisateurs/societes-utilisateur";
 import { ListeManques } from "@/components/manques/liste-manques";
 import type { ManqueAffiche } from "@/lib/manques";
+import { InviterComme } from "@/app/administration/utilisateurs/inviter-comme";
 import { ETOILE_CREATEUR, INFO_BULLE_CREATEUR } from "@/lib/habilitations-affichage";
 
 export type UtilisateurAffiche = {
@@ -59,7 +60,10 @@ export function LigneUtilisateur({
   rattachement,
   societes,
   peutExporter = false,
+  peutInviter = false,
 }: {
+  /** « Inviter comme… » : qui gère les utilisateurs, jamais en « voir comme ». */
+  peutInviter?: boolean;
   utilisateur: UtilisateurAffiche;
   estMoi: boolean;
   /** Audit I7 : le lien « Exporter ses données ». Le service revérifie. */
@@ -130,6 +134,14 @@ export function LigneUtilisateur({
               <Copy className="size-3" />
               Créer comme…
             </Link>
+            {peutInviter && utilisateur.actif ? (
+              <InviterComme
+                modeleId={utilisateur.id}
+                nomModele={`${utilisateur.prenom} ${utilisateur.nom}`}
+                habilitationId={utilisateur.habilitationId}
+                habilitations={habilitations.filter((h) => !h.nom.endsWith("(archivée)"))}
+              />
+            ) : null}
             {peutExporter ? (
               <a
                 href={`/export-personne?genre=UTILISATEUR&id=${encodeURIComponent(utilisateur.id)}`}

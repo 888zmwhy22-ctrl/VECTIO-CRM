@@ -46,6 +46,7 @@ import {
   schemaAnnulationMission,
   schemaAccueilClient, schemaTauxOccupation, schemaHnoDuMois,
   schemaFinMission,
+  schemaChampMissionSurPlace,
   schemaMission,
   schemaRenouvellement,
 } from "@/lib/validations";
@@ -53,6 +54,7 @@ import {
   avecManques,
   echec,
   echecDroit,
+  echecEtat,
   echecIntrouvable,
   echecValidation,
   reussite,
@@ -378,6 +380,7 @@ export async function modifierMission(
     finPrevueLe: garder("finPrevueLe"),
     notes: garder("notes"),
     lieu: garder("lieu"),
+    teletravail: garder("teletravail"),
     fraisTransportsEnCommun: garder("fraisTransportsEnCommun") ?? actuelle.fraisTransportsEnCommun,
     fraisForfaitSite: garder("fraisForfaitSite") ?? actuelle.fraisForfaitSite,
     fraisTicketRestaurant: garder("fraisTicketRestaurant") ?? actuelle.fraisTicketRestaurant,
@@ -428,6 +431,53 @@ export async function modifierMission(
 
   signalerActivite();
   return reussite(mission);
+}
+
+/**
+ * CORRIGER UNE MISSION SUR PLACE (audit « moins de clics », ligne 12,
+ * décision de Louis du 10/12/2026) : UN champ non financier — démarrage
+ * prévu, démarrage réel, fin prévue, lieu, télétravail. Il repasse par
+ * `modifierMission` (droits, cohérence des dates, alertes de fin, journal) :
+ * aucun second chemin d'écriture. Seuls les champs obligatoires du schéma
+ * l'accompagnent, à leur valeur actuelle ; tout autre champ, ABSENT, garde
+ * la sienne. Jamais ici : le TJM, le coût, les HNO (Founders, formulaire),
+ * le statut (Démarrer, Clôturer, Annuler, avec leurs motifs), le consultant
+ * (une mission naît d'un positionnement, règle 18), le porteur.
+ */
+export async function modifierChampMission(
+  id: string,
+  entree: unknown,
+  contexte: Contexte,
+  maintenant: Date = new Date(),
+): Promise<ResultatService<Mission>> {
+  const analyse = schemaChampMissionSurPlace.safeParse(entree);
+  if (!analyse.success) return echecValidation(analyse.error);
+  const actuelle = await db.mission.findUnique({
+    where: { id },
+    select: { compteId: true, tjmVendu: true, demarragePrevuLe: true, statut: true },
+  });
+  if (!actuelle) return echecIntrouvable("Cette mission n'existe plus.");
+  if (actuelle.statut === "TERMINEE" || actuelle.statut === "ANNULEE_AVANT_DEMARRAGE") {
+    return echecEtat("Une mission terminée ou annulée ne se corrige plus sur place.");
+  }
+  const { champ, valeur } = analyse.data;
+  return modifierMission(
+    id,
+    {
+      compteId: actuelle.compteId,
+      tjmVendu: String(actuelle.tjmVendu),
+      demarragePrevuLe: cleJourLocal(actuelle.demarragePrevuLe),
+      [champ]: valeur,
+    },
+    contexte,
+    maintenant,
+  );
+}
+
+/** « AAAA-MM-JJ » d'une date, à l'heure de Paris (pas en UTC). */
+function cleJourLocal(date: Date): string {
+  const deux = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${deux(date.getMonth() + 1)}-${deux(date.getDate())}`;
 }
 
 /**

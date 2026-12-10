@@ -12,7 +12,7 @@
  */
 
 import { revalidatePath } from "next/cache";
-import { inviterUtilisateur, modifierUtilisateur } from "@/lib/services/utilisateurs";
+import { inviterCommeCollegue, inviterUtilisateur, modifierUtilisateur } from "@/lib/services/utilisateurs";
 import { organiserDepart, supprimerUtilisateur } from "@/lib/services/depart-utilisateur";
 import { anonymiserUtilisateur } from "@/lib/services/rgpd-utilisateurs";
 import { rattacherAuxSocietes } from "@/lib/services/societes";
@@ -45,6 +45,20 @@ export async function inviter(donnees: FormData): Promise<ResultatAction> {
 
   if (!resultat.succes) return echecFormulaire(resultat, donnees);
 
+  revalidatePath("/administration/utilisateurs");
+  return { succes: true, id: resultat.donnees.id };
+}
+
+/** « Inviter comme… » un collègue (audit « moins de clics », ligne 14). */
+export async function inviterCommeCollegueAction(
+  modeleId: string,
+  saisie: { prenom: string; nom: string; email: string; habilitationId: string },
+): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => inviterCommeCollegue(modeleId, saisie, await contexteCourant()),
+    "Rien n'a été créé : l'invitation n'a pas pu être enregistrée.",
+  );
+  if (!resultat.succes) return resultat;
   revalidatePath("/administration/utilisateurs");
   return { succes: true, id: resultat.donnees.id };
 }

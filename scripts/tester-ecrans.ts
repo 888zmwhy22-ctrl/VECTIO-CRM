@@ -4866,6 +4866,7 @@ async function main() {
     await flunterEnrichi(utilisateurs);
     await editionSurPlaceDesListes(utilisateurs);
     await moinsDeClics(utilisateurs);
+    await moinsDeClicsSuite(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
@@ -5006,6 +5007,57 @@ async function editionSurPlaceDesListes(utilisateurs: Personne[]) {
  * cases et les gestes s'ouvrent pour qui peut écrire, le nom reste un lien,
  * et RIEN ne s'ouvre en « voir comme » (le COSMIC FOUNDER regarde un Founder).
  */
+/*
+ * 69. MOINS DE CLICS, LIGNES 11 À 15 (décision de Louis du 10/12/2026).
+ * Des invariants : chaque geste s'offre au COSMIC FOUNDER sur l'écran réel,
+ * et AUCUN en « voir comme ». Rien n'est écrit : on lit l'écran.
+ */
+async function moinsDeClicsSuite(utilisateurs: Personne[]) {
+  titre("69. Moins de clics (suite) : reconduire le mois, corriger une mission, sortir d'une liste, inviter comme, déposer une pièce");
+  const cosmic = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  const founder = utilisateurs.find((u) => u.habilitation === "FOUNDER");
+  if (!cosmic || !founder) return verifier("un COSMIC FOUNDER et un Founder existent", false);
+  const enVoirComme = (chemin: string) => {
+    const enTetes = enTetesDe(cosmic, "mistral");
+    return fetch(`${BASE}${chemin}`, {
+      headers: { ...enTetes, cookie: `${enTetes.cookie}; vectio-voir-comme=${founder.id}.${Date.now()}` },
+      redirect: "manual",
+    }).then((r) => r.text());
+  };
+  const compter = (html: string, motif: RegExp) => [...html.matchAll(motif)].length;
+  const ecran = async (libelle: string, chemin: string, motif: RegExp) => {
+    const page = await ouvrir(chemin, cosmic);
+    const nombre = compter(page.html, motif);
+    verifier(`${libelle} : s'offre au COSMIC FOUNDER`, page.statut === 200 && nombre > 0, `Statut ${page.statut}, ${nombre} élément(s).`);
+    const nombreVu = compter(await enVoirComme(chemin), motif);
+    verifier(`${libelle} : rien en « voir comme »`, nombreVu === 0, `${nombreVu} élément(s).`);
+  };
+
+  await ecran("Objectifs, « Reconduire le mois précédent »", "/pilotage/objectifs?periodicite=MOIS", /data-reconduire-mois=/g);
+
+  const mission = await db.mission.findFirst({
+    where: { ...ACTIF, statut: { in: ["A_DEMARRER", "EN_COURS"] } },
+    orderBy: { creeLe: "asc" },
+    select: { id: true },
+  });
+  if (mission) {
+    await ecran("Fiche mission, démarrage, fin, lieu, télétravail", `/missions/${mission.id}`, /aria-label="(?:(?:Modifier|Renseigner) : (?:Démarrage prévu|Démarrage réel|Fin prévue|Lieu) de la mission|Télétravail de la mission)/g);
+    const page = await ouvrir(`/missions/${mission.id}`, cosmic);
+    verifier("Fiche mission : le TJM et le coût ne s'ouvrent pas sur place", !/aria-label="(?:Modifier|Renseigner) : (?:TJM|Coût)/.test(page.html));
+  } else verifier("une mission en cours ou à démarrer existe", false);
+
+  const liste = await db.liste.findFirst({
+    where: { membres: { some: { contact: { ...ACTIF } } } },
+    orderBy: { creeLe: "asc" },
+    select: { id: true },
+  });
+  if (liste) await ecran("Liste de prospection, cocher pour retirer ou déplacer", `/listes/${liste.id}`, /data-case-contact=/g);
+  else verifier("une liste avec des contacts existe", false);
+
+  await ecran("Utilisateurs, « Inviter comme… »", "/administration/utilisateurs", /data-inviter-comme=/g);
+  await ecran("Consultants, déposer une pièce depuis la ligne", "/consultants", /data-deposer-piece=/g);
+}
+
 async function moinsDeClics(utilisateurs: Personne[]) {
   titre("68. Moins de clics : cases et gestes sur place, lien gardé, rien en « voir comme »");
   const cosmic = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");

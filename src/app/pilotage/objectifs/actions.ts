@@ -35,6 +35,32 @@ export async function fixerObjectif(entree: {
   return { succes: true, id: resultat.donnees?.id ?? "", message: resultat.donnees?.avertissement ?? undefined };
 }
 
+/** « Reconduire le mois précédent » (audit « moins de clics », ligne 11). */
+export async function reconduireMoisPrecedent(debutPeriode: string): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => serviceObjectifs.reconduireObjectifsMoisPrecedent({ debutPeriode }, await contexteCourant()),
+    "Les objectifs n'ont pas pu être reconduits.",
+  );
+  if (!resultat.succes) return resultat;
+
+  revalidatePath("/pilotage/objectifs");
+  const { reconduits, dejaFixes } = resultat.donnees;
+  const s = (n: number) => (n > 1 ? "s" : "");
+  return {
+    succes: true,
+    id: "",
+    message:
+      reconduits === 0 && dejaFixes === 0
+        ? "Rien à reconduire : le mois précédent n'a aucun objectif que vous puissiez fixer."
+        : [
+            `${reconduits} objectif${s(reconduits)} reconduit${s(reconduits)}`,
+            dejaFixes > 0 ? `${dejaFixes} déjà fixé${s(dejaFixes)}, laissé${s(dejaFixes)} tel${s(dejaFixes)} quel${s(dejaFixes)}` : null,
+          ]
+            .filter(Boolean)
+            .join(", ") + ".",
+  };
+}
+
 export async function reconduireAnneePrecedente(annee: number): Promise<ResultatAction> {
   const resultat = await appelerService(
     async () => serviceObjectifs.reconduireObjectifsAnneePrecedente({ annee }, await contexteCourant()),

@@ -98,7 +98,13 @@ import {
   type PeriodiciteObjectif,
 } from "@/lib/referentiels";
 import { nomComplet } from "@/lib/utils";
-import { schemaObjectif, schemaPartPerso, schemaPeriodeObjectifs, schemaReconductionObjectifs } from "@/lib/validations";
+import {
+  schemaObjectif,
+  schemaPartPerso,
+  schemaPeriodeObjectifs,
+  schemaReconductionMois,
+  schemaReconductionObjectifs,
+} from "@/lib/validations";
 import {
   echec,
   echecDroit,
@@ -1166,6 +1172,74 @@ export async function reconduireObjectifsAnneePrecedente(
   return reussite({ reconduits, dejaFixes, sansEchelle: 0 });
 }
 
+/**
+ * « RECONDUIRE LE MOIS PRÉCÉDENT » (audit « moins de clics », ligne 11,
+ * décision de Louis du 10/12/2026) : pour chaque objectif que l'on PEUT
+ * fixer (`refusFixation` : ses N-1 directs, ou tous pour un Founder), le
+ * mois affiché reprend la valeur du mois d'avant — décembre pour janvier.
+ * Mêmes garde-fous que la reconduction annuelle : un mois qui a DÉJÀ un
+ * objectif n'est jamais remplacé, un mois passé ne se remplit pas, rien en
+ * « voir comme » (`exigerPermission`), chaque ligne journalisée
+ * (`ecrireMois`). Les étapes du milieu restent PROPOSÉES par les taux
+ * (règle 33) : on ne recopie que ce qui avait été posé.
+ */
+export async function reconduireObjectifsMoisPrecedent(
+  entree: unknown,
+  contexte: Contexte,
+  maintenant = new Date(),
+): Promise<ResultatService<{ reconduits: number; dejaFixes: number }>> {
+  const analyse = schemaReconductionMois.safeParse(entree);
+  if (!analyse.success) return echecValidation(analyse.error);
+
+  const refusPermission = exigerPermission(contexte, "FIXER_OBJECTIFS");
+  if (refusPermission) return refusPermission;
+
+  const cible = moisDuJour(analyse.data.debutPeriode);
+  if (rangDuMois(cible) < rangDuMois(moisDuJour(cleJour(maintenant)))) {
+    return echec("Ce mois est passé : ses objectifs ne changent plus.");
+  }
+  const source = cible.mois === 1 ? { annee: cible.annee - 1, mois: 12 } : { annee: cible.annee, mois: cible.mois - 1 };
+
+  const anciens = await db.objectifAnnuel.findMany({
+    where: { annee: source.annee },
+    select: { utilisateurId: true, indicateur: true, utilisateur: { select: { id: true, responsableId: true, actif: true } } },
+  });
+  const ids = [...new Set(anciens.map((ancien) => ancien.utilisateurId))];
+  const [charges, cal] = await Promise.all([chargerObjectifs(ids, [source.annee, cible.annee]), lireCalendrier()]);
+
+  let reconduits = 0;
+  let dejaFixes = 0;
+  for (const ancien of anciens) {
+    if (!ancien.utilisateur.actif || refusFixation(contexte, ancien.utilisateur)) continue;
+    const objectifs = charges.get(`${ancien.utilisateurId}|${ancien.indicateur}`) ?? [];
+    const avant = objectifs.find((o) => o.annee === source.annee);
+    const lu = avant ? objectifDuMois(avant, ancien.indicateur, source.mois, cal) : null;
+    if (!lu) continue;
+    // Une ligne du mois, même VIDÉE à la main, est une décision : on ne la
+    // remplit pas par-dessus.
+    const deja = objectifs.find((o) => o.annee === cible.annee);
+    if (deja && (deja.mensuels.has(cible.mois) || objectifDuMois(deja, ancien.indicateur, cible.mois, cal) !== null)) {
+      dejaFixes += 1;
+      continue;
+    }
+    await ecrireMois(
+      {
+        utilisateurId: ancien.utilisateurId,
+        annee: cible.annee,
+        indicateur: ancien.indicateur,
+        mois: [{ mois: cible.mois, valeur: lu.valeur }],
+        prospectsSeulement: lu.prospectsSeulement,
+        origine: "SAISIE",
+      },
+      contexte,
+    );
+    reconduits += 1;
+  }
+
+  if (reconduits > 0) signalerActivite();
+  return reussite({ reconduits, dejaFixes });
+}
+
 // -----------------------------------------------------------------------------
 //  Le suivi : ce qui a été fait, personnellement et dans le périmètre
 // -----------------------------------------------------------------------------
@@ -1498,8 +1572,10 @@ export async function lireObjectifs(entree: unknown, contexte: Contexte, mainten
       profondeur,
       aDesN1,
       tailleEquipe: cascade(id).length,
+      // Rien ne s'écrit en « voir comme » : les cases et les boutons non plus.
       peutFixer:
         close === null &&
+        !contexte.observateur &&
         refusFixation(contexte, { id, responsableId: fiche.responsableId, actif: fiche.actif }) === null,
       // Les ETP se suivent aussi sans objectif : c'est la croissance.
       etp: indicateurs.includes("ETP")
