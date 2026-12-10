@@ -3479,6 +3479,17 @@ décision, pas paraphraser le *quoi* du code.
       jeton `bordure-forte`). Chaque bulle mène à sa ligne de
       « Rattachements », où restent les gestes (responsable, agence,
       délégation de signature).
+    - **LA FICHE MISSION** (10/12/2026) : un bandeau d'identité pleine
+      largeur (initiales, nom, « rôle · compte · agence », statut, période,
+      « Corriger » en action secondaire), puis deux colonnes — à gauche
+      « Conditions » (trois `CarteChiffre` : TJM vendu, occupation,
+      télétravail ; les dates ; la frise `avancementMission`,
+      `src/lib/missions.ts`, pure) et la carte « Heures non ouvrées »
+      (Founders, règle 55) ; à droite « D'où elle vient », dont
+      l'INTERLOCUTEUR CLIENT, demandeur du besoin d'origine, lu comme sa fiche
+      (`lireFicheMission` → `interlocuteur` : hors de vue, le compte sans
+      nom, et la réponse ne le nomme nulle part). `npm run test:ecrans`
+      (contrôle 72).
     - `tests/organigramme.test.ts`, `tests/arborescence.test.ts`,
       `tests/services/objectifs-cascade.test.ts` ; `npm run test:ecrans`
       (contrôles 52, 56, 62 et 65), chacun éprouvé dans les deux sens.

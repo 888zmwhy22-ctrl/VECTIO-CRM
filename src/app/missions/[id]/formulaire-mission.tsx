@@ -99,7 +99,7 @@ export function FormulaireMission({
   }
 
   return (
-    <form action={envoyer} className="grid gap-4 border-t border-bordure p-5 sm:grid-cols-2">
+    <form action={envoyer} className="grid basis-full gap-4 border-t border-bordure pt-5 sm:grid-cols-2">
       {/* Ce que l'écran ne montre pas repart tel quel. */}
       <input type="hidden" name="compteId" value={mission.compteId} />
       <input type="hidden" name="contactId" value={mission.contactId ?? ""} />
