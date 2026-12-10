@@ -23,6 +23,7 @@
  */
 
 import { db } from "@/lib/db";
+import { n1SansHorsPilotage, responsableSansHorsPilotage } from "@/lib/hors-pilotage";
 import { PORTEE_GROUPE } from "@/lib/entite";
 import {
   COLONNES_CASCADE,
@@ -366,12 +367,22 @@ export async function lireCascade(entree: unknown, contexte: Contexte, maintenan
       nom: true,
       responsableId: true,
       actif: true,
+      horsPilotageCommercial: true,
       societes: { select: { societeCode: true } },
     },
     orderBy: [{ prenom: "asc" }, { nom: "asc" }],
   });
   const parId = new Map(tous.map((p) => [p.id, p]));
-  const n1De = (id: string) => tous.filter((p) => p.actif && p.responsableId === id).map((p) => p.id);
+  // HORS PILOTAGE COMMERCIAL (11/12/2026) : un CFO, un CTO n'a pas de ligne
+  // ni de part d'objectif ; il est TRANSPARENT — ses rattachés sont comptés
+  // comme les n-1 de son responsable (`n1SansHorsPilotage`).
+  const horsPilotage = new Set(tous.filter((p) => p.horsPilotageCommercial).map((p) => p.id));
+  const n1Reels = new Map<string, string[]>();
+  for (const p of tous) {
+    if (p.actif && p.responsableId) n1Reels.set(p.responsableId, [...(n1Reels.get(p.responsableId) ?? []), p.id]);
+  }
+  const n1Commerciaux = n1SansHorsPilotage(n1Reels, horsPilotage);
+  const n1De = (id: string) => n1Commerciaux.get(id) ?? [];
   const cascade = (id: string): string[] => {
     const vus = new Set([id]);
     const pile = [id];
@@ -411,12 +422,14 @@ export async function lireCascade(entree: unknown, contexte: Contexte, maintenan
   })();
 
   const tauxDesSocietes = await lireTauxDesSocietes(montrees.map((s) => s.code), { maintenant });
-  const personnesArbre = tous.map((p) => ({
-    id: p.id,
-    responsableId: p.responsableId,
-    actif: p.actif,
-    societes: p.societes.map((s) => s.societeCode),
-  }));
+  const personnesArbre = tous
+    .filter((p) => !horsPilotage.has(p.id))
+    .map((p) => ({
+      id: p.id,
+      responsableId: responsableSansHorsPilotage(p.responsableId, (id) => parId.get(id)?.responsableId ?? null, horsPilotage),
+      actif: p.actif,
+      societes: p.societes.map((s) => s.societeCode),
+    }));
 
   const bandeaux = await Promise.all(
     montrees.map(async (societe) => {
@@ -513,7 +526,16 @@ export async function lireCascade(entree: unknown, contexte: Contexte, maintenan
 
   const peutFixer = (id: string) => {
     const personne = parId.get(id)!;
-    return saisissable && ecrit && refusFixation(contexte, { id, responsableId: personne.responsableId, actif: personne.actif }) === null;
+    return (
+      saisissable &&
+      ecrit &&
+      refusFixation(contexte, {
+        id,
+        responsableId: personne.responsableId,
+        actif: personne.actif,
+        horsPilotageCommercial: personne.horsPilotageCommercial,
+      }) === null
+    );
   };
   const caseDe = (valeur: number | null, proposee: boolean, fait: number, modifiable: boolean): CaseCascade => ({
     valeur,

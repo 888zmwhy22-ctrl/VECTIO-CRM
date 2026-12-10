@@ -491,6 +491,38 @@ Choix pris sans attendre :
 - [ ] Recette : en Founder, un contact réservé par un Business Manager porte
       le badge « Réservé · … » ; en Business Manager, il n'apparaît pas
 
+### Tableau de bord : hors pilotage commercial, « Mon équipe » par société (11/12/2026)
+
+Règles 63 et 73. `tests/services/tableau-de-bord-hors-pilotage.test.ts` ;
+`npm run test:ecrans` (contrôle 54).
+
+Choix pris sans attendre :
+- le profil hors pilotage est TRANSPARENT dans la pyramide du pilotage
+  (`n1SansHorsPilotage`, `src/lib/hors-pilotage.ts`) : ses rattachés
+  comptent comme les n-1 de son responsable — pour « Mon équipe », le total,
+  la répartition des objectifs et les « têtes » d'une société. La pyramide
+  réelle (organigramme, périmètre, point hebdo, validations) ne change pas ;
+- ses propres cartes « Moi » restent, avec ses rattachés s'il en a ; un
+  responsable ne peut plus ouvrir son tableau « seul » (il n'a plus de ligne) ;
+- aucun objectif commercial, PAS MÊME par un Founder (`refusFixation`,
+  `fixerPartPerso`) : on le décoche d'abord. Un objectif déjà posé reste en
+  base, ni affiché ni réparti ;
+- le réglage est à part du formulaire de la fiche (`changerHorsPilotage`) :
+  `GERER_UTILISATEURS` (COSMIC FOUNDER, Admin CRM — pas le Founder), au
+  journal ; dans l'organigramme, la case n'apparaît qu'à qui gère les
+  utilisateurs, les autres voient un badge ;
+- le filtre société de « Mon équipe » lit `utilisateurs_societes` tel quel :
+  une personne rattachée au seul Groupe (un Founder) n'apparaît que sous
+  « Groupe ».
+
+- [ ] Recette : Administration › Utilisateurs — cocher « Hors pilotage
+      commercial » + « CFO » sur un collaborateur, OK ; il disparaît de
+      « Mon équipe » du tableau de bord, le total suit ; décocher, il revient
+- [ ] Recette : Objectifs — le collaborateur coché n'a plus de ligne, ses
+      rattachés apparaissent sous son responsable
+- [ ] Recette : tableau de bord, société « Mistral » puis « Consulting » —
+      « Mon équipe » ne garde que les personnes de la société, Groupe toutes
+
 ### Tableau de bord propre et lisible (09/12/2026)
 
 Règle 73. `tests/services/detail-tableau-de-bord.test.ts` ; `npm run

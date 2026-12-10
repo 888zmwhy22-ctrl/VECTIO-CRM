@@ -12,7 +12,7 @@
  */
 
 import { revalidatePath } from "next/cache";
-import { inviterCommeCollegue, inviterUtilisateur, modifierUtilisateur } from "@/lib/services/utilisateurs";
+import { changerHorsPilotage, inviterCommeCollegue, inviterUtilisateur, modifierUtilisateur } from "@/lib/services/utilisateurs";
 import { organiserDepart, supprimerUtilisateur } from "@/lib/services/depart-utilisateur";
 import { anonymiserUtilisateur } from "@/lib/services/rgpd-utilisateurs";
 import { rattacherAuxSocietes } from "@/lib/services/societes";
@@ -150,5 +150,27 @@ export async function anonymiser(id: string, donnees: FormData): Promise<Resulta
   if (!resultat.succes) return echecFormulaire(resultat, donnees);
 
   rafraichirApresDepart();
+  return { succes: true, id };
+}
+
+/** Hors pilotage commercial (11/12/2026) : un CFO, un CTO sort de « Mon équipe ». */
+export async function enregistrerHorsPilotage(id: string, donnees: FormData): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () =>
+      changerHorsPilotage(
+        id,
+        {
+          horsPilotageCommercial: donnees.get("horsPilotageCommercial") === "on",
+          profilNonCommercial: String(donnees.get("profilNonCommercial") ?? ""),
+        },
+        await contexteCourant(),
+      ),
+    "Le réglage n'a pas pu être enregistré.",
+  );
+  if (!resultat.succes) return resultat;
+  revalidatePath("/administration/utilisateurs");
+  revalidatePath("/administration/organigramme");
+  revalidatePath("/tableau-de-bord");
+  revalidatePath("/objectifs");
   return { succes: true, id };
 }

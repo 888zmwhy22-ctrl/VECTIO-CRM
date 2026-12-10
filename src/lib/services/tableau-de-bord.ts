@@ -42,6 +42,7 @@ import {
 } from "date-fns";
 import { fr } from "date-fns/locale";
 import { db } from "@/lib/db";
+import { n1SansHorsPilotage } from "@/lib/hors-pilotage";
 import { ENTITES, PORTEE_GROUPE, type Portee } from "@/lib/entite";
 import { filtreBesoins, filtreVivier, intersection, type Perimetre } from "@/lib/perimetre";
 import {
@@ -172,6 +173,8 @@ type FichePyramide = {
   responsableId: string | null;
   actif: boolean;
   intitulePoste: string | null;
+  horsPilotageCommercial: boolean;
+  societes: { societeCode: string }[];
 };
 
 /**
@@ -185,15 +188,31 @@ type FichePyramide = {
 export async function lirePyramide() {
   const tous: FichePyramide[] = await db.utilisateur.findMany({
     where: { anonymiseLe: null },
-    select: { id: true, prenom: true, nom: true, responsableId: true, actif: true, intitulePoste: true },
+    select: {
+      id: true,
+      prenom: true,
+      nom: true,
+      responsableId: true,
+      actif: true,
+      intitulePoste: true,
+      horsPilotageCommercial: true,
+      societes: { select: { societeCode: true } },
+    },
     orderBy: [{ nom: "asc" }, { prenom: "asc" }],
   });
   const parId = new Map(tous.map((fiche) => [fiche.id, fiche]));
-  const n1Directs = new Map<string, string[]>();
+  const n1Reels = new Map<string, string[]>();
   for (const fiche of tous) {
     if (!fiche.responsableId || !fiche.actif) continue;
-    n1Directs.set(fiche.responsableId, [...(n1Directs.get(fiche.responsableId) ?? []), fiche.id]);
+    n1Reels.set(fiche.responsableId, [...(n1Reels.get(fiche.responsableId) ?? []), fiche.id]);
   }
+  // HORS PILOTAGE COMMERCIAL (11/12/2026) : un CFO, un CTO est TRANSPARENT
+  // dans la pyramide du pilotage — ses rattachés comptent comme les n-1 de son
+  // responsable. Il ne figure donc dans la cascade de personne (ni ligne dans
+  // « Mon équipe », ni chiffre dans le total de l'équipe, ni part d'objectif),
+  // mais SA propre cascade commence par lui : ses cartes « Moi » restent.
+  const horsPilotage = new Set(tous.filter((fiche) => fiche.horsPilotageCommercial).map((fiche) => fiche.id));
+  const n1Directs = n1SansHorsPilotage(n1Reels, horsPilotage);
   /** Une personne et toute sa descendance active, en profondeur d'abord. */
   const cascade = (id: string): { id: string; profondeur: number }[] => {
     const ordre: { id: string; profondeur: number }[] = [];
@@ -207,7 +226,7 @@ export async function lirePyramide() {
     parcourir(id, 0);
     return ordre;
   };
-  return { parId, n1Directs, cascade };
+  return { parId, n1Directs, cascade, horsPilotage };
 }
 
 // -----------------------------------------------------------------------------
@@ -392,9 +411,22 @@ async function resoudreVue(
   const racinesDuGroupe = [...pyramide.parId.values()].filter(
     (fiche) => fiche.actif && !(fiche.responsableId && pyramide.parId.get(fiche.responsableId)?.actif),
   );
+  // LA SOCIÉTÉ CHOISIE (11/12/2026) restreint la LISTE des personnes, pas les
+  // chiffres : avec Mistral ou Consulting, seules les personnes rattachées à
+  // cette société ; le Groupe garde toute la pyramide. Un multi-société
+  // apparaît sous chacune. Un hors pilotage n'a jamais de ligne.
+  const dansLaSociete = (id: string) =>
+    portee === PORTEE_GROUPE ||
+    (pyramide.parId.get(id)?.societes ?? []).some((societe) => societe.societeCode === portee);
+  const vus = new Set<string>();
   const personnesEquipe = (
     voitToutLeMonde ? racinesDuGroupe.flatMap((fiche) => pyramide.cascade(fiche.id)) : maCascade
-  ).filter((ligne) => ligne.id !== moi);
+  ).filter((ligne) => {
+    if (ligne.id === moi || pyramide.horsPilotage.has(ligne.id) || !dansLaSociete(ligne.id)) return false;
+    if (vus.has(ligne.id)) return false;
+    vus.add(ligne.id);
+    return true;
+  });
 
   return reussite({
     moi,

@@ -34,6 +34,7 @@ import { nomDHabilitationAffiche } from "@/lib/habilitations-affichage";
 import { contientTexte, nomComplet, normaliser } from "@/lib/utils";
 import {
   schemaChoixUtilisateur,
+  schemaHorsPilotage,
   schemaIdentiteConnectee,
   schemaInvitation,
   schemaLeverProtectionCreateur,
@@ -142,6 +143,9 @@ export type UtilisateurAdministre = UtilisateurCourant & {
   agenceId: string | null;
   /** Rempli : la fiche est figée, et son nom est « Ancien utilisateur n°X ». */
   anonymiseLe: Date | null;
+  /** 11/12/2026 : hors « Mon équipe » et sans objectif commercial (CFO, CTO…). */
+  horsPilotageCommercial: boolean;
+  profilNonCommercial: string | null;
 };
 
 const CHAMPS_UTILISATEUR = {
@@ -181,6 +185,8 @@ const CHAMPS_ADMINISTRATION = {
   responsableId: true,
   agenceId: true,
   anonymiseLe: true,
+  horsPilotageCommercial: true,
+  profilNonCommercial: true,
 } as const;
 
 type FicheAvecHabilitation = {
@@ -863,6 +869,47 @@ export async function modifierUtilisateur(
   });
 
   return reussite(versUtilisateur(modifie));
+}
+
+/**
+ * HORS PILOTAGE COMMERCIAL (11/12/2026) : un profil non commercial — CFO,
+ * CTO — n'a pas de ligne dans « Mon équipe » et ne reçoit aucun objectif
+ * commercial ; il reste dans la pyramide et partout ailleurs. Un réglage à
+ * part du formulaire de la fiche : il ne touche NI au poste NI à
+ * l'habilitation (« le poste suit l'habilitation », lot J). Permission de
+ * gérer les utilisateurs, jamais en « voir comme » (`exigerDroit`), au journal.
+ * Décocher vide le libellé : il ne dit rien d'un profil commercial.
+ */
+export async function changerHorsPilotage(
+  id: string,
+  entree: unknown,
+  contexte: Contexte,
+): Promise<ResultatService<{ id: string; horsPilotageCommercial: boolean; profilNonCommercial: string | null }>> {
+  const analyse = schemaHorsPilotage.safeParse(entree);
+  if (!analyse.success) return echecValidation(analyse.error);
+  const refusDroit = exigerDroit(contexte, "gerer", "UTILISATEUR");
+  if (refusDroit) return refusDroit;
+
+  const actuel = await db.utilisateur.findUnique({ where: { id } });
+  if (!actuel) return echecIntrouvable("Cet utilisateur n'existe plus.");
+  if (actuel.anonymiseLe) return echecEtat("Cette fiche a été anonymisée : elle ne se modifie plus.");
+
+  const horsPilotageCommercial = analyse.data.horsPilotageCommercial;
+  const profilNonCommercial = horsPilotageCommercial ? (analyse.data.profilNonCommercial ?? null) : null;
+  if (
+    actuel.horsPilotageCommercial === horsPilotageCommercial &&
+    actuel.profilNonCommercial === profilNonCommercial
+  ) {
+    return reussite({ id, horsPilotageCommercial, profilNonCommercial });
+  }
+  await db.$transaction(async (transaction) => {
+    const ecrit = await transaction.utilisateur.update({
+      where: { id },
+      data: { horsPilotageCommercial, profilNonCommercial },
+    });
+    await journaliserModification(transaction, "UTILISATEUR", id, actuel, ecrit, contexte);
+  });
+  return reussite({ id, horsPilotageCommercial, profilNonCommercial });
 }
 
 /**

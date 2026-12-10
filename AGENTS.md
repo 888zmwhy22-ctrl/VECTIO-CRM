@@ -3320,6 +3320,18 @@ décision, pas paraphraser le *quoi* du code.
       Le RH+ compte les candidats à l'étape RH+ dont `rhPlusLe` tombe dans
       la période, attribués à qui suit le candidat (`lireEvenementsRecrutement`).
       Un candidat ramené avant le RH+ n'est plus compté.
+    - **HORS PILOTAGE COMMERCIAL, ET LA SOCIÉTÉ CHOISIE** (11/12/2026) : un
+      profil non commercial (`Utilisateur.horsPilotageCommercial`, libellé
+      `profilNonCommercial` — CFO, CTO), coché par `changerHorsPilotage`
+      (`GERER_UTILISATEURS`, journalisé, jamais en « voir comme », sans
+      toucher au poste ni à l'habilitation), n'a ni ligne dans « Mon équipe »,
+      ni place dans son total, ni objectif commercial (`refusFixation`, même
+      pour un Founder). Il reste dans la pyramide : TRANSPARENT pour le
+      pilotage (`n1SansHorsPilotage`, `src/lib/hors-pilotage.ts`), ses
+      rattachés remontent à son responsable ; ses cartes « Moi » restent. La
+      société choisie (Mistral, Consulting) restreint la LISTE de « Mon
+      équipe » à ses membres (`utilisateurs_societes`) ; le Groupe garde
+      toute la pyramide. Les chiffres et le cloisonnement ne changent pas.
     - **« MON ÉQUIPE » : une bascule Business | Recrutement**
       (`src/app/tableau-de-bord/mon-equipe.tsx`), une ligne par personne,
       sept chiffres au plus (`COLONNES_EQUIPE_BUSINESS` : sans les ETP, qui

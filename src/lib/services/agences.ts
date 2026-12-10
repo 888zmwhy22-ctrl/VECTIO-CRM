@@ -84,6 +84,8 @@ export async function lireOrganigramme(contexte: Contexte) {
         nom: true,
         email: true,
         intitulePoste: true,
+        horsPilotageCommercial: true,
+        profilNonCommercial: true,
         habilitation: { select: { id: true, nom: true, nomAffiche: true, verrouillee: true } },
         // 10/12/2026 : l'organigramme se dessine par société.
         societes: { select: { societeCode: true } },
