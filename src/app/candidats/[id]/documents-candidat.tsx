@@ -42,10 +42,9 @@ export function DocumentsCandidat({
   documents: DocumentAffiche[];
   lectureSeule: boolean;
   /**
-   * Le service accepterait-il un dépôt de CETTE personne sur CETTE fiche
-   * (périmètre, jamais en « voir comme ») ? Un candidat disponible se lit par
-   * tous : sans cela, la zone s'offrirait à qui ne peut que lire. Le service
-   * revérifie de toute façon (règle 15).
+   * Le service accepterait-il un dépôt de CETTE personne sur CETTE fiche ?
+   * Qui VOIT la fiche y dépose une pièce (permission, jamais en « voir
+   * comme »). Le service revérifie de toute façon (règle 15).
    */
   depotPermis: boolean;
 }) {

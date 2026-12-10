@@ -43,8 +43,9 @@ import {
 import { changerArchivage } from "@/lib/services/archivage";
 import { exigerDroit } from "@/lib/services/droits";
 import { journaliserCreation, tracerTelechargement } from "@/lib/services/journal";
-import { perimetreDe } from "@/lib/services/perimetre";
-import { PARENTS_DU_DOCUMENT, refusEcritureSurDocument, voitLeDocument } from "@/lib/services/visibilite-documents";
+import { exigerDroitSurFiche, perimetreDe } from "@/lib/services/perimetre";
+import { MISSIONS_QUI_OCCUPENT, refusSurPersonne } from "@/lib/services/visibilite";
+import { PARENTS_DU_DOCUMENT, voitLeDocument } from "@/lib/services/visibilite-documents";
 import type { Document, Mission, Prisma } from "@/generated/prisma/client";
 
 /** Un CV dépasse rarement 2 Mo ; 10 laisse passer un scan de titre de séjour. */
@@ -409,7 +410,16 @@ export async function deposerDocument(
 
   const candidat = await db.candidat.findUnique({
     where: { id: analyse.data.candidatId },
-    select: { id: true, prenom: true, nom: true, archiveLe: true, anonymiseLe: true, proprietaireId: true },
+    select: {
+      id: true,
+      prenom: true,
+      nom: true,
+      statut: true,
+      archiveLe: true,
+      anonymiseLe: true,
+      proprietaireId: true,
+      missions: MISSIONS_QUI_OCCUPENT,
+    },
   });
   if (!candidat) return echecIntrouvable("Ce candidat n'existe plus.");
   if (candidat.anonymiseLe) return echec("Ce candidat a été anonymisé : on ne lui joint plus de document.");
@@ -428,20 +438,20 @@ export async function deposerDocument(
     }
   }
 
-  // LE DROIT D'ÉCRIRE SUR LA FICHE QUI PORTERA LA PIÈCE (règles 15 et 17),
-  // avant toute écriture, fichier compris. La permission seule ne suffit pas :
-  // un candidat disponible se LIT dans tout le groupe, il ne s'écrit que dans
-  // le périmètre de qui le suit. C'est la même règle que pour corriger un
-  // document déjà déposé (`refusEcritureSurDocument`) : une pièce de mission
-  // suit la MISSION — son porteur et sa ligne la déposent, même quand le
-  // consultant est suivi ailleurs (règle 37, le D+) — et toute autre pièce
-  // suit le candidat. « Voir comme » est refusé en amont (`exigerEcriture`).
-  const refusFiche = await refusEcritureSurDocument(contexte, {
-    missionId: mission?.id ?? null,
-    mission,
-    candidat,
-    utilisateurId: null,
-  });
+  // QUI PEUT JOINDRE LA PIÈCE (règles 15, 17 et 37), décidé avant toute
+  // écriture, fichier compris. Deux cas, et ils ne se ressemblent pas :
+  //   - une pièce de MISSION (ordre de mission, contrat du D+) porte le client
+  //     et souvent le prix : elle suit la MISSION — son porteur et sa ligne la
+  //     déposent, même quand le consultant est suivi ailleurs (règle 37) ;
+  //   - une pièce du CANDIDAT (CV, titre de séjour…) se dépose par QUICONQUE
+  //     VOIT LA FICHE (décision de Louis du 10/12/2026) : même verdict que
+  //     pour l'ouvrir (`refusSurPersonne`, la règle du vivier). Un candidat
+  //     disponible, lisible de tous, reçoit le CV d'un collègue qui l'a
+  //     retrouvé ; un consultant en mission hors périmètre reste refusé.
+  // « Voir comme » est refusé en amont (`exigerDroit` → `exigerEcriture`).
+  const refusFiche = mission
+    ? await exigerDroitSurFiche(contexte, "modifier", "MISSION", mission)
+    : refusSurPersonne(contexte, await perimetreDe(contexte), candidat);
   if (refusFiche) return refusFiche;
 
   // Le fichier part d'abord dans le stockage, sous un identifiant généré ici :
