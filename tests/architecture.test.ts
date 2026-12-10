@@ -220,6 +220,11 @@ describe("règle 15 — les droits sont vérifiés dans la couche de services", 
     // `modifierUtilisateur`, qui ont déjà vérifié le droit de gérer les
     // utilisateurs ; hors du catalogue d'API (elle ne reçoit qu'un client).
     "poste-habilitation.ts",
+    // 10/12/2026 : le cache des libellés Flunter (`referentiels_flunter`),
+    // copie TECHNIQUE comme les miroirs financiers (règle 26) : il n'écrit
+    // aucune fiche, seulement ce que Flunter dit de ses propres libellés.
+    // Hors du catalogue d'API (aucune fonction ne reçoit de contexte).
+    "flunter-referentiels.ts",
   ]);
 
   const SERVICES = fichiersSource("src/lib/services");

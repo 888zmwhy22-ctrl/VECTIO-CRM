@@ -1429,6 +1429,14 @@ Choix pris sans attendre :
   refusé à un autre que le créateur, COSMIC FOUNDER jamais) ; Consultants →
   « Pièce » sur la ligne, le fichier part dès qu'il est choisi, visible sur
   la fiche. Rien de tout cela en « voir comme ».
+- [ ] **Flunter, vrais libellés** (10/12/2026, contrôle 70) : importer des
+  appels ; sur la fiche d'un contact appelé, carte Flunter → « Dernier
+  résultat » porte le libellé EXACT de Flunter (« Pas de réponse »,
+  « Numéro invalide »…), jamais « Issue n° X » ; « Statut du lead » idem.
+  En tête de fiche, le badge de statut CRM a suivi : « Pas de réponse » →
+  « Ne répond pas », « Pas intéressé » → « Pas intéressé », « Numéro
+  invalide » → « Injoignable » ; un lead « Warm lead » garde « Intéressé ».
+  Mode appel, colonne « Dernier résultat » : le même libellé Flunter.
 - [ ] **Flunter « LinkedIn (CRM) »** : renvoyer une liste ; le champ apparaît
   chez Flunter (le rendre visible sur la fiche d'appel) ; rempli pour un
   contact qui a un profil, vide sinon.

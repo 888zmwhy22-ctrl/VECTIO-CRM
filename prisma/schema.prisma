@@ -5500,6 +5500,23 @@ model IssueFlunter {
   @@map("issues_flunter")
 }
 
+/// 10/12/2026 — LE CACHE DES LIBELLÉS FLUNTER, tels que Flunter les donne
+/// (`GET /v1/organization/preferences`) : `genre` « ISSUE » (résultat d'un
+/// appel, `cle` = son numéro) ou « STATUT » (statut de lead, `cle` = sa clé).
+/// Copie TECHNIQUE (règle 26) : ni archivée ni journalisée, réécrite à chaque
+/// relecture (`services/flunter-referentiels.ts`). Elle ne sert qu'à
+/// AFFICHER ; ranger le contact reste l'affaire des correspondances.
+model ReferentielFlunter {
+  genre   String
+  cle     String
+  libelle String
+  active  Boolean  @default(true)
+  luLe    DateTime
+
+  @@id([genre, cle])
+  @@map("referentiels_flunter")
+}
+
 /// 10/12/2026 — LA CORRESPONDANCE DES STATUTS DE LEAD FLUNTER
 /// (`contactStatuses` : « new », « in_progress », « Warm lead »…) vers le
 /// statut d'un contact du CRM (`STATUTS_CONTACT`). Une ligne par statut,

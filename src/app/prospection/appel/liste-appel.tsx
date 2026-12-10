@@ -30,6 +30,7 @@ export type LigneListeAppel = {
   entreprise: string | null;
   telephone: string | null;
   dernierResultat: string | null;
+  dernierResultatFlunter: string | null;
   tentatives: number;
   /** ISO : traverse la frontière serveur → client sans surprise. */
   relanceLe: string | null;
@@ -146,7 +147,17 @@ export function ListeAppel({
               </td>
               <td className="truncate px-2 py-2 tabular-nums">{ligne.telephone ?? "—"}</td>
               <td className="truncate px-2 py-2">
-                <BadgeResultat issue={ligne.appeleAujourdhui ?? ligne.dernierResultat} />
+                {!ligne.appeleAujourdhui && ligne.dernierResultatFlunter ? (
+                  // Le résultat Flunter tel quel (10/12/2026) : plus riche que
+                  // les issues du Mode appel, il ne se ramène pas à elles.
+                  <span data-resultat-flunter="">
+                    <Badge petit ton={TON_ISSUE.get(ligne.dernierResultat ?? "") ?? "neutre"} title="Résultat Flunter">
+                      {ligne.dernierResultatFlunter}
+                    </Badge>
+                  </span>
+                ) : (
+                  <BadgeResultat issue={ligne.appeleAujourdhui ?? ligne.dernierResultat} />
+                )}
               </td>
               <td className="px-1 py-2 text-right tabular-nums">{ligne.tentatives}</td>
               <td className="truncate px-2 py-2" data-colonne-relance="">

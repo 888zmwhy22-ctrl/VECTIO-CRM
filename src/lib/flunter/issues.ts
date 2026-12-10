@@ -40,6 +40,10 @@ const LIBELLES_CONNUS: Record<string, string> = {
   callback: "À rappeler",
   voicemail: "Messagerie",
   no_answer: "Pas de réponse",
+  invalid_number: "Numéro invalide",
+  wrong_phone_number: "Numéro invalide",
+  busy: "Occupé",
+  not_relevant: "Hors cible",
   meeting: "Rendez-vous",
   meeting_booked: "Rendez-vous pris",
   interested: "Intéressé",
@@ -47,11 +51,28 @@ const LIBELLES_CONNUS: Record<string, string> = {
 
 /** « outcome.not_interested » → « Pas intéressé » ; un texte libre reste tel quel. */
 export function libelleIssueFlunter(cle: string): string {
+  // Une clé nue (« no_answer ») se traduit comme « outcome.no_answer ».
+  if (/^[a-z0-9_]+$/.test(cle) && LIBELLES_CONNUS[cle]) return LIBELLES_CONNUS[cle];
   const morceaux = cle.split(".");
   if (morceaux[0] !== "outcome" || morceaux.length < 2) return cle;
   const base = LIBELLES_CONNUS[morceaux[1]] ?? morceaux[1].replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
   const indexPerso = morceaux.indexOf("custom");
   return indexPerso >= 0 ? `${base} (personnalisée${morceaux[indexPerso + 1] ? ` ${morceaux[indexPerso + 1]}` : ""})` : base;
+}
+
+/** Le dernier recours, quand ni le cache ni Flunter ne connaissent ce résultat. */
+export const RESULTAT_FLUNTER_INCONNU = "Résultat Flunter";
+
+/**
+ * Le LIBELLÉ D'UN RÉSULTAT tel que Flunter le montre (décision de Louis du
+ * 10/12/2026) : celui des préférences de l'organisation, traduit s'il n'est
+ * qu'une clé (« outcome.no_answer » → « Pas de réponse »), tel quel sinon.
+ * JAMAIS un numéro : inconnu, c'est « Résultat Flunter ».
+ */
+export function libelleResultatFlunter(valeur: number | null, libelles: ReadonlyMap<number, string>): string | null {
+  if (valeur === null) return null;
+  const brut = libelles.get(valeur);
+  return brut ? libelleIssueFlunter(brut) : RESULTAT_FLUNTER_INCONNU;
 }
 
 /**
