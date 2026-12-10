@@ -29,7 +29,6 @@
 import { blocagesDeDemarchage } from "@/lib/services/reservations";
 import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
-import { refusFonctionEteinte } from "@/lib/interrupteurs";
 import { compteVisible, ficheVisible, filtreComptes, filtreContacts } from "@/lib/perimetre";
 import { FAMILLES_DIRECTION, ROLES_INFLUENCE, libelle, type NiveauRelation } from "@/lib/referentiels";
 import {
@@ -211,8 +210,6 @@ export async function lireDirectionsAttendues(): Promise<string[]> {
  * trous du compte lui-même.
  */
 export async function lireCartographie(compteId: string, contexte: Contexte, maintenant = new Date()) {
-  const eteinte = refusFonctionEteinte("INTELLIGENCE_COMPTE");
-  if (eteinte) return eteinte;
 
   const compte = await db.compte.findUnique({ where: { id: compteId }, select: CHAMPS_COMPTE_CARTE });
   if (!compte) return echecIntrouvable("Ce compte n'existe plus.");
@@ -683,8 +680,6 @@ function horsClassementPublic(compte: { marchesPublics: boolean; exceptionMarche
  * mais aucune personne n'y est proposée.
  */
 export async function lireScoreCompte(compteId: string, contexte: Contexte, maintenant = new Date()) {
-  const eteinte = refusFonctionEteinte("INTELLIGENCE_COMPTE");
-  if (eteinte) return eteinte;
 
   const compte = await db.compte.findUnique({
     where: { id: compteId },
@@ -721,8 +716,6 @@ export async function lireComptesATravailler(
   options: OptionsComptesATravailler = {},
   maintenant = new Date(),
 ) {
-  const eteinte = refusFonctionEteinte("INTELLIGENCE_COMPTE");
-  if (eteinte) return eteinte;
 
   const perimetre = await perimetreDe(contexte);
   const limite = Math.max(1, Math.min(options.limite ?? 10, 50));

@@ -1395,6 +1395,38 @@ Choix pris sans attendre :
   existe est gardé) ;
 - « Voir les 10 » des comptes à travailler déplie la suite sur place.
 
+### Nettoyage des interrupteurs (10/12/2026)
+
+Règle 40, décision de Louis. Les 23 interrupteurs des fonctions terminées et
+allumées partout sont RETIRÉS, avec leur ancienne règle « éteinte » et les
+tests qui l'éprouvaient : `DEBLOQUER_EN_UN_CLIC`, `ANIMATIONS`,
+`QUALITE_ISO`, `BILANS_RH`, `INTELLIGENCE_COMPTE`, `PRE_REMPLISSAGE`,
+`BLOCAGES_ADMINISTRATION`, `EXPORT_DONNEES_PERSONNE`,
+`CONTROLE_CONTENU_FICHIERS`, `BIBLIOTHEQUE_DOCUMENTAIRE`,
+`CONTRATS_VIGILANCE`, `MOULINETTE_TJM`, `AIDE_APPEL`, `DOCUMENTS_MISSION`,
+`EXPORTS`, `JOURNAL_RESERVE`, `ESPACE_FINANCE`, `PARCOURS_EXPRESS`,
+`POINT_HEBDO_AUTO`, `RAPPELS_PLUTOT_QUE_BLOCAGES`, `ANTI_DOUBLE_APPEL`,
+`MENU_COURT`, `JOURNEE_ESSENTIELLE`. Restent les coupe-circuits d'un appel
+externe ou payant (Annuaire, Qonto, Payfit, les quatre de Flunter, la
+correspondance besoin) et `DOSSIER_COMPETENCES`, éteint (règle 48). Aucune
+migration ; le coût de Claude reste gardé par Administration › IA et le
+plafond en dollars (règle 60).
+
+Choix pris sans attendre :
+- **l'ancien onglet Finance du tableau de bord est supprimé** (il n'existait
+  plus qu'interrupteur éteint) ; `?onglet=finance` ramène au tableau de bord,
+  et un dernier onglet mémorisé « finance » est simplement ignoré ;
+- **Ma journée perd « D+ cette semaine » et « Tes candidats qui
+  démarrent »**, que seul `JOURNEE_ESSENTIELLE` éteint montrait, avec la
+  checklist du D+ et l'action « accueil client » de l'écran ; le service
+  `confirmerAccueilClient` reste (API, journal) ;
+- **Mes échanges reste masqué** de ⌘K, de la bulle et des fiches (Microsoft
+  Graph ne l'ouvre pas en ligne) : la page ne s'ouvre plus que par son
+  adresse, et la rouvrir est une décision de Louis ;
+- **les tests de points hebdo** lisent l'état « en retard » huit semaines
+  plus tard : l'envoi automatique, permanent, enverrait sinon les points
+  échus à la lecture.
+
 ### RDV pris via Flunter, à confirmer en P+ (10/12/2026)
 
 Règle 25. Interrupteur `RDV_FLUNTER_A_CONFIRMER`, allumé en recette, éteint

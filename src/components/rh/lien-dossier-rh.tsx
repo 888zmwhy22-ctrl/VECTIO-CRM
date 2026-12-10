@@ -7,12 +7,10 @@
 import Link from "next/link";
 import { Carte, EnTeteCarte } from "@/components/ui/primitives";
 import { adresseDossierRh } from "@/lib/entretiens-parcours";
-import { fonctionActive } from "@/lib/interrupteurs";
 import type { Contexte } from "@/lib/services/contexte";
 import { peutVoirLeDossierRh } from "@/lib/services/competences";
 
 export async function LienDossierRh({ contexte, candidatId }: { contexte: Contexte; candidatId: string }) {
-  if (!fonctionActive("BILANS_RH")) return null;
   const personne = { genre: "CANDIDAT" as const, id: candidatId };
   if (!(await peutVoirLeDossierRh(personne, contexte))) return null;
   return (

@@ -33,7 +33,6 @@ import {
   schemaNotesContact,
   schemaStatutContact,
 } from "@/lib/validations";
-import { refusFonctionEteinte } from "@/lib/interrupteurs";
 import {
   avecManques,
   echec,
@@ -753,8 +752,6 @@ export async function changerInfluenceContact(
   entree: unknown,
   contexte: Contexte,
 ): Promise<ResultatService<Contact>> {
-  const eteinte = refusFonctionEteinte("INTELLIGENCE_COMPTE");
-  if (eteinte) return eteinte;
 
   const analyse = schemaInfluenceContact.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);

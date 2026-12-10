@@ -49,7 +49,6 @@ export function ProcessusCandidat({
   manques: manquesSuivante,
   propalDirecte,
   rhPlusDirect = null,
-  express = false,
   propal,
   utilisateurs,
   lectureSeule,
@@ -68,7 +67,6 @@ export function ProcessusCandidat({
   propalDirecte: { manques: ManqueAffiche[] } | null;
   /** Parcours express (lot S4) : ce qui manque pour aller DIRECTEMENT en RH+. */
   rhPlusDirect?: { manques: ManqueAffiche[] } | null;
-  express?: boolean;
   /** Le candidat est en Propal : ce qui a été proposé, à voir et à modifier. */
   propal: {
     contrat: string;
@@ -290,9 +288,7 @@ export function ProcessusCandidat({
                   </button>
                 ))}
                 <span className="self-center text-texte-faible">
-                  {express
-                    ? "Les étapes sautées s'enregistrent seules ; un « no go » reste un refus."
-                    : "Les entretiens après l'EC1 sont facultatifs."}
+                  Les étapes sautées s&apos;enregistrent seules ; un « no go » reste un refus.
                 </span>
               </div>
             ) : null}

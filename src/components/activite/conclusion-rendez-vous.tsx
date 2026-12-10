@@ -19,7 +19,6 @@ import { useRouter } from "next/navigation";
 import { Check, Loader2, UserX, X } from "lucide-react";
 import { Bouton, Champ, ZoneTexte } from "@/components/ui/primitives";
 import { conclureRendezVous } from "@/app/activites/actions";
-import { useFonctionActive } from "@/components/fonctions/fonctions-actives";
 
 /** Échéance proposée pour la prochaine action : dans une semaine, à 9 h. */
 function dansUneSemaine(): string {
@@ -47,8 +46,7 @@ export function ConclusionRendezVous({
   const [erreur, setErreur] = useState<string | null>(null);
   // Lot S3 (business first) : « Réalisé » conclut en UN clic — la relance
   // « Relancer » à J+7 ouvrés part par défaut, le compte rendu se complète
-  // plus tard (« À compléter »). Éteint, on garde la fenêtre d'avant.
-  const enUnClic = useFonctionActive("RAPPELS_PLUTOT_QUE_BLOCAGES");
+  // plus tard (« À compléter »).
 
   function enregistrer(issue: "REALISE" | "ANNULE" | "NON_HONORE") {
     setErreur(null);
@@ -56,7 +54,7 @@ export function ConclusionRendezVous({
       const resultat = await conclureRendezVous(
         activiteId,
         issue === "REALISE"
-          ? realiseOuvert || !enUnClic
+          ? realiseOuvert
             ? { issue, compteRendu, prochaineActionTitre: action, prochaineActionEcheanceLe: echeance }
             : { issue }
           : { issue },
@@ -81,21 +79,19 @@ export function ConclusionRendezVous({
           variante="principal"
           className={taille}
           disabled={enCours}
-          onClick={() => (enUnClic ? enregistrer("REALISE") : setRealiseOuvert((ouvert) => !ouvert))}
+          onClick={() => enregistrer("REALISE")}
         >
           <Check className="size-3.5" />
           Réalisé
         </Bouton>
-        {enUnClic ? (
-          <button
-            type="button"
-            disabled={enCours}
-            onClick={() => setRealiseOuvert((ouvert) => !ouvert)}
-            className="text-xs text-texte-doux underline-offset-2 hover:text-texte hover:underline"
-          >
-            Réalisé, avec compte rendu…
-          </button>
-        ) : null}
+        <button
+          type="button"
+          disabled={enCours}
+          onClick={() => setRealiseOuvert((ouvert) => !ouvert)}
+          className="text-xs text-texte-doux underline-offset-2 hover:text-texte hover:underline"
+        >
+          Réalisé, avec compte rendu…
+        </button>
         <Bouton type="button" taille="sm" className={taille} disabled={enCours} onClick={() => enregistrer("ANNULE")}>
           <X className="size-3.5" />
           Annulé
@@ -114,11 +110,7 @@ export function ConclusionRendezVous({
             rows={3}
             value={compteRendu}
             onChange={(evenement) => setCompteRendu(evenement.target.value)}
-            placeholder={
-              enUnClic
-                ? "Compte rendu (facultatif) : ce qui s'est dit, ce qui a été décidé…"
-                : "Compte rendu, même court : ce qui s'est dit, ce qui a été décidé…"
-            }
+            placeholder="Compte rendu (facultatif) : ce qui s'est dit, ce qui a été décidé…"
           />
           <div className="grid gap-2 sm:grid-cols-2">
             <Champ
@@ -138,7 +130,7 @@ export function ConclusionRendezVous({
             <button type="button" onClick={() => setRealiseOuvert(false)} className="text-xs text-texte-doux hover:text-texte">
               Annuler
             </button>
-            <Bouton type="button" taille="sm" variante="principal" disabled={enCours || (!enUnClic && !compteRendu.trim())} onClick={() => enregistrer("REALISE")}>
+            <Bouton type="button" taille="sm" variante="principal" disabled={enCours} onClick={() => enregistrer("REALISE")}>
               Enregistrer le RDV
             </Bouton>
           </div>

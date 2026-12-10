@@ -13,7 +13,7 @@ import {
   listerAnimations,
   retirerAnimation,
 } from "@/lib/services/animations";
-import { attendreEchec, attendreReussite, contexteDUn, creerUtilisateur, enProduction } from "../outils";
+import { attendreEchec, attendreReussite, contexteDUn, creerUtilisateur } from "../outils";
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
 const GIF = new Uint8Array([...new TextEncoder().encode("GIF89a"), 0, 0, 0, 0]);
@@ -132,13 +132,4 @@ describe("la lecture d'un média", () => {
     attendreReussite(await lireMediaAnimation(id, contexte));
   });
 
-  it("interrupteur éteint : rien ne se dépose, rien ne se montre", async () => {
-    const contexte = await fondateur();
-    const { id } = attendreReussite(await deposerAnimation({ evenement: "R_PLUS", titre: "Essai" }, fichier("a.png", PNG), contexte));
-    await enProduction(async () => {
-      expect(await lireAnimationsActives()).toEqual({});
-      attendreEchec(await lireMediaAnimation(id, contexte));
-      attendreEchec(await deposerAnimation({ evenement: "RT", titre: "Essai" }, fichier("a.png", PNG), contexte));
-    });
-  });
 });

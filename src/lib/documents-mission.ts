@@ -39,12 +39,6 @@ export const TYPES_MODELE_DOCUMENT = [
   typeDocument: TypeDocument;
 }[];
 
-/** L'interrupteur qui ouvre chaque type (règle 40). */
-export function interrupteurDuModele(type: TypeModeleDocument): "DOCUMENTS_MISSION" | "DOSSIER_COMPETENCES" {
-  // Les entretiens suivent les documents de mission : même modèle par société, même dépôt.
-  return type === "DOSSIER_COMPETENCES" ? "DOSSIER_COMPETENCES" : "DOCUMENTS_MISSION";
-}
-
 export type TypeModeleDocument = (typeof TYPES_MODELE_DOCUMENT)[number]["valeur"];
 
 export function typeModele(valeur: string) {

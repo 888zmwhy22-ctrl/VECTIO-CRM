@@ -135,12 +135,12 @@ export default async function FicheBesoin({
   // Lot « Documents de mission » : la PTC, dès le Shooté, pour qui peut
   // modifier le besoin — le service le revérifie à la génération.
   const ptcPossible =
-    fonctionActive("DOCUMENTS_MISSION") && !besoin.archiveLe && besoin.statut !== "OUVERT" && STATUTS_BESOIN_ACTIFS.includes(besoin.statut);
+    !besoin.archiveLe && besoin.statut !== "OUVERT" && STATUTS_BESOIN_ACTIFS.includes(besoin.statut);
   const candidatsPtc = ptcPossible ? await candidatsPourPtc(besoin.id, contexte) : null;
   // Lot 12 : les PTF du besoin se retrouvent ici, pour qui le voit.
-  const ptfs = fonctionActive("DOCUMENTS_MISSION") ? await lirePtfDuBesoin(besoin.id, contexte) : [];
+  const ptfs = await lirePtfDuBesoin(besoin.id, contexte);
   // 09/12/2026 : les passages libres de la PTF et de l'ordre de mission.
-  const redaction = fonctionActive("DOCUMENTS_MISSION") ? await lireRedactionPourEcran(besoin.id, contexte) : null;
+  const redaction = await lireRedactionPourEcran(besoin.id, contexte);
 
   // 09/12/2026 : d'où vient le besoin, et la suite de son appel d'offres.
   const origine = await lireOrigineDeLaFiche(besoin, contexte);

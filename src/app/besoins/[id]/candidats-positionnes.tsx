@@ -19,7 +19,6 @@
 
 import { celebrer } from "@/lib/animations";
 import { annoncerRPlusLocalement } from "@/lib/annonce-rplus";
-import { useFonctionActive } from "@/components/fonctions/fonctions-actives";
 import Link from "next/link";
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
@@ -471,8 +470,6 @@ function LignePositionnement({
   const [saisie, setSaisie] = useState<Saisie>(null);
   const [tjm, setTjm] = useState(positionnement.tjmVendu ? String(positionnement.tjmVendu) : "");
   const [demarrage, setDemarrage] = useState("");
-  // Lot S3 : vides, le TJM et la date se reprennent du besoin et du candidat.
-  const defautsDuRPlus = useFonctionActive("RAPPELS_PLUTOT_QUE_BLOCAGES");
   const [motif, setMotif] = useState("");
   const [commentaire, setCommentaire] = useState("");
   const [erreur, setErreur] = useState<string | null>(null);
@@ -652,13 +649,11 @@ function LignePositionnement({
 
       {saisie === "R_PLUS" ? (
         <div className="mt-2 space-y-1.5 rounded-md border border-succes/25 bg-succes/[0.05] p-2">
-          <Champ aria-label="TJM vendu" type="number" min={0} value={tjm} onChange={(e) => setTjm(e.target.value)} placeholder={defautsDuRPlus ? "TJM vendu (€) — vide : tarif du besoin" : "TJM vendu (€)"} className="h-7 text-xs" />
+          <Champ aria-label="TJM vendu" type="number" min={0} value={tjm} onChange={(e) => setTjm(e.target.value)} placeholder="TJM vendu (€) — vide : tarif du besoin" className="h-7 text-xs" />
           <Champ aria-label="Démarrage prévu" type="date" value={demarrage} onChange={(e) => setDemarrage(e.target.value)} className="h-7 text-xs" />
-          {defautsDuRPlus ? (
-            <p className="text-xs text-texte-faible">Date vide : la disponibilité du candidat (aujourd&apos;hui s&apos;il est libre).</p>
-          ) : null}
-          {/* Lot « Moulinette TJM » : la marge du TJM tapé, avant de valider.
-              Se tait d'elle-même si la fonction est éteinte. */}
+          {/* Lot S3 : vides, le TJM et la date se reprennent du besoin et du candidat. */}
+          <p className="text-xs text-texte-faible">Date vide : la disponibilité du candidat (aujourd&apos;hui s&apos;il est libre).</p>
+          {/* Lot « Moulinette TJM » : la marge du TJM tapé, avant de valider. */}
           <ApercuMoulinette candidatId={positionnement.candidat.id} prixVente={tjm} compact />
           <div className="flex justify-end gap-1.5">
             <button type="button" onClick={abandonner} className="text-xs text-texte-doux hover:text-texte">Annuler</button>

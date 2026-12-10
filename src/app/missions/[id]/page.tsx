@@ -44,7 +44,6 @@ import {
 } from "@/lib/referentiels";
 import { cn, formaterDate, formaterNombre, nomComplet } from "@/lib/utils";
 import { contexteLecture } from "@/lib/utilisateur-courant";
-import { fonctionActive } from "@/lib/interrupteurs";
 import { TauxOccupation } from "@/app/missions/[id]/taux-occupation";
 import { HnoMission } from "@/app/missions/[id]/hno-mission";
 import { lireContrats, lireVigilance } from "@/lib/services/contrats";
@@ -94,15 +93,12 @@ export default async function FicheMission({
   const parametres = await searchParams;
   const contexte = await contexteLecture();
 
-  // Lot 11b : contrats et vigilance, seulement si la fonction est allumée
-  // (règle 40) — le service le revérifie de lui-même.
-  const contratsActifs = fonctionActive("CONTRATS_VIGILANCE");
   const [fiche, journal, manques, contrats, vigilance] = await Promise.all([
     lireFicheMission(id, contexte),
     lireJournalReserve("MISSION", id, contexte),
     lireDemarrage(id, contexte),
-    contratsActifs ? lireContrats({ source: "MISSION", id }, contexte) : null,
-    contratsActifs ? lireVigilance(id, contexte) : null,
+    lireContrats({ source: "MISSION", id }, contexte),
+    lireVigilance(id, contexte),
   ]);
 
   // Inexistante ou hors périmètre : la même réponse dans les deux cas.
@@ -536,7 +532,7 @@ export default async function FicheMission({
             )}
             {/* Lot « Documents de mission » : l'ordre et le suivi se GÉNÈRENT
                 ici ; la version signée se dépose ensuite, juste en dessous. */}
-            {mission.archiveLe || !fonctionActive("DOCUMENTS_MISSION") ? null : (
+            {mission.archiveLe ? null : (
               <div className="flex flex-wrap items-start gap-2 border-t border-bordure px-5 py-3">
                 {/* Lot A : l'ordre de mission ne concerne qu'un salarié. */}
                 {salarie ? <GenererDocument type="ORDRE_MISSION" ficheId={mission.id} libelle="L'ordre de mission" /> : null}

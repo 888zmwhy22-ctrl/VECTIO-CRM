@@ -11,7 +11,6 @@
 
 import { afterEach, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
-import { INTERRUPTEURS } from "@/lib/interrupteurs";
 import { etapeReclamation, refusCloture } from "@/lib/qualite";
 import * as reclamations from "@/lib/services/reclamations";
 import { lireFicheMission } from "@/lib/services/missions";
@@ -155,27 +154,6 @@ describe("déclarer", () => {
     expect(echec.code).toBe("INTROUVABLE");
   });
 
-  // Allumée en production depuis le 26/11/2026 : pour éprouver le
-  // comportement ÉTEINT, on l'éteint le temps du test, puis on la remet.
-  it("éteinte en production, la fonction n'existe pas", async () => {
-    const declarant = await creerUtilisateur("MANAGER");
-    process.env.ENVIRONNEMENT = "prod";
-    const interrupteur: { production: boolean } = INTERRUPTEURS.QUALITE_ISO;
-    const avant = interrupteur.production;
-    interrupteur.production = false;
-    try {
-      const echec = attendreEchec(await reclamations.declarerReclamation(declaration(), contexteDUn(declarant), MAINTENANT));
-      expect(echec.code).toBe("INTROUVABLE");
-      expect(await reclamations.lireRelancesQualite(contexteDUn(declarant), MAINTENANT)).toEqual([]);
-    } finally {
-      interrupteur.production = avant;
-    }
-  });
-
-  it("allumée en production depuis le 26/11/2026, avec les bilans RH", () => {
-    expect(INTERRUPTEURS.QUALITE_ISO).toMatchObject({ recette: true, production: true });
-    expect(INTERRUPTEURS.BILANS_RH).toMatchObject({ recette: true, production: true });
-  });
 });
 
 describe("le cycle de traitement", () => {

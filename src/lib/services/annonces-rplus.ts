@@ -27,7 +27,6 @@
 
 import { db } from "@/lib/db";
 import type { AnnonceRPlus } from "@/lib/annonce-rplus";
-import { fonctionActive } from "@/lib/interrupteurs";
 import { ficheVisible } from "@/lib/perimetre";
 import { nomComplet } from "@/lib/utils";
 import { echecIntrouvable, reussite, type Contexte, type ResultatService } from "@/lib/services/contexte";
@@ -52,7 +51,7 @@ export function bornesDuMoisDe(instant: Date): { gte: Date; lte: Date } {
  */
 export async function lireAnnonceRPlus(positionnementId: string, contexte: Contexte): Promise<ResultatService<AnnonceRPlus>> {
   const introuvable = echecIntrouvable("Ce R+ n'existe plus.");
-  if (!fonctionActive("ANIMATIONS") || !contexte.utilisateurId) return introuvable;
+  if (!contexte.utilisateurId) return introuvable;
 
   const [ligne, parametres] = await Promise.all([
     db.positionnement.findUnique({
@@ -159,7 +158,7 @@ export async function rPlusDepuisLe(
   contexte: Contexte,
   maximum = 20,
 ): Promise<{ instant: Date; annonce: AnnonceRPlus }[]> {
-  if (!fonctionActive("ANIMATIONS") || !contexte.utilisateurId) return [];
+  if (!contexte.utilisateurId) return [];
   const lignes = await db.positionnement.findMany({
     where: { etape: "R_PLUS", archiveLe: null, supprimeLe: null, etapeLe: { gt: instant } },
     orderBy: [{ etapeLe: "desc" }, { id: "desc" }],

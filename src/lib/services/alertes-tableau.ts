@@ -22,7 +22,6 @@ import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
 import { PORTEE_GROUPE } from "@/lib/entite";
 import { adresseDossierRh } from "@/lib/entretiens-parcours";
-import { fonctionActive } from "@/lib/interrupteurs";
 import { filtreMissions, filtrePyramide } from "@/lib/perimetre";
 import { remunerationDe } from "@/lib/referentiels";
 import { nomComplet } from "@/lib/utils";
@@ -90,7 +89,7 @@ export async function lireAlertesDuTableau(
     }),
     lireAlertes({ portee: PORTEE_GROUPE }, contexte, maintenant),
     lireActionsDocumentsDuPerimetre(perimetre, maintenant),
-    fonctionActive("BILANS_RH") ? listerDossiersRh(contexte, maintenant) : null,
+    listerDossiersRh(contexte, maintenant),
     db.candidat.findMany({
       where: {
         ...ACTIF,

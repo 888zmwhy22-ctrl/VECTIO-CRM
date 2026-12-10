@@ -37,7 +37,7 @@ import { listerContacts } from "@/lib/services/contacts";
 import { listerMissions } from "@/lib/services/missions";
 import { perimetreDe } from "@/lib/services/perimetre";
 import { destinationsVisibles, HORS_MENU_COURT } from "@/lib/plan-du-site";
-import { fonctionActive, fonctionsActives } from "@/lib/interrupteurs";
+import { fonctionsActives } from "@/lib/interrupteurs";
 
 /** Résultats par type : au-delà, on ouvre la liste de l'objet. */
 const PAR_TYPE = 5;
@@ -89,12 +89,10 @@ export async function rechercherPartout(
     aUnVariable: await aUnVariableAVoir(contexte),
     fonctionsActives: fonctionsActives(),
   }).filter((page) => normaliser(`${page.libelle} ${page.motsCles}`).includes(terme));
-  // Lot S1 : avec le menu court, ⌘K est la porte des pages qui en sont
-  // sorties — elles passent devant, sans quoi la coupe à PAR_TYPE les cache.
-  if (fonctionActive("MENU_COURT")) {
-    const sortie = (href: string) => (HORS_MENU_COURT.includes(href) ? 0 : 1);
-    pages.sort((a, b) => sortie(a.href) - sortie(b.href));
-  }
+  // Lot S1 : ⌘K est la porte des pages sorties du menu — elles passent
+  // devant, sans quoi la coupe à PAR_TYPE les cache.
+  const sortie = (href: string) => (HORS_MENU_COURT.includes(href) ? 0 : 1);
+  pages.sort((a, b) => sortie(a.href) - sortie(b.href));
 
   const resultats: ResultatRecherche[] = [
     ...pages.slice(0, PAR_TYPE).map((page) => ({

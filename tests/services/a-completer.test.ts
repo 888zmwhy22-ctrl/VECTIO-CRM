@@ -14,7 +14,6 @@ import {
   creerCompte,
   creerMissionEnBase,
   creerUtilisateur,
-  enProduction,
   joindreDocument,
 } from "../outils";
 
@@ -99,11 +98,4 @@ describe("« À compléter »", () => {
     );
   });
 
-  it("vide quand la règle est éteinte (production) : tout bloquait, rien n'a pu passer", async () => {
-    const moi = await creerUtilisateur("MANAGER");
-    await creerCandidatEnBase({ etape: "EC1", proprietaireId: moi.id });
-    expect(
-      await enProduction(() => lireACompleter(contexteDUn(moi), MAINTENANT)),
-    ).toEqual({ total: 0, lignes: [] });
-  });
 });

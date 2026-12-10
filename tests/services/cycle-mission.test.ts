@@ -190,16 +190,14 @@ describe("le R+ crée la mission, sans aucune ressaisie", () => {
 describe("le D+ exige ses conditions", () => {
   const demarrage = { demarrageReelLe: "2026-12-01" };
 
-  it("refuse sans ordre de mission ni RH+, et dit TOUT ce qui manque", async () => {
+  it("refuse sans contrat signé, et dit ce qui manque", async () => {
     const { mission, contexte } = await missionADemarrer();
 
-    // Règle éteinte (production) : depuis la simplification, l'ordre de
-    // mission et l'étape RH+ sont des rappels (tests/services/demarrage.test.ts).
-    const refus = attendreEchec(
-      await enProduction(() => missions.demarrerMission(mission.id, demarrage, contexte)),
-    );
+    // Depuis la simplification, l'ordre de mission est un rappel ; le contrat
+    // signé reste exigé au D+ (règle 63).
+    const refus = attendreEchec(await missions.demarrerMission(mission.id, demarrage, contexte));
 
-    expect(refus.message).toContain("l'ordre de mission en pièce jointe");
+    expect(refus.message).toContain("le contrat signé");
     expect(refus.message).toContain("RH+");
   });
 

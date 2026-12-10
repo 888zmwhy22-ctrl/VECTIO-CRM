@@ -47,7 +47,6 @@ import type { Perimetre } from "@/lib/perimetre";
 import { COMPTE_PARENT, MISSION_PARENTE, MISSIONS_QUI_OCCUPENT } from "@/lib/services/visibilite";
 import { PARENTS_DU_DOCUMENT, refusEcritureSurDocument, voitLeDocument, type DocumentAJuger } from "@/lib/services/visibilite-documents";
 import type { Prisma } from "@/generated/prisma/client";
-import { refusFonctionEteinte } from "@/lib/interrupteurs";
 import { voitLesConseils } from "@/lib/conseils-direction";
 import { codeSuitLaCodification, regleEnVigueur } from "@/lib/plan-classement";
 import { typeModele } from "@/lib/documents-mission";
@@ -125,8 +124,6 @@ export type Bibliotheque = {
 
 /** La bibliothèque : tout le monde la lit ; les modèles retirés et l'historique, seul qui la gère. */
 export async function lireBibliotheque(contexte: Contexte, maintenant: Date = new Date()): Promise<ResultatService<Bibliotheque>> {
-  const eteinte = refusFonctionEteinte("BIBLIOTHEQUE_DOCUMENTAIRE");
-  if (eteinte) return eteinte;
   if (!contexte.utilisateurId) return echecIntrouvable("La bibliothèque se lit une fois connecté.");
   const peutGerer = aLaPermission(contexte, "GERER_MODELES_DOCUMENTS");
   const conseils = voitLesConseils(contexte);
@@ -268,8 +265,6 @@ export async function creerModeleBibliotheque(
   fichier: FichierRecu,
   contexte: Contexte,
 ): Promise<ResultatService<ModeleDeBibliotheque>> {
-  const eteinte = refusFonctionEteinte("BIBLIOTHEQUE_DOCUMENTAIRE");
-  if (eteinte) return eteinte;
   const analyse = schemaCreation.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
   const refus = exigerPermission(contexte, "GERER_MODELES_DOCUMENTS");
@@ -342,8 +337,6 @@ export async function deposerVersionBibliotheque(
   fichier: FichierRecu,
   contexte: Contexte,
 ): Promise<ResultatService<ModeleDeBibliotheque>> {
-  const eteinte = refusFonctionEteinte("BIBLIOTHEQUE_DOCUMENTAIRE");
-  if (eteinte) return eteinte;
   const analyse = schemaVersion.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
   const refus = exigerPermission(contexte, "GERER_MODELES_DOCUMENTS");
@@ -394,8 +387,6 @@ export async function deposerVersionBibliotheque(
  * nature, et le code TANT QU'IL EST VIDE — posé, il ne change plus.
  */
 export async function modifierFicheModele(modeleId: string, entree: unknown, contexte: Contexte): Promise<ResultatService<ModeleDeBibliotheque>> {
-  const eteinte = refusFonctionEteinte("BIBLIOTHEQUE_DOCUMENTAIRE");
-  if (eteinte) return eteinte;
   const analyse = schemaFiche.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
   const refus = exigerPermission(contexte, "GERER_MODELES_DOCUMENTS");
@@ -455,8 +446,6 @@ export async function changerRetraitModele(
   contexte: Contexte,
   maintenant: Date = new Date(),
 ): Promise<ResultatService<ModeleDeBibliotheque>> {
-  const eteinte = refusFonctionEteinte("BIBLIOTHEQUE_DOCUMENTAIRE");
-  if (eteinte) return eteinte;
   const refus = exigerPermission(contexte, "GERER_MODELES_DOCUMENTS");
   if (refus) return refus;
   const modele = await db.modeleDocument.findUnique({ where: { id: modeleId } });
@@ -488,8 +477,6 @@ export async function lireFichierBibliotheque(
   versionId: string,
   contexte: Contexte,
 ): Promise<ResultatService<{ nomFichier: string; typeMime: string; contenu: Uint8Array }>> {
-  const eteinte = refusFonctionEteinte("BIBLIOTHEQUE_DOCUMENTAIRE");
-  if (eteinte) return eteinte;
   if (!contexte.utilisateurId) return echecIntrouvable("Ce modèle n'existe plus.");
   const version = await db.modeleDocumentVersion.findUnique({
     where: { id: versionId },
@@ -567,8 +554,6 @@ export async function rechercherDocuments(
   contexte: Contexte,
   maintenant: Date = new Date(),
 ): Promise<ResultatService<ResultatRecherche>> {
-  const eteinte = refusFonctionEteinte("BIBLIOTHEQUE_DOCUMENTAIRE");
-  if (eteinte) return eteinte;
   if (!contexte.utilisateurId) return echecIntrouvable("La recherche se fait une fois connecté.");
   const analyse = schemaRecherche.safeParse(entree ?? {});
   if (!analyse.success) return echecValidation(analyse.error);
@@ -757,7 +742,6 @@ export async function lireInformationDocumentee(
   au: Date,
   contexte: Contexte,
 ): Promise<{ modeles: ModeleDeBibliotheque[]; decompte: { processusCode: string | null; statut: string | null; nombre: number }[] } | null> {
-  if (refusFonctionEteinte("BIBLIOTHEQUE_DOCUMENTAIRE")) return null;
   const [bibliotheque, lus, perimetre] = await Promise.all([
     lireBibliotheque(contexte),
     db.document.findMany({
@@ -801,8 +785,6 @@ export async function changerStatutDocument(
   statut: unknown,
   contexte: Contexte,
 ): Promise<ResultatService<{ id: string; statut: StatutDocument }>> {
-  const eteinte = refusFonctionEteinte("BIBLIOTHEQUE_DOCUMENTAIRE");
-  if (eteinte) return eteinte;
   const analyse = z.enum(["BROUILLON", "ENVOYE"]).safeParse(statut);
   if (!analyse.success) return echec("Un document généré est « brouillon » ou « envoyé » ; la pièce signée se dépose.");
 

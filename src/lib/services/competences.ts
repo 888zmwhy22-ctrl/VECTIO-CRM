@@ -38,7 +38,6 @@ import {
   type DelaisEntretien,
   type EcheanceEntretien,
 } from "@/lib/entretiens-parcours";
-import { refusFonctionEteinte } from "@/lib/interrupteurs";
 import { ascendantsDe, validateurAttendu, type MaillonPyramide } from "@/lib/point-hebdo";
 import { TYPES_ENTRETIEN_PARCOURS, remunerationDe, valeursAutorisees } from "@/lib/referentiels";
 import { nomComplet } from "@/lib/utils";
@@ -323,8 +322,6 @@ export async function lireDelaisEntretien(): Promise<DelaisEntretien> {
 }
 
 export async function modifierDelaisEntretien(entree: unknown, contexte: Contexte): Promise<ResultatService<DelaisEntretien>> {
-  const eteinte = refusFonctionEteinte("BILANS_RH");
-  if (eteinte) return eteinte;
   const refus = exigerPermission(contexte, "RH_ENTRETIENS");
   if (refus) return refus;
   const analyse = schemaDelais.safeParse(entree);
@@ -359,8 +356,6 @@ export async function lireModeleEnVigueur(maintenant = new Date()): Promise<Mode
 
 /** Publie une nouvelle version du modèle ; les bilans déjà ouverts gardent la leur. */
 export async function publierModeleBilan(entree: unknown, contexte: Contexte, maintenant = new Date()): Promise<ResultatService<{ version: number }>> {
-  const eteinte = refusFonctionEteinte("BILANS_RH");
-  if (eteinte) return eteinte;
   const refus = exigerPermission(contexte, "RH_ENTRETIENS");
   if (refus) return refus;
   const analyse = schemaModele.safeParse(entree);
@@ -389,8 +384,6 @@ export async function publierModeleBilan(entree: unknown, contexte: Contexte, ma
 
 /** R2 : la date d'entrée, saisie par les RH — jamais posée sans confirmation. */
 export async function definirDateEntree(personne: PersonneRh, entree: unknown, contexte: Contexte, maintenant = new Date()) {
-  const eteinte = refusFonctionEteinte("BILANS_RH");
-  if (eteinte) return eteinte;
   const refus = exigerPermission(contexte, "RH_ENTRETIENS");
   if (refus) return refus;
   const analysePersonne = schemaPersonne.safeParse(personne);
@@ -425,8 +418,6 @@ export async function definirDateEntree(personne: PersonneRh, entree: unknown, c
  * actuelle, ou — tant qu'il n'y en a pas — le porteur proposé lui-même.
  */
 export async function definirManager(candidatId: string, entree: unknown, contexte: Contexte) {
-  const eteinte = refusFonctionEteinte("BILANS_RH");
-  if (eteinte) return eteinte;
   const lectureSeule = exigerEcriture(contexte);
   if (lectureSeule) return lectureSeule;
   const analyse = schemaManager.safeParse(entree);
@@ -452,8 +443,6 @@ export async function definirManager(candidatId: string, entree: unknown, contex
 
 /** R1 : un collaborateur qui n'est pas salarié du groupe est « non concerné », avec un motif. Vide = concerné. */
 export async function declarerNonConcerne(utilisateurId: string, entree: unknown, contexte: Contexte) {
-  const eteinte = refusFonctionEteinte("BILANS_RH");
-  if (eteinte) return eteinte;
   const refus = exigerPermission(contexte, "RH_ENTRETIENS");
   if (refus) return refus;
   const analyse = schemaNonConcerne.safeParse(entree);
@@ -475,8 +464,6 @@ export async function declarerNonConcerne(utilisateurId: string, entree: unknown
 // -----------------------------------------------------------------------------
 
 export async function ouvrirBilan(personne: PersonneRh, entree: unknown, contexte: Contexte, maintenant = new Date()) {
-  const eteinte = refusFonctionEteinte("BILANS_RH");
-  if (eteinte) return eteinte;
   const analyse = schemaAnnee.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
   const { refus: invisible, fiche, pyramide } = await personneVisible(personne, contexte);
@@ -528,8 +515,6 @@ function manquantes(bilan: { modele: { rubriques: { id: string; titre: string; r
  * l'ANNULE : aucune validation ne porte sur un texte qu'elle n'a pas vu.
  */
 export async function ecrireRubrique(bilanId: string, entree: unknown, contexte: Contexte) {
-  const eteinte = refusFonctionEteinte("BILANS_RH");
-  if (eteinte) return eteinte;
   const analyse = schemaReponse.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
   const lu = await relireBilan(bilanId, contexte);
@@ -591,8 +576,6 @@ async function changerBilan(
 
 /** Le responsable a écrit ses rubriques : il soumet le bilan au collaborateur. */
 export async function soumettreBilan(bilanId: string, contexte: Contexte, maintenant = new Date()) {
-  const eteinte = refusFonctionEteinte("BILANS_RH");
-  if (eteinte) return eteinte;
   const lu = await relireBilan(bilanId, contexte);
   if (lu.refus) return lu.refus;
   const refus = refusResponsable(contexte, lu.fiche, lu.pyramide);
@@ -606,8 +589,6 @@ export async function soumettreBilan(bilanId: string, contexte: Contexte, mainte
 
 /** Le collaborateur valide SON bilan (collaborateur du CRM seulement). */
 export async function validerParLeCollaborateur(bilanId: string, contexte: Contexte, maintenant = new Date()) {
-  const eteinte = refusFonctionEteinte("BILANS_RH");
-  if (eteinte) return eteinte;
   const lu = await relireBilan(bilanId, contexte);
   if (lu.refus) return lu.refus;
   const lectureSeule = exigerEcriture(contexte);
@@ -633,8 +614,6 @@ export async function validerParLeCollaborateur(bilanId: string, contexte: Conte
  * transaction ; en cas d'échec, le fichier est retiré.
  */
 export async function validerPourLeConsultant(bilanId: string, fichier: FichierRecu, contexte: Contexte, maintenant = new Date()) {
-  const eteinte = refusFonctionEteinte("BILANS_RH");
-  if (eteinte) return eteinte;
   const lu = await relireBilan(bilanId, contexte);
   if (lu.refus) return lu.refus;
   if (lu.fiche.genre !== "CANDIDAT" || !lu.fiche.consultant) return echecEtat("Un collaborateur du CRM valide lui-même son bilan.");
@@ -671,8 +650,6 @@ export async function validerPourLeConsultant(bilanId: string, fichier: FichierR
 
 /** Le responsable valide à son tour : le bilan est FIGÉ. */
 export async function validerParLeResponsable(bilanId: string, contexte: Contexte, maintenant = new Date()) {
-  const eteinte = refusFonctionEteinte("BILANS_RH");
-  if (eteinte) return eteinte;
   const lu = await relireBilan(bilanId, contexte);
   if (lu.refus) return lu.refus;
   const refus = refusResponsable(contexte, lu.fiche, lu.pyramide);
@@ -684,8 +661,6 @@ export async function validerParLeResponsable(bilanId: string, contexte: Context
 
 /** Rouvre un bilan validé, avec un motif : les DEUX validations sont effacées. */
 export async function rouvrirBilan(bilanId: string, entree: unknown, contexte: Contexte, maintenant = new Date()) {
-  const eteinte = refusFonctionEteinte("BILANS_RH");
-  if (eteinte) return eteinte;
   const analyse = schemaMotif.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
   const lu = await relireBilan(bilanId, contexte);
@@ -723,8 +698,6 @@ export async function enregistrerEntretienParcours(
   contexte: Contexte,
   maintenant = new Date(),
 ) {
-  const eteinte = refusFonctionEteinte("BILANS_RH");
-  if (eteinte) return eteinte;
   const analyse = schemaEntretien.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
   const { refus: invisible, fiche, pyramide } = await personneVisible(personne, contexte);
@@ -785,8 +758,6 @@ export async function enregistrerEntretienParcours(
 }
 
 export async function ajouterFormation(personne: PersonneRh, entree: unknown, contexte: Contexte) {
-  const eteinte = refusFonctionEteinte("BILANS_RH");
-  if (eteinte) return eteinte;
   const analyse = schemaFormation.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
   const { refus: invisible, fiche, pyramide } = await personneVisible(personne, contexte);
@@ -841,8 +812,6 @@ export function echeanceVisite(
 
 /** Enregistre une visite médicale : la ligne hiérarchique ou `RH_ENTRETIENS`, comme une formation. */
 export async function enregistrerVisiteMedicale(personne: PersonneRh, entree: unknown, contexte: Contexte, maintenant = new Date()) {
-  const eteinte = refusFonctionEteinte("BILANS_RH");
-  if (eteinte) return eteinte;
   const analyse = schemaVisiteMedicale.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
   const { refus: invisible, fiche, pyramide } = await personneVisible(personne, contexte);
@@ -866,8 +835,6 @@ export async function enregistrerVisiteMedicale(personne: PersonneRh, entree: un
 
 /** Archive un entretien ou une formation saisis par erreur (règle 8). */
 export async function archiverElementRh(objet: "ENTRETIEN_PARCOURS" | "FORMATION", id: string, contexte: Contexte, maintenant = new Date()) {
-  const eteinte = refusFonctionEteinte("BILANS_RH");
-  if (eteinte) return eteinte;
   const ligne =
     objet === "FORMATION"
       ? await db.formation.findUnique({ where: { id }, select: { utilisateurId: true, candidatId: true, archiveLe: true } })
@@ -1013,8 +980,6 @@ async function construireDossier(personne: PersonneRh, fiche: FichePersonne, pyr
 
 /** Le dossier « bilans, entretiens et formations » d'une personne. Toute lecture par un autre est tracée. */
 export async function lireDossierRh(personne: PersonneRh, contexte: Contexte, maintenant = new Date()): Promise<ResultatService<DossierRh>> {
-  const eteinte = refusFonctionEteinte("BILANS_RH");
-  if (eteinte) return eteinte;
   const analyse = schemaPersonne.safeParse(personne);
   if (!analyse.success) return echecIntrouvable("Ce dossier est introuvable.");
   const { refus, fiche, pyramide } = await personneVisible(personne, contexte);
@@ -1123,8 +1088,6 @@ async function resumer(personne: PersonneRh, delais: DelaisEntretien, maintenant
 
 /** La liste « Bilans et entretiens » : qui, où en est son entretien, son bilan de la campagne. */
 export async function listerDossiersRh(contexte: Contexte, maintenant = new Date()): Promise<ResultatService<LigneDossier[]>> {
-  const eteinte = refusFonctionEteinte("BILANS_RH");
-  if (eteinte) return eteinte;
   const [pyramide, delais] = await Promise.all([lirePyramideRh(), lireDelaisEntretien()]);
   const personnes = await personnesVisibles(contexte, pyramide);
   const lignes = (await Promise.all(personnes.map((p) => resumer(p, delais, maintenant)))).filter((l) => l !== null);
@@ -1154,7 +1117,7 @@ export type RelanceRh = {
  * qui attend sa validation. Calculé à l'affichage (règle 20).
  */
 export async function lireRelancesRh(contexte: Contexte, maintenant = new Date()): Promise<RelanceRh[]> {
-  if (refusFonctionEteinte("BILANS_RH") || !contexte.utilisateurId) return [];
+  if (!contexte.utilisateurId) return [];
   const moi = contexte.utilisateurId;
   const [pyramide, delais] = await Promise.all([lirePyramideRh(), lireDelaisEntretien()]);
   const descendance = [...pyramide.keys()].filter((id) => ascendantsDe(id, pyramide).includes(moi));

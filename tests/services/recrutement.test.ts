@@ -19,7 +19,6 @@ import {
   creerCandidatEnBase,
   creerUtilisateur,
   joindreDocument,
-  enProduction,
 } from "../outils";
 
 const passer = (id: string, etape: string, extra: Record<string, unknown> = {}) =>
@@ -190,16 +189,6 @@ describe("ordre des étapes", () => {
 });
 
 describe("entretiens et passage à l'EC suivant", () => {
-  it("règle éteinte : l'EC suivant exige un « go » à l'EC précédent", () =>
-    enProduction(async () => {
-    const candidat = await creerCandidatEnBase({ etape: "EC1" });
-
-    // Sans entretien enregistré.
-    expect(attendreEchec(await passer(candidat.id, "EC2")).message).toContain("l'EC1");
-
-    attendreReussite(await entretien(candidat.id, 1, "GO"));
-    expect(attendreReussite(await passer(candidat.id, "EC2")).etape).toBe("EC2");
-    }));
 
   it("un no go écarte le candidat, à l'étape de l'entretien, et bloque la suite", async () => {
     const candidat = await creerCandidatEnBase({ etape: "EC1" });
@@ -267,47 +256,6 @@ describe("Propal et RH+", () => {
     expect([propal.etape, propal.propositionSalaireCentimes]).toEqual(["PROPAL", 5_800_000]);
     expect(propal.propositionLe).not.toBeNull();
   });
-
-  it("règle éteinte : la Propal exige un « go » au dernier entretien MENÉ, l'EC1 au moins", () =>
-    enProduction(async () => {
-    const candidat = await creerCandidatEnBase({ etape: `EC${NIVEAUX_ENTRETIEN}` });
-    const propal = { propositionContrat: "FREELANCE", propositionTjm: 600 };
-
-    // Aucun entretien : c'est l'EC1 qui manque, jamais l'EC2 facultatif.
-    expect(attendreEchec(await passer(candidat.id, "PROPAL", propal)).message).toContain("l'EC1");
-
-    attendreReussite(await entretien(candidat.id, 1, "GO"));
-    attendreReussite(await entretien(candidat.id, 2, "NO_GO"));
-    await db.candidat.update({ where: { id: candidat.id }, data: { statut: "EN_PROCESS" } });
-    // Un EC2 mené compte : son « no go » ferme la Propal.
-    expect(attendreEchec(await passer(candidat.id, "PROPAL", propal)).message).toContain("l'EC2");
-    }));
-
-  it("règle éteinte : passe d'EC1 directement en Propal : l'EC2 est facultatif", () =>
-    enProduction(async () => {
-    const candidat = await creerCandidatEnBase({ etape: "EC1" });
-    const propal = { propositionContrat: "SALARIE", propositionSalaireCentimes: 5_200_000 };
-
-    expect(attendreEchec(await passer(candidat.id, "PROPAL", propal)).message).toContain("l'EC1");
-
-    attendreReussite(await entretien(candidat.id, 1, "GO"));
-    const verification = attendreReussite(await recrutement.verifierPassage(candidat.id, contexteDe(null)));
-    expect(verification.etapeSuivante).toBe("EC2");
-    // Ne restent que les champs de la Propal elle-même, saisis au passage.
-    expect(verification.propalDirecte?.manques.map((manque) => manque.code).sort()).toEqual([
-      "CANDIDAT_PROPOSITION_CONTRAT",
-      "CANDIDAT_PROPOSITION_MONTANT",
-    ]);
-
-    expect(attendreReussite(await passer(candidat.id, "PROPAL", propal)).etape).toBe("PROPAL");
-    }));
-
-  it("règle éteinte : aucun autre saut : ni du Sourcing en Propal, ni de la Propal au-delà du RH+", () =>
-    enProduction(async () => {
-    const candidat = await creerCandidatEnBase({ etape: "SOURCING" });
-    expect(attendreEchec(await passer(candidat.id, "PROPAL")).message).toContain("une étape à la fois");
-    expect(recrutement.sautPermis("EC1", "RH_PLUS")).toBe(false);
-    }));
 
   it("déjà en Propal : aucun « aller en Propal », mais la Propal se modifie (recette du 04/12/2026)", async () => {
     // Le raccourci n'avance jamais vers l'étape où l'on est, ni en arrière.

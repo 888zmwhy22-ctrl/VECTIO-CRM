@@ -13,7 +13,6 @@
 
 import { signalerActivite } from "@/lib/signaux-activite";
 import { db } from "@/lib/db";
-import { manque, manquesDeLAction, messageManques } from "@/lib/manques";
 import { exigerAccesAuCompte } from "@/lib/services/societes";
 import { filtreArchives } from "@/lib/archivage";
 import { etiquetteBesoin } from "@/lib/perimetre";
@@ -42,7 +41,6 @@ import {
   echecValidation,
   reussite,
   type Contexte,
-  type EchecService,
   type ResultatService,
 } from "@/lib/services/contexte";
 import {
@@ -56,7 +54,6 @@ import {
   type ClientTransaction,
 } from "@/lib/services/journal";
 import { exigerDroit } from "@/lib/services/droits";
-import { rappelsActifs } from "@/lib/services/manques";
 import { bornesPage, liste } from "@/lib/services/liste";
 import { exigerDroitSurFiche, perimetreDe } from "@/lib/services/perimetre";
 import type { Activite, Prisma } from "@/generated/prisma/client";
@@ -200,37 +197,6 @@ async function lireClienteleDuCompte(donnees: {
   return compte ? { ouvert: Boolean(compte.ouverture), dejaClientAvantCrm: compte.dejaClientAvantCrm } : null;
 }
 
-/** Les champs manquants d'un rendez-vous réalisé, et le message qui les nomme. */
-function manquesDuRealise(donnees: {
-  compteRendu: string | null | undefined;
-  prochaineActionTitre: string | null | undefined;
-  prochaineActionEcheanceLe: Date | null | undefined;
-}): EchecService | null {
-  const manques = [
-    ...(donnees.compteRendu?.trim() ? [] : [manque("ACTIVITE_COMPTE_RENDU", "un compte rendu, même court")]),
-    ...(donnees.prochaineActionTitre?.trim() ? [] : [manque("ACTIVITE_PROCHAINE_ACTION", "une prochaine action")]),
-    ...(donnees.prochaineActionEcheanceLe ? [] : [manque("ACTIVITE_ECHEANCE_ACTION", "une date pour cette action")]),
-  ];
-  if (manques.length === 0) return null;
-
-  // Le message dit QUELLE marche est en jeu : « il manque un compte rendu »
-  // sans contexte donne l'impression d'une exigence arbitraire. Ce sont des
-  // champs du formulaire même : leurs erreurs s'affichent sous chacun.
-  const refus = echec(
-    `${messageManques("Pour un rendez-vous réalisé (RDV)", manques)} C'est ce qui rend le pilotage possible.`,
-    {
-      ...(donnees.compteRendu?.trim() ? {} : { compteRendu: ["Obligatoire sur un rendez-vous réalisé."] }),
-      ...(donnees.prochaineActionTitre?.trim()
-        ? {}
-        : { prochaineActionTitre: ["Qu'avez-vous prévu de faire ensuite ?"] }),
-      ...(donnees.prochaineActionEcheanceLe
-        ? {}
-        : { prochaineActionEcheanceLe: ["Une action sans date ne remonte jamais."] }),
-    },
-  );
-  return { ...refus, manques: manquesDeLAction(manques) };
-}
-
 /**
  * LA PROCHAINE ACTION D'UN RDV RÉALISÉ, complétée par défaut (lot S3) :
  * « Relancer » dans sept jours ouvrés. Ce qui est saisi l'emporte toujours.
@@ -366,14 +332,9 @@ export async function preparerCreationActivite(
   if (exigeCompteRenduEtAction(etatRendezVous)) {
     // Lot S3 : un RDV réalisé passe en un clic — la relance par défaut part
     // quand même, le compte rendu revient dans « À compléter ».
-    if (rappelsActifs()) {
-      const defaut = actionParDefaut(prochaineActionTitre, prochaineActionEcheanceLe, maintenant);
-      prochaineActionTitre = defaut.titre;
-      prochaineActionEcheanceLe = defaut.echeanceLe;
-    } else {
-      const refus = manquesDuRealise({ ...champs, prochaineActionTitre, prochaineActionEcheanceLe });
-      if (refus) return refus;
-    }
+    const defaut = actionParDefaut(prochaineActionTitre, prochaineActionEcheanceLe, maintenant);
+    prochaineActionTitre = defaut.titre;
+    prochaineActionEcheanceLe = defaut.echeanceLe;
   }
 
   // Les écritures vont ensemble : un appel consigné sur un contact resté
@@ -534,18 +495,11 @@ export async function conclureRendezVous(
   }
 
   const compteRenduRetenu = compteRendu?.trim() ? compteRendu : actuelle.compteRendu;
-  if (issue === "REALISE" && rappelsActifs()) {
+  if (issue === "REALISE") {
     // Lot S3 : « Réalisé » en un clic (voir `preparerCreationActivite`).
     const defaut = actionParDefaut(prochaineActionTitre, prochaineActionEcheanceLe, maintenant);
     prochaineActionTitre = defaut.titre;
     prochaineActionEcheanceLe = defaut.echeanceLe;
-  } else if (issue === "REALISE") {
-    const refus = manquesDuRealise({
-      compteRendu: compteRenduRetenu,
-      prochaineActionTitre,
-      prochaineActionEcheanceLe,
-    });
-    if (refus) return refus;
   }
 
   const activite = await db.$transaction(async (transaction) => {

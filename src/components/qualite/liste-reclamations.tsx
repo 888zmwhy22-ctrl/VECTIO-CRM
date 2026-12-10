@@ -17,7 +17,6 @@ import {
   TYPES_RECLAMATION,
   lireReferentiel,
 } from "@/lib/referentiels";
-import { fonctionActive } from "@/lib/interrupteurs";
 import { listerReclamations, type ReclamationResumee } from "@/lib/services/reclamations";
 import type { Contexte } from "@/lib/services/contexte";
 import { formaterDate } from "@/lib/utils";
@@ -151,7 +150,6 @@ export async function ReclamationsDeLaFiche({
 }) {
   const resultat = await listerReclamations(contexte, { ...filtre, ouvertesSeulement: false });
   const peutDeclarer =
-    fonctionActive("QUALITE_ISO") &&
     modifiable &&
     !contexte.observateur &&
     contexte.habilitation.permissions.has("QUALITE_DECLARER");

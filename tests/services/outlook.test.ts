@@ -26,7 +26,7 @@ import {
   JOURS_MAX,
   remonterEchanges,
 } from "@/lib/services/outlook";
-import { attendreEchec, attendreReussite, contexteDe, creerCompte, creerUtilisateur, enProduction } from "../outils";
+import { attendreEchec, attendreReussite, contexteDe, creerCompte, creerUtilisateur } from "../outils";
 
 beforeAll(() => {
   process.env.TENANT_ENTRA = "00000000-1111-2222-3333-444444444444";
@@ -333,29 +333,6 @@ describe("consigner un rendez-vous complété", () => {
     expect(activite?.etapeBusiness).toBe("P_PLUS");
     // La prochaine action naît dans la même transaction que l'échange.
     expect(taches.map((tache) => tache.titre)).toContain("Envoyer deux profils");
-  });
-
-  it("sans compte rendu, la règle du projet refuse — la remontée ne la contourne pas", async () => {
-    const { contexte, contact, compte } = await situation();
-
-    // Règle éteinte (production) : allumée, le compte rendu est facultatif.
-    const refus = attendreEchec(
-      await enProduction(() => consignerRendezVous(
-        {
-          sourceId: "rdv-11",
-          sujet: "Cadrage",
-          dateActivite: "2026-10-18T14:00",
-          contactId: contact.id,
-          compteId: compte.id,
-          prochaineActionTitre: "Envoyer deux profils",
-          prochaineActionEcheanceLe: "2026-10-25T09:00",
-        },
-        contexte,
-      )),
-    );
-
-    expect(refus.message).toContain("compte rendu");
-    expect(refus.erreurs?.compteRendu).toBeDefined();
   });
 
   it("deux fois le même rendez-vous : le second est refusé", async () => {

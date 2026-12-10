@@ -9,19 +9,11 @@
  */
 
 import Link from "next/link";
-import { ArrowRight, KeyRound, MailPlus } from "lucide-react";
+import { ArrowRight, KeyRound } from "lucide-react";
 import { Carte, EnTeteCarte } from "@/components/ui/primitives";
-import { fonctionActive } from "@/lib/interrupteurs";
 
 export function RaccourcisFiche({ acces = false }: { acces?: boolean }) {
-  // Lot S1 : masqués avec le menu court (Graph ne les ouvre pas en ligne).
-  const echanges = fonctionActive("MENU_COURT")
-    ? []
-    : [
-        { href: "/echanges", libelle: "Remonter mes échanges Outlook", icone: MailPlus },
-      ];
   const liens = [
-    ...echanges,
     ...(acces ? [{ href: "/acces", libelle: "Demandes d'accès aux comptes", icone: KeyRound }] : []),
   ];
   if (liens.length === 0) return null;

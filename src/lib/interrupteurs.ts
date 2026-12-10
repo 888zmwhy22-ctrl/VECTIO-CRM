@@ -65,129 +65,19 @@ export type Environnement = Partial<Record<string, string | undefined>>;
  *   if (eteinte) return eteinte;
  */
 export const INTERRUPTEURS = {
-  // Allumé en production le 25/11/2026, après le parcours « Envoyer le CV »
-  // sans CV vu en recette par Louis. L'interrupteur reste : le chantier
-  // continue (blocages de l'inventaire pas encore branchés, DECISIONS § 4).
-  DEBLOQUER_EN_UN_CLIC: {
-    libelle: "Débloquer en un clic : compléter un manque depuis la fenêtre du blocage",
-    chantier: "Lot « Débloquer en un clic »",
-    recette: true,
-    production: true,
-  },
-  // Lot « Qualité ISO 9001 » : ALLUMÉ en production le 26/11/2026, sur
-  // décision de Louis. La date « Suivi qualité à partir du » se pose dans
-  // Administration › Qualité JUSTE APRÈS la mise en production — l'écran est
-  // derrière cet interrupteur —, sans quoi chaque mission en cours paraît en
-  // retard (EXPLOITATION § 4.3).
-  // Lot G (08/12/2026) : les animations de R+, D+ et ouverture de compte,
-  // déposées par les Founders ; au lot K, le R+ et l'ouverture diffusés à
-  // tous, et les sons. Allumé en production sur l'accord de Louis du
-  // 08/12/2026.
-  ANIMATIONS: {
-    libelle: "Animations : image, GIF ou vidéo au R+, au D+ et à l'ouverture d'un compte",
-    chantier: "Lot G",
-    recette: true,
-    production: true,
-  },
-  QUALITE_ISO: {
-    libelle: "Qualité ISO 9001 : registre des réclamations, suivi de mission, satisfaction, prestataires, dossier d'audit",
-    chantier: "Lot « Qualité ISO 9001 »",
-    recette: true,
-    production: true,
-  },
-  // Q3b : ALLUMÉ en production le 26/11/2026, les règles R1 à R12 validées
-  // par Louis ; délais et modèle de bilan gardés tels que livrés. Les dates
-  // d'entrée se saisissent juste après l'allumage, et la note d'information
-  // des salariés part avec l'invitation (docs/NOTE-INFORMATION-BILANS.md).
-  BILANS_RH: {
-    libelle: "Bilans annuels, entretiens de parcours professionnel et formations",
-    chantier: "Lot « Qualité ISO 9001 », sous-lot Q3b",
-    recette: true,
-    production: true,
-  },
-  // Lot « Intelligence de compte » : ALLUMÉ en production le 26/11/2026,
-  // sur décision de Louis, une fois la liste d'EXPLOITATION § 4.3 cochée —
-  // conservation et effacement des contacts (I6), clé des empreintes au
-  // coffre, poids du score, registre T7. Provisoire (règle 40) : l'entrée et
-  // ses appels se retireront ensemble quand la fonction sera tenue pour
-  // acquise.
-  INTELLIGENCE_COMPTE: {
-    libelle: "Intelligence de compte : parcours des candidats, cartographie, score et comptes à travailler",
-    chantier: "Lot « Intelligence de compte »",
-    recette: true,
-    production: true,
-  },
+  // NETTOYAGE DU 10/12/2026 (décision de Louis) : les fonctions terminées et
+  // allumées partout ont perdu leur interrupteur (règle 40). Restent les
+  // COUPE-CIRCUITS d'un appel externe ou payant — Annuaire, Qonto, Payfit,
+  // Flunter, la correspondance besoin — et le dossier de compétences, éteint,
+  // qui s'ouvre par Administration › IA (règle 48).
   // Corrections terrain V1, point 10 : compléter un compte depuis l'Annuaire
   // des entreprises (recherche-entreprises.api.gouv.fr). Validé par Louis le
   // 27/11/2026, ALLUMÉ en production dès la mise en production du lot
   // (décision du 02/12/2026). Seul le SIRET ou le SIREN part, jamais une
-  // donnée personnelle. Provisoire (règle 40) : l'entrée et ses appels se
-  // retireront ensemble une fois la fonction tenue pour acquise.
+  // donnée personnelle. Gardé comme coupe-circuit d'un appel externe.
   ANNUAIRE_ENTREPRISES: {
     libelle: "Compléter un compte depuis l'Annuaire des entreprises",
     chantier: "Corrections terrain V1, point 10",
-    recette: true,
-    production: true,
-  },
-  // Lot « Pré-remplissage » (02/12/2026) : un CV ou un export PDF LinkedIn
-  // déposé remplit la fiche d'un candidat ou d'un contact, lu sur place
-  // (règle 23). Éteint en production jusqu'à la recette de Louis — l'objectif
-  // à y vérifier : une fiche créée en moins de 30 secondes, fichier compris.
-  PRE_REMPLISSAGE: {
-    libelle: "Pré-remplir une fiche candidat ou contact depuis un CV ou un export LinkedIn",
-    chantier: "Lot « Pré-remplissage »",
-    recette: true,
-    production: true,
-  },
-  // Lot « Export des données d'une personne » (audit I7, 03/12/2026) : le
-  // droit d'accès RGPD, depuis la fiche d'un candidat, d'un consultant, d'un
-  // contact ou d'un collaborateur. Éteint en production jusqu'à la recette.
-  // Lot « Blocages d'administration » (03/12/2026, DECISIONS § 4) : neuf
-  // refus d'administration nomment comment on les lève. Éteint, ils restent
-  // nommés sans résolution — comme « Débloquer en un clic » éteint.
-  BLOCAGES_ADMINISTRATION: {
-    libelle: "Blocages d'administration : chaque refus mène à l'écran ou au geste qui le lève",
-    chantier: "Lot « Blocages d'administration »",
-    recette: true,
-    production: true,
-  },
-  EXPORT_DONNEES_PERSONNE: {
-    libelle: "Exporter les données d'une personne (droit d'accès RGPD)",
-    chantier: "Lot « Export des données d'une personne » (audit I7)",
-    recette: true,
-    production: true,
-  },
-  // Lot « Contrôle du contenu des fichiers » (audit I4, 03/12/2026) : macros,
-  // scripts PDF, programmes cachés refusés au dépôt et à l'import. Éteint en
-  // production jusqu'à la recette : un refus à tort bloquerait un dépôt.
-  CONTROLE_CONTENU_FICHIERS: {
-    libelle: "Refuser au dépôt les fichiers à macros, à script PDF ou qui cachent un programme",
-    chantier: "Lot « Contrôle du contenu des fichiers » (audit I4)",
-    recette: true,
-    production: true,
-  },
-  // Lot « Moulinette TJM » (03/12/2026) : coût, tarif de référence et marge
-  // d'un consultant, dans la bulle d'actions et sur les fiches. Éteint en
-  // production jusqu'à la recette des cinq cas de contrôle de Louis.
-  // Lot 11a (03/12/2026) : le plan de classement paramétrable, la
-  // bibliothèque de modèles et le rangement ISO des documents.
-  BIBLIOTHEQUE_DOCUMENTAIRE: {
-    libelle: "Bibliothèque documentaire : plan de classement, modèles et rangement ISO",
-    chantier: "Lot 11a « Bibliothèque documentaire »",
-    recette: true,
-    production: true,
-  },
-  // Lot 11b (03/12/2026) : contrats générés au bon moment, vigilance des
-  // sous-traitants, contrat client, documents de compte et de collaborateur.
-  CONTRATS_VIGILANCE: {
-    libelle: "Contrats, vigilance des sous-traitants et contrats clients",
-    chantier: "Lot 11b « Contrats »",
-    recette: true,
-    production: true,
-  },
-  MOULINETTE_TJM: {
-    libelle: "Moulinette TJM : coût journalier, tarif de référence et marge",
-    chantier: "Lot « Moulinette TJM »",
     recette: true,
     production: true,
   },
@@ -246,22 +136,6 @@ export const INTERRUPTEURS = {
     recette: true,
     production: false,
   },
-  // Décisions de Louis du 02/12/2026 : le panneau « Pour accrocher » du mode
-  // appel, la case « référence citable » et le code NAF du compte.
-  AIDE_APPEL: {
-    libelle: "Aide à l'appel : panneau « Pour accrocher » du mode appel",
-    chantier: "Lot « Aide à l'appel »",
-    recette: true,
-    production: true,
-  },
-  // Lot « Documents de mission » (02/12/2026) : PTC, ordre de mission et
-  // suivi de mission générés depuis les modèles Word de chaque société.
-  DOCUMENTS_MISSION: {
-    libelle: "Documents de mission : PTF, ordre de mission et suivi générés",
-    chantier: "Lot « Documents de mission »",
-    recette: true,
-    production: true,
-  },
   // Lot « Dossier de compétences » (03/12/2026) : le CV mis en forme VECTIO,
   // anonymisé, depuis la fiche candidat — sans IA.
   // Éteint en recette le 04/12/2026 (point I2 non tranché, dossiers faits
@@ -281,93 +155,13 @@ export const INTERRUPTEURS = {
     recette: false,
     production: false,
   },
-  // Lot 12 « Exports » (03/12/2026) : listes et analyses en Excel ou en page
-  // imprimable, réservées à `EXPORTER_DONNEES`, chacune tracée au journal.
-  EXPORTS: {
-    libelle: "Exporter les listes et les analyses (Excel, PDF) — réservé aux Founders",
-    chantier: "Lot 12 « Exports »",
-    recette: true,
-    production: true,
-  },
-  JOURNAL_RESERVE: {
-    libelle: "Journal des modifications et traces d'accès réservés au COSMIC FOUNDER",
-    chantier: "Lot 13 « Journal réservé »",
-    recette: true,
-    production: true,
-  },
-  // Lot 17 (07/12/2026) : l'espace Finance remplace l'onglet Finance du
-  // tableau de bord. Éteint, l'onglet d'avant reste en place.
-  ESPACE_FINANCE: {
-    libelle: "Espace Finance : prévu et réel par société, CRA, factures, créances, EBITDA et EBIT",
-    chantier: "Lot 17 « Espace Finance »",
-    recette: true,
-    production: true,
-  },
-
   // Lot 19 (07/12/2026) : « X profils correspondent » sur un besoin,
-  // consultants en intercontrat compris, et l'alerte de Ma journée. Éteint,
-  // la carte « Candidats suggérés » d'avant reste en place.
+  // consultants en intercontrat compris, et l'alerte de Ma journée. Gardé
+  // comme coupe-circuit (décision de Louis du 10/12/2026). Éteint, la carte
+  // « Candidats suggérés » d'avant reste en place.
   CORRESPONDANCE_BESOIN: {
     libelle: "Profils qui correspondent à un besoin, intercontrat en tête, et alerte dans Ma journée",
     chantier: "Lot 19 « Correspondance besoin »",
-    recette: true,
-    production: true,
-  },
-  // Chantier « Simplification », lot S2 (07/12/2026, docs/PLAN-SIMPLIFICATION.md) :
-  // son agencement a été remplacé le 10/12/2026 par Ma journée refondue ; il
-  // ne reste que la dispense de lire les D+ de la semaine et les avis de
-  // démarrage (l'annonce plein écran dit les démarrages).
-  // TABLEAU_DE_BORD_UNIQUE (lot S6) est retiré au lot E (08/12/2026) : le
-  // tableau de bord unique est permanent, les onglets Business et
-  // Recrutement sont supprimés.
-  // Chantier « Simplification », lot S4 (07/12/2026) : « Passer en Propal »
-  // ou « en RH+ » depuis toute étape. Un entretien qui n'a pas eu lieu ne
-  // retient plus rien ; un « no go » saisi reste un refus. Les étapes sautées
-  // se journalisent, et l'entonnoir les dit (« dont N sautés »).
-  PARCOURS_EXPRESS: {
-    libelle: "Parcours express : Propal ou RH+ depuis toute étape, étapes sautées enregistrées",
-    chantier: "Simplification, lot S4",
-    recette: true,
-    production: true,
-  },
-  // Chantier « Simplification », lot S5 (07/12/2026) : le point hebdo part
-  // sans texte, en un clic depuis Ma journée. Ses chiffres et ses faits sont
-  // déjà calculés ; le n+1 valide comme avant. L'envoi AUTOMATIQUE n'est pas
-  // fait : il déciderait seul quand les chiffres se figent (décision de Louis).
-  POINT_HEBDO_AUTO: {
-    libelle: "Point hebdo : envoi sans texte, en un clic, et automatique à l'échéance (« non relu » pour le n+1)",
-    chantier: "Simplification, lot S5",
-    recette: true,
-    production: true,
-  },
-  JOURNEE_ESSENTIELLE: {
-    libelle: "Ma journée essentielle : trois alertes, les files, le reste replié ou masqué",
-    chantier: "Simplification, lot S2",
-    recette: true,
-    production: true,
-  },
-  // Chantier « Simplification », lot S1 (07/12/2026, docs/PLAN-SIMPLIFICATION.md) :
-  // un menu de sept entrées pour un BM. Ce qui en sort garde sa page, son lien
-  // et ⌘K ; Mes échanges et Réunions sont masqués (Graph ne les ouvre pas en
-  // ligne). Éteint, le menu d'avant revient tel quel.
-  MENU_COURT: {
-    libelle: "Menu court : Ma journée, Appeler, Besoins, Comptes, Candidats, Missions, Tableau de bord",
-    chantier: "Simplification, lot S1",
-    recette: true,
-    production: true,
-  },
-  // Chantier « Simplification », lot S3 (07/12/2026, docs/PLAN-SIMPLIFICATION.md) :
-  // un manque qui n'est ni la loi ni une vraie sécurité ne bloque plus
-  // l'action ; il devient une ligne de « À compléter » dans Ma journée.
-  RAPPELS_PLUTOT_QUE_BLOCAGES: {
-    libelle: "Business first : ce qui manque devient un rappel « À compléter » au lieu de bloquer l'action",
-    chantier: "Simplification, lot S3",
-    recette: true,
-    production: true,
-  },
-  ANTI_DOUBLE_APPEL: {
-    libelle: "Pas de double appel : un contact suivi par un collègue ou chez un client sort du mode appel",
-    chantier: "Lot 14 « Pas de double appel »",
     recette: true,
     production: true,
   },

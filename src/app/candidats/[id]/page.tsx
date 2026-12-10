@@ -31,7 +31,6 @@ import { EntretiensCandidat } from "@/app/candidats/[id]/entretiens-candidat";
 import { DocumentsCandidat } from "@/app/candidats/[id]/documents-candidat";
 import { AjoutExperience, ExperiencesCandidat } from "@/app/candidats/[id]/experiences-candidat";
 import { listerExperiences } from "@/lib/services/experiences";
-import { fonctionActive } from "@/lib/interrupteurs";
 import { dossierCompetencesOuvert } from "@/lib/services/activation-claude";
 import { etatConservation, finDeConservation, PREAVIS_CONSERVATION_JOURS } from "@/lib/conservation";
 import { etatInformationRgpd } from "@/lib/information-rgpd";
@@ -121,10 +120,10 @@ export default async function FicheCandidat({
   // l'interrupteur (règle 40) — éteint, la carte n'existe pas.
   // 09/12/2026 : la liste des sources vit en base.
   const sources = await lireSourcesCandidat();
-  const experiences = fonctionActive("INTELLIGENCE_COMPTE") ? await listerExperiences(id, contexte) : null;
+  const experiences = await listerExperiences(id, contexte);
   // Lot 11b : les contrats du candidat (Propal, RH+, puis le consultant),
   // derrière leur interrupteur (règle 40).
-  const contrats = fonctionActive("CONTRATS_VIGILANCE") ? await lireContrats({ source: "CANDIDAT", id }, contexte) : null;
+  const contrats = await lireContrats({ source: "CANDIDAT", id }, contexte);
 
   // La barrière est dans le service ; `notFound()` est la politesse due au
   // navigateur.
@@ -405,7 +404,6 @@ export default async function FicheCandidat({
             manques={passage.succes ? passage.donnees.manques : []}
             propalDirecte={passage.succes ? passage.donnees.propalDirecte : null}
             rhPlusDirect={passage.succes ? passage.donnees.rhPlusDirect : null}
-            express={passage.succes ? passage.donnees.express : false}
             propal={
               candidat.etape === "PROPAL"
                 ? {
@@ -618,12 +616,10 @@ export default async function FicheCandidat({
 
           {/* Lot « Moulinette TJM » : coût, tarif de référence et marge, sur la
               base que le service choisit (règle 19). Absent si éteint. */}
-          {fonctionActive("MOULINETTE_TJM") ? (
-            <Carte>
-              <EnTeteCarte titre="Moulinette TJM" />
-              <ApercuMoulinette candidatId={candidat.id} />
-            </Carte>
-          ) : null}
+          <Carte>
+            <EnTeteCarte titre="Moulinette TJM" />
+            <ApercuMoulinette candidatId={candidat.id} />
+          </Carte>
 
           {montantPropose(candidat) !== null ? (
             <Carte>
@@ -741,7 +737,7 @@ export default async function FicheCandidat({
             ) : null}
             {/* Droit d'accès (audit I7) : l'archive de tout ce que le CRM
                 détient sur la personne. Le service revérifie tout. */}
-            {fonctionActive("EXPORT_DONNEES_PERSONNE") && aLaPermission(contexte, "EXPORTER_DONNEES_PERSONNE") ? (
+            {aLaPermission(contexte, "EXPORTER_DONNEES_PERSONNE") ? (
               <div className="border-t border-bordure px-5 py-3">
                 <BoutonExportPersonne genre="CANDIDAT" id={candidat.id} />
               </div>

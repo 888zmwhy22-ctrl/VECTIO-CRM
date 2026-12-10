@@ -12,7 +12,6 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { Carte, EnTeteCarte } from "@/components/ui/primitives";
-import { fonctionActive } from "@/lib/interrupteurs";
 import { REDACTEURS_RUBRIQUE, lireReferentiel } from "@/lib/referentiels";
 import { lireDelaisEntretien, lireModeleEnVigueur } from "@/lib/services/competences";
 import { contexteLecture } from "@/lib/utilisateur-courant";
@@ -24,7 +23,7 @@ export const dynamic = "force-dynamic";
 
 export default async function PageReglagesRh() {
   const contexte = await contexteLecture();
-  if (!fonctionActive("BILANS_RH") || !contexte.habilitation.permissions.has("RH_ENTRETIENS")) notFound();
+  if (!contexte.habilitation.permissions.has("RH_ENTRETIENS")) notFound();
   const [delais, modele] = await Promise.all([lireDelaisEntretien(), lireModeleEnVigueur()]);
   const texteModele = (modele?.rubriques ?? [])
     .map((r) => `[${r.redigeePar === "RESPONSABLE" ? "R" : "C"}${r.obligatoire ? "" : "*"}] ${r.titre}${r.aide ? ` : ${r.aide}` : ""}`)

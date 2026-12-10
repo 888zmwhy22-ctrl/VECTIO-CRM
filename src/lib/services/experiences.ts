@@ -33,7 +33,6 @@
 import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
 import { comptesRessemblants, motifCertain, rattachementCertain } from "@/lib/entreprises";
-import { refusFonctionEteinte } from "@/lib/interrupteurs";
 import { compteVisible, ficheVisible, filtreContacts } from "@/lib/perimetre";
 import { nomComplet } from "@/lib/utils";
 import {
@@ -139,8 +138,6 @@ export async function creerExperience(
   contexte: Contexte,
   maintenant = new Date(),
 ): Promise<ResultatService<ExperienceCandidat>> {
-  const eteinte = refusFonctionEteinte("INTELLIGENCE_COMPTE");
-  if (eteinte) return eteinte;
 
   const analyse = schemaExperience.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
@@ -182,8 +179,6 @@ export async function preparerExperiencesDuNouveauCandidat(
   entrees: readonly unknown[],
 ): Promise<ResultatService<(transaction: ClientTransaction, candidatId: string, contexte: Contexte) => Promise<void>>> {
   if (entrees.length === 0) return reussite(async () => {});
-  const eteinte = refusFonctionEteinte("INTELLIGENCE_COMPTE");
-  if (eteinte) return eteinte;
   if (entrees.length > EXPERIENCES_MAX_A_LA_CREATION) {
     return echecEtat(`Au plus ${EXPERIENCES_MAX_A_LA_CREATION} expériences à la création : retirez-en, ou ajoutez-les ensuite sur la fiche.`);
   }
@@ -226,8 +221,6 @@ export async function modifierExperience(
   contexte: Contexte,
   maintenant = new Date(),
 ): Promise<ResultatService<ExperienceCandidat>> {
-  const eteinte = refusFonctionEteinte("INTELLIGENCE_COMPTE");
-  if (eteinte) return eteinte;
 
   const analyse = schemaExperience.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
@@ -268,8 +261,6 @@ export async function changerAccordReference(
   contexte: Contexte,
   maintenant = new Date(),
 ): Promise<ResultatService<ExperienceCandidat>> {
-  const eteinte = refusFonctionEteinte("INTELLIGENCE_COMPTE");
-  if (eteinte) return eteinte;
 
   const analyse = schemaAccordReference.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
@@ -302,8 +293,6 @@ export async function rattacherExperienceAuCompte(
   entree: unknown,
   contexte: Contexte,
 ): Promise<ResultatService<ExperienceCandidat>> {
-  const eteinte = refusFonctionEteinte("INTELLIGENCE_COMPTE");
-  if (eteinte) return eteinte;
 
   const analyse = schemaRattachementCompte.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
@@ -349,8 +338,6 @@ export async function creerCompteDepuisExperience(
   entree: unknown,
   contexte: Contexte,
 ): Promise<ResultatService<ExperienceCandidat>> {
-  const eteinte = refusFonctionEteinte("INTELLIGENCE_COMPTE");
-  if (eteinte) return eteinte;
 
   const analyse = schemaCreationCompteDepuisExperience.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
@@ -389,8 +376,6 @@ export async function rattacherInterlocuteur(
   entree: unknown,
   contexte: Contexte,
 ): Promise<ResultatService<ExperienceCandidat>> {
-  const eteinte = refusFonctionEteinte("INTELLIGENCE_COMPTE");
-  if (eteinte) return eteinte;
 
   const analyse = schemaRattachementInterlocuteur.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
@@ -438,8 +423,6 @@ export async function creerContactDepuisInterlocuteur(
   contexte: Contexte,
   maintenant = new Date(),
 ): Promise<ResultatService<ExperienceCandidat>> {
-  const eteinte = refusFonctionEteinte("INTELLIGENCE_COMPTE");
-  if (eteinte) return eteinte;
 
   const analyse = schemaCreationContactCite.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
@@ -494,8 +477,6 @@ export async function consignerPriseDeReference(
   contexte: Contexte,
   maintenant = new Date(),
 ): Promise<ResultatService<ExperienceCandidat>> {
-  const eteinte = refusFonctionEteinte("INTELLIGENCE_COMPTE");
-  if (eteinte) return eteinte;
 
   const analyse = schemaPriseDeReference.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
@@ -564,8 +545,6 @@ export async function restaurerExperience(id: string, contexte: Contexte) {
 }
 
 async function changerArchivageExperience(operation: "archiver" | "restaurer", id: string, contexte: Contexte) {
-  const eteinte = refusFonctionEteinte("INTELLIGENCE_COMPTE");
-  if (eteinte) return eteinte;
   const lue = await db.experienceCandidat.findUnique({ where: { id }, select: { candidatId: true } });
   if (!lue) return echecIntrouvable("Cette expérience n'existe plus.");
   // Le candidat doit pouvoir recevoir l'écriture (vivier, anonymisation,

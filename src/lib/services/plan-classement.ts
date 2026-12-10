@@ -23,7 +23,6 @@
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { cleJour } from "@/lib/periodes";
-import { refusFonctionEteinte } from "@/lib/interrupteurs";
 import { TYPES_DOCUMENT } from "@/lib/referentiels";
 import {
   DEPARTS_CONSERVATION,
@@ -50,7 +49,7 @@ const PERMISSION = "GERER_MODELES_DOCUMENTS" as const;
 const CODES_PIECES: readonly string[] = TYPES_DOCUMENT.map((type) => type.valeur);
 
 function garde(contexte: Contexte) {
-  return refusFonctionEteinte("BIBLIOTHEQUE_DOCUMENTAIRE") ?? exigerPermission(contexte, PERMISSION);
+  return exigerPermission(contexte, PERMISSION);
 }
 
 export type PlanClassement = {

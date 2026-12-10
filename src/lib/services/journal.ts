@@ -31,7 +31,6 @@ import {
 import type { ActionJournal, ObjetJournalise } from "@/lib/referentiels";
 import type { Contexte } from "@/lib/services/contexte";
 import { aLaPermission, estChampSensible, exigerLecture, VALEUR_MASQUEE } from "@/lib/services/droits";
-import { fonctionActive, type Environnement } from "@/lib/interrupteurs";
 import {
   MISSIONS_QUI_OCCUPENT,
   RELECTURE_RECLAMATION,
@@ -556,12 +555,8 @@ async function porteurDe(objet: ObjetJournalise, objetId: string) {
  * le contexte est celui de la personne REGARDÉE : elle n'a pas la permission,
  * donc l'observateur ne voit pas le journal — ce qui est exactement ce qu'elle
  * verrait.
- *
- * Interrupteur `JOURNAL_RESERVE` (règle 40) : éteint, le journal reste lisible
- * de qui voit la fiche, comme avant le lot.
  */
-export function voitLeJournal(contexte: Contexte | undefined, env: Environnement = process.env): boolean {
-  if (!fonctionActive("JOURNAL_RESERVE", env)) return true;
+export function voitLeJournal(contexte: Contexte | undefined): boolean {
   return contexte !== undefined && aLaPermission(contexte, "VOIR_JOURNAL");
 }
 
@@ -577,9 +572,8 @@ export async function lireJournalReserve(
   objetId: string,
   contexte: Contexte,
   limite = 20,
-  env: Environnement = process.env,
 ): Promise<{ evenements: EvenementAffiche[]; total: number } | null> {
-  if (!voitLeJournal(contexte, env)) return null;
+  if (!voitLeJournal(contexte)) return null;
   return lireJournal(objet, objetId, contexte, limite);
 }
 

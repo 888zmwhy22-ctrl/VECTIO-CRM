@@ -27,7 +27,6 @@ import {
   type AnnonceDiffusee,
 } from "@/lib/annonces";
 import {
-  enProduction,
   attendreReussite,
   candidatPretPourEc1,
   contexteDe,
@@ -141,19 +140,12 @@ describe("la diffusion de l'annonce", () => {
 
   it("ne diffuse RIEN quand le D+ échoue", async () => {
     const scene = await pretPourLeDPlus();
-    // Sans ordre de mission, le D+ est refusé : rien ne doit partir, sinon on
+    // Sans contrat signé, le D+ est refusé : rien ne doit partir, sinon on
     // annoncerait une ouverture qui n'a pas eu lieu.
-    await db.document.deleteMany({ where: { missionId: scene.mission.id } });
+    await db.document.deleteMany({ where: { type: "CONTRAT" } });
 
-    // Règle éteinte (production) : allumée, l'ordre de mission n'est qu'un rappel.
     const recues = await annoncesPendant(() =>
-      enProduction(() =>
-        missions.demarrerMission(
-          scene.mission.id,
-          { demarrageReelLe: "2026-12-07" },
-          scene.contexte,
-        ),
-      ),
+      missions.demarrerMission(scene.mission.id, { demarrageReelLe: "2026-12-07" }, scene.contexte),
     );
 
     expect(recues).toHaveLength(0);

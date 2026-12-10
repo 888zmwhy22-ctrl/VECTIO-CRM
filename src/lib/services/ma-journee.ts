@@ -43,7 +43,7 @@ import { addDays, endOfDay, startOfDay } from "date-fns";
 import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
 import { PORTEE_GROUPE } from "@/lib/entite";
-import { filtreBesoins, filtreMissions, intersection } from "@/lib/perimetre";
+import { filtreBesoins, intersection } from "@/lib/perimetre";
 import { bornesPeriode, cleJour, clePeriode, libellePeriode, periodeSuivante } from "@/lib/periodes";
 import { INDICATEURS_OBJECTIF, libelle } from "@/lib/referentiels";
 import { chargeBusiness, prorataEcoule, type Charge } from "@/lib/rythme";
@@ -56,8 +56,7 @@ import {
   lireEvenementsPlanifies,
   type LigneDetailIndicateur,
 } from "@/lib/services/indicateurs";
-import { piecesDuDPlus, type PiecesDuDPlus } from "@/lib/services/missions";
-import { lireAccordsADonner, lireAvisDemarrage } from "@/lib/services/demarrage";
+import { lireAccordsADonner } from "@/lib/services/demarrage";
 import { compterPourObjectif, lireObjectifsSurPeriode, repartirObjectifs } from "@/lib/services/objectifs";
 import { perimetreDe } from "@/lib/services/perimetre";
 import { compterProspectionDuJour, listerClientsSansNouvelles } from "@/lib/services/prospection";
@@ -92,18 +91,6 @@ export type ObjectifDeLaSemaine = {
   semaineProposee: boolean;
   /** Vrai si j'ai réparti une partie de mon objectif. */
   reparti: number;
-};
-
-export type DemarrageDeLaSemaine = {
-  missionId: string;
-  date: Date;
-  consultant: string;
-  compte: string;
-  besoin: string;
-  tjmVendu: number;
-  demarre: boolean;
-  pieces: PiecesDuDPlus;
-  accueilClientConfirme: boolean;
 };
 
 export type BesoinAStaffer = {
@@ -148,8 +135,6 @@ async function construireMaJournee(contexte: Contexte, moi: string, maintenant: 
   // Lot 16 : les objectifs du mois en cours ; lot C : et ceux de la semaine.
   const mois = clePeriode(maintenant, "MOIS");
   const { debut: debutMois, fin: finMois } = bornesPeriode(mois, "MOIS");
-  // Chantier « Simplification », lot S2 (docs/PLAN-SIMPLIFICATION.md).
-  const essentielle = fonctionActive("JOURNEE_ESSENTIELLE");
 
   const [
     fiche,
@@ -162,13 +147,11 @@ async function construireMaJournee(contexte: Contexte, moi: string, maintenant: 
     objectifs,
     evenementsSemaine,
     evenementsMois,
-    demarrages,
     prospection,
     avisVenteCroisee,
     informationsRgpdEnRetard,
     pointHebdo,
     accordsADonner,
-    avisDemarrage,
     relancesQualite,
     relancesSuivi,
     relancesEvaluation,
@@ -218,9 +201,6 @@ async function construireMaJournee(contexte: Contexte, moi: string, maintenant: 
     lireObjectifsDuMois(moi, mois, semaine),
     lireEvenementsActivite(moiSeul, { debut: lundi, fin: dimanche }),
     lireEvenementsActivite(moiSeul, { debut: debutMois, fin: finMois }),
-    // Lot S2 : Ma journée essentielle ne montre plus les D+ de la semaine —
-    // l'annonce plein écran les dit déjà (règle 30). Rien à lire, donc.
-    essentielle ? Promise.resolve([]) : lireDemarragesDeLaSemaine(perimetreComplet, moi, lundi, dimanche),
     compterProspectionDuJour(contexte, maintenant),
     // Lot 10d : ce que d'autres ont fait sur mes besoins (vente croisée).
     lireAvisVenteCroisee(contexte, maintenant),
@@ -234,7 +214,6 @@ async function construireMaJournee(contexte: Contexte, moi: string, maintenant: 
     // d'abord, chez mon responsable après deux jours ouvrés), et mes
     // candidats démarrés par un autre depuis sept jours. Calculés ici.
     lireAccordsADonner(contexte, maintenant),
-    essentielle ? Promise.resolve([]) : lireAvisDemarrage(contexte, maintenant),
     // Lot « Qualité ISO 9001 » : mes actions qui arrivent à échéance, et les
     // réclamations que je pilote et qui attendent un geste. Calculé ici.
     lireRelancesQualite(contexte, maintenant),
@@ -334,13 +313,11 @@ async function construireMaJournee(contexte: Contexte, moi: string, maintenant: 
         realiseSemaine: compterPourObjectif(evenementsSemaine, [moi], ligne.indicateur, ligne.prospectsSeulement),
       })) satisfies ObjectifDeLaSemaine[],
     },
-    demarrages,
     rtACloser: actions.rtEnAttente,
     avisVenteCroisee,
     informationsRgpdEnRetard,
     pointHebdo,
     accordsADonner,
-    avisDemarrage,
     relancesQualite,
     relancesSuivi,
     relancesEvaluation,
@@ -435,54 +412,4 @@ async function lireObjectifsDuMois(moi: string, mois: string, semaine: string) {
 
 /** Les indicateurs d'activité, les seuls qui se comptent dans la semaine de « Ma journée ». */
 const ACTIVITE_DE_LA_SEMAINE = ["COLD_CALL", "P_PLUS", "RDV", "BESOIN", "CV_ENVOYE", "RT", "R_PLUS", "D_PLUS"];
-
-/**
- * Le bloc « D+ cette semaine » : mes missions qui démarrent cette semaine,
- * démarrage déjà confirmé ou encore prévu. La checklist reprend les pièces
- * EXIGÉES au D+ par le service des missions — la même lecture que le refus.
- */
-async function lireDemarragesDeLaSemaine(
-  perimetre: Awaited<ReturnType<typeof perimetreDe>>,
-  moi: string,
-  lundi: Date,
-  dimanche: Date,
-): Promise<DemarrageDeLaSemaine[]> {
-  const semaine = { gte: lundi, lte: dimanche };
-  const missions = await db.mission.findMany({
-    where: {
-      ...ACTIF,
-      ...filtreMissions(perimetre),
-      proprietaireId: moi,
-      OR: [
-        { statut: "A_DEMARRER", demarrageReelLe: null, demarragePrevuLe: semaine },
-        { demarrageReelLe: semaine },
-      ],
-    },
-    orderBy: { demarragePrevuLe: "asc" },
-    select: {
-      id: true,
-      candidatId: true,
-      tjmVendu: true,
-      demarragePrevuLe: true,
-      demarrageReelLe: true,
-      accueilClientConfirmeLe: true,
-      candidat: { select: { prenom: true, nom: true } },
-      compte: { select: { nom: true } },
-      besoin: { select: { titre: true } },
-    },
-  });
-  return Promise.all(
-    missions.map(async (mission) => ({
-      missionId: mission.id,
-      date: mission.demarrageReelLe ?? mission.demarragePrevuLe,
-      consultant: nomComplet(mission.candidat.prenom, mission.candidat.nom),
-      compte: mission.compte.nom,
-      besoin: mission.besoin.titre,
-      tjmVendu: mission.tjmVendu,
-      demarre: mission.demarrageReelLe !== null,
-      pieces: await piecesDuDPlus(mission),
-      accueilClientConfirme: mission.accueilClientConfirmeLe !== null,
-    })),
-  );
-}
 

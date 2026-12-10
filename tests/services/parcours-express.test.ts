@@ -15,7 +15,6 @@ import {
   contexteDe,
   creerCandidatEnBase,
   creerUtilisateur,
-  enProduction,
   joindreDocument,
 } from "../outils";
 
@@ -27,7 +26,6 @@ describe("parcours express (lot S4)", () => {
     const candidat = await creerCandidatEnBase({ etape: "SOURCING" });
 
     const verification = attendreReussite(await recrutement.verifierPassage(candidat.id, contexteDe(null)));
-    expect(verification.express).toBe(true);
     expect(verification.propalDirecte).not.toBeNull();
     expect(verification.rhPlusDirect).not.toBeNull();
 
@@ -90,15 +88,4 @@ describe("parcours express (lot S4)", () => {
     expect(tableau.entonnoir.find((marche) => marche.etape === "EC1")!.sautes).toBeGreaterThanOrEqual(1);
   });
 
-  it("règle éteinte : on avance d'une étape à la fois, l'EC1 est exigé", async () => {
-    await enProduction(async () => {
-      expect(recrutement.sautPermis("SOURCING", "PROPAL")).toBe(false);
-      expect(recrutement.sautPermis("EC1", "RH_PLUS")).toBe(false);
-      const candidat = await creerCandidatEnBase({ etape: "SOURCING" });
-      expect(attendreEchec(await passer(candidat.id, "PROPAL")).message).toContain("une étape à la fois");
-      const verification = attendreReussite(await recrutement.verifierPassage(candidat.id, contexteDe(null)));
-      expect(verification.rhPlusDirect).toBeNull();
-      expect(verification.express).toBe(false);
-    });
-  });
 });

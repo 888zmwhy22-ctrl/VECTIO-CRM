@@ -69,7 +69,6 @@ import {
 } from "@/lib/contrats";
 import { PREFIXES_REFERENCE, referenceDeFiche } from "@/lib/plan-classement";
 import { voitLesConseils } from "@/lib/conseils-direction";
-import { refusFonctionEteinte } from "@/lib/interrupteurs";
 import { lireCalendrier } from "@/lib/services/calendrier";
 import { societesPorteusesDe } from "@/lib/services/societes";
 import {
@@ -106,8 +105,6 @@ import {
 import type { Document } from "@/generated/prisma/client";
 
 const MIME_DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
-
-const eteinte = () => refusFonctionEteinte("CONTRATS_VIGILANCE");
 
 // -----------------------------------------------------------------------------
 //  1. Les données d'un contrat
@@ -165,8 +162,6 @@ const schemaDonneesContrat = z
  * fin et le motif d'un CDD : ils ne s'appliquent plus.
  */
 export async function renseignerDonneesContrat(candidatId: string, entree: unknown, contexte: Contexte): Promise<ResultatService<{ id: string }>> {
-  const refusFonction = eteinte();
-  if (refusFonction) return refusFonction;
   const analyse = schemaDonneesContrat.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
 
@@ -465,8 +460,6 @@ async function lireLaFiche(fiche: FicheSource, contexte: Contexte): Promise<Resu
  * déjà. Lecture seule : elle passe en « voir comme ».
  */
 export async function lireContrats(entree: unknown, contexte: Contexte): Promise<ResultatService<ContratsDeLaFiche>> {
-  const refusFonction = eteinte();
-  if (refusFonction) return refusFonction;
   const analyse = schemaFiche.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
   const fiche = analyse.data;
@@ -540,8 +533,6 @@ export type ContratGenere = { document: Document; aCompleter: string[] };
  * et le résultat la NOMME (règle 47).
  */
 export async function genererContrat(entree: unknown, contexte: Contexte, maintenant: Date = new Date()): Promise<ResultatService<ContratGenere>> {
-  const refusFonction = eteinte();
-  if (refusFonction) return refusFonction;
   const analyse = schemaGeneration.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
   const { etape, modeleId, ...fiche } = analyse.data;
@@ -796,8 +787,6 @@ export async function deposerVersionSignee(
   contexte: Contexte,
   maintenant: Date = new Date(),
 ): Promise<ResultatService<Document>> {
-  const refusFonction = eteinte();
-  if (refusFonction) return refusFonction;
   const refusDocument = exigerDroit(contexte, "creer", "DOCUMENT");
   if (refusDocument) return refusDocument;
 
@@ -887,8 +876,6 @@ async function calculerVigilance(mission: MissionPourContrat, aujourdhui: string
 
 /** La vigilance d'une mission, pour sa fiche. Lecture seule. */
 export async function lireVigilance(missionId: string, contexte: Contexte, maintenant: Date = new Date()): Promise<ResultatService<Vigilance>> {
-  const refusFonction = eteinte();
-  if (refusFonction) return refusFonction;
   const mission = await lireMissionPourContrat(missionId);
   if (!mission) return echecIntrouvable("Cette mission n'existe plus.");
   const refus = await exigerLectureDansPerimetre(contexte, "MISSION", mission);
@@ -912,7 +899,6 @@ export async function lireVigilance(missionId: string, contexte: Contexte, maint
  * vérifié le droit sur la mission ; hors du catalogue d'API (règle 22).
  */
 export async function manquesVigilanceDeLaMission(missionId: string, maintenant: Date = new Date()): Promise<string[]> {
-  if (eteinte()) return [];
   const mission = await lireMissionPourContrat(missionId);
   if (!mission) return [];
   const aujourdhui = cleJour(maintenant);
@@ -950,8 +936,6 @@ export async function deposerPieceVigilance(
   contexte: Contexte,
   maintenant: Date = new Date(),
 ): Promise<ResultatService<Document>> {
-  const refusFonction = eteinte();
-  if (refusFonction) return refusFonction;
   const analyse = schemaPieceVigilance.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
   if (cleJour(analyse.data.datePiece) > cleJour(maintenant)) {
@@ -1000,8 +984,6 @@ async function lireCompte(compteId: string) {
 
 /** Les contrats d'un compte, lus comme le compte (règle 32). */
 export async function lireContratsClient(compteId: string, contexte: Contexte, maintenant: Date = new Date()): Promise<ResultatService<ContratsClient>> {
-  const refusFonction = eteinte();
-  if (refusFonction) return refusFonction;
   const [compte, perimetre] = await Promise.all([lireCompte(compteId), perimetreDe(contexte)]);
   if (!compte || !compteVisible(perimetre, compte)) return echecIntrouvable("Ce compte n'existe plus.");
   const aujourdhui = cleJour(maintenant);
@@ -1039,8 +1021,6 @@ export async function deposerContratClient(
   contexte: Contexte,
   maintenant: Date = new Date(),
 ): Promise<ResultatService<Document>> {
-  const refusFonction = eteinte();
-  if (refusFonction) return refusFonction;
   const analyse = schemaContratClient.safeParse(entree ?? {});
   if (!analyse.success) return echecValidation(analyse.error);
   const refusDocument = exigerDroit(contexte, "creer", "DOCUMENT");
@@ -1079,7 +1059,7 @@ export type ActionDocumentRequise =
  * Calculées à l'affichage ; aucune tâche posée.
  */
 export async function lireActionsDocumentsRequises(contexte: Contexte, maintenant: Date = new Date()): Promise<ActionDocumentRequise[]> {
-  if (eteinte() || !contexte.utilisateurId) return [];
+  if (!contexte.utilisateurId) return [];
   const moi = contexte.utilisateurId;
   return actionsDocuments({ proprietaireId: moi }, { proprietaireId: moi }, maintenant);
 }
@@ -1090,7 +1070,6 @@ export async function lireActionsDocumentsRequises(contexte: Contexte, maintenan
  * voit tout. Même calcul, écrit une fois (`actionsDocuments`).
  */
 export async function lireActionsDocumentsDuPerimetre(perimetre: Perimetre, maintenant: Date = new Date()): Promise<ActionDocumentRequise[]> {
-  if (eteinte()) return [];
   return actionsDocuments(filtreMissions(perimetre), filtrePyramide(perimetre), maintenant);
 }
 

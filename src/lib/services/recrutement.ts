@@ -51,9 +51,8 @@ import {
   type Contexte,
   type ResultatService,
 } from "@/lib/services/contexte";
-import { fonctionActive, refusFonctionEteinte } from "@/lib/interrupteurs";
 import { manque, manquesBloquants, messageManques, type CodeManque, type Manque, type ManqueAffiche } from "@/lib/manques";
-import { rappelsActifs, resoudreManques } from "@/lib/services/manques";
+import { resoudreManques } from "@/lib/services/manques";
 import { changerArchivage, echecFicheArchivee } from "@/lib/services/archivage";
 import { echecFicheAnonymisee } from "@/lib/services/candidats";
 import { exigerDroit } from "@/lib/services/droits";
@@ -130,20 +129,11 @@ export function ecFacultatif(etape: string): boolean {
 }
 
 /**
- * PARCOURS EXPRESS (chantier « Simplification », lot S4) : allumé, on passe
- * en Propal ou en RH+ depuis TOUTE étape, et un entretien qui n'a pas eu lieu
- * ne retient plus rien. Un « no go » saisi reste un refus. Lu à un endroit.
- */
-export function parcoursExpress(): boolean {
-  return fonctionActive("PARCOURS_EXPRESS");
-}
-
-/**
  * Le saut permis : d'un entretien directement en Propal, quand toutes les
  * étapes sautées sont des EC facultatifs. En parcours express, vers la Propal
  * ou le RH+ depuis toute étape qui les précède.
  */
-export function sautPermis(depuis: string, cible: string, express: boolean = parcoursExpress()): boolean {
+export function sautPermis(depuis: string, cible: string, express = true): boolean {
   if (express && (cible === "PROPAL" || cible === "RH_PLUS")) {
     return rang(depuis) >= 0 && rang(depuis) < rang(cible);
   }
@@ -208,13 +198,13 @@ export function manquesPourEtape(
   const { candidat, leviers, documents, avisParNiveau } = etat;
   // PARCOURS EXPRESS (lot S4) : un entretien ABSENT est une étape sautée, pas
   // un manque ; un avis « no go » enregistré, lui, arrête toujours.
-  const express = options.express ?? parcoursExpress();
+  const express = options.express ?? true;
   const manques: Manque[] = [];
   // BUSINESS FIRST (chantier « Simplification », lot S3) : ce qui ne relève
   // ni de la loi ni d'une vraie sécurité devient un RAPPEL — dit, jamais
   // bloquant. Le marquage est fait ICI, étape par étape : le même champ peut
   // être un rappel à l'EC1 et un blocage au RH+ (autorisation de travail).
-  const rappels = options.rappels ?? rappelsActifs();
+  const rappels = options.rappels ?? true;
   // Le candidat du sourcing éclair n'existe pas encore : pas de fiche à
   // désigner, ses manques se complètent dans le formulaire même.
   const surLaFiche = candidat.id ? { ficheId: candidat.id } : {};
@@ -365,7 +355,7 @@ export function preparerPassageEtape(
     // DÉFAUT (lot S3) : le statut proposé est, faute d'autre choix, le statut
     // que le candidat recherche — sauf « ouvert aux deux », qui ne dit rien.
     const statutRecherche =
-      rappelsActifs() && actuel.typeContrat && actuel.typeContrat !== "LES_DEUX" ? actuel.typeContrat : null;
+      actuel.typeContrat && actuel.typeContrat !== "LES_DEUX" ? actuel.typeContrat : null;
     donnees = {
       ...donnees,
       propositionContrat: demande.propositionContrat || actuel.propositionContrat || statutRecherche,
@@ -509,7 +499,6 @@ export async function verifierPassage(
     propalDirecte: { manques: ManqueAffiche[] } | null;
     /** Parcours express (lot S4) : ce qui manque pour aller DIRECTEMENT en RH+. */
     rhPlusDirect: { manques: ManqueAffiche[] } | null;
-    express: boolean;
   }>
 > {
   const etat = await lireEtatRecrutement(candidatId);
@@ -522,9 +511,8 @@ export async function verifierPassage(
     suivante !== null && suivante !== "PROPAL" && sautPermis(etat.candidat.etape, "PROPAL")
       ? [...blocages, ...manquesPourEtape(etat, "PROPAL")]
       : null;
-  const express = parcoursExpress();
   const versRhPlus =
-    express && suivante !== null && suivante !== "RH_PLUS" && sautPermis(etat.candidat.etape, "RH_PLUS", express)
+    suivante !== null && suivante !== "RH_PLUS" && sautPermis(etat.candidat.etape, "RH_PLUS")
       ? [...blocages, ...preparerPassageOuSaut(etat, "RH_PLUS", {}, maintenant).manques]
       : null;
   return reussite({
@@ -532,7 +520,6 @@ export async function verifierPassage(
     manques: await resoudreManques(manques, contexte),
     propalDirecte: raccourci ? { manques: await resoudreManques(raccourci, contexte) } : null,
     rhPlusDirect: versRhPlus ? { manques: await resoudreManques(versRhPlus, contexte) } : null,
-    express,
   });
 }
 
@@ -566,8 +553,7 @@ export async function changerEtapeCandidat(
   }
   if (ecart === 0) return reussite(actuel);
 
-  const express = parcoursExpress();
-  if (ecart > 1 && !sautPermis(actuel.etape, cible, express)) {
+  if (ecart > 1 && !sautPermis(actuel.etape, cible)) {
     const suivante = etapeSuivante(actuel.etape);
     return echec(
       `On avance d'une étape à la fois : le candidat est en ${libelle(ETAPES_RECRUTEMENT, actuel.etape)}, l'étape suivante est ${libelle(ETAPES_RECRUTEMENT, suivante ?? cible)}.`,
@@ -615,7 +601,7 @@ export async function changerEtapeCandidat(
   // L'ÉTAPE SAUTÉE S'ENREGISTRE (lot S4) : une ligne au journal qui la
   // nomme — rien d'inventé, aucun entretien fictif. Les taux de « go » et les
   // délais ne lisent que les entretiens réellement menés.
-  const sautees = express && ecart > 1 ? etapesSautees(actuel.etape, cible) : [];
+  const sautees = ecart > 1 ? etapesSautees(actuel.etape, cible) : [];
   const candidat = await db.$transaction(async (transaction) => {
     const modifie = await transaction.candidat.update({ where: { id }, data: donnees });
     await journaliserModification(transaction, "CANDIDAT", id, actuel, modifie, contexte);
@@ -692,8 +678,6 @@ export async function modifierPropal(id: string, entree: unknown, contexte: Cont
  * L'écran demande une confirmation ; le journal garde le changement.
  */
 export async function remettreEnProcess(id: string, contexte: Contexte): Promise<ResultatService<Candidat>> {
-  const eteinte = refusFonctionEteinte("DEBLOQUER_EN_UN_CLIC");
-  if (eteinte) return eteinte;
 
   const etat = await lireEtatRecrutement(id);
   if (!etat) return echecIntrouvable("Ce candidat n'existe plus.");

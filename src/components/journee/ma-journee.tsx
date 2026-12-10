@@ -37,7 +37,6 @@ import {
   ListChecks,
   Phone,
   PauseCircle,
-  Rocket,
   ShieldAlert,
   Target,
   Users,
@@ -46,7 +45,6 @@ import { EnTetePage } from "@/components/layout/en-tete-page";
 import { BoutonLien, Carte, EtatVide, ActionEtatVide } from "@/components/ui/primitives";
 import { Badge } from "@/components/ui/badge";
 import { RelanceRendezVous } from "@/components/activite/relance-rendez-vous";
-import { ChecklistDemarrage } from "@/components/journee/checklist-demarrage";
 import { DemandesAccord } from "@/components/demarrage/decision-accord";
 import { cn, formaterNombre } from "@/lib/utils";
 import { dollarsEnClair } from "@/lib/ia/tarifs";
@@ -54,7 +52,6 @@ import { RELANCES_QUALITE, RELANCES_RH, RELANCES_SUIVI, lireReferentiel } from "
 import { adresseDossierRh } from "@/lib/entretiens-parcours";
 import { lireMaJournee, type MaJournee } from "@/lib/services/ma-journee";
 import { relireAvantAffichage } from "@/lib/services/flunter-envoi";
-import { fonctionActive } from "@/lib/interrupteurs";
 import { lireComptesATravailler } from "@/lib/services/intelligence-compte";
 import { ComptesATravailler } from "@/components/intelligence/comptes-a-travailler";
 import type { ComptesATravailler as DonneesComptesATravailler } from "@/lib/services/intelligence-compte";
@@ -130,7 +127,7 @@ export async function MaJournee({
     // que celles qui l'attendent, LUI.
     compterDemandesEnAttente(contexte),
     // Lot « Intelligence de compte » : derrière l'interrupteur (règle 40).
-    fonctionActive("INTELLIGENCE_COMPTE") ? lireComptesATravailler(contexte, { prospectsSeulement }) : Promise.resolve(null),
+    lireComptesATravailler(contexte, { prospectsSeulement }),
   ]);
   const journee = resultat.succes ? resultat.donnees : null;
 
@@ -364,68 +361,6 @@ export async function MaJournee({
         </ul>
       </Carte>
     ) : null;
-  // Lot 11b : mes candidats démarrés par un autre, et mes D+ de la semaine —
-  // vides quand Ma journée essentielle est allumée (le service ne les lit pas).
-  const blocAvisDemarrage = journee.avisDemarrage.length > 0 ? (
-          <Carte className="p-0">
-            <div className="flex items-center gap-2 border-b border-bordure px-4 py-3">
-              <Rocket className="h-4 w-4 text-marque-texte" aria-hidden />
-              <h2 className="text-sm font-semibold text-texte">Tes candidats qui démarrent</h2>
-              <span className="ml-auto text-xs text-texte-doux">7 derniers jours</span>
-            </div>
-            <ul className="divide-y divide-bordure">
-              {journee.avisDemarrage.map((avis) => (
-                <li key={avis.missionId} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-sm">
-                  <span className="text-texte">
-                    <Link href={`/candidats/${avis.candidatId}`} className="font-semibold text-marque-texte hover:text-marque-texte-fort">
-                      {avis.candidat}
-                    </Link>{" "}
-                    démarre chez <strong className="font-semibold">{avis.compte}</strong>
-                    {avis.passePar ? (
-                      <>
-                        , passé par <strong className="font-semibold">{avis.passePar}</strong>
-                      </>
-                    ) : null}
-                  </span>
-                  <span className="text-xs text-texte-doux">{DATE_COURTE.format(avis.demarreLe)}</span>
-                </li>
-              ))}
-            </ul>
-          </Carte>
-        ) : null;
-  const blocsDemarrages = journee.demarrages.map((demarrage) => (
-          <Carte
-            key={demarrage.missionId}
-            aria-label="Démarrage cette semaine"
-            className="flex flex-col gap-4 border-atteint/40 p-4 sm:flex-row sm:items-center"
-          >
-            <div className="flex shrink-0 flex-col items-center rounded-lg bg-atteint-doux px-3 py-2 text-atteint">
-              <Rocket aria-hidden className="size-4" />
-              <span className="text-xs font-semibold capitalize">{JOUR_COURT.format(demarrage.date)}</span>
-            </div>
-            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <span className="text-xs font-semibold tracking-wider text-atteint uppercase">
-                D+ cette semaine{demarrage.demarre ? " · démarré" : ""}
-              </span>
-              <Link href={`/missions/${demarrage.missionId}`} className="text-sm font-semibold text-texte hover:text-marque-texte">
-                {demarrage.consultant} démarre chez {demarrage.compte} · {demarrage.besoin} ·{" "}
-                {formaterNombre(demarrage.tjmVendu)} €/j
-              </Link>
-              <span className="text-xs text-texte-doux">
-                Pense à appeler {demarrage.consultant.split(" ")[0]} la veille et le client le jour même pour sécuriser
-                le démarrage.
-              </span>
-            </div>
-            <ChecklistDemarrage
-              missionId={demarrage.missionId}
-              ordreDeMission={demarrage.pieces.ordreDeMission}
-              rhPlusOuContrat={demarrage.pieces.rhPlusOuContrat}
-              estFreelance={demarrage.pieces.estFreelance}
-              accueilClientConfirme={demarrage.accueilClientConfirme}
-              demarre={demarrage.demarre}
-            />
-          </Carte>
-        ));
   // Ma journée (refondue le 10/12/2026) : le business d'abord, toujours
   // visible ; suivi et administration dans UNE section repliée. Les mêmes
   // blocs qu'avant : rien n'est lu ni montré à qui ne le voyait pas déjà.
@@ -435,7 +370,7 @@ export async function MaJournee({
       onglets={onglets}
       aTravailler={aTravailler?.succes ? aTravailler.donnees : null}
       demandesEnAttente={demandesEnAttente}
-      business={{ accords: alerteAccords, venteCroisee: alerteVenteCroisee, avisDemarrage: blocAvisDemarrage, demarrages: blocsDemarrages }}
+      business={{ accords: alerteAccords, venteCroisee: alerteVenteCroisee }}
       administration={{
         rh: alerteRh,
         documents: alerteDocuments,
@@ -463,7 +398,7 @@ export async function MaJournee({
  *  sont des <details> natifs : ni script, ni minuteur (règle 20).
  * ============================================================================= */
 
-type BlocsBusiness = { accords: ReactNode; venteCroisee: ReactNode; avisDemarrage: ReactNode; demarrages: ReactNode[] };
+type BlocsBusiness = { accords: ReactNode; venteCroisee: ReactNode };
 type BlocsAdministration = {
   rh: ReactNode;
   documents: ReactNode;
@@ -551,8 +486,6 @@ function JourneeRefondue({
             </Carte>
           ) : null}
           {business.accords}
-          {business.avisDemarrage}
-          {business.demarrages}
           {business.venteCroisee}
         </section>
 
@@ -883,7 +816,7 @@ function PointsHebdoRegroupes({ rappel }: { rappel: RappelsPointHebdo }) {
                 ? `en retard · attendu le ${DATE_COURTE.format(point.echeance)}`
                 : `à envoyer avant le ${DATE_COURTE.format(point.echeance)}`}
             </span>
-            {rappel.envoiEnUnClic ? <EnvoiPointEnUnClic semaine={point.semaine} /> : null}
+            <EnvoiPointEnUnClic semaine={point.semaine} />
           </li>
         ))}
         {rappel.mesPoints.length > 2 ? (

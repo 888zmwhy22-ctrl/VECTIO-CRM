@@ -36,7 +36,6 @@ import { addDays } from "date-fns";
 import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
 import { compteEstClient } from "@/lib/business";
-import { refusFonctionEteinte } from "@/lib/interrupteurs";
 import { STATUTS_MISSION_ACTIFS } from "@/lib/missions";
 import { compteVisible, ficheVisible, filtreContacts, filtreMissions } from "@/lib/perimetre";
 import {
@@ -120,8 +119,6 @@ const moisAnnee = (date: Date) => new Intl.DateTimeFormat("fr-FR", { month: "lon
 const jourMois = (date: Date) => new Intl.DateTimeFormat("fr-FR", { day: "2-digit", month: "2-digit" }).format(date);
 
 export async function lireAideAppel(contactId: string, contexte: Contexte, maintenant = new Date()): Promise<ResultatService<AideAppel>> {
-  const eteinte = refusFonctionEteinte("AIDE_APPEL");
-  if (eteinte) return eteinte;
 
   const perimetre = await perimetreDe(contexte);
   const contact = await db.contact.findFirst({
@@ -334,8 +331,6 @@ export async function lireAideAppel(contactId: string, contexte: Contexte, maint
 
 /** L'écran de réglage : une LECTURE, qui laisse regarder en « voir comme ». */
 export async function lireReglageAccroche(contexte: Contexte): Promise<ResultatService<ModelesAccroche>> {
-  const eteinte = refusFonctionEteinte("AIDE_APPEL");
-  if (eteinte) return eteinte;
   if (!aLaPermission(contexte, "GERER_MODELES_ACCROCHE")) {
     return echecDroit("Votre habilitation ne permet pas de régler les phrases d'accroche.");
   }
@@ -344,8 +339,6 @@ export async function lireReglageAccroche(contexte: Contexte): Promise<ResultatS
 
 /** Les six phrases, communes au groupe ; journalisées champ par champ. */
 export async function modifierModelesAccroche(entree: unknown, contexte: Contexte): Promise<ResultatService<ModelesAccroche>> {
-  const eteinte = refusFonctionEteinte("AIDE_APPEL");
-  if (eteinte) return eteinte;
   const analyse = schemaModelesAccroche.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
   const refus = exigerPermission(contexte, "GERER_MODELES_ACCROCHE");

@@ -23,7 +23,6 @@ import { contexteLecture } from "@/lib/utilisateur-courant";
 import { FormulairesReglages } from "@/app/administration/pilotage/formulaires-reglages";
 import { ReglagesIntelligence } from "@/app/administration/pilotage/reglages-intelligence";
 import { lireReglagesIntelligence } from "@/lib/services/intelligence-compte";
-import { fonctionActive } from "@/lib/interrupteurs";
 
 export const metadata: Metadata = { title: "Charge et point hebdo" };
 export const dynamic = "force-dynamic";
@@ -33,7 +32,7 @@ export default async function PageReglagesPilotage() {
   if (!resultat.succes) notFound();
   const pentecote = await lireReglagesPentecote();
   // Lot « Intelligence de compte » : derrière l'interrupteur (règle 40).
-  const intelligence = fonctionActive("INTELLIGENCE_COMPTE") ? await lireReglagesIntelligence(await contexteLecture()) : null;
+  const intelligence = await lireReglagesIntelligence(await contexteLecture());
 
   return (
     <>

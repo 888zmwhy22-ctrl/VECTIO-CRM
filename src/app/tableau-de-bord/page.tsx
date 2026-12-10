@@ -26,7 +26,6 @@ import { redirect } from "next/navigation";
 import { OngletsPage } from "@/components/ui/onglets-page";
 import { MaJournee } from "@/components/journee/ma-journee";
 import { OngletActivite } from "@/app/tableau-de-bord/onglets/activite";
-import { OngletFinance } from "@/app/tableau-de-bord/onglets/finance";
 import { OngletVariable } from "@/app/tableau-de-bord/onglets/variable";
 import { OngletAlertes } from "@/app/tableau-de-bord/onglets/alertes";
 import { fonctionsActives } from "@/lib/interrupteurs";
@@ -123,8 +122,6 @@ export default async function PageTableauDeBord({ searchParams }: { searchParams
       return <MaJournee onglets={onglets} prospectsSeulement={simples.travailler === "prospects"} />;
     case "activite":
       return <OngletActivite parametres={parametres} onglets={onglets} />;
-    case "finance":
-      return <OngletFinance parametres={simples} onglets={onglets} />;
     case "variable":
       return <OngletVariable parametres={simples} onglets={onglets} />;
     case "alertes":

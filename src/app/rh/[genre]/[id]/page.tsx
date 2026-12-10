@@ -17,7 +17,6 @@ import { contexteLecture } from "@/lib/utilisateur-courant";
 import { Carte, EnTeteCarte } from "@/components/ui/primitives";
 import { ContratsDeLaFiche } from "@/components/contrats/contrats-de-la-fiche";
 import { lireContrats } from "@/lib/services/contrats";
-import { fonctionActive } from "@/lib/interrupteurs";
 
 export const metadata: Metadata = { title: "Bilans et entretiens" };
 export const dynamic = "force-dynamic";
@@ -33,7 +32,7 @@ export default async function PageDossierRh({ params }: { params: Promise<{ genr
   // matériel) se rangent sous sa référence U-, et se lisent comme son
   // dossier RH. Ceux d'un consultant vivent sur sa fiche candidat.
   const contrats =
-    genre === "collaborateurs" && fonctionActive("CONTRATS_VIGILANCE") ? await lireContrats({ source: "COLLABORATEUR", id }, contexte) : null;
+    genre === "collaborateurs" ? await lireContrats({ source: "COLLABORATEUR", id }, contexte) : null;
 
   return (
     <>

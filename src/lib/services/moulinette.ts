@@ -27,7 +27,6 @@ import { cleJour } from "@/lib/periodes";
 import { parametresEnVigueur } from "@/lib/cout-employeur";
 import type { BaseMoulinette, ParametresMoulinette } from "@/lib/moulinette";
 import { remunerationDe } from "@/lib/referentiels";
-import { refusFonctionEteinte } from "@/lib/interrupteurs";
 import { echecDroit, echecIntrouvable, reussite, type Contexte, type ResultatService } from "@/lib/services/contexte";
 import {
   ficheFinanciereDe,
@@ -56,8 +55,6 @@ const CHAMPS_MOULINETTE = {
 } as const;
 
 function refusCommun(contexte: Contexte) {
-  const eteinte = refusFonctionEteinte("MOULINETTE_TJM");
-  if (eteinte) return eteinte;
   if (!contexte.utilisateurId) return echecDroit("Connectez-vous pour utiliser la moulinette.");
   return null;
 }

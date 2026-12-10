@@ -67,7 +67,7 @@ import {
 } from "@/lib/services/archivage";
 import { exigerDroit } from "@/lib/services/droits";
 import { manque, messageManques } from "@/lib/manques";
-import { rappelsActifs, resoudreManques } from "@/lib/services/manques";
+import { resoudreManques } from "@/lib/services/manques";
 import { SELECTION_TARIF_BESOIN, tarifDuBesoin } from "@/lib/business";
 import { creerMissionDuRPlus } from "@/lib/services/missions";
 import { listerConsultants } from "@/lib/services/consultants";
@@ -388,7 +388,7 @@ export async function changerEtapePositionnement(
   // besoin et la disponibilité du candidat — l'écran les pré-remplit, ceci
   // tient pour l'API. Sans tarif sur le besoin, le TJM reste exigé : une
   // mission naît avec son TJM vendu.
-  if (etape === "R_PLUS" && rappelsActifs() && (!tjmVendu || !demarragePrevuLe)) {
+  if (etape === "R_PLUS" && (!tjmVendu || !demarragePrevuLe)) {
     const defauts = await defautsDuRPlus(actuel, maintenant);
     tjmVendu = tjmVendu || defauts.tjmVendu;
     demarragePrevuLe = demarragePrevuLe ?? defauts.demarragePrevuLe;
@@ -474,7 +474,7 @@ export async function changerEtapePositionnement(
   // Lot K : un R+ NOUVEAU s'annonce à toute l'équipe, APRÈS le commit (règle
   // 30) — le bus ne porte que l'identifiant, le flux relit la base. Un simple
   // complément sur un R+ déjà obtenu (TJM, date) ne se rejoue pas.
-  if (etape === "R_PLUS" && actuel.etape !== "R_PLUS" && fonctionActive("ANIMATIONS")) {
+  if (etape === "R_PLUS" && actuel.etape !== "R_PLUS") {
     diffuserAnnonce({ positionnementId: id });
   }
   return reussite(positionnement);

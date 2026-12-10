@@ -42,14 +42,13 @@ import {
   type Contexte,
   type ResultatService,
 } from "@/lib/services/contexte";
-import { refusFonctionEteinte } from "@/lib/interrupteurs";
 import { exigerPermission } from "@/lib/services/droits";
 import { refusLecture } from "@/lib/services/finance-acces";
 import { journaliserCreation, journaliserModification, type ClientTransaction } from "@/lib/services/journal";
 
 /** Les deux portes de toute écriture : l'interrupteur de l'espace Finance, puis la permission. */
 function refusSaisie(contexte: Contexte) {
-  return refusFonctionEteinte("ESPACE_FINANCE") ?? exigerPermission(contexte, "SAISIR_FINANCE");
+  return exigerPermission(contexte, "SAISIR_FINANCE");
 }
 
 // -----------------------------------------------------------------------------

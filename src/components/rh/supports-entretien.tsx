@@ -8,12 +8,11 @@
 
 import { Carte, EnTeteCarte } from "@/components/ui/primitives";
 import { GenererDocument } from "@/components/documents/generer-document";
-import { fonctionActive } from "@/lib/interrupteurs";
 import type { Contexte } from "@/lib/services/contexte";
 import { refusEcritureRhDuConsultant } from "@/lib/services/competences";
 
 export async function SupportsEntretien({ contexte, candidatId, salarie }: { contexte: Contexte; candidatId: string; salarie: boolean }) {
-  if (!salarie || !fonctionActive("DOCUMENTS_MISSION")) return null;
+  if (!salarie) return null;
   if (await refusEcritureRhDuConsultant(candidatId, contexte)) return null;
   return (
     <Carte>
