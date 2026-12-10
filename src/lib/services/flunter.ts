@@ -46,6 +46,7 @@ import {
 } from "@/lib/flunter/appels";
 import { issueDeLAppel } from "@/lib/flunter/issues";
 import { creerActivite } from "@/lib/services/activites";
+import { refleterEtatFlunter, type BilanRetourFlunter } from "@/lib/services/flunter-retour";
 import { echec, echecDroit, echecValidation, reussite, type Contexte, type ResultatService } from "@/lib/services/contexte";
 import { exigerDroit } from "@/lib/services/droits";
 
@@ -63,6 +64,8 @@ export type BilanFlunter = {
    * le double appel se règle entre les deux personnes plutôt qu'au téléphone.
    */
   signales: { repere: string; motif: string }[];
+  /** 10/12/2026 : le retour sur les fiches (statut du lead, issue, nombre d'appels). */
+  retour: BilanRetourFlunter;
 };
 
 /** Statuts Flunter d'un appel encore en cours : 0 créé, 1 lancé, 2 sonne. */
@@ -170,7 +173,7 @@ async function garderAppelInconnu(
 export async function importerAppelsFlunter(
   entree: unknown,
   contexte: Contexte,
-  options: { lire?: LecteurFlunter; maintenant?: Date } = {},
+  options: { lire?: LecteurFlunter; maintenant?: Date; pause?: number } = {},
 ): Promise<ResultatService<BilanFlunter>> {
   const eteinte = refusFonctionEteinte("CONNEXION_FLUNTER");
   if (eteinte) return eteinte;
@@ -197,7 +200,10 @@ export async function importerAppelsFlunter(
   const lus = await lireAppels(lire, cle, uuid.donnees, du, maintenant);
   if (!lus.succes) return echec(lus.message);
 
-  const bilan: BilanFlunter = { consignes: 0, dejaConnus: 0, ecartes: [], signales: [] };
+  const bilan: BilanFlunter = {
+    consignes: 0, dejaConnus: 0, ecartes: [], signales: [],
+    retour: { contactsRelus: 0, statutsMisAJour: 0, statutsRefuses: 0 },
+  };
   if (lus.donnees.illisibles > 0) {
     bilan.ecartes.push({ repere: `${lus.donnees.illisibles} appel(s)`, motif: "Réponse de Flunter incomplète (identifiant ou date absents)." });
   }
@@ -211,7 +217,8 @@ export async function importerAppelsFlunter(
     ).map((a) => a.sourceExterneId),
   );
   const { parEmail, parNumero } = await annuaire();
-  const { reglees, libelles } = await correspondancesIssues(sortants, lire, cle);
+  const issues = await correspondancesIssues(sortants, lire, cle);
+  const { reglees, libelles } = issues;
   const issueDe = (appel: AppelFlunter) => issueDeLAppel(appel, reglees, libelles);
   const dejaGardes = new Set(
     (
@@ -274,6 +281,7 @@ export async function importerAppelsFlunter(
     maintenant,
   );
 
+  const appelsParContact = new Map<string, AppelFlunter[]>();
   for (const { appel, repere, contact } of aConsigner) {
     const resultat = await creerActivite(
       {
@@ -290,10 +298,20 @@ export async function importerAppelsFlunter(
     );
     if (resultat.succes) {
       bilan.consignes += 1;
+      appelsParContact.set(contact.id, [...(appelsParContact.get(contact.id) ?? []), appel]);
       const blocage = blocages.get(contact.id);
       if (blocage) bilan.signales.push({ repere, motif: `${blocage.libelle} : consigné, à voir avec la personne qui le suit.` });
     } else bilan.ecartes.push({ repere, motif: resultat.message });
   }
 
+  // Le retour sur les fiches : seulement les contacts qui viennent de
+  // recevoir un appel, pour rester sous les limites de Flunter.
+  bilan.retour = await refleterEtatFlunter(appelsParContact, issues, contexte, {
+    lire,
+    cle,
+    maintenant,
+    pause: options.pause ?? 120,
+    source: SOURCE_FLUNTER,
+  });
   return reussite(bilan);
 }

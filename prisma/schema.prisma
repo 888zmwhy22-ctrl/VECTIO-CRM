@@ -5429,6 +5429,19 @@ model ContactFlunter {
   creeLe         DateTime  @default(now())
   nePasAppelerLe DateTime?
 
+  // --- Le retour de Flunter (10/12/2026) : un MIROIR, comme les tables
+  //  financières (règle 26) — ni archivé, ni journalisé ; ce qu'il change sur
+  //  la fiche du contact (son statut), lui, se journalise. ---
+  /// Le statut du lead chez Flunter (clé de `contactStatuses`), tel que lu.
+  statutFlunter         String?
+  /// L'issue du DERNIER appel chez Flunter (`callOutcome`), un numéro.
+  issueFlunter          Int?
+  /// Le nombre d'appels Flunter consignés sur le contact, tous appelants.
+  appelsFlunter         Int       @default(0)
+  dernierAppelFlunterLe DateTime?
+  /// Quand ce miroir a été relu pour la dernière fois.
+  reluLe                DateTime?
+
   @@map("contacts_flunter")
 }
 
@@ -5482,6 +5495,23 @@ model IssueFlunter {
   modifieLe      DateTime @updatedAt
 
   @@map("issues_flunter")
+}
+
+/// 10/12/2026 — LA CORRESPONDANCE DES STATUTS DE LEAD FLUNTER
+/// (`contactStatuses` : « new », « in_progress », « Warm lead »…) vers le
+/// statut d'un contact du CRM (`STATUTS_CONTACT`). Une ligne par statut,
+/// réglée dans Administration › Aide à l'appel, journalisée (objet
+/// `STATUT_FLUNTER`). Sans ligne, une correspondance PAR DÉFAUT se déduit du
+/// libellé (`statutParDefaut`, `src/lib/flunter/statuts.ts`). `statutContact`
+/// vide = « ne rien changer » : l'opposition au démarchage ne se déduit
+/// jamais d'un statut Flunter (règle 4), elle se déclare.
+model StatutFlunter {
+  cleFlunter     String   @id
+  libelleFlunter String
+  statutContact  String?
+  modifieLe      DateTime @updatedAt
+
+  @@map("statuts_flunter")
 }
 
 /// Un appel passé dans Flunter vers quelqu'un que le CRM ne connaît pas :

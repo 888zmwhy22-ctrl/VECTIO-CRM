@@ -993,6 +993,21 @@ décision, pas paraphraser le *quoi* du code.
       objet `ISSUE_FLUNTER`), sinon une déduction du libellé. Une issue ne
       vaut que répondeur, NRP, pas intéressé ou à rappeler : un RDV ou un
       besoin se saisissent dans le mode appel, jamais déduits.
+      **LE CONTEXTE PART, LE STATUT REVIENT** (10/12/2026) : à l'envoi,
+      quatre champs personnalisés (`CHAMPS_CRM`, `src/lib/flunter/preferences.ts`,
+      créés chez Flunter s'ils manquent, jamais un autre champ touché — un
+      `PUT` remplace TOUS les champs : on relit et on fusionne) portent le
+      contexte composé par `src/lib/flunter/contexte.ts` depuis
+      `lireAvantAppel` et `lireAideAppel` — jamais un compte rendu, une note,
+      un prénom de consultant ni un montant. Au retour
+      (`services/flunter-retour.ts`), un MIROIR technique (`contacts_flunter` :
+      statut du lead, issue, nombre d'appels COMPTÉ en base, dernier appel)
+      et le statut du contact, journalisé : statut du lead par
+      `statuts_flunter` (Administration › Aide à l'appel,
+      `GERER_MODELES_ACCROCHE`, objet `STATUT_FLUNTER`), sinon l'issue du
+      dernier appel. Jamais sur un opposé. `transcript`, `transcriptResume`,
+      `recordingUrl` et `voiceMailMessageUrl` ne sont JAMAIS lus — un test
+      refuse ces noms dans le code Flunter. `npm run test:ecrans` (contrôle 66).
       **UN APPEL VERS UN INCONNU EST GARDÉ** (`appels_flunter_inconnus`,
       `services/flunter-inconnus.ts`), à son seul auteur, dans Mes
       connexions : « Créer le contact » ouvre « Nouveau contact »

@@ -2,7 +2,8 @@
  * =============================================================================
  *  Flunter — ce que le CRM y écrit (décisions de Louis du 08/12/2026)
  * =============================================================================
- *  TROIS GESTES, ET PAS UN DE PLUS : créer un contact (pour pouvoir l'appeler),
+ *  QUATRE GESTES, ET PAS UN DE PLUS (le quatrième depuis le 10/12/2026 :
+ *  remplir les champs « Contexte CRM » d'un contact envoyé, `preferences.ts`) : créer un contact (pour pouvoir l'appeler),
  *  créer une campagne et y ajouter ou retirer des contacts (une liste de
  *  prospection devient une liste d'appel), et poser « ne pas appeler » sur un
  *  contact opposé au démarchage (règle 4). Aucun appel, aucune issue, aucune
@@ -25,7 +26,7 @@
  * =============================================================================
  */
 
-import { ADRESSE_FLUNTER, type EchecFlunter, type LecteurFlunter } from "@/lib/flunter/appels";
+import { ADRESSE_FLUNTER, lireContactFlunter, type EchecFlunter, type LecteurFlunter } from "@/lib/flunter/appels";
 
 /** 10 requêtes par seconde au plus : une toutes les 120 ms laisse de la marge. */
 export const PAUSE_ENTRE_ECRITURES = 120;
@@ -79,6 +80,8 @@ export type ContactAEnvoyer = {
   email: string | null;
   societe: string | null;
   poste: string | null;
+  /** Les champs personnalisés du CRM (`CHAMPS_CRM`), déjà composés. */
+  champs?: Record<string, string>;
 };
 
 /** Crée (ou retrouve, par son numéro) le contact chez Flunter ; rend son identifiant. */
@@ -87,6 +90,7 @@ export async function creerContactFlunter(lire: LecteurFlunter, cle: string, con
   if (contact.email) corps.email = contact.email;
   if (contact.societe) corps.company = contact.societe;
   if (contact.poste) corps.jobTitle = contact.poste;
+  if (contact.champs && Object.keys(contact.champs).length > 0) corps.customFields = contact.champs;
   const ecrit = await ecrire(lire, cle, "POST", "/contacts", corps);
   if (!ecrit.succes) return ecrit;
   const uuid = texte(objet(ecrit.donnees?.data)?.uuid);
@@ -119,4 +123,28 @@ export async function retirerDeLaCampagne(lire: LecteurFlunter, cle: string, cam
 export async function poserNePasAppeler(lire: LecteurFlunter, cle: string, contact: string): Promise<Ecrit<null>> {
   const ecrit = await ecrire(lire, cle, "PUT", `/contacts/${encodeURIComponent(contact)}`, { doNotCall: true });
   return ecrit.succes ? { succes: true, donnees: null } : ecrit;
+}
+
+/**
+ * Met à jour les champs du CRM sur un contact que Flunter connaît déjà. Un
+ * `PUT` REMPLACE tous les champs personnalisés : on relit d'abord ceux du
+ * contact et on n'écrase que les nôtres. Si la relecture échoue, on n'écrit
+ * RIEN — mieux vaut un contexte périmé qu'un champ de Louis effacé.
+ */
+export async function mettreAJourChampsFlunter(
+  lire: LecteurFlunter,
+  cle: string,
+  contact: string,
+  champs: Record<string, string>,
+): Promise<Ecrit<boolean>> {
+  if (Object.keys(champs).length === 0) return { succes: true, donnees: false };
+  const lu = await lireContactFlunter(lire, cle, contact);
+  // Contact illisible : on n'écrit rien. Lisible sans champs (`customFields`
+  // nul) : il n'en a aucun, rien à garder.
+  if (!lu) return { succes: true, donnees: false };
+  const actuels = lu.champs ?? {};
+  if (Object.entries(champs).every(([nom, valeur]) => actuels[nom] === valeur)) return { succes: true, donnees: false };
+  const fusion = { ...actuels, ...champs };
+  const ecrit = await ecrire(lire, cle, "PUT", `/contacts/${encodeURIComponent(contact)}`, { customFields: fusion });
+  return ecrit.succes ? { succes: true, donnees: true } : ecrit;
 }

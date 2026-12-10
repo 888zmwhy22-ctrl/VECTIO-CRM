@@ -1,0 +1,388 @@
+/**
+ * Flunter enrichi (10/12/2026) — envoi avec contexte CRM, retour des issues
+ * et des statuts de lead, et jamais de transcription ni d'enregistrement.
+ * Un faux Flunter (aucun appel réseau) ; formes : spécification publique
+ * `api.flunter.com/v1/doc.json`, relue le 10/12/2026. Chaque garantie est
+ * éprouvée dans les deux sens.
+ */
+
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { db } from "@/lib/db";
+import type { LecteurFlunter } from "@/lib/flunter/appels";
+import { lireStatutDuContact } from "@/lib/flunter/appels";
+import { accrocheSure, champsContexte, texteSociete } from "@/lib/flunter/contexte";
+import { CHAMPS_CRM, type CleChampCrm } from "@/lib/flunter/preferences";
+import { statutDuLead, statutParDefaut } from "@/lib/flunter/statuts";
+import { importerAppelsFlunter } from "@/lib/services/flunter";
+import { envoyerListeAFlunter } from "@/lib/services/flunter-envoi";
+import { lireFlunterDuContact } from "@/lib/services/flunter-retour";
+import { enregistrerReglageStatutsFlunter, lireReglageStatutsFlunter } from "@/lib/services/flunter-statuts";
+import { attendreEchec, attendreReussite, contexteDUn, creerCompte, creerContact, creerUtilisateur } from "../outils";
+
+const MAINTENANT = new Date(2026, 11, 10, 10, 0);
+let numero = 0;
+const unique = () => `${Date.now()}-${++numero}`;
+const unNumero = () => `06 ${String(Math.floor(Math.random() * 1e8)).padStart(8, "0").replace(/(\d\d)(?=\d)/g, "$1 ")}`;
+const e164 = (numeroFr: string) => `+33${numeroFr.replace(/\D/g, "").slice(1)}`;
+const TOUS = new Set<CleChampCrm>(CHAMPS_CRM.map((c) => c.cle));
+
+type Requete = { methode: string; chemin: string; corps: Record<string, unknown> | null };
+
+/** Un faux Flunter configurable : préférences, contacts, appels. */
+function fauxFlunter(
+  email: string,
+  options: {
+    champs?: Record<string, unknown> | null;
+    statuts?: Record<string, unknown>;
+    contacts?: Record<string, Record<string, unknown>>;
+    appels?: unknown[];
+    echoue?: (r: Requete) => number | null;
+  } = {},
+) {
+  const requetes: Requete[] = [];
+  let crees = 0;
+  const lire: LecteurFlunter = async (adresse, init) => {
+    expect(init.headers["x-api-key"]).toBe("cle-de-test");
+    const url = new URL(adresse);
+    const requete: Requete = { methode: init.method ?? "GET", chemin: url.pathname, corps: init.body ? JSON.parse(init.body) : null };
+    requetes.push(requete);
+    const statut = options.echoue?.(requete) ?? 200;
+    const json = async () => {
+      const { chemin, methode } = requete;
+      if (chemin.endsWith("/users")) return { data: [{ uuid: "u-1", email }], errors: [] };
+      if (chemin.endsWith("/organization/preferences")) {
+        return {
+          data: {
+            ...(options.champs === null ? {} : { contactFields: options.champs ?? { firstName: { label: "Prénom", enabled: true, visible: true, required: true, custom: false } } }),
+            outcomes: { "11": { label: "outcome.not_interested", value: 11, enabled: true }, "12": { label: "outcome.callback", value: 12, enabled: true } },
+            contactStatuses: options.statuts ?? { new: { label: "new", enabled: true }, warm_lead: { label: "Warm lead", enabled: true, custom: true } },
+          },
+          errors: [],
+        };
+      }
+      if (methode === "GET" && chemin.endsWith("/calls")) {
+        return { data: { results: options.appels ?? [], totalPages: 1, currentPage: 1 }, errors: [] };
+      }
+      if (methode === "GET" && chemin.includes("/contacts/")) return { data: options.contacts?.[chemin.split("/").pop() ?? ""] ?? null, errors: [] };
+      if (methode === "POST" && chemin.endsWith("/campaigns")) return { data: { campaign: { uuid: "campagne-1" } }, errors: [] };
+      if (methode === "POST" && chemin.endsWith("/contacts")) return { data: { uuid: `fc-${++crees}` }, errors: [] };
+      return { data: {}, errors: [] };
+    };
+    return { ok: statut >= 200 && statut < 300, status: statut, json };
+  };
+  return { lire, requetes, ecritures: () => requetes.filter((r) => r.methode !== "GET") };
+}
+
+async function listeAvec(contacts: { id: string }[]) {
+  const liste = await db.liste.create({ data: { nom: `Liste ${unique()}` } });
+  for (const contact of contacts) await db.contactDansListe.create({ data: { listeId: liste.id, contactId: contact.id } });
+  return liste;
+}
+
+afterEach(() => vi.unstubAllEnvs());
+
+// -----------------------------------------------------------------------------
+//  Fonctions pures
+// -----------------------------------------------------------------------------
+
+describe("le contexte CRM, composé sans rien de sensible", () => {
+  it("dit le dernier échange, la société, les tentatives et l'accroche", () => {
+    const champs = champsContexte(
+      {
+        tentatives: { nombre: 3, derniereLe: new Date(2026, 11, 8) },
+        dernier: { le: new Date(2026, 11, 8), resultat: "Ne répond pas", qui: "Paul" },
+        societe: { le: new Date(2026, 11, 2), resultat: "RDV pris", rendezVous: true, interlocuteur: "Marie Durand", par: "Paul" },
+        accroche: "Vous recrutez des data engineers ?",
+      },
+      TOUS,
+    );
+    expect(champs.crmContexte).toContain("RDV pris avec Marie Durand le 02/12/2026 par Paul");
+    expect(champs.crmDernierEchange).toBe("08/12/2026 · Ne répond pas · par Paul");
+    expect(champs.crmTentatives).toBe("3 tentatives, dernière le 08/12/2026");
+    expect(champs.crmAccroche).toBe("Vous recrutez des data engineers ?");
+  });
+
+  it("n'écrit que les champs que Flunter porte", () => {
+    const vide = { tentatives: { nombre: 0, derniereLe: null }, dernier: null, societe: null, accroche: null };
+    expect(champsContexte(vide, new Set<CleChampCrm>(["crmTentatives"]))).toEqual({ crmTentatives: "Aucune tentative" });
+    expect(champsContexte(vide, new Set())).toEqual({});
+  });
+
+  it("un interlocuteur qu'on ne lit pas reste anonyme", () => {
+    expect(texteSociete({ le: new Date(2026, 11, 2), resultat: "Répondeur", rendezVous: false, interlocuteur: null, par: "Paul" })).toBe(
+      "Échange avec un autre interlocuteur le 02/12/2026 par Paul (répondeur)",
+    );
+  });
+
+  it("l'accroche ne cite jamais un consultant ni une note, et garde le reste", () => {
+    expect(
+      accrocheSure([
+        { texte: "Léa est en mission chez vous", appui: "La mission en cours chez eux" },
+        { texte: "À reprendre : salaire 60 k€", appui: "Ce que vous aviez noté" },
+      ]),
+    ).toBeNull();
+    expect(accrocheSure([{ texte: "Léa est en mission", appui: "La mission en cours chez eux" }, { texte: "Vu votre levée", appui: "Le signal du 01/12" }])).toBe(
+      "Vu votre levée",
+    );
+  });
+});
+
+describe("les statuts de lead Flunter", () => {
+  it("se déduisent prudemment du libellé", () => {
+    expect(statutParDefaut("warm_lead", "Warm lead")).toBe("INTERESSE");
+    expect(statutParDefaut("hot_lead")).toBe("INTERESSE");
+    expect(statutParDefaut("in_progress")).toBe("CONTACTE");
+    expect(statutParDefaut("not_interested")).toBe("PAS_INTERESSE");
+    expect(statutParDefaut("custom_1", "Mauvais numéro")).toBe("INJOIGNABLE");
+    expect(statutParDefaut("custom_2", "Follow up")).toBe("EN_DISCUSSION");
+    // Ce qu'on ne reconnaît pas, et « new », ne changent rien.
+    expect(statutParDefaut("new")).toBeNull();
+    expect(statutParDefaut("custom_3", "Do not call")).toBeNull();
+    expect(statutParDefaut("custom_4", "Bidule")).toBeNull();
+  });
+
+  it("une correspondance réglée prime, y compris « ne rien changer »", () => {
+    expect(statutDuLead("warm_lead", new Map([["warm_lead", "EN_DISCUSSION"]]))).toBe("EN_DISCUSSION");
+    expect(statutDuLead("warm_lead", new Map([["warm_lead", null]]))).toBeNull();
+    expect(statutDuLead(null, new Map())).toBeNull();
+  });
+
+  it("se lit sur le contact sous ses formes plausibles", () => {
+    expect(lireStatutDuContact({ contactStatus: "warm_lead" })).toBe("warm_lead");
+    expect(lireStatutDuContact({ status: { key: "in_progress", label: "En cours" } })).toBe("in_progress");
+    expect(lireStatutDuContact({ firstName: "Ada" })).toBeNull();
+  });
+});
+
+// -----------------------------------------------------------------------------
+//  Envoi avec contexte
+// -----------------------------------------------------------------------------
+
+describe("envoyer une liste avec le contexte du CRM", () => {
+  it("crée les champs qui manquent, remplit le contexte, et ne fait sortir aucun texte libre", async () => {
+    vi.stubEnv("FLUNTER_CLE_API", "cle-de-test");
+    const moi = await creerUtilisateur("MANAGER");
+    const compte = await creerCompte(`Prospect ${unique()}`);
+    const appele = await creerContact({ prenom: "Ada", nom: `Lovelace ${unique()}`, mobile: unNumero(), compteId: compte.id, proprietaireId: moi.id });
+    const collegue = await creerContact({ prenom: "Marie", nom: `Durand ${unique()}`, compteId: compte.id, proprietaireId: moi.id });
+    const SECRET = `COMPTE-RENDU-SECRET-${unique()}`;
+    await db.activite.create({
+      data: { type: "APPEL", sujet: "Appel", issueAppel: "NRP", dateActivite: new Date(2026, 11, 8, 9), contactId: appele.id, compteId: compte.id, auteurId: moi.id, compteRendu: SECRET },
+    });
+    await db.activite.create({
+      data: { type: "RDV", sujet: "RDV", etapeBusiness: "P_PLUS", etatRendezVous: "PRIS", dateActivite: new Date(2026, 11, 2, 14), contactId: collegue.id, compteId: compte.id, auteurId: moi.id, compteRendu: SECRET },
+    });
+    const liste = await listeAvec([appele]);
+    const flunter = fauxFlunter(moi.email);
+
+    const bilan = attendreReussite(await envoyerListeAFlunter(liste.id, contexteDUn(moi), { lire: flunter.lire, pause: 0, maintenant: MAINTENANT }));
+    expect(bilan).toMatchObject({ ajoutes: 1, contextesEcrits: 1, messageContexte: null });
+    expect(bilan.champsCrees).toEqual(CHAMPS_CRM.map((c) => c.libelle));
+
+    // Les champs : tous ceux de Louis renvoyés tels quels, plus les nôtres, en custom non requis.
+    const reglage = flunter.ecritures().find((r) => r.chemin === "/v1/organization/preferences");
+    const champs = reglage?.corps?.contactFields as Record<string, Record<string, unknown>>;
+    expect(champs.firstName).toMatchObject({ label: "Prénom", custom: false });
+    for (const champ of CHAMPS_CRM) expect(champs[champ.cle]).toEqual({ label: champ.libelle, enabled: true, visible: true, required: false, custom: true });
+
+    const cree = flunter.ecritures().find((r) => r.methode === "POST" && r.chemin === "/v1/contacts");
+    const contexteEcrit = cree?.corps?.customFields as Record<string, string>;
+    expect(contexteEcrit.crmDernierEchange).toContain("Ne répond pas");
+    expect(contexteEcrit.crmTentatives).toBe("1 tentative, dernière le 08/12/2026");
+    expect(contexteEcrit.crmContexte).toContain(`avec Marie ${collegue.nom} le 02/12/2026 par ${moi.prenom}`);
+    // Dans l'autre sens : aucun compte rendu, aucune donnée de paie ne sort.
+    expect(JSON.stringify(flunter.requetes)).not.toContain(SECRET);
+    expect(JSON.stringify(flunter.requetes)).not.toMatch(/salaire|tjm|rémunération/i);
+  });
+
+  it("réutilise les champs existants, et rafraîchit un contact connu sans effacer ses autres champs", async () => {
+    vi.stubEnv("FLUNTER_CLE_API", "cle-de-test");
+    const moi = await creerUtilisateur("MANAGER");
+    const contact = await creerContact({ nom: `Connu ${unique()}`, mobile: unNumero(), proprietaireId: moi.id });
+    await db.contactFlunter.create({ data: { contactId: contact.id, flunterUuid: "fc-connu" } });
+    const liste = await listeAvec([contact]);
+    const tousLesChamps = Object.fromEntries(CHAMPS_CRM.map((c) => [c.cle, { label: c.libelle, enabled: true, visible: true, required: false, custom: true }]));
+    const flunter = fauxFlunter(moi.email, {
+      champs: tousLesChamps,
+      contacts: { "fc-connu": { uuid: "fc-connu", firstName: "X", customFields: { secteurLouis: "Banque", crmTentatives: "ancien" } } },
+    });
+
+    const bilan = attendreReussite(await envoyerListeAFlunter(liste.id, contexteDUn(moi), { lire: flunter.lire, pause: 0, maintenant: MAINTENANT }));
+    expect(bilan.champsCrees).toEqual([]);
+    expect(flunter.ecritures().some((r) => r.chemin === "/v1/organization/preferences")).toBe(false);
+    const misAJour = flunter.ecritures().find((r) => r.methode === "PUT" && r.chemin === "/v1/contacts/fc-connu");
+    expect(misAJour?.corps?.customFields).toMatchObject({ secteurLouis: "Banque", crmTentatives: "Aucune tentative" });
+    expect(bilan.contextesEcrits).toBe(1);
+  });
+
+  it("sans table de champs lisible, rien n'est réglé chez Flunter et la campagne part sans contexte", async () => {
+    vi.stubEnv("FLUNTER_CLE_API", "cle-de-test");
+    const moi = await creerUtilisateur("MANAGER");
+    const contact = await creerContact({ nom: `Sans contexte ${unique()}`, mobile: unNumero(), proprietaireId: moi.id });
+    const liste = await listeAvec([contact]);
+    const flunter = fauxFlunter(moi.email, { champs: null });
+
+    const bilan = attendreReussite(await envoyerListeAFlunter(liste.id, contexteDUn(moi), { lire: flunter.lire, pause: 0, maintenant: MAINTENANT }));
+    expect(bilan).toMatchObject({ ajoutes: 1, contextesEcrits: 0 });
+    expect(bilan.messageContexte).toContain("Contexte non envoyé");
+    expect(flunter.ecritures().some((r) => r.methode === "PUT")).toBe(false);
+    expect(flunter.ecritures().find((r) => r.chemin === "/v1/contacts")?.corps?.customFields).toBeUndefined();
+  });
+
+  it("sans clé, rien ne part (ni champs, ni contexte)", async () => {
+    vi.stubEnv("FLUNTER_CLE_API", "");
+    const moi = await creerUtilisateur("MANAGER");
+    const liste = await listeAvec([]);
+    const flunter = fauxFlunter(moi.email);
+    attendreEchec(await envoyerListeAFlunter(liste.id, contexteDUn(moi), { lire: flunter.lire, pause: 0 }));
+    expect(flunter.requetes).toEqual([]);
+  });
+});
+
+// -----------------------------------------------------------------------------
+//  Retour : issues, statuts, tentatives — et jamais de transcription
+// -----------------------------------------------------------------------------
+
+function appel(numeroAppele: string, extra: Record<string, unknown>) {
+  return {
+    uuid: `appel-${unique()}`,
+    from: "+33100000000",
+    to: numeroAppele,
+    isIncoming: false,
+    callStatus: 7,
+    callOutcome: null,
+    callDuration: 95,
+    transcript: "TRANSCRIPTION-INTERDITE",
+    transcriptResume: "RESUME-INTERDIT",
+    recordingUrl: "https://flunter.example/ENREGISTREMENT-INTERDIT.mp3",
+    voiceMailMessageUrl: "https://flunter.example/MESSAGERIE-INTERDITE.mp3",
+    createdAt: "2026-12-10T08:00:00Z",
+    contact: { uuid: "fc-lead", email: null, name: "Lead" },
+    campaign: null,
+    user: { uuid: "u-1", email: "x", name: "x" },
+    ...extra,
+  };
+}
+
+describe("le retour de Flunter sur la fiche", () => {
+  it("reprend le statut du lead, l'issue et le nombre d'appels, journalisé", async () => {
+    vi.stubEnv("FLUNTER_CLE_API", "cle-de-test");
+    const moi = await creerUtilisateur("MANAGER");
+    const telephone = unNumero();
+    const contact = await creerContact({ nom: `Lead ${unique()}`, telephone, proprietaireId: moi.id });
+    const flunter = fauxFlunter(moi.email, {
+      appels: [
+        appel(e164(telephone), { createdAt: "2026-12-10T07:00:00Z", callOutcome: 12 }),
+        appel(e164(telephone), { createdAt: "2026-12-10T08:00:00Z", callOutcome: 11 }),
+      ],
+      contacts: { "fc-lead": { uuid: "fc-lead", firstName: "Lead", contactStatus: "warm_lead" } },
+    });
+
+    const bilan = attendreReussite(await importerAppelsFlunter({ jours: 1 }, contexteDUn(moi), { lire: flunter.lire, pause: 0, maintenant: MAINTENANT }));
+    expect(bilan.consignes).toBe(2);
+    expect(bilan.retour).toMatchObject({ statutsMisAJour: 1, statutsRefuses: 0 });
+
+    // Le statut du lead (« Warm lead » → Intéressé) prime sur l'issue du dernier appel.
+    expect((await db.contact.findUniqueOrThrow({ where: { id: contact.id } })).statut).toBe("INTERESSE");
+    const miroir = await db.contactFlunter.findUniqueOrThrow({ where: { contactId: contact.id } });
+    expect(miroir).toMatchObject({ statutFlunter: "warm_lead", issueFlunter: 11, appelsFlunter: 2, flunterUuid: "fc-lead" });
+    expect(miroir.dernierAppelFlunterLe).toEqual(new Date("2026-12-10T08:00:00Z"));
+    const journal = await db.journalModification.findMany({ where: { objet: "CONTACT", objetId: contact.id, champ: "statut" } });
+    expect(journal.map((l) => l.nouvelleValeur)).toContain("INTERESSE");
+
+    const vue = await lireFlunterDuContact(contact.id, contexteDUn(moi));
+    expect(vue).toMatchObject({ statut: "Lead tiède", appels: 2 });
+
+    // Réimporter la même fenêtre ne gonfle rien.
+    attendreReussite(await importerAppelsFlunter({ jours: 1 }, contexteDUn(moi), { lire: flunter.lire, pause: 0, maintenant: MAINTENANT }));
+    expect((await db.contactFlunter.findUniqueOrThrow({ where: { contactId: contact.id } })).appelsFlunter).toBe(2);
+  });
+
+  it("sans statut de lead, l'issue du dernier appel fait le statut ; « ne rien changer » est respecté", async () => {
+    vi.stubEnv("FLUNTER_CLE_API", "cle-de-test");
+    const moi = await creerUtilisateur("MANAGER");
+    const telephone = unNumero();
+    const contact = await creerContact({ nom: `Lead ${unique()}`, telephone, proprietaireId: moi.id });
+    const lead = `fc-${unique()}`;
+    const flunter = fauxFlunter(moi.email, {
+      appels: [appel(e164(telephone), { callOutcome: 11, contact: { uuid: lead, email: null, name: "Lead" } })],
+      contacts: { [lead]: { uuid: lead, firstName: "Lead" } },
+    });
+    attendreReussite(await importerAppelsFlunter({ jours: 1 }, contexteDUn(moi), { lire: flunter.lire, pause: 0, maintenant: MAINTENANT }));
+    expect((await db.contact.findUniqueOrThrow({ where: { id: contact.id } })).statut).toBe("PAS_INTERESSE");
+  });
+
+  it("un contact opposé au démarchage ne bouge jamais : son appel n'est pas consigné, son statut reste", async () => {
+    vi.stubEnv("FLUNTER_CLE_API", "cle-de-test");
+    const moi = await creerUtilisateur("MANAGER");
+    const telephone = unNumero();
+    const contact = await creerContact({ nom: `Opposé ${unique()}`, telephone, optOut: true, proprietaireId: moi.id });
+    const flunter = fauxFlunter(moi.email, {
+      appels: [appel(e164(telephone), { callOutcome: 11 })],
+      contacts: { "fc-lead": { uuid: "fc-lead", contactStatus: "warm_lead" } },
+    });
+    attendreReussite(await importerAppelsFlunter({ jours: 1 }, contexteDUn(moi), { lire: flunter.lire, pause: 0, maintenant: MAINTENANT }));
+    expect((await db.contact.findUniqueOrThrow({ where: { id: contact.id } })).statut).toBe("A_CONTACTER");
+  });
+
+  it("aucune transcription, aucun résumé, aucun enregistrement n'entre dans le CRM", async () => {
+    vi.stubEnv("FLUNTER_CLE_API", "cle-de-test");
+    const moi = await creerUtilisateur("MANAGER");
+    const telephone = unNumero();
+    const contact = await creerContact({ nom: `Muet ${unique()}`, telephone, proprietaireId: moi.id });
+    const inconnu = unNumero();
+    const flunter = fauxFlunter(moi.email, {
+      appels: [appel(e164(telephone), {}), appel(e164(inconnu), { contact: { uuid: "fc-inconnu", email: null, name: "Inconnu Total" } })],
+      contacts: { "fc-lead": { uuid: "fc-lead", contactStatus: "new" } },
+    });
+    attendreReussite(await importerAppelsFlunter({ jours: 1 }, contexteDUn(moi), { lire: flunter.lire, pause: 0, maintenant: MAINTENANT }));
+
+    const ecrit = JSON.stringify([
+      await db.activite.findMany({ where: { contactId: contact.id } }),
+      await db.contactFlunter.findMany({ where: { contactId: contact.id } }),
+      await db.appelFlunterInconnu.findMany({ where: { utilisateurId: moi.id } }),
+      await db.journalModification.findMany({ where: { objetId: contact.id } }),
+    ]);
+    expect(ecrit).toContain("Appel Flunter"); // l'appel est bien là…
+    for (const interdit of ["TRANSCRIPTION-INTERDITE", "RESUME-INTERDIT", "ENREGISTREMENT-INTERDIT", "MESSAGERIE-INTERDITE"]) {
+      expect(ecrit).not.toContain(interdit); // … sans rien de ce qu'on n'a pas le droit de lire.
+    }
+  });
+
+  it("le code qui lit Flunter ne nomme jamais ces champs", () => {
+    const sansCommentaires = (code: string) => code.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
+    const fichiers = [
+      ...readdirSync("src/lib/flunter").map((f) => join("src/lib/flunter", f)),
+      ...readdirSync("src/lib/services").filter((f) => f.startsWith("flunter")).map((f) => join("src/lib/services", f)),
+    ];
+    expect(fichiers.length).toBeGreaterThan(5);
+    for (const fichier of fichiers) {
+      expect(sansCommentaires(readFileSync(fichier, "utf8")), fichier).not.toMatch(/transcript|recordingUrl|voiceMailMessageUrl/i);
+    }
+    // Dans l'autre sens : le contrôle voit bien un nom écrit dans le code.
+    expect(sansCommentaires("const x = appel.recordingUrl; // ok")).toMatch(/recordingUrl/);
+  });
+});
+
+describe("la correspondance des statuts, dans Administration", () => {
+  it("se lit pré-remplie sans clé, s'enregistre, se journalise, et seul qui gère l'aide à l'appel y touche", async () => {
+    vi.stubEnv("FLUNTER_CLE_API", "");
+    const fondateur = await creerUtilisateur("COSMIC_FOUNDER");
+    const manager = await creerUtilisateur("MANAGER");
+    const lu = attendreReussite(await lireReglageStatutsFlunter(contexteDUn(fondateur)));
+    expect(lu.configure).toBe(false);
+    expect(lu.lignes.find((l) => l.cle === "in_progress")).toMatchObject({ statut: "CONTACTE", parDefaut: true });
+
+    const cle = `custom_${unique()}`;
+    attendreReussite(await enregistrerReglageStatutsFlunter({ lignes: [{ cle, libelle: "Warm lead", statut: "EN_DISCUSSION" }] }, contexteDUn(fondateur)));
+    expect((await db.statutFlunter.findUniqueOrThrow({ where: { cleFlunter: cle } })).statutContact).toBe("EN_DISCUSSION");
+    expect(await db.journalModification.count({ where: { objet: "STATUT_FLUNTER", objetId: cle } })).toBeGreaterThan(0);
+
+    attendreEchec(await enregistrerReglageStatutsFlunter({ lignes: [{ cle, libelle: "Warm lead", statut: "AUCUN" }] }, contexteDUn(manager)));
+    attendreEchec(await lireReglageStatutsFlunter(contexteDUn(manager)));
+    // L'opposition ne se règle pas ici : « À contacter » non plus.
+    attendreEchec(await enregistrerReglageStatutsFlunter({ lignes: [{ cle, libelle: "x", statut: "A_CONTACTER" }] }, contexteDUn(fondateur)));
+  });
+});

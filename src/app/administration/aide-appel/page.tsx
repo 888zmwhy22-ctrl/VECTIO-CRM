@@ -17,6 +17,8 @@ import { lireReglageAccroche } from "@/lib/services/aide-appel";
 import { FormulairePhrases } from "@/app/administration/aide-appel/formulaire-phrases";
 import { IssuesFlunter } from "@/app/administration/aide-appel/issues-flunter";
 import { lireReglageIssuesFlunter } from "@/lib/services/flunter-issues";
+import { StatutsFlunter } from "@/app/administration/aide-appel/statuts-flunter";
+import { lireReglageStatutsFlunter } from "@/lib/services/flunter-statuts";
 
 export const metadata: Metadata = { title: "Aide à l'appel" };
 export const dynamic = "force-dynamic";
@@ -27,6 +29,7 @@ export default async function PageAideAppel() {
   if (!resultat.succes) notFound();
   // Lot « Flunter » : absent si la connexion Flunter est éteinte.
   const issues = await lireReglageIssuesFlunter(contexte);
+  const statuts = await lireReglageStatutsFlunter(contexte);
   return (
     <>
       <EnTetePage
@@ -45,6 +48,15 @@ export default async function PageAideAppel() {
               sousTitre="L'issue choisie dans Flunter devient celle de l'appel importé. Un rendez-vous ou un besoin se saisissent dans le mode appel : une issue ne les crée pas."
             />
             <IssuesFlunter reglage={issues.donnees} />
+          </Carte>
+        ) : null}
+        {statuts.succes ? (
+          <Carte>
+            <EnTeteCarte
+              titre="Statuts de lead Flunter"
+              sousTitre="Le statut d'un lead chez Flunter devient celui du contact dans le CRM, à chaque import d'appels. « Ne rien changer » garde le statut du CRM."
+            />
+            <StatutsFlunter reglage={statuts.donnees} />
           </Carte>
         ) : null}
       </div>

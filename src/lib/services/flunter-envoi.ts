@@ -36,6 +36,12 @@
  *     Flunter ne casse jamais l'écran : elle se tait, le bouton « Importer »
  *     reste là pour la voir.
  *
+ *  4. LE CONTEXTE CRM (10/12/2026) : chaque contact envoyé porte, dans quatre
+ *     champs personnalisés que le CRM crée chez Flunter s'ils manquent
+ *     (`assurerChampsCrm`), son dernier échange, l'échange avec un autre
+ *     contact de sa société, ses tentatives et une accroche — rafraîchis à
+ *     chaque envoi. Rien de sensible (`src/lib/flunter/contexte.ts`).
+ *
  *  Sans clé (`FLUNTER_CLE_API`), rien ne part et rien ne se relit.
  * =============================================================================
  */
@@ -52,10 +58,14 @@ import {
   creerCampagneFlunter,
   creerContactFlunter,
   estBloquant,
+  mettreAJourChampsFlunter,
   PAUSE_ENTRE_ECRITURES,
   poserNePasAppeler,
   retirerDeLaCampagne,
 } from "@/lib/flunter/ecriture";
+import { assurerChampsCrm } from "@/lib/flunter/preferences";
+import { champsContexte } from "@/lib/flunter/contexte";
+import { faitsContexteFlunter } from "@/lib/services/flunter-contexte";
 import { blocagesDeDemarchage } from "@/lib/services/reservations";
 import { importerAppelsFlunter } from "@/lib/services/flunter";
 import { tracerEnvoiFlunter } from "@/lib/services/journal";
@@ -86,6 +96,14 @@ export type BilanEnvoiFlunter = {
   ecartes: { repere: string; motif: string }[];
   /** Vrai quand une panne de Flunter a arrêté l'envoi en route : le renvoyer reprend. */
   interrompu: boolean;
+  /**
+   * 10/12/2026 — le contexte CRM écrit sur les contacts (champs personnalisés).
+   * `champsCrees` nomme ceux que cet envoi a créés chez Flunter ; `messageContexte`
+   * dit pourquoi le contexte n'est pas parti, le cas échéant.
+   */
+  contextesEcrits: number;
+  champsCrees: string[];
+  messageContexte: string | null;
 };
 
 const attendre = (ms: number) => (ms > 0 ? new Promise<void>((fin) => setTimeout(fin, ms)) : Promise.resolve());
@@ -213,7 +231,10 @@ export async function envoyerListeAFlunter(
     },
   });
 
-  const bilan: BilanEnvoiFlunter = { campagneCreee: false, ajoutes: 0, dejaPresents: 0, retires: 0, ecartes: [], interrompu: false };
+  const bilan: BilanEnvoiFlunter = {
+    campagneCreee: false, ajoutes: 0, dejaPresents: 0, retires: 0, ecartes: [], interrompu: false,
+    contextesEcrits: 0, champsCrees: [], messageContexte: null,
+  };
   const contacts = membres.map((m) => m.contact);
   const blocages = await blocagesDeDemarchage(contacts.map((c) => c.id), contexte, maintenant);
 
@@ -274,12 +295,35 @@ export async function envoyerListeAFlunter(
   const uuidDe = new Map(connus.map((c) => [c.contactId, c.flunterUuid]));
   const dansLaCampagne = new Set(presents.filter((p) => p.retireLe === null).map((p) => p.contactId));
 
+  // 10/12/2026 : les champs « Contexte CRM » — créés chez Flunter s'ils
+  // manquent, une fois par envoi. S'ils ne peuvent l'être, la campagne part
+  // quand même, sans contexte, et le bilan le dit.
+  const champs = partants.length > 0 ? await assurerChampsCrm(lire, cle) : { disponibles: new Set<never>(), crees: [], message: null };
+  if (partants.length > 0) await attendre(pause);
+  bilan.champsCrees = champs.crees;
+  bilan.messageContexte = champs.message;
+  const contexteDe = async (contactId: string): Promise<Record<string, string>> => {
+    if (champs.disponibles.size === 0) return {};
+    const faits = await faitsContexteFlunter(contactId, contexte, maintenant);
+    return faits ? champsContexte(faits, champs.disponibles) : {};
+  };
+
   for (const contact of partants) {
+    let uuid = uuidDe.get(contact.id);
+    const valeurs = await contexteDe(contact.id);
+    if (uuid && Object.keys(valeurs).length > 0) {
+      // Déjà connu de Flunter : son contexte se rafraîchit à chaque envoi.
+      const misAJour = await mettreAJourChampsFlunter(lire, cle, uuid, valeurs);
+      await attendre(pause);
+      if (misAJour.succes && misAJour.donnees) bilan.contextesEcrits += 1;
+      if (!misAJour.succes && estBloquant(misAJour)) {
+        return reussite({ ...bilan, interrompu: true, ecartes: [...bilan.ecartes, { repere: contact.repere, motif: misAJour.message }] });
+      }
+    }
     if (dansLaCampagne.has(contact.id)) {
       bilan.dejaPresents += 1;
       continue;
     }
-    let uuid = uuidDe.get(contact.id);
     if (!uuid) {
       const cree = await creerContactFlunter(lire, cle, {
         prenom: contact.prenom,
@@ -288,6 +332,7 @@ export async function envoyerListeAFlunter(
         email: contact.email,
         societe: contact.compte?.nom ?? null,
         poste: contact.intitulePoste,
+        champs: valeurs,
       });
       await attendre(pause);
       if (!cree.succes) {
@@ -296,6 +341,7 @@ export async function envoyerListeAFlunter(
         continue;
       }
       uuid = cree.donnees;
+      if (Object.keys(valeurs).length > 0) bilan.contextesEcrits += 1;
       await db.contactFlunter.upsert({
         where: { contactId: contact.id },
         create: { contactId: contact.id, flunterUuid: uuid, creeLe: maintenant },

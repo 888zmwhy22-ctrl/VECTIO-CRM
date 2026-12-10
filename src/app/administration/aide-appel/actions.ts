@@ -43,3 +43,25 @@ export async function enregistrerIssuesFlunter(_etatPrecedent: ResultatAction | 
     message: resultat.donnees.modifiees > 0 ? `${resultat.donnees.modifiees} correspondance(s) enregistrée(s).` : "Rien n'a changé.",
   };
 }
+
+/**
+ * 10/12/2026 : la correspondance des statuts de lead Flunter. Le formulaire
+ * envoie, par ligne, `cle`, `libelle` et `statut` (champs répétés, dans l'ordre).
+ */
+export async function enregistrerStatutsFlunter(_etatPrecedent: ResultatAction | null, donnees: FormData): Promise<ResultatAction> {
+  const { enregistrerReglageStatutsFlunter } = await import("@/lib/services/flunter-statuts");
+  const cles = donnees.getAll("cle");
+  const libelles = donnees.getAll("libelle");
+  const statuts = donnees.getAll("statut");
+  const lignes = cles.map((cle, index) => ({ cle, libelle: libelles[index], statut: statuts[index] }));
+  const resultat = await appelerService(
+    async () => enregistrerReglageStatutsFlunter({ lignes }, await contexteCourant()),
+    "La correspondance n'a pas pu être enregistrée.",
+  );
+  if (!resultat.succes) return { succes: false, message: resultat.message };
+  revalidatePath("/administration/aide-appel");
+  return {
+    succes: true,
+    message: resultat.donnees.modifiees > 0 ? `${resultat.donnees.modifiees} correspondance(s) enregistrée(s).` : "Rien n'a changé.",
+  };
+}
