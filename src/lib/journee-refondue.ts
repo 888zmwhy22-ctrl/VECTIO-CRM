@@ -1,6 +1,6 @@
 /**
  * =============================================================================
- *  Ma journée refondue (interrupteur `JOURNEE_REFONDUE`, 10/12/2026)
+ *  Ma journée refondue (10/12/2026)
  * =============================================================================
  *  Décision de Louis : le business d'abord et toujours visible, l'admin en
  *  bas, repliée. Ce fichier ne LIT rien et ne DÉCIDE pas qui voit quoi : il

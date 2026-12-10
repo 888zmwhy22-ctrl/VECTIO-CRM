@@ -314,9 +314,9 @@ export const INTERRUPTEURS = {
     production: true,
   },
   // Chantier « Simplification », lot S2 (07/12/2026, docs/PLAN-SIMPLIFICATION.md) :
-  // trois alertes visibles, rangées par `classerAlertes` (la loi, une décision
-  // attendue, l'argent), les autres repliées ; charge, agenda et démarrages
-  // masqués ; les objectifs du mois sur une ligne. Rien n'est retiré du code.
+  // son agencement a été remplacé le 10/12/2026 par Ma journée refondue ; il
+  // ne reste que la dispense de lire les D+ de la semaine et les avis de
+  // démarrage (l'annonce plein écran dit les démarrages).
   // TABLEAU_DE_BORD_UNIQUE (lot S6) est retiré au lot E (08/12/2026) : le
   // tableau de bord unique est permanent, les onglets Business et
   // Recrutement sont supprimés.
@@ -345,16 +345,6 @@ export const INTERRUPTEURS = {
     chantier: "Simplification, lot S2",
     recette: true,
     production: true,
-  },
-  // 10/12/2026, décision de Louis : Ma journée met le business d'abord et
-  // toujours visible (priorité du jour, RDV Flunter à confirmer, clients à
-  // rappeler, pipeline), l'admin en bas dans UNE section repliée. Allumé, cet
-  // agencement remplace celui de JOURNEE_ESSENTIELLE ; éteint, rien ne change.
-  JOURNEE_REFONDUE: {
-    libelle: "Ma journée refondue : le business d'abord, toujours visible ; suivi et administration repliés en bas",
-    chantier: "Refonte de Ma journée (10/12/2026)",
-    recette: true,
-    production: false,
   },
   // Chantier « Simplification », lot S1 (07/12/2026, docs/PLAN-SIMPLIFICATION.md) :
   // un menu de sept entrées pour un BM. Ce qui en sort garde sa page, son lien

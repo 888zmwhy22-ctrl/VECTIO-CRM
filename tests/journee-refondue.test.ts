@@ -1,5 +1,5 @@
 /**
- * Ma journée refondue (interrupteur JOURNEE_REFONDUE) : les points hebdo à
+ * Ma journée refondue (10/12/2026) : les points hebdo à
  * valider se regroupent par personne, et la section « Suivi & administration »
  * annonce ses familles par un compteur — une famille vide disparaît.
  */

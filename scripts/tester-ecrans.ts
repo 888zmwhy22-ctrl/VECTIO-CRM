@@ -37,7 +37,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { creerClientPrisma } from "../src/lib/client-prisma";
 import { exigerBaseJetable } from "../src/lib/garde-base-reelle";
-import { fonctionActive, fonctionsActives } from "../src/lib/interrupteurs";
+import { fonctionsActives } from "../src/lib/interrupteurs";
 import { encoderPrincipal } from "../src/lib/principal-client";
 import { cleJour } from "../src/lib/periodes";
 import { ACTIF } from "../src/lib/archivage";
@@ -5666,7 +5666,7 @@ async function lesRdvFlunterAConfirmer(utilisateurs: Personne[]) {
 }
 
 /**
- * 74. MA JOURNÉE REFONDUE (interrupteur JOURNEE_REFONDUE, 10/12/2026) : le
+ * 74. MA JOURNÉE (refondue le 10/12/2026) : le
  * business d'abord, toujours visible. La priorité du jour et les trois cartes
  * business (RDV Flunter à confirmer, clients à rappeler, pipeline) se lisent
  * SANS RIEN DÉPLIER — avant le premier <details> de la page —, un RDV Flunter
@@ -5676,10 +5676,6 @@ async function lesRdvFlunterAConfirmer(utilisateurs: Personne[]) {
  */
 async function laJourneeRefondue(utilisateurs: Personne[]) {
   titre("74. Ma journée refondue : le business d'abord, l'administration repliée");
-  if (!fonctionActive("JOURNEE_REFONDUE")) {
-    console.log("  (JOURNEE_REFONDUE éteint ici : contrôle sauté)");
-    return;
-  }
   const managers = utilisateurs.filter((u) => u.habilitation === "MANAGER");
   const contact = await db.contact.findFirst({
     where: { ...ACTIF, optOut: false, contactFlunter: { is: null }, proprietaireId: { in: managers.map((m) => m.id) } },

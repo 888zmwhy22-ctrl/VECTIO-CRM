@@ -2937,25 +2937,20 @@ décision, pas paraphraser le *quoi* du code.
       disparaît quand le manque est levé. Il relit `manquesPourEtape` — le
       même catalogue que le blocage, jamais une seconde liste. Ma journée le
       montre replié, à qui porte la fiche.
-    - **MA JOURNÉE ESSENTIELLE** (lot S2, interrupteur `JOURNEE_ESSENTIELLE`) :
-      trois alertes visibles, rangées par `classerAlertes`
-      (`src/lib/alertes-journee.ts`, pur — la loi, une décision attendue,
-      l'argent ; le retard d'abord), les autres repliées derrière « + N
-      autres » — jamais retirées. Charge, agenda, D+ de la semaine et
-      candidats démarrés par un autre sont masqués (l'annonce plein écran
-      dit les démarrages) ; les objectifs du mois tiennent sur une ligne.
-      Une nouvelle alerte de Ma journée reçoit sa priorité dans la liste
-      `alertes` du composant, sinon elle n'apparaît pas une fois allumé.
-    - **MA JOURNÉE REFONDUE** (10/12/2026, interrupteur `JOURNEE_REFONDUE`,
-      décision de Louis) : allumée, elle REMPLACE l'agencement ci-dessus —
-      « Ta priorité aujourd'hui », trois cartes business jamais repliées
-      (RDV Flunter à confirmer, clients à rappeler, pipeline), comptes à
-      travailler, puis UNE section `<details>` fermée « Suivi &
-      administration » qui montre ses compteurs (`famillesDuSuivi`) ; points
-      hebdo à valider regroupés par personne (`regrouperPointsAValider`,
-      `src/lib/journee-refondue.ts`, pur). Mêmes données, mêmes droits : elle
-      range, elle n'élargit rien. Une nouvelle alerte de Ma journée reçoit sa
-      place dans les DEUX agencements. `npm run test:ecrans` (contrôle 74).
+    - **MA JOURNÉE, LE BUSINESS D'ABORD** (refondue le 10/12/2026, décision
+      de Louis ; l'ancien agencement, son tri `classerAlertes` et
+      l'interrupteur `JOURNEE_REFONDUE` sont retirés) : « Ta priorité
+      aujourd'hui », trois cartes business jamais repliées (RDV Flunter à
+      confirmer, clients à rappeler, pipeline), comptes à travailler, puis
+      UNE section `<details>` fermée « Suivi & administration » qui montre
+      ses compteurs (`famillesDuSuivi`) ; points hebdo à valider regroupés
+      par personne (`regrouperPointsAValider`, `src/lib/journee-refondue.ts`,
+      pur). Mêmes données, mêmes droits : elle range, elle n'élargit rien.
+      Une nouvelle alerte de Ma journée reçoit sa place dans le business ou
+      dans une famille de `FAMILLES_SUIVI`. `JOURNEE_ESSENTIELLE` (lot S2)
+      ne fait plus que dispenser le service de lire les D+ de la semaine et
+      les avis de démarrage (l'annonce plein écran dit les démarrages).
+      `npm run test:ecrans` (contrôle 74).
     - **LE PARCOURS EXPRESS** (lot S4, interrupteur `PARCOURS_EXPRESS`) :
       « Aller directement en Propal » ou « en RH+ » depuis TOUTE étape
       (`sautPermis`) ; un entretien ABSENT ne retient plus rien, un « no go »
