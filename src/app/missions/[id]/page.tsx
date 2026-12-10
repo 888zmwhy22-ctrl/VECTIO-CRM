@@ -6,6 +6,9 @@
 import { FormulaireMission } from "@/app/missions/[id]/formulaire-mission";
 import { cleJour } from "@/lib/periodes";
 import { aLaPermission } from "@/lib/services/droits";
+import { fichesModifiables } from "@/lib/services/perimetre";
+import { CelluleSurPlace } from "@/components/ui/cellule-sur-place";
+import { SelecteurRapide } from "@/components/ui/selecteur-rapide";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
@@ -26,12 +29,13 @@ import { lireFicheMission, lireMission } from "@/lib/services/missions";
 import { lireDemarrage } from "@/lib/services/demarrage";
 import { CycleMission } from "@/app/missions/[id]/cycle-mission";
 import { RepriseEnCours } from "@/components/manques/reprise-en-cours";
-import { restaurer } from "@/app/missions/actions";
+import { modifierChampMissionSurPlace, restaurer } from "@/app/missions/actions";
 import { infosEntite, lireEntite } from "@/lib/entite";
 import {
   MOTIFS_ANNULATION_MISSION,
   MOTIFS_FIN_MISSION,
   STATUTS_MISSION,
+  TELETRAVAIL,
   libelle,
   lireReferentiel,
   remunerationDe,
@@ -105,6 +109,19 @@ export default async function FicheMission({
   // 09/12/2026 : l'ordre de mission n'est proposé qu'à un SALARIÉ de VECTIO
   // (CDI, CDD) ; un statut inconnu le précise d'abord (le service refuse aussi).
   const salarie = remunerationDe(mission.candidat.propositionContrat ?? mission.candidat.typeContrat) === "SALAIRE";
+
+  // CORRIGER SUR PLACE (audit « moins de clics », ligne 12) : démarrages,
+  // fin prévue, lieu, télétravail — la décision même du service, rien en
+  // « voir comme » ni sur une mission archivée, terminée ou annulée. Les
+  // chiffres restent au formulaire ; le statut a ses gestes, le consultant
+  // et le porteur ne changent pas ici.
+  const surPlace =
+    mission.archiveLe === null &&
+    !mission.chiffresMasques &&
+    mission.statut !== "TERMINEE" &&
+    mission.statut !== "ANNULEE_AVANT_DEMARRAGE" &&
+    (await fichesModifiables(contexte, "MISSION", [mission])).has(mission.id);
+  const champSurPlace = (cle: string) => modifierChampMissionSurPlace.bind(null, mission.id, cle);
 
   const statut = lireReferentiel(STATUTS_MISSION, mission.statut);
   const entite = infosEntite(lireEntite(mission.entite));
@@ -192,11 +209,50 @@ export default async function FicheMission({
                   Louis du 10/12/2026) : la marge se lit dans Direction. Le coût
                   saisi se corrige encore dans « Modifier », pour qui en a le droit. */}
               <LigneInfo libelle="Démarrage prévu">
-                {formaterDate(mission.demarragePrevuLe)}
+                {surPlace && mission.demarrageReelLe === null ? (
+                  <span data-mission-sur-place="">
+                    <CelluleSurPlace
+                      valeur={cleJour(mission.demarragePrevuLe)}
+                      genre="date"
+                      libelle="Démarrage prévu de la mission"
+                      modifiable
+                      affichage={<span>{formaterDate(mission.demarragePrevuLe)}</span>}
+                      enregistrer={champSurPlace("demarragePrevuLe")}
+                    />
+                  </span>
+                ) : (
+                  formaterDate(mission.demarragePrevuLe)
+                )}
               </LigneInfo>
               <LigneInfo libelle="Démarrage réel">
-                {mission.demarrageReelLe ? formaterDate(mission.demarrageReelLe) : <Vide />}
+                {/* Le D+ passe par « Démarrer » : la date réelle se corrige ensuite. */}
+                {surPlace && mission.demarrageReelLe ? (
+                  <CelluleSurPlace
+                    valeur={cleJour(mission.demarrageReelLe)}
+                    genre="date"
+                    libelle="Démarrage réel de la mission"
+                    modifiable
+                    affichage={<span>{formaterDate(mission.demarrageReelLe)}</span>}
+                    enregistrer={champSurPlace("demarrageReelLe")}
+                  />
+                ) : mission.demarrageReelLe ? (
+                  formaterDate(mission.demarrageReelLe)
+                ) : (
+                  <Vide />
+                )}
               </LigneInfo>
+              {surPlace ? (
+                <LigneInfo libelle="Fin prévue">
+                  <CelluleSurPlace
+                    valeur={mission.finPrevueLe ? cleJour(mission.finPrevueLe) : null}
+                    genre="date"
+                    libelle="Fin prévue de la mission"
+                    modifiable
+                    affichage={mission.finPrevueLe ? <span>{formaterDate(mission.finPrevueLe)}</span> : undefined}
+                    enregistrer={champSurPlace("finPrevueLe")}
+                  />
+                </LigneInfo>
+              ) : null}
               {/* Le taux sert à l'estimation du variable et à la vigilance ; depuis le lot 16,
                   les ETP en mission comptent des personnes entières. */}
               <LigneInfo libelle="Taux d'occupation">
@@ -206,7 +262,29 @@ export default async function FicheMission({
                   modifiable={mission.archiveLe === null}
                 />
               </LigneInfo>
-              {mission.lieu ? <LigneInfo libelle="Lieu">{mission.lieu}</LigneInfo> : null}
+              {surPlace ? (
+                <>
+                  <LigneInfo libelle="Lieu">
+                    <CelluleSurPlace valeur={mission.lieu} libelle="Lieu de la mission" modifiable enregistrer={champSurPlace("lieu")} />
+                  </LigneInfo>
+                  <LigneInfo libelle="Télétravail">
+                    <SelecteurRapide
+                      valeurInitiale={mission.teletravail ?? ""}
+                      options={TELETRAVAIL}
+                      libelle="Télétravail de la mission"
+                      enregistrer={champSurPlace("teletravail")}
+                      invite="À préciser"
+                    />
+                  </LigneInfo>
+                </>
+              ) : (
+                <>
+                  {mission.lieu ? <LigneInfo libelle="Lieu">{mission.lieu}</LigneInfo> : null}
+                  {mission.teletravail ? (
+                    <LigneInfo libelle="Télétravail">{libelle(TELETRAVAIL, mission.teletravail)}</LigneInfo>
+                  ) : null}
+                </>
+              )}
               <LigneInfo libelle="Fin qui fait foi">
                 {mission.finQuiFaitFoi ? formaterDate(mission.finQuiFaitFoi) : <Vide />}
               </LigneInfo>

@@ -563,6 +563,55 @@ export async function listerUtilisateurs(
 }
 
 /**
+ * « INVITER COMME… » UN COLLÈGUE (audit « moins de clics », ligne 14,
+ * décision de Louis du 10/12/2026) : seuls l'adresse, le prénom et le nom se
+ * tapent ; le responsable, l'agence et les sociétés sont ceux du collègue,
+ * l'habilitation aussi sauf si l'on en choisit une autre. Tout repasse par
+ * `inviterUtilisateur` — la SEULE porte d'entrée —, donc par ses refus :
+ * on n'attribue pas plus large que soi, les permissions réservées et Admin
+ * CRM restent au compte créateur, COSMIC FOUNDER ne se donne jamais d'un
+ * écran (règle 61). Rien en « voir comme » (`exigerDroit`).
+ */
+export async function inviterCommeCollegue(
+  modeleId: string,
+  entree: unknown,
+  contexte: Contexte,
+  maintenant: Date = new Date(),
+): Promise<ResultatService<UtilisateurAdministre>> {
+  const refusDroit = exigerDroit(contexte, "gerer", "UTILISATEUR");
+  if (refusDroit) return refusDroit;
+  const modele = await db.utilisateur.findUnique({
+    where: { id: modeleId },
+    select: {
+      actif: true,
+      anonymiseLe: true,
+      habilitationId: true,
+      responsableId: true,
+      agenceId: true,
+      societes: { select: { societeCode: true } },
+    },
+  });
+  if (!modele || modele.anonymiseLe) return echecIntrouvable("Ce collègue n'existe plus.");
+  if (!modele.actif) return echec("Ce collègue est désactivé : invitez la personne depuis « Inviter ».");
+
+  const saisie = typeof entree === "object" && entree !== null ? (entree as Record<string, unknown>) : {};
+  const habilitationChoisie = typeof saisie.habilitationId === "string" && saisie.habilitationId.trim() ? saisie.habilitationId : null;
+  return inviterUtilisateur(
+    {
+      email: saisie.email,
+      prenom: saisie.prenom,
+      nom: saisie.nom,
+      habilitationId: habilitationChoisie ?? modele.habilitationId ?? "",
+      responsableId: modele.responsableId ?? "",
+      agenceId: modele.agenceId ?? "",
+      societes: modele.societes.map((s) => s.societeCode),
+    },
+    contexte,
+    maintenant,
+  );
+}
+
+/**
  * INVITE une personne : c'est le seul chemin d'entrée dans le CRM (lot 8).
  *
  * Avant ce lot, une identité Microsoft valide créait sa fiche toute seule, avec

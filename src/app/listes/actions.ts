@@ -249,3 +249,19 @@ export async function ajouterContactsAListeEnMasse(listeId: string, contactIds: 
   revalidatePath("/comptes");
   return { succes: true as const, bilan: resultat.donnees };
 }
+
+/**
+ * Retirer ou déplacer plusieurs contacts d'une liste (audit « moins de
+ * clics », ligne 13) : `versListeId` vide retire, sinon déplace.
+ */
+export async function sortirContactsDeListeEnMasse(depuisListeId: string, versListeId: string | null, contactIds: string[]) {
+  const resultat = await appelerService(
+    async () => serviceListes.sortirContactsDeListe({ depuisListeId, versListeId, contactIds }, await contexteCourant()),
+    "La liste n'a pas pu être modifiée.",
+  );
+  if (!resultat.succes) return { succes: false as const, message: resultat.message };
+  revalidatePath(`/listes/${depuisListeId}`);
+  if (versListeId) revalidatePath(`/listes/${versListeId}`);
+  revalidatePath("/listes");
+  return { succes: true as const, bilan: resultat.donnees };
+}

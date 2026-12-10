@@ -49,6 +49,13 @@ import {
 import { formaterDate, formaterNombre, initiales, nomComplet } from "@/lib/utils";
 import { lireFicheListe, type MembreDeListe } from "@/lib/services/listes";
 import { fichesModifiables } from "@/lib/services/perimetre";
+import { listerListesModifiables } from "@/lib/services/listes";
+import {
+  BarreSelectionDansListe,
+  CaseContact,
+  CaseToutLaPage,
+  FournisseurSelectionContacts,
+} from "@/app/comptes/selection-contacts";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 import {
   changerInformation,
@@ -141,6 +148,13 @@ export default async function DetailListe({
   function modifiable(membre: MembreDeListe): boolean {
     return modifiables.has(membre.contact.id);
   }
+
+  // RETIRER OU DÉPLACER PLUSIEURS CONTACTS (audit « moins de clics », ligne
+  // 13) : les cases n'existent que pour qui peut modifier CETTE liste — la
+  // même décision que le service, rien en « voir comme ».
+  const listesModifiables = await listerListesModifiables(contexte);
+  const peutModifierLaListe = listesModifiables.some((autre) => autre.id === liste.id);
+  const autresListes = listesModifiables.filter((autre) => autre.id !== liste.id);
 
   return (
     <>
@@ -253,13 +267,19 @@ export default async function DetailListe({
               }
             />
           ) : (
+            <FournisseurSelectionContacts>
             <Tableau enCartes>
               <EnTeteTableau>
                 <tr>
-                  <Th className="w-[12%]">Entreprise</Th>
+                  {peutModifierLaListe ? (
+                    <Th className="w-[3%]">
+                      <CaseToutLaPage ids={liste.lignes.map((membre) => membre.contact.id)} />
+                    </Th>
+                  ) : null}
+                  <Th className="w-[11%]">Entreprise</Th>
                   <Th className="w-[14%]">Prospect</Th>
                   <Th className="w-[12%]">Poste</Th>
-                  <Th className="w-[16%]">Information</Th>
+                  <Th className={peutModifierLaListe ? "w-[14%]" : "w-[16%]"}>Information</Th>
                   <Th className="w-[10%]">Téléphone</Th>
                   <Th className="w-[12%]">Email</Th>
                   <Th className="w-[8%]">Localisation</Th>
@@ -285,6 +305,11 @@ export default async function DetailListe({
 
                   return (
                     <LigneTableau key={contact.id}>
+                      {peutModifierLaListe ? (
+                        <Td libelle="Sélection">
+                          <CaseContact id={contact.id} nom={nom} />
+                        </Td>
+                      ) : null}
                       <Td libelle="Entreprise">
                         {contact.compte ? (
                           <Link
@@ -425,6 +450,8 @@ export default async function DetailListe({
                 })}
               </CorpsTableau>
             </Tableau>
+            {peutModifierLaListe ? <BarreSelectionDansListe listeId={liste.id} autresListes={autresListes} /> : null}
+            </FournisseurSelectionContacts>
           )}
         </Carte>
 

@@ -1418,6 +1418,17 @@ Choix pris sans attendre :
   statut, disponibilité, « Noter » ; fiche besoin : TJM bas > haut refusé,
   besoin perdu en lecture seule ; liste des comptes : secteur, type, statut.
   En « voir comme », rien de tout cela ne s'ouvre ; le nom ouvre la fiche.
+- [ ] **Moins de clics, lignes 11 à 15** (10/12/2026, contrôle 69) :
+  Objectifs en vue Mois, mois à venir → « Reconduire le mois précédent »
+  (un mois déjà fixé n'est pas remplacé, le message compte les deux) ;
+  fiche mission → démarrage prévu, fin prévue, lieu, télétravail sur place
+  (fin avant démarrage refusée, alertes 90/60/30 recalées), TJM et coût
+  toujours au formulaire, mission terminée en lecture seule ; liste de
+  prospection → cocher, « Retirer de la liste », « Déplacer vers… » (un
+  opposé reste et est nommé) ; Utilisateurs → « Inviter comme… » (Admin CRM
+  refusé à un autre que le créateur, COSMIC FOUNDER jamais) ; Consultants →
+  « Pièce » sur la ligne, le fichier part dès qu'il est choisi, visible sur
+  la fiche. Rien de tout cela en « voir comme ».
 - [ ] **Flunter « LinkedIn (CRM) »** : renvoyer une liste ; le champ apparaît
   chez Flunter (le rendre visible sur la fiche d'appel) ; rempli pour un
   contact qui a un profil, vide sinon.

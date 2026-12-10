@@ -29,6 +29,9 @@ import {
   Th,
 } from "@/components/ui/tableau";
 import { compteEnIntercontrat, listerConsultants } from "@/lib/services/consultants";
+import { fichesModifiables } from "@/lib/services/perimetre";
+import { contexteLecture } from "@/lib/utilisateur-courant";
+import { DeposerPiece } from "@/app/consultants/deposer-piece";
 import { SENIORITES, TYPES_CONTRAT, lireReferentiel } from "@/lib/referentiels";
 import { formaterDate, nomComplet } from "@/lib/utils";
 import type { EntreeReferentiel } from "@/lib/referentiels";
@@ -51,6 +54,10 @@ export default async function PageConsultants({
     recherche: parametres.q,
     intercontratSeulement: parametres.disponibilite === "intercontrat",
   });
+
+  // DÉPOSER UNE PIÈCE DEPUIS LA LIGNE (audit « moins de clics », ligne 15) :
+  // seulement sur une fiche que l'on peut modifier, jamais en « voir comme ».
+  const deposables = await fichesModifiables(await contexteLecture(), "CANDIDAT", consultants);
 
   const enIntercontrat = consultants.filter(compteEnIntercontrat);
   // Le taux d'intercontrat est l'indicateur que la direction regarde en
@@ -132,6 +139,9 @@ export default async function PageConsultants({
                   <Th>Situation</Th>
                   <Th>Libre le</Th>
                   <Th>Missions</Th>
+                  <Th>
+                    <span className="sr-only">Pièces</span>
+                  </Th>
                 </LigneTableau>
               </EnTeteTableau>
               <CorpsTableau>
@@ -213,6 +223,11 @@ export default async function PageConsultants({
                         )}
                       </Td>
                       <Td libelle="Missions" className="text-texte-doux tabular-nums">{consultant.nbMissions}</Td>
+                      <Td libelle="Pièces">
+                        {deposables.has(consultant.id) ? (
+                          <DeposerPiece consultantId={consultant.id} nom={nomComplet(consultant.prenom, consultant.nom)} />
+                        ) : null}
+                      </Td>
                     </LigneTableau>
                   );
                 })}

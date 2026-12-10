@@ -38,7 +38,7 @@ import type { ObjectifsDeLaPeriode } from "@/lib/services/objectifs";
 import type { ManqueAffiche } from "@/lib/manques";
 import { Flottant } from "@/components/ui/flottant";
 import { ListeManques } from "@/components/manques/liste-manques";
-import { fixerObjectif, reconduireAnneePrecedente } from "@/app/pilotage/objectifs/actions";
+import { fixerObjectif, reconduireAnneePrecedente, reconduireMoisPrecedent } from "@/app/pilotage/objectifs/actions";
 import {
   arborescence,
   attributsLigneArborescence,
@@ -81,6 +81,21 @@ export function GrilleObjectifs({ donnees }: { donnees: ObjectifsDeLaPeriode }) 
   // garnie ne se reconduit pas, elle se modifie case par case.
   const peutCopier = donnees.objectifs.length === 0 && donnees.personnes.some((personne) => personne.peutFixer);
 
+  // RECONDUIRE LE MOIS PRÉCÉDENT (audit « moins de clics », ligne 11) : en
+  // vue Mois, sur un mois encore ouvert, pour qui fixe au moins un objectif.
+  // Le service ne remplace jamais un mois déjà fixé : le bouton reste là.
+  const peutReconduireMois =
+    donnees.periodicite === "MOIS" && !donnees.close && donnees.personnes.some((personne) => personne.peutFixer);
+
+  function reconduireMois() {
+    setMessage(null);
+    demarrer(async () => {
+      const resultat = await reconduireMoisPrecedent(donnees.debutPeriode);
+      setMessage(resultat.succes ? { ton: "succes", texte: resultat.message ?? "Reconduit." } : { ton: "danger", texte: resultat.message });
+      router.refresh();
+    });
+  }
+
   function copier() {
     setMessage(null);
     demarrer(async () => {
@@ -109,11 +124,21 @@ export function GrilleObjectifs({ donnees }: { donnees: ObjectifsDeLaPeriode }) 
         // Épuré (10/12/2026) : la règle de calcul ne s'explique plus à l'écran.
         sousTitre="fait / objectif"
         action={
-          peutCopier ? (
-            <Bouton type="button" taille="sm" disabled={enCours} onClick={copier}>
-              {enCours ? <Loader2 className="size-3.5 animate-spin" /> : <Copy className="size-3.5" />}
-              Reconduire {donnees.annee - 1} sur {donnees.annee}
-            </Bouton>
+          peutCopier || peutReconduireMois ? (
+            <span className="flex flex-wrap gap-2">
+              {peutReconduireMois ? (
+                <Bouton type="button" taille="sm" disabled={enCours} onClick={reconduireMois} data-reconduire-mois="">
+                  {enCours ? <Loader2 className="size-3.5 animate-spin" /> : <Copy className="size-3.5" />}
+                  Reconduire le mois précédent
+                </Bouton>
+              ) : null}
+              {peutCopier ? (
+                <Bouton type="button" taille="sm" disabled={enCours} onClick={copier}>
+                  {enCours ? <Loader2 className="size-3.5 animate-spin" /> : <Copy className="size-3.5" />}
+                  Reconduire {donnees.annee - 1} sur {donnees.annee}
+                </Bouton>
+              ) : null}
+            </span>
           ) : undefined
         }
       />

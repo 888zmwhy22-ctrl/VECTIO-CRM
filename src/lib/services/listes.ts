@@ -366,6 +366,22 @@ export async function basculerContactDansListe(
     return reussite({ contactId, listeId });
   }
 
+  const refusEntree = await refusDEntreeDansUneListe(contactId, contexte, maintenant);
+  if (refusEntree) return refusEntree;
+
+  await db.contactDansListe.upsert({
+    where: { contactId_listeId: { contactId, listeId } },
+    create: { contactId, listeId },
+    update: {},
+  });
+  return reussite({ contactId, listeId });
+}
+
+/**
+ * CE QUI EMPÊCHE UN CONTACT D'ENTRER DANS UNE LISTE, écrit une fois : la
+ * case de la fiche, l'ajout en masse et le déplacement en masse passent ici.
+ */
+async function refusDEntreeDansUneListe(contactId: string, contexte: Contexte, maintenant: Date) {
   const contact = await db.contact.findUnique({
     where: { id: contactId },
     select: { optOut: true, archiveLe: true, compteId: true },
@@ -400,13 +416,7 @@ export async function basculerContactDansListe(
   if (blocage?.type === "RESERVE") {
     return echec(`${blocage.libelle} : ce contact ne peut pas entrer dans une liste de prospection tant qu'il est suivi.`);
   }
-
-  await db.contactDansListe.upsert({
-    where: { contactId_listeId: { contactId, listeId } },
-    create: { contactId, listeId },
-    update: {},
-  });
-  return reussite({ contactId, listeId });
+  return null;
 }
 
 // -----------------------------------------------------------------------------
@@ -591,4 +601,92 @@ export async function listerListesModifiables(contexte: Contexte): Promise<{ id:
   const listes = await db.liste.findMany({ orderBy: { nom: "asc" }, select: { nom: true, ...CHAMPS_DROITS } });
   const modifiables = await fichesModifiables(contexte, "LISTE", listes);
   return listes.filter((liste) => modifiables.has(liste.id)).map(({ id, nom }) => ({ id, nom }));
+}
+
+// -----------------------------------------------------------------------------
+//  Retirer ou déplacer plusieurs contacts d'une liste (audit, ligne 13)
+// -----------------------------------------------------------------------------
+
+export type BilanSortieDeListe = {
+  /** Sortis de la liste (retirés, ou déplacés vers l'autre). */
+  traites: number;
+  /** Chaque contact laissé en place est NOMMÉ, avec la raison. */
+  ecartes: { contactId: string; nom: string; raison: string }[];
+};
+
+/**
+ * RETIRER ou DÉPLACER plusieurs contacts d'une liste d'un geste (audit
+ * « moins de clics », ligne 13, décision de Louis du 10/12/2026). Le droit
+ * de modifier la liste d'origine — et la liste d'arrivée pour un
+ * déplacement — se vérifie d'abord ; rien en « voir comme ». Un contact qui
+ * ne peut pas entrer dans la liste d'arrivée (opposé, archivé, chez un
+ * client, suivi par un collègue : `refusDEntreeDansUneListe`) RESTE où il
+ * est et il est nommé — un déplacement ne fait jamais perdre une fiche.
+ * Chaque changement se journalise sur le contact (« Listes : A → B »), dans
+ * la transaction qui l'écrit. Retirer d'une liste envoyée à Flunter l'en
+ * sortira au prochain envoi (comportement de l'envoi, inchangé).
+ */
+export async function sortirContactsDeListe(
+  entree: { depuisListeId: string; versListeId?: string | null; contactIds: readonly string[] },
+  contexte: Contexte,
+  maintenant = new Date(),
+): Promise<ResultatService<BilanSortieDeListe>> {
+  const ids = [...new Set(entree.contactIds.filter((id) => typeof id === "string" && id.length > 0))];
+  if (ids.length === 0) return echec("Cochez au moins un contact.");
+  if (ids.length > AJOUT_EN_MASSE_MAX) return echec(`${AJOUT_EN_MASSE_MAX} contacts au plus d'un coup : réduisez la sélection.`);
+  const versListeId = entree.versListeId || null;
+  if (versListeId === entree.depuisListeId) return echec("Choisissez une AUTRE liste d'arrivée.");
+
+  const [depuis, vers] = await Promise.all([
+    db.liste.findUnique({ where: { id: entree.depuisListeId }, select: { nom: true, ...CHAMPS_DROITS } }),
+    versListeId ? db.liste.findUnique({ where: { id: versListeId }, select: { nom: true, ...CHAMPS_DROITS } }) : null,
+  ]);
+  if (!depuis || (versListeId && !vers)) return echecIntrouvable("Cette liste n'existe plus.");
+  for (const liste of vers ? [depuis, vers] : [depuis]) {
+    const refus = await exigerDroitSurFiche(contexte, "modifier", "LISTE", liste);
+    if (refus) return refus;
+  }
+
+  // Seuls les MEMBRES de la liste d'origine, et visibles : une sélection
+  // fabriquée à la main ne touche rien d'autre.
+  const membres = await db.contact.findMany({
+    where: {
+      id: { in: ids },
+      listes: { some: { listeId: depuis.id } },
+      ...filtreContacts(await perimetreDe(contexte)),
+    },
+    select: { id: true, prenom: true, nom: true, listes: { select: { liste: { select: { id: true, nom: true } } } } },
+  });
+  const parId = new Map(membres.map((m) => [m.id, m]));
+  const noms = (listes: string[]) => (listes.length > 0 ? [...listes].sort((a, b) => a.localeCompare(b, "fr")).join(", ") : null);
+
+  const bilan: BilanSortieDeListe = { traites: 0, ecartes: [] };
+  for (const contactId of ids) {
+    const membre = parId.get(contactId);
+    if (!membre) {
+      bilan.ecartes.push({ contactId, nom: "Contact introuvable", raison: "absent de cette liste ou hors de votre périmètre" });
+      continue;
+    }
+    const nom = `${membre.prenom} ${membre.nom}`.trim();
+    const dejaDansVers = vers ? membre.listes.some(({ liste }) => liste.id === versListeId) : false;
+    if (vers && !dejaDansVers) {
+      const refus = await refusDEntreeDansUneListe(contactId, contexte, maintenant);
+      if (refus) {
+        bilan.ecartes.push({ contactId, nom, raison: refus.message });
+        continue;
+      }
+    }
+    const avant = membre.listes.map(({ liste }) => liste.nom);
+    const apres = membre.listes
+      .filter(({ liste }) => liste.id !== depuis.id)
+      .map(({ liste }) => liste.nom)
+      .concat(vers && !dejaDansVers ? [vers.nom] : []);
+    await db.$transaction(async (transaction) => {
+      await transaction.contactDansListe.deleteMany({ where: { contactId, listeId: depuis.id } });
+      if (vers && !dejaDansVers) await transaction.contactDansListe.create({ data: { contactId, listeId: vers.id } });
+      await journaliserModification(transaction, "CONTACT", contactId, { listes: noms(avant) }, { listes: noms(apres) }, contexte);
+    });
+    bilan.traites += 1;
+  }
+  return reussite(bilan);
 }

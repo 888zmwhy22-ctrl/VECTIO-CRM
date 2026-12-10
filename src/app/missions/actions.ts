@@ -24,6 +24,7 @@ import {
   changerTauxOccupation as changerTauxOccupationService,
   confirmerAccueilClient as confirmerAccueilClientService,
   enregistrerHnoDuMois as enregistrerHnoDuMoisService,
+  modifierChampMission,
   modifierMission,
   modifierRenouvellement,
   restaurerMission,
@@ -359,5 +360,20 @@ export async function confirmerAccueilClient(id: string, confirme: boolean): Pro
   rafraichirMission(id);
   revalidatePath("/");
   revalidatePath("/tableau-de-bord");
+  return { succes: true, id };
+}
+
+/**
+ * Un champ de la mission corrigé sur place (audit « moins de clics », ligne
+ * 12) : le service repasse par `modifierMission`, droits et journal compris.
+ */
+export async function modifierChampMissionSurPlace(id: string, champ: string, valeur: string): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => modifierChampMission(id, { champ, valeur }, await contexteCourant()),
+    "La modification n'a pas pu être enregistrée.",
+  );
+  if (!resultat.succes) return resultat;
+  revalidatePath("/missions");
+  revalidatePath(`/missions/${id}`);
   return { succes: true, id };
 }

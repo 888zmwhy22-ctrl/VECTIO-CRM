@@ -3056,6 +3056,18 @@ décision, pas paraphraser le *quoi* du code.
     `peut(…)` recopié. JAMAIS sur place : l'opposition, le porteur, un statut
     calculé (besoin, « Consultant », situation). `npm run test:ecrans`
     (contrôle 68).
+    **LIGNES 11 À 15** (même décision) : « Reconduire le mois précédent »
+    sur les objectifs (`reconduireObjectifsMoisPrecedent` : jamais un mois
+    passé, jamais un mois déjà fixé, `refusFixation` par personne) ; fiche
+    mission — démarrages, fin prévue, lieu, télétravail (`Mission.teletravail`,
+    migration additive) — par `modifierChampMission`, qui repasse par
+    `modifierMission` (jamais le statut, le consultant, le TJM ni le coût) ;
+    retirer ou déplacer plusieurs contacts d'une liste (`sortirContactsDeListe`,
+    mêmes refus d'entrée que `basculerContactDansListe`, écartés NOMMÉS) ;
+    « Inviter comme… » un collègue (`inviterCommeCollegue`, qui passe par
+    `inviterUtilisateur` : règle 61 intacte) ; « Pièce » sur la liste des
+    consultants (dépôt ordinaire, envoyé dès le choix). `npm run test:ecrans`
+    (contrôle 69).
 
 68. **Une erreur nomme son champ, l'entoure de rouge, et la page défile
     jusqu'à lui** (correctif du 08/12/2026, bug de recette du dossier de

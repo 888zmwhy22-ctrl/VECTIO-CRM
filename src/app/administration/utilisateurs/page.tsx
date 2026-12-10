@@ -215,6 +215,7 @@ export default async function PageUtilisateurs({
                 <LigneUtilisateur
                   key={utilisateur.id}
                   estMoi={utilisateur.id === moi?.id}
+                  peutInviter={!contexte.observateur && aLaPermission(contexte, "GERER_UTILISATEURS")}
                   peutExporter={fonctionActive("EXPORT_DONNEES_PERSONNE") && aLaPermission(contexte, "EXPORTER_DONNEES_PERSONNE")}
                   societes={optionsSocietes}
                   habilitations={optionsPour(utilisateur.habilitationId)}
