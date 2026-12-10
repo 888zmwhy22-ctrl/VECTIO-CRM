@@ -14,9 +14,11 @@
  *  journée et le variable) : cet écran n'en refait aucun.
  *
  *  QUI ÉCRIT QUOI : le périmètre d'un N-1, son N+1 (`refusFixation`) ; la
- *  part perso, la personne elle-même (`fixerPartPerso`) ; l'objectif et les
- *  taux d'une société, les Founders (`VOIR_DIRECTION`). Rien ne bloque une
- *  répartition incomplète ou trop large : l'écran le dit.
+ *  part perso, la personne elle-même (`fixerPartPerso`) — chacun répartit
+ *  entre sa part et ses N-1 sans changer son propre total ; l'objectif et
+ *  les taux de TOUTES les sociétés, et tout cela à TOUS les niveaux, les
+ *  Founders (`fixeATousLesNiveaux`, décision de Louis du 10/12/2026). Rien
+ *  ne bloque une répartition incomplète ou trop large : l'écran le dit.
  * =============================================================================
  */
 
@@ -55,7 +57,7 @@ import {
 } from "@/lib/services/contexte";
 import { exigerPermission, voitLaDirection } from "@/lib/services/droits";
 import { journaliserCreation, journaliserModification } from "@/lib/services/journal";
-import { lireObjectifsSurPeriode, lireRealise, refusFixation } from "@/lib/services/objectifs";
+import { fixeATousLesNiveaux, lireObjectifsSurPeriode, lireRealise, refusFixation } from "@/lib/services/objectifs";
 import { compterEntonnoirSociete, lireTauxDesSocietes } from "@/lib/services/taux-entonnoir";
 import { z } from "zod";
 
@@ -81,7 +83,7 @@ const libelleColonne = (colonne: string) =>
 function refusSociete(contexte: Contexte) {
   const refus = exigerPermission(contexte, "FIXER_OBJECTIFS");
   if (refus) return refus;
-  return voitLaDirection(contexte) ? null : echecDroit("Seuls les Founders fixent l'objectif et les taux d'une société.");
+  return fixeATousLesNiveaux(contexte) ? null : echecDroit("Seuls les Founders fixent l'objectif et les taux d'une société.");
 }
 
 async function lireSocieteDeLEntonnoir(code: string) {
@@ -262,6 +264,9 @@ export async function lireCascade(entree: unknown, contexte: Contexte, maintenan
       : rangDuMois(moisDuJour(finPeriode)) < rangDuMois(moisDuJour(aujourdHui));
   const saisissable = !close && (periodicite === "MOIS" || periodicite === "SEMAINE");
   const direction = voitLaDirection(contexte);
+  // Écrire demande d'être soi-même : en « voir comme », tout est en lecture.
+  const ecrit = !contexte.observateur;
+  const tousNiveaux = ecrit && fixeATousLesNiveaux(contexte);
 
   const entete = {
     periodicite,
@@ -383,7 +388,11 @@ export async function lireCascade(entree: unknown, contexte: Contexte, maintenan
       return {
         code: societe.code,
         nom: societe.nom,
-        modifiable: direction && saisissable && periodicite === "MOIS",
+        // Le grand chiffre se saisit d'un clic par les Founders, pour toutes
+        // les sociétés ; l'objectif d'une société est mensuel.
+        modifiable: tousNiveaux && saisissable && periodicite === "MOIS",
+        // Hors vue Mois, l'écran dit où le saisir plutôt que de se taire.
+        saisieEnVueMois: tousNiveaux && !close && periodicite !== "MOIS",
         etapes,
         // Les taux, flèche par flèche (P+ → RDV se lit à part : P+ n'est pas une étape du bandeau).
         taux: TRANSITIONS_ENTONNOIR.map((t) => ({
@@ -433,7 +442,7 @@ export async function lireCascade(entree: unknown, contexte: Contexte, maintenan
 
   const peutFixer = (id: string) => {
     const personne = parId.get(id)!;
-    return saisissable && refusFixation(contexte, { id, responsableId: personne.responsableId, actif: personne.actif }) === null;
+    return saisissable && ecrit && refusFixation(contexte, { id, responsableId: personne.responsableId, actif: personne.actif }) === null;
   };
   const caseDe = (valeur: number | null, proposee: boolean, fait: number, modifiable: boolean): CaseCascade => ({
     valeur,
@@ -465,7 +474,8 @@ export async function lireCascade(entree: unknown, contexte: Contexte, maintenan
             objectif?.partPerso ? Math.round(enNombre(objectif.partPerso)) : null,
             objectif?.persoProposee ?? false,
             realise.personnel ?? 0,
-            saisissable && id === moi && n1.length > 0 && !contexte.observateur,
+            // Sa part perso, soi-même ; celle de n'importe qui, les Founders.
+            saisissable && ecrit && (id === moi || tousNiveaux) && n1.length > 0,
           ),
         ];
       }),

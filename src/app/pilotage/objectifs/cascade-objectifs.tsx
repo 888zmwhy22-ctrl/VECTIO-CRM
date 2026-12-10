@@ -7,8 +7,10 @@
  * =============================================================================
  *  EN HAUT, l'entonnoir de la société, dans le MÊME sens que le tableau
  *  (10/12/2026) : R+ → RT → CV envoyés → Besoins → RDV → P+ → Calls. Chaque étape : l'objectif en gros, une barre (vert, orange,
- *  rouge) et « 1 240 faits · 62 % ». Le taux est sur la flèche ; un Founder
- *  le change d'un clic, et les objectifs proposés suivent.
+ *  rouge) et « 1 240 faits · 62 % ». Le taux est sur la flèche. Un Founder
+ *  change d'un clic le taux ET le grand chiffre de chaque carte, pour toutes
+ *  les sociétés (10/12/2026) : on tape, Entrée, et les étapes proposées
+ *  suivent ; pour les autres, le bandeau est en lecture seule.
  *
  *  EN DESSOUS, « Mon périmètre » : l'objectif de mon périmètre, ma part perso,
  *  une ligne par N-1 et le total réparti. Le R+ se tape ; les autres colonnes
@@ -23,7 +25,7 @@
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, ChevronRight, Loader2 } from "lucide-react";
+import { ArrowRight, ChevronRight, Loader2, Pencil } from "lucide-react";
 import { Carte } from "@/components/ui/primitives";
 import { CADRE_CARTE_CHIFFRE } from "@/components/ui/carte-chiffre";
 import { TRANSITION_ENTRE } from "@/lib/objectifs-cascade";
@@ -72,6 +74,7 @@ function ValeurModifiable({
   enregistrer,
   className,
   suffixe,
+  grand = false,
 }: {
   valeur: string;
   proposee: boolean;
@@ -79,6 +82,8 @@ function ValeurModifiable({
   enregistrer: (texte: string) => Promise<string | null>;
   className?: string;
   suffixe?: string;
+  /** Le grand chiffre d'une carte : on clique dessus, on tape à sa taille. */
+  grand?: boolean;
 }) {
   const [ouvert, setOuvert] = useState(false);
   const [texte, setTexte] = useState(proposee ? "" : valeur);
@@ -97,6 +102,32 @@ function ValeurModifiable({
     });
   }
 
+  if (!ouvert && grand) {
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          setTexte(proposee ? "" : valeur);
+          setOuvert(true);
+        }}
+        aria-label={`Modifier : ${libelle}`}
+        title={proposee ? "Proposé par les taux — cliquer pour saisir" : "Cliquer pour modifier"}
+        data-grand-chiffre-modifiable
+        className={cn(
+          "group relative -mx-1.5 inline-block rounded-lg px-1.5 py-0.5 text-left whitespace-nowrap tabular-nums transition-colors hover:bg-survol focus-visible:bg-survol",
+          proposee ? "text-texte-doux" : "text-texte",
+          className,
+        )}
+      >
+        {valeur === "" ? "—" : valeur}
+        {/* Le crayon ne prend aucune place : le chiffre garde toute la largeur de la carte. */}
+        <Pencil
+          className="absolute -top-1 -right-1 size-3.5 rounded-sm bg-surface text-texte-faible opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+          aria-hidden
+        />
+      </button>
+    );
+  }
   if (!ouvert) {
     return (
       <button
@@ -118,8 +149,8 @@ function ValeurModifiable({
     );
   }
   return (
-    <span className="inline-flex flex-col items-end">
-      <span className="inline-flex items-center gap-1">
+    <span className={cn("inline-flex flex-col", grand ? "w-full items-start" : "items-end")}>
+      <span className={cn("inline-flex items-center gap-1", grand && "w-full")}>
         <input
           autoFocus
           type="text"
@@ -135,14 +166,19 @@ function ValeurModifiable({
             if (evenement.key === "Escape") setOuvert(false);
           }}
           className={cn(
-            "h-8 w-20 rounded-md border bg-surface-haute px-2 text-right text-sm tabular-nums text-texte outline-none focus:border-marque",
+            grand
+              ? "h-11 w-full min-w-0 rounded-lg border bg-surface-haute px-2 text-left tabular-nums text-texte outline-none focus:border-marque"
+              : "h-8 w-20 rounded-md border bg-surface-haute px-2 text-right text-sm tabular-nums text-texte outline-none focus:border-marque",
             erreur ? "border-danger" : "border-bordure",
           )}
         />
         {enCours ? <Loader2 className="size-3.5 animate-spin text-texte-faible" /> : null}
       </span>
+      {grand && !erreur ? (
+        <span className="mt-1 text-xs font-normal tracking-normal text-texte-faible">Entrée pour enregistrer</span>
+      ) : null}
       {erreur ? (
-        <span role="alert" className="mt-0.5 max-w-48 text-right text-xs text-danger">
+        <span role="alert" className={cn("mt-0.5 max-w-48 text-xs font-normal tracking-normal text-danger", grand ? "text-left" : "text-right")}>
           {erreur}
         </span>
       ) : null}
@@ -158,10 +194,12 @@ export function BandeauSociete({
   bandeau,
   debutPeriode,
   jusquEnDecembre,
+  lienMois = null,
 }: {
   bandeau: Bandeau;
   debutPeriode: string;
   jusquEnDecembre: boolean;
+  lienMois?: string | null;
 }) {
   const router = useRouter();
   const tauxVers = (colonne: string) => {
@@ -198,6 +236,11 @@ export function BandeauSociete({
             <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-medium text-texte", classeBadge(bandeau.repartition.etat))}>
               {bandeau.repartition.phrase}
             </span>
+          ) : null}
+          {bandeau.saisieEnVueMois && lienMois ? (
+            <Link href={lienMois} className="text-marque-texte hover:underline" data-saisie-en-vue-mois>
+              Saisir l&apos;objectif en vue Mois
+            </Link>
           ) : null}
           {bandeau.semaine ? (
             <span data-cette-semaine>
@@ -237,16 +280,17 @@ export function BandeauSociete({
               ) : null}
               <div className={cn(CADRE_CARTE_CHIFFRE, "flex min-w-0 flex-1 flex-col gap-2 p-4")} data-etape={etape.colonne}>
                 <span className="label-vectio">{etape.libelle}</span>
-                <span className="text-chiffre leading-none font-extrabold tracking-tight">
+                <span className="text-chiffre leading-none font-extrabold tracking-tight" data-objectif-societe={etape.colonne}>
                   {bandeau.modifiable ? (
                     <ValeurModifiable
+                      grand
                       valeur={etape.objectif === null ? "" : nombre(etape.objectif)}
                       proposee={etape.proposee || etape.objectif === null}
                       libelle={`Objectif ${etape.libelle} — ${bandeau.nom}`}
                       enregistrer={enregistrerObjectif(etape.colonne)}
                     />
                   ) : (
-                    <span className={cn("tabular-nums", etape.proposee ? "text-texte-doux" : "text-texte")} data-objectif-societe={etape.colonne}>
+                    <span className={cn("tabular-nums", etape.proposee ? "text-texte-doux" : "text-texte")}>
                       {etape.objectif === null ? "—" : nombre(etape.objectif)}
                     </span>
                   )}
@@ -314,6 +358,8 @@ export function TableauPerimetre({
   };
   const enregistrerPerso = (indicateur: string) => async (texte: string) => {
     const resultat = await fixerPartPerso({
+      // La part perso du titulaire affiché : la sienne, ou — Founders — celle d'un autre.
+      utilisateurId: titulaire.id,
       periodicite: donnees.periodicite,
       debutPeriode: donnees.debutPeriode,
       indicateur,
@@ -494,7 +540,7 @@ function initiales(nom: string): string {
  * L'écran entier : la case « jusqu'en décembre » (vue Mois), les bandeaux de
  * société, puis « Mon périmètre ».
  */
-export function EcranCascade({ donnees, base }: { donnees: CascadeDeLaPeriode; base: string }) {
+export function EcranCascade({ donnees, base, lienMois }: { donnees: CascadeDeLaPeriode; base: string; lienMois: string }) {
   const [jusquEnDecembre, setJusquEnDecembre] = useState(false);
   const lienPersonne = (id: string) => `${base}&personne=${id}`;
   return (
@@ -516,7 +562,13 @@ export function EcranCascade({ donnees, base }: { donnees: CascadeDeLaPeriode; b
         </label>
       ) : null}
       {donnees.bandeaux.map((bandeau) => (
-        <BandeauSociete key={bandeau.code} bandeau={bandeau} debutPeriode={donnees.debutPeriode} jusquEnDecembre={jusquEnDecembre} />
+        <BandeauSociete
+          key={bandeau.code}
+          bandeau={bandeau}
+          debutPeriode={donnees.debutPeriode}
+          jusquEnDecembre={jusquEnDecembre}
+          lienMois={lienMois}
+        />
       ))}
       {donnees.tableau ? (
         <TableauPerimetre donnees={donnees} tableau={donnees.tableau} lienPersonne={lienPersonne} jusquEnDecembre={jusquEnDecembre} />

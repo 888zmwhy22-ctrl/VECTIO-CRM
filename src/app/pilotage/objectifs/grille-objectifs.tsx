@@ -39,6 +39,12 @@ import type { ManqueAffiche } from "@/lib/manques";
 import { Flottant } from "@/components/ui/flottant";
 import { ListeManques } from "@/components/manques/liste-manques";
 import { fixerObjectif, reconduireAnneePrecedente } from "@/app/pilotage/objectifs/actions";
+import {
+  arborescence,
+  attributsLigneArborescence,
+  CellulePersonneArborescence,
+  classesLigneArborescence,
+} from "@/components/pilotage/arborescence-personnes";
 
 type Personne = ObjectifsDeLaPeriode["personnes"][number];
 type ObjectifAffiche = ObjectifsDeLaPeriode["objectifs"][number];
@@ -70,6 +76,7 @@ export function GrilleObjectifs({ donnees }: { donnees: ObjectifsDeLaPeriode }) 
   const [jusquEnDecembre, setJusquEnDecembre] = useState(false);
 
   const indicateurs = INDICATEURS_OBJECTIF.filter((indicateur) => donnees.indicateurs.includes(indicateur.valeur));
+  const noeuds = arborescence(donnees.personnes.map((personne) => personne.profondeur));
   // RECONDUIRE n'a de sens que sur une période encore vide : une année déjà
   // garnie ne se reconduit pas, elle se modifie case par case.
   const peutCopier = donnees.objectifs.length === 0 && donnees.personnes.some((personne) => personne.peutFixer);
@@ -142,44 +149,57 @@ export function GrilleObjectifs({ donnees }: { donnees: ObjectifsDeLaPeriode }) 
       ) : null}
 
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[900px] text-sm">
+        {/* Le rendu de « Mon équipe » (10/12/2026) : traits fins, manager mis
+            en avant, N-1 sous un guide discret — jamais d'escalier. */}
+        <table className="w-full table-fixed text-sm" data-tableau-objectifs>
+          <colgroup>
+            <col className="w-[30%]" />
+            {indicateurs.map((indicateur) => (
+              <col key={indicateur.valeur} />
+            ))}
+          </colgroup>
           <thead>
             <tr className="border-b border-bordure">
-              <th className="sticky left-0 bg-surface px-4 py-2 text-left text-xs font-medium tracking-wide text-texte-faible uppercase">
-                Personne
+              <th className="px-2 py-2 text-left">
+                <span className="label-vectio">Personne</span>
               </th>
               {indicateurs.map((indicateur) => (
                 <th
                   key={indicateur.valeur}
                   title={"aide" in indicateur ? indicateur.aide : undefined}
-                  className="px-2 py-2 text-right text-xs font-medium tracking-wide text-texte-faible uppercase"
+                  className="px-2 py-2 text-right leading-tight"
                 >
-                  {indicateur.libelle}
-                  {indicateur.unite === "CENTIMES" ? " (€)" : ""}
+                  <span className="label-vectio">
+                    {indicateur.libelle}
+                    {indicateur.unite === "CENTIMES" ? " (€)" : ""}
+                  </span>
                 </th>
               ))}
             </tr>
           </thead>
-          <tbody className="divide-y divide-bordure">
-            {donnees.personnes.map((personne) => (
-              <tr key={personne.id}>
-                <td
-                  className="sticky left-0 bg-surface px-4 py-2 align-top whitespace-nowrap"
-                  style={{ paddingLeft: `${16 + personne.profondeur * 16}px` }}
+          <tbody>
+            {donnees.personnes.map((personne, i) => {
+              const noeud = noeuds[i]!;
+              return (
+                <tr
+                  key={personne.id}
+                  data-personne={personne.id}
+                  {...attributsLigneArborescence(noeud)}
+                  className={classesLigneArborescence(noeud)}
                 >
-                  <span className="font-medium text-texte">{personne.nom}</span>
-                </td>
-                {indicateurs.map((indicateur) => (
-                  <CaseObjectif
-                    key={indicateur.valeur}
-                    donnees={donnees}
-                    personne={personne}
-                    indicateur={indicateur.valeur}
-                    jusquEnDecembre={jusquEnDecembre}
-                  />
-                ))}
-              </tr>
-            ))}
+                  <CellulePersonneArborescence noeud={noeud} nom={personne.nom} />
+                  {indicateurs.map((indicateur) => (
+                    <CaseObjectif
+                      key={indicateur.valeur}
+                      donnees={donnees}
+                      personne={personne}
+                      indicateur={indicateur.valeur}
+                      jusquEnDecembre={jusquEnDecembre}
+                    />
+                  ))}
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
@@ -267,7 +287,7 @@ function CaseObjectif({
 
   return (
     <td
-      className="px-1.5 py-1.5 text-right align-top"
+      className="px-2 py-1.5 text-right align-top tabular-nums"
       title={objectif?.fixePar ? `Fixé par ${objectif.fixePar}` : undefined}
       // La valeur EXACTE de la case, pour `npm run test:ecrans` : les mois
       // affichés doivent retomber sur l'année affichée.

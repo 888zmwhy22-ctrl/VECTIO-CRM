@@ -1453,6 +1453,16 @@ décision, pas paraphraser le *quoi* du code.
     - **QUI FIXE UN OBJECTIF SE LIT DANS L'ORGANIGRAMME** (`refusFixation`,
       `objectifs.ts`) : ses n-1 directs avec `FIXER_OBJECTIFS`, et soi-même
       seulement sans responsable. Jamais le nom d'une habilitation (règle 15).
+      **LES FOUNDERS AGISSENT À TOUS LES NIVEAUX** (décision de Louis du
+      10/12/2026, `fixeATousLesNiveaux` : `FIXER_OBJECTIFS` et
+      `VOIR_DIRECTION`) : l'objectif et les taux de TOUTES les sociétés, le
+      périmètre de n'importe qui, la part perso de n'importe qui
+      (`fixerPartPerso(…, { utilisateurId })`). Les autres répartissent entre
+      leur part et leurs N-1, sans changer leur propre total ; le bandeau
+      société est en lecture seule pour eux. Le GRAND CHIFFRE de chaque carte
+      du bandeau se saisit d'un clic (vue Mois ; ailleurs, un lien y mène) :
+      R+ et Calls se tapent, les étapes du milieu restent proposées en gris et
+      se reprennent. Tout est journalisé ; rien en « voir comme ».
       Une période est un TEXTE « AAAA-MM-JJ » (`src/lib/periodes.ts`) : une
       date à minuit de Paris serait la veille en UTC. Une cible de CA ou de
       marge est en centimes, d'ETP en centièmes (règle 27), toujours un
@@ -3360,7 +3370,11 @@ décision, pas paraphraser le *quoi* du code.
       objectif » par colonne, aucun texte technique.
     - **« MON ÉQUIPE »** : une arborescence (`arborescence`, `src/lib/arborescence.ts`,
       pur) — guides verticaux fins et coudes, manager mis en avant, chiffres
-      alignés à droite dans une largeur fixe.
+      alignés à droite dans une largeur fixe. **UN SEUL COMPOSANT**
+      (`src/components/pilotage/arborescence-personnes.tsx`), que « Mon
+      équipe » et « Autres objectifs » (ETP en mission) partagent ; toute
+      nouvelle liste de personnes rangée par l'organigramme le reprend, jamais
+      un `padding-left` en escalier.
     - **L'ORGANIGRAMME DESSINÉ** (Administration › Organigramme) : un arbre
       par société (`arbresParSociete`, `src/lib/organigramme.ts`, pur), une
       bulle par personne EN POSTE, sous son responsable de la même société ;
