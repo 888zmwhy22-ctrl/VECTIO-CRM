@@ -28,6 +28,8 @@ import { ConfirmerRdvFlunter } from "@/components/journee/confirmer-rdv-flunter"
 import { Fragment, type ReactNode } from "react";
 import Link from "next/link";
 import {
+  Briefcase,
+  ChevronDown,
   ClipboardCheck,
   FileWarning,
   ArrowRight,
@@ -37,6 +39,7 @@ import {
   PauseCircle,
   Rocket,
   ShieldAlert,
+  Target,
   Users,
 } from "lucide-react";
 import { EnTetePage } from "@/components/layout/en-tete-page";
@@ -55,6 +58,9 @@ import { classerAlertes, type AlerteJournee } from "@/lib/alertes-journee";
 import { fonctionActive } from "@/lib/interrupteurs";
 import { lireComptesATravailler } from "@/lib/services/intelligence-compte";
 import { ComptesATravailler } from "@/components/intelligence/comptes-a-travailler";
+import type { ComptesATravailler as DonneesComptesATravailler } from "@/lib/services/intelligence-compte";
+import { ValiderPointEnUnClic } from "@/components/journee/valider-point-en-un-clic";
+import { famillesDuSuivi, regrouperPointsAValider, type FamilleSuivi } from "@/lib/journee-refondue";
 import { compterDemandesEnAttente } from "@/lib/services/acces-comptes";
 import type { RappelsPointHebdo } from "@/lib/services/points-hebdo";
 import { contexteLecture } from "@/lib/utilisateur-courant";
@@ -437,6 +443,68 @@ export async function MaJournee({
         </ul>
       </Carte>
     ) : null;
+  // Lot 11b : mes candidats démarrés par un autre, et mes D+ de la semaine —
+  // vides quand Ma journée essentielle est allumée (le service ne les lit pas).
+  const blocAvisDemarrage = journee.avisDemarrage.length > 0 ? (
+          <Carte className="p-0">
+            <div className="flex items-center gap-2 border-b border-bordure px-4 py-3">
+              <Rocket className="h-4 w-4 text-marque-texte" aria-hidden />
+              <h2 className="text-sm font-semibold text-texte">Tes candidats qui démarrent</h2>
+              <span className="ml-auto text-xs text-texte-doux">7 derniers jours</span>
+            </div>
+            <ul className="divide-y divide-bordure">
+              {journee.avisDemarrage.map((avis) => (
+                <li key={avis.missionId} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-sm">
+                  <span className="text-texte">
+                    <Link href={`/candidats/${avis.candidatId}`} className="font-semibold text-marque-texte hover:text-marque-texte-fort">
+                      {avis.candidat}
+                    </Link>{" "}
+                    démarre chez <strong className="font-semibold">{avis.compte}</strong>
+                    {avis.passePar ? (
+                      <>
+                        , passé par <strong className="font-semibold">{avis.passePar}</strong>
+                      </>
+                    ) : null}
+                  </span>
+                  <span className="text-xs text-texte-doux">{DATE_COURTE.format(avis.demarreLe)}</span>
+                </li>
+              ))}
+            </ul>
+          </Carte>
+        ) : null;
+  const blocsDemarrages = journee.demarrages.map((demarrage) => (
+          <Carte
+            key={demarrage.missionId}
+            aria-label="Démarrage cette semaine"
+            className="flex flex-col gap-4 border-atteint/40 p-4 sm:flex-row sm:items-center"
+          >
+            <div className="flex shrink-0 flex-col items-center rounded-lg bg-atteint-doux px-3 py-2 text-atteint">
+              <Rocket aria-hidden className="size-4" />
+              <span className="text-xs font-semibold capitalize">{JOUR_COURT.format(demarrage.date)}</span>
+            </div>
+            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="text-xs font-semibold tracking-wider text-atteint uppercase">
+                D+ cette semaine{demarrage.demarre ? " · démarré" : ""}
+              </span>
+              <Link href={`/missions/${demarrage.missionId}`} className="text-sm font-semibold text-texte hover:text-marque-texte">
+                {demarrage.consultant} démarre chez {demarrage.compte} · {demarrage.besoin} ·{" "}
+                {formaterNombre(demarrage.tjmVendu)} €/j
+              </Link>
+              <span className="text-xs text-texte-doux">
+                Pense à appeler {demarrage.consultant.split(" ")[0]} la veille et le client le jour même pour sécuriser
+                le démarrage.
+              </span>
+            </div>
+            <ChecklistDemarrage
+              missionId={demarrage.missionId}
+              ordreDeMission={demarrage.pieces.ordreDeMission}
+              rhPlusOuContrat={demarrage.pieces.rhPlusOuContrat}
+              estFreelance={demarrage.pieces.estFreelance}
+              accueilClientConfirme={demarrage.accueilClientConfirme}
+              demarre={demarrage.demarre}
+            />
+          </Carte>
+        ));
   const alertes: AlerteJournee<ReactNode>[] = (
     [
       { cle: "rgpd", priorite: "LOI", enRetard: true, contenu: alerteRgpd },
@@ -463,6 +531,30 @@ export async function MaJournee({
       { cle: "ia", priorite: "ARGENT", enRetard: journee.alerteIa?.etat === "ATTEINT", contenu: alerteIa },
     ] satisfies AlerteJournee<ReactNode>[]
   ).filter((alerte) => alerte.contenu !== null);
+
+  // 10/12/2026 : « business d'abord » (interrupteur JOURNEE_REFONDUE). Les
+  // mêmes blocs, rangés autrement : rien n'est lu ni montré à qui ne le
+  // voyait pas déjà.
+  if (journee.refondue) {
+    return (
+      <JourneeRefondue
+        journee={journee}
+        onglets={onglets}
+        aTravailler={aTravailler?.succes ? aTravailler.donnees : null}
+        demandesEnAttente={demandesEnAttente}
+        business={{ accords: alerteAccords, venteCroisee: alerteVenteCroisee, avisDemarrage: blocAvisDemarrage, demarrages: blocsDemarrages }}
+        administration={{
+          rh: alerteRh,
+          documents: alerteDocuments,
+          qualite: alerteQualite,
+          suivi: alerteSuivi,
+          rgpd: alerteRgpd,
+          acces: alerteAcces,
+          ia: alerteIa,
+        }}
+      />
+    );
+  }
 
   return (
     <>
@@ -632,69 +724,9 @@ export async function MaJournee({
         {/* --- Lot 11b : accords de démarrage à donner ------------------------ */}
         {essentielle ? null : alerteAccords}
 
-        {/* --- Lot 11b : mes candidats démarrés par un autre ------------------ */}
-        {journee.avisDemarrage.length > 0 ? (
-          <Carte className="p-0">
-            <div className="flex items-center gap-2 border-b border-bordure px-4 py-3">
-              <Rocket className="h-4 w-4 text-marque-texte" aria-hidden />
-              <h2 className="text-sm font-semibold text-texte">Tes candidats qui démarrent</h2>
-              <span className="ml-auto text-xs text-texte-doux">7 derniers jours</span>
-            </div>
-            <ul className="divide-y divide-bordure">
-              {journee.avisDemarrage.map((avis) => (
-                <li key={avis.missionId} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-sm">
-                  <span className="text-texte">
-                    <Link href={`/candidats/${avis.candidatId}`} className="font-semibold text-marque-texte hover:text-marque-texte-fort">
-                      {avis.candidat}
-                    </Link>{" "}
-                    démarre chez <strong className="font-semibold">{avis.compte}</strong>
-                    {avis.passePar ? (
-                      <>
-                        , passé par <strong className="font-semibold">{avis.passePar}</strong>
-                      </>
-                    ) : null}
-                  </span>
-                  <span className="text-xs text-texte-doux">{DATE_COURTE.format(avis.demarreLe)}</span>
-                </li>
-              ))}
-            </ul>
-          </Carte>
-        ) : null}
+        {blocAvisDemarrage}
 
-        {/* --- D+ cette semaine --------------------------------------------- */}
-        {journee.demarrages.map((demarrage) => (
-          <Carte
-            key={demarrage.missionId}
-            aria-label="Démarrage cette semaine"
-            className="flex flex-col gap-4 border-atteint/40 p-4 sm:flex-row sm:items-center"
-          >
-            <div className="flex shrink-0 flex-col items-center rounded-lg bg-atteint-doux px-3 py-2 text-atteint">
-              <Rocket aria-hidden className="size-4" />
-              <span className="text-xs font-semibold capitalize">{JOUR_COURT.format(demarrage.date)}</span>
-            </div>
-            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <span className="text-xs font-semibold tracking-wider text-atteint uppercase">
-                D+ cette semaine{demarrage.demarre ? " · démarré" : ""}
-              </span>
-              <Link href={`/missions/${demarrage.missionId}`} className="text-sm font-semibold text-texte hover:text-marque-texte">
-                {demarrage.consultant} démarre chez {demarrage.compte} · {demarrage.besoin} ·{" "}
-                {formaterNombre(demarrage.tjmVendu)} €/j
-              </Link>
-              <span className="text-xs text-texte-doux">
-                Pense à appeler {demarrage.consultant.split(" ")[0]} la veille et le client le jour même pour sécuriser
-                le démarrage.
-              </span>
-            </div>
-            <ChecklistDemarrage
-              missionId={demarrage.missionId}
-              ordreDeMission={demarrage.pieces.ordreDeMission}
-              rhPlusOuContrat={demarrage.pieces.rhPlusOuContrat}
-              estFreelance={demarrage.pieces.estFreelance}
-              accueilClientConfirme={demarrage.accueilClientConfirme}
-              demarre={demarrage.demarre}
-            />
-          </Carte>
-        ))}
+        {blocsDemarrages}
 
         {/* --- Vente croisée : ce que d'autres ont fait sur mes besoins ------ */}
         {essentielle ? null : alerteVenteCroisee}
@@ -1121,6 +1153,518 @@ function RappelPointHebdo({ rappel }: { rappel: RappelsPointHebdo }) {
           </li>
         ) : null}
       </ul>
+    </Carte>
+  );
+}
+
+/* =============================================================================
+ *  MA JOURNÉE REFONDUE (interrupteur JOURNEE_REFONDUE, 10/12/2026)
+ * =============================================================================
+ *  Décision de Louis : « voici ce qui rapporte le plus aujourd'hui ». De haut
+ *  en bas : la priorité du jour (prospection et objectifs du mois), trois
+ *  cartes business TOUJOURS visibles (RDV Flunter à confirmer, clients à
+ *  rappeler, pipeline), les comptes à travailler, puis UNE section repliée
+ *  « Suivi & administration » qui annonce ses compteurs fermée.
+ *
+ *  Rien n'est lu ici : tout vient de `lireMaJournee` et des blocs déjà
+ *  construits plus haut (mêmes permissions, mêmes visibilités). Les replis
+ *  sont des <details> natifs : ni script, ni minuteur (règle 20).
+ * ============================================================================= */
+
+type BlocsBusiness = { accords: ReactNode; venteCroisee: ReactNode; avisDemarrage: ReactNode; demarrages: ReactNode[] };
+type BlocsAdministration = {
+  rh: ReactNode;
+  documents: ReactNode;
+  qualite: ReactNode;
+  suivi: ReactNode;
+  rgpd: ReactNode;
+  acces: ReactNode;
+  ia: ReactNode;
+};
+
+function JourneeRefondue({
+  journee,
+  onglets,
+  aTravailler,
+  demandesEnAttente,
+  business,
+  administration,
+}: {
+  journee: MaJournee;
+  onglets?: ReactNode;
+  aTravailler: DonneesComptesATravailler | null;
+  demandesEnAttente: number;
+  business: BlocsBusiness;
+  administration: BlocsAdministration;
+}) {
+  const familles = famillesDuSuivi({
+    pointsHebdo: journee.pointHebdo
+      ? {
+          mesPoints: journee.pointHebdo.mesPoints.length,
+          aValider: journee.pointHebdo.aValider.length,
+          enRetard: journee.pointHebdo.mesPoints.some((point) => point.etat === "EN_RETARD"),
+        }
+      : null,
+    bilans: { nombre: journee.relancesRh.length, enRetard: journee.relancesRh.some((r) => r.enRetard) },
+    documents: {
+      nombre: journee.actionsDocuments.length,
+      enRetard: journee.actionsDocuments.some((action) => (action.quoi === "VIGILANCE" ? action.echue : action.echu)),
+    },
+    qualite: { nombre: journee.relancesQualite.length, enRetard: journee.relancesQualite.some((r) => r.enRetard) },
+    suiviMissions: {
+      nombre: journee.relancesSuivi.length + journee.relancesEvaluation.length,
+      enRetard: [...journee.relancesSuivi, ...journee.relancesEvaluation].some((r) => r.enRetard),
+    },
+    rgpd: journee.informationsRgpdEnRetard.length,
+    acces: demandesEnAttente,
+    ia: journee.alerteIa ? (journee.alerteIa.etat === "ATTEINT" ? "ATTEINT" : "ALERTE") : null,
+    aCompleter: journee.aCompleter.total,
+  });
+  const contenus: Record<FamilleSuivi, ReactNode> = {
+    POINTS_HEBDO: journee.pointHebdo ? <PointsHebdoRegroupes rappel={journee.pointHebdo} /> : null,
+    BILANS: administration.rh,
+    DOCUMENTS: administration.documents,
+    QUALITE: administration.qualite,
+    SUIVI_MISSIONS: administration.suivi,
+    RGPD: administration.rgpd,
+    ACCES: administration.acces,
+    IA: administration.ia,
+    A_COMPLETER: <ACompleterEnLignes aCompleter={journee.aCompleter} />,
+  };
+
+  return (
+    <>
+      <EnTetePage
+        onglets={onglets}
+        titre={journee.prenom ? `Bonjour ${journee.prenom}` : "Ma journée"}
+        sousTitre={`${JOUR.format(journee.maintenant).replace(/^./, (c) => c.toUpperCase())} · voici ce qui rapporte le plus aujourd'hui`}
+      />
+
+      <div className="space-y-6 p-4 sm:p-8" data-journee-refondue="">
+        <PrioriteDuJour journee={journee} />
+
+        {/* --- À traiter maintenant : trois cartes, jamais repliées ---------- */}
+        <section aria-label="À traiter maintenant" className="space-y-4" data-journee-a-traiter="">
+          <h2 className="text-xs font-semibold tracking-wider text-texte-doux uppercase">À traiter maintenant</h2>
+          <div className="grid gap-4 lg:grid-cols-3">
+            <CarteRdvAConfirmer rdvFlunter={journee.rdvFlunter} />
+            <CarteClientsARappeler clients={journee.clientsSansNouvelles} />
+            <CartePipeline journee={journee} />
+          </div>
+          {/* Un rendez-vous dont on ne sait pas s'il a eu lieu fausse les
+              chiffres de la semaine : il se conclut ici, dans le business. */}
+          {journee.relance.length > 0 ? (
+            <Carte>
+              <RelanceRendezVous rendezVous={journee.relance} />
+            </Carte>
+          ) : null}
+          {business.accords}
+          {business.avisDemarrage}
+          {business.demarrages}
+          {business.venteCroisee}
+        </section>
+
+        {/* --- Les comptes à travailler (lot « Intelligence de compte ») ----- */}
+        {aTravailler ? (
+          <ComptesATravailler
+            donnees={aTravailler}
+            limite={4}
+            adresseTous="/tableau-de-bord?onglet=journee"
+            adresseProspects="/tableau-de-bord?onglet=journee&travailler=prospects"
+          />
+        ) : null}
+
+        {/* --- Suivi & administration : UNE section, repliée ----------------- */}
+        {familles.length > 0 ? (
+          <details className="group rounded-xl border border-bordure bg-surface" data-suivi-administration="">
+            <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 text-sm">
+              <span className="font-semibold text-texte">Suivi &amp; administration</span>
+              <span className="flex flex-wrap gap-2">
+                {familles.map((famille) => (
+                  <span
+                    key={famille.famille}
+                    data-compteur-famille={famille.famille}
+                    className={cn(
+                      "rounded-full border px-2.5 py-0.5 text-xs",
+                      famille.urgent ? "border-danger/40 bg-danger-doux text-danger" : "border-bordure text-texte-doux",
+                    )}
+                  >
+                    {famille.libelle} <strong className="font-semibold tabular-nums">{famille.nombre}</strong>
+                  </span>
+                ))}
+              </span>
+              <ChevronDown aria-hidden className="ml-auto size-4 text-texte-doux transition-transform group-open:rotate-180" />
+            </summary>
+            <div className="space-y-4 border-t border-bordure p-4">
+              {familles.map((famille) => (
+                <Fragment key={famille.famille}>{contenus[famille.famille]}</Fragment>
+              ))}
+            </div>
+          </details>
+        ) : null}
+      </div>
+    </>
+  );
+}
+
+/** Le bloc « Ta priorité aujourd'hui » : la prospection du jour, et les objectifs du mois. */
+function PrioriteDuJour({ journee }: { journee: MaJournee }) {
+  const { prospection, charge } = journee;
+  const banniere = BANNIERES[charge.etat];
+  const enPause = charge.etat === "FOCUS_BESOINS";
+  const sources = [
+    { libelle: "mes clients à rappeler", n: prospection.clients },
+    { libelle: "mes prospects à appeler", n: prospection.prospects },
+  ].filter((source) => source.n > 0);
+  return (
+    <Carte aria-label="Ta priorité aujourd'hui" data-journee-priorite="" className="grid gap-6 border-marque/30 p-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,20rem)]">
+      <div className="flex min-w-0 flex-col gap-2">
+        <span className="flex items-center gap-2 text-xs font-semibold tracking-wider text-marque-texte uppercase">
+          <Target aria-hidden className="size-4" />
+          Ta priorité aujourd&apos;hui
+        </span>
+        {/* L'état de charge, en simple phrase (plus de bannière) : son titre
+            reste une ligne à lui, que `test:ecrans` lit (contrôle 12). */}
+        <p role="status" className="flex flex-wrap items-baseline gap-x-2 text-sm text-texte-doux">
+          <span className={cn("font-semibold", banniere.accent)}>{banniere.titre}</span>
+          <span>{texteBanniere(journee)}</span>
+        </p>
+        {enPause ? (
+          <>
+            <span className="flex items-center gap-2 text-lg font-bold text-focus">
+              <PauseCircle aria-hidden className="size-5" />
+              Prospection en pause
+            </span>
+            <span className="text-sm text-texte-doux">
+              Tes besoins passent avant. Reprise automatique dès que tu repasses sous {journee.seuils.seuilBesoinsPause} besoins
+              ouverts.
+            </span>
+            <Link href="/listes" className="text-xs text-marque-texte hover:text-marque-texte-fort">
+              Faire quand même un bloc d&apos;appels
+            </Link>
+          </>
+        ) : (
+          <>
+            <span className="text-titre font-bold text-texte">
+              {pluriel(charge.appelsDuJour, "appel")} pour poser {pluriel(charge.rdvAPoser, "RDV", "RDV")}
+            </span>
+            <span className="text-sm text-texte-doux">
+              {sources.length === 0
+                ? "Personne à appeler ni à rappeler aujourd'hui dans tes contacts : élargis les critères du Mode appel pour en choisir."
+                : sources.map((source, index) => `${index === 0 ? "D'abord" : "puis"} ${source.libelle} (${source.n})`).join(", ")}
+            </span>
+            <div className="pt-1">
+              <BoutonLien href={prospection.adresses.appel} variante="principal">
+                <Phone aria-hidden className="size-4" />
+                Démarrer mes appels
+                <ArrowRight aria-hidden className="size-4" />
+              </BoutonLien>
+            </div>
+          </>
+        )}
+      </div>
+      <ObjectifsCompacts objectifs={journee.objectifs} />
+    </Carte>
+  );
+}
+
+/** Les objectifs du mois déjà fixés, en jauges compactes (aucun indicateur ajouté, règle 21). */
+function ObjectifsCompacts({ objectifs }: { objectifs: MaJournee["objectifs"] }) {
+  return (
+    <Link
+      href="/tableau-de-bord?onglet=activite"
+      aria-label="Objectifs du mois"
+      className="flex flex-col gap-2.5 rounded-lg border border-bordure p-3 hover:border-bordure-forte"
+    >
+      <span className="text-xs font-semibold tracking-wider text-texte-doux uppercase">
+        Objectifs · {objectifs.libelleMois.toLowerCase()}
+      </span>
+      {objectifs.lignes.length === 0 ? (
+        <span className="text-xs text-texte-doux">Aucun objectif fixé ce mois-ci.</span>
+      ) : (
+        objectifs.lignes.map((ligne) => {
+          const ratio = ligne.cible > 0 ? Math.min(1, ligne.realise / ligne.cible) : 1;
+          return (
+            <div key={ligne.indicateur} className="flex flex-col gap-1">
+              <div className="flex justify-between gap-2 text-xs">
+                <span className="truncate text-texte">{ligne.libelle}</span>
+                <span className="text-texte-doux tabular-nums">
+                  <strong className={cn("font-semibold", ratio >= 1 ? "text-atteint" : "text-texte")}>{ligne.realise}</strong> /{" "}
+                  {ligne.cible}
+                </span>
+              </div>
+              <div role="presentation" className="h-1.5 overflow-hidden rounded-full bg-piste">
+                <div
+                  className={cn("h-full rounded-full", ratio >= 1 ? "bg-atteint" : "bg-marque")}
+                  style={{ width: `${Math.round(ratio * 100)}%` }}
+                />
+              </div>
+            </div>
+          );
+        })
+      )}
+    </Link>
+  );
+}
+
+/** L'en-tête commun des trois cartes « À traiter maintenant ». */
+function EnTeteBusiness({ icone, titre, nombre }: { icone: ReactNode; titre: string; nombre: number | null }) {
+  return (
+    <div className="flex items-center gap-2 border-b border-bordure px-4 py-3">
+      {icone}
+      <h3 className="text-sm font-semibold text-texte">{titre}</h3>
+      {nombre !== null ? (
+        <span className={cn("ml-auto text-sm font-bold tabular-nums", nombre > 0 ? "text-marque-texte" : "text-texte-faible")}>
+          {nombre}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+/** a. Les rendez-vous pris via Flunter, à consigner en P+ — visibles sans rien déplier. */
+function CarteRdvAConfirmer({ rdvFlunter }: { rdvFlunter: MaJournee["rdvFlunter"] }) {
+  return (
+    <Carte aria-label="Rendez-vous à confirmer" data-bloc-business="rdv-flunter" data-rdv-flunter="" className="p-0">
+      <EnTeteBusiness
+        icone={<CalendarCheck className="h-4 w-4 text-marque-texte" aria-hidden />}
+        titre="Rendez-vous à confirmer"
+        nombre={rdvFlunter.total}
+      />
+      {rdvFlunter.total === 0 ? (
+        <p className="px-4 py-3 text-sm text-texte-doux">Aucun rendez-vous pris via Flunter en attente de son P+.</p>
+      ) : (
+        <ul className="divide-y divide-bordure">
+          {rdvFlunter.lignes.map((rdv) => (
+            <li key={rdv.contactId} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-sm">
+              <span className="flex min-w-0 flex-col">
+                <Link href={`/contacts/${rdv.contactId}`} className="font-semibold text-texte hover:text-marque-texte">
+                  {rdv.nom}
+                </Link>
+                <span className="text-xs text-texte-doux">
+                  {rdv.compte ? `${rdv.compte.nom} · ` : ""}appel du {DATE_COURTE.format(rdv.appelLe)}
+                </span>
+              </span>
+              <span className="ml-auto">
+                <ConfirmerRdvFlunter contactId={rdv.contactId} nom={rdv.nom} />
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {rdvFlunter.total > rdvFlunter.lignes.length ? (
+        <p className="border-t border-bordure px-4 py-2.5 text-xs text-texte-doux">
+          + {rdvFlunter.total - rdvFlunter.lignes.length} autres
+        </p>
+      ) : null}
+    </Carte>
+  );
+}
+
+/** b. Mes clients sans nouvelles depuis trente jours : le compteur, les deux premiers, « + N ». */
+function CarteClientsARappeler({ clients }: { clients: MaJournee["clientsSansNouvelles"] }) {
+  const premiers = clients?.lignes.slice(0, 2) ?? [];
+  return (
+    <Carte aria-label="Clients à rappeler" data-bloc-business="clients" data-clients-sans-nouvelles="" className="p-0">
+      <EnTeteBusiness
+        icone={<Phone className="h-4 w-4 text-marque-texte" aria-hidden />}
+        titre="Clients à rappeler"
+        nombre={clients ? clients.total : null}
+      />
+      {!clients ? (
+        <p className="px-4 py-3 text-sm text-texte-doux">Le suivi des clients silencieux n&apos;est pas activé.</p>
+      ) : clients.total === 0 ? (
+        <p className="px-4 py-3 text-sm text-texte-doux">Aucun client sans nouvelles depuis {clients.jours} jours.</p>
+      ) : (
+        <>
+          <p className="px-4 pt-3 text-xs text-texte-doux">Sans nouvelles depuis {clients.jours} jours</p>
+          <ul className="divide-y divide-bordure">
+            {premiers.map((contact) => (
+              <li key={contact.id} className="flex flex-col px-4 py-2.5 text-sm">
+                <Link href={`/contacts/${contact.id}`} className="font-semibold text-texte hover:text-marque-texte">
+                  {contact.nom}
+                </Link>
+                <span className="text-xs text-texte-doux">
+                  {contact.compte ? `${contact.compte} · ` : ""}
+                  {contact.dernierContactLe ? `dernier échange le ${DATE_COURTE.format(contact.dernierContactLe)}` : "aucun échange consigné"}
+                </span>
+              </li>
+            ))}
+          </ul>
+          {clients.total > premiers.length ? (
+            <p className="border-t border-bordure px-4 py-2.5 text-xs text-texte-doux">+ {clients.total - premiers.length}</p>
+          ) : null}
+        </>
+      )}
+    </Carte>
+  );
+}
+
+/** c. Mon pipeline : RT à closer, besoins à staffer, RDV à préparer, tâches dues — chacun avec son nombre. */
+function CartePipeline({ journee }: { journee: MaJournee }) {
+  const lignes: { cle: string; libelle: string; nombre: number; href: string; detail: ReactNode }[] = [
+    {
+      cle: "rt",
+      libelle: "RT à closer",
+      nombre: journee.rtACloser.length,
+      href: "/besoins",
+      detail: journee.rtACloser.slice(0, 3).map((rt) => (
+        <Link key={rt.id} href={`/besoins/${rt.besoin.id}`} className="block truncate text-xs text-texte-doux hover:text-marque-texte">
+          {rt.candidat.prenom} {rt.candidat.nom} → {rt.besoin.compte.nom}
+          {rt.joursDAttente >= 3 ? <span className="text-attention"> · relancer ({pluriel(rt.joursDAttente, "jour")})</span> : null}
+        </Link>
+      )),
+    },
+    {
+      cle: "besoins",
+      libelle: "Besoins à staffer",
+      nombre: journee.besoinsAStafferTotal,
+      href: "/besoins",
+      detail: journee.besoinsAStaffer.map((besoin) => (
+        <span key={besoin.id} className="block truncate text-xs text-texte-doux">
+          <Link href={`/besoins/${besoin.id}`} className="hover:text-marque-texte">
+            {besoin.titre} · {besoin.compte}
+          </Link>
+          {/* Lot 19 : des profils correspondent — l'alerte mène à eux. */}
+          {besoin.profilsQuiCorrespondent ? (
+            <Link href={`/besoins/${besoin.id}#profils`} className="text-attention hover:text-marque-texte">
+              {" "}· {pluriel(besoin.profilsQuiCorrespondent, "profil correspond", "profils correspondent")}
+            </Link>
+          ) : null}
+        </span>
+      )),
+    },
+    {
+      cle: "rdv",
+      libelle: "RDV à préparer (7 j)",
+      nombre: journee.rdvAPreparer.length,
+      href: "/tableau-de-bord?onglet=activite",
+      detail: journee.rdvAPreparer.slice(0, 3).map((rdv, index) => (
+        <Link
+          key={`${rdv.lien}-${index}`}
+          href={rdv.lien.startsWith("/comptes/") ? `${rdv.lien}/preparation` : rdv.lien}
+          className="block truncate text-xs text-texte-doux hover:text-marque-texte"
+        >
+          <span className="capitalize">{JOUR_COURT.format(rdv.date)}</span> {HEURE.format(rdv.date)} · {rdv.compte ?? rdv.precision}
+        </Link>
+      )),
+    },
+    { cle: "taches", libelle: "Tâches dues aujourd'hui", nombre: journee.tachesDues, href: "/taches", detail: null },
+  ];
+  return (
+    <Carte aria-label="Mon pipeline" data-bloc-business="pipeline" className="p-0">
+      <EnTeteBusiness icone={<Briefcase className="h-4 w-4 text-marque-texte" aria-hidden />} titre="Mon pipeline" nombre={null} />
+      <ul className="divide-y divide-bordure">
+        {lignes.map((ligne) => (
+          <li key={ligne.cle} className="flex flex-col gap-1 px-4 py-2.5" data-pipeline={ligne.cle}>
+            <Link href={ligne.href} className="flex items-center gap-2 text-sm text-texte hover:text-marque-texte">
+              <span className="truncate">{ligne.libelle}</span>
+              <span className={cn("ml-auto font-bold tabular-nums", ligne.nombre > 0 ? "text-texte" : "text-texte-faible")}>
+                {ligne.nombre}
+              </span>
+            </Link>
+            {ligne.detail}
+          </li>
+        ))}
+      </ul>
+    </Carte>
+  );
+}
+
+/** Le point hebdo dans « Suivi & administration » : mes points, puis ceux à valider REGROUPÉS PAR PERSONNE. */
+function PointsHebdoRegroupes({ rappel }: { rappel: RappelsPointHebdo }) {
+  const groupes = regrouperPointsAValider(rappel.aValider);
+  return (
+    <Carte aria-label="Points hebdo" className="p-0" data-points-hebdo-regroupes="">
+      <div className="flex items-center gap-2 border-b border-bordure px-4 py-3">
+        <ClipboardCheck aria-hidden className="size-4 text-attention" />
+        <h3 className="text-sm font-semibold text-texte">Points hebdo</h3>
+      </div>
+      <ul className="divide-y divide-bordure text-sm">
+        {rappel.mesPoints.slice(0, 2).map((point) => (
+          <li key={point.semaine} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5">
+            <Link href={`/pilotage/point-hebdo?semaine=${point.semaine}`} className="font-semibold text-texte hover:text-marque-texte">
+              Mon point · {point.libelle.replace(/ \(.*\)$/, "")}
+            </Link>
+            <span className={cn("text-xs", point.etat === "EN_RETARD" ? "text-danger" : "text-texte-doux")}>
+              {point.etat === "EN_RETARD"
+                ? `en retard · attendu le ${DATE_COURTE.format(point.echeance)}`
+                : `à envoyer avant le ${DATE_COURTE.format(point.echeance)}`}
+            </span>
+            {rappel.envoiEnUnClic ? <EnvoiPointEnUnClic semaine={point.semaine} /> : null}
+          </li>
+        ))}
+        {rappel.mesPoints.length > 2 ? (
+          <li className="px-4 py-2.5 text-xs text-danger">
+            et {pluriel(rappel.mesPoints.length - 2, "autre semaine", "autres semaines")} sans point (historique dans le point hebdo)
+          </li>
+        ) : null}
+        {groupes.map((groupe) => (
+          <li key={groupe.personneId}>
+            <details className="group/personne" data-points-de={groupe.personneId}>
+              <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 hover:bg-survol">
+                <span className="font-semibold text-texte">À valider · {groupe.nom}</span>
+                <span className="text-xs text-texte-doux">
+                  {pluriel(groupe.semaines.length, "semaine à valider", "semaines à valider")}
+                </span>
+                {groupe.nonRelu ? <span className="text-xs text-attention">dont envoi automatique non relu</span> : null}
+                <ChevronDown aria-hidden className="ml-auto size-4 text-texte-doux transition-transform group-open/personne:rotate-180" />
+              </summary>
+              <ul className="border-t border-bordure bg-surface-basse">
+                {groupe.semaines.map((point) => (
+                  <li key={point.semaine} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 pr-4 pl-8 text-sm">
+                    <Link
+                      href={`/pilotage/point-hebdo?personne=${encodeURIComponent(groupe.personneId)}&semaine=${point.semaine}`}
+                      className="text-texte hover:text-marque-texte"
+                    >
+                      {point.libelle.replace(/ \(.*\)$/, "")}
+                    </Link>
+                    {point.envoiAutomatique ? <span className="text-xs text-attention">envoyé automatiquement, non relu</span> : null}
+                    <span className="ml-auto">
+                      <ValiderPointEnUnClic personneId={groupe.personneId} semaine={point.semaine} />
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          </li>
+        ))}
+        {rappel.enRetard > 0 ? (
+          <li className="px-4 py-2.5">
+            <Link href={`/pilotage/point-hebdo?semaine=${rappel.semaineEcoulee}`} className="text-xs text-danger hover:text-marque-texte">
+              {pluriel(rappel.enRetard, "point")} en retard dans mon équipe (quatre dernières semaines)
+            </Link>
+          </li>
+        ) : null}
+      </ul>
+    </Carte>
+  );
+}
+
+/** « À compléter » en lignes compactes, dans la section déjà repliée. */
+function ACompleterEnLignes({ aCompleter }: { aCompleter: MaJournee["aCompleter"] }) {
+  return (
+    <Carte aria-label="À compléter" className="p-0" data-a-completer={aCompleter.total}>
+      <div className="flex items-center gap-2 border-b border-bordure px-4 py-3">
+        <ListChecks aria-hidden className="size-4 text-texte-doux" />
+        <h3 className="text-sm font-semibold text-texte">À compléter</h3>
+        <span className="ml-auto text-xs text-texte-doux">{pluriel(aCompleter.total, "fiche")} — quand vous avez une minute</span>
+      </div>
+      <ul className="divide-y divide-bordure">
+        {aCompleter.lignes.map((ligne) => (
+          <li key={ligne.cle} className="flex flex-wrap items-baseline gap-x-2 px-4 py-2.5 text-sm">
+            <Link href={ligne.href} className="text-texte hover:text-marque-texte">
+              {ligne.quoi}
+            </Link>
+            <span className="text-xs text-texte-doux">{ligne.ou}</span>
+          </li>
+        ))}
+      </ul>
+      {aCompleter.total > aCompleter.lignes.length ? (
+        <p className="border-t border-bordure px-4 py-2.5 text-xs text-texte-doux">
+          … et {aCompleter.total - aCompleter.lignes.length} de plus.
+        </p>
+      ) : null}
     </Carte>
   );
 }
