@@ -193,3 +193,21 @@ export async function libererReservationContact(id: string): Promise<ResultatAct
   revalidatePath("/prospection");
   return { succes: true, id, message: "Réservation levée : le contact revient dans le mode appel de chacun." };
 }
+
+/**
+ * Édition sur place dans les listes (10/12/2026) : un champ courant, modifié
+ * dans la case du tableau. La liste où l'on est (`/listes/<id>`, Comptes &
+ * contacts) se rafraîchit, ainsi que la fiche.
+ */
+export async function modifierChampContactSurPlace(id: string, champ: string, valeur: string): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => serviceContacts.modifierChampContact(id, { champ, valeur }, await contexteCourant()),
+    "La modification n'a pas pu être enregistrée.",
+  );
+  if (!resultat.succes) return resultat;
+
+  revalidatePath("/comptes");
+  revalidatePath("/listes/[id]", "page");
+  revalidatePath(`/contacts/${id}`);
+  return { succes: true, id };
+}

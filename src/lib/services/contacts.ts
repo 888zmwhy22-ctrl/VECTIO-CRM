@@ -24,8 +24,9 @@ import { estConnecte, etiquetteBesoin, ficheVisible, filtreContactsProspection }
 import { comptesLibres } from "@/lib/prospection";
 import type { VueArchives } from "@/lib/referentiels";
 import { contientTexte, nomComplet } from "@/lib/utils";
-import { cleLinkedin } from "@/lib/dedoublonnage";
+import { cleLinkedin, cleTelephone } from "@/lib/dedoublonnage";
 import {
+  schemaChampContactSurPlace,
   schemaContact,
   schemaContactACreer,
   schemaInfluenceContact,
@@ -611,6 +612,58 @@ export async function modifierContact(
     return modifie;
   });
   return reussite({ contact, compteIdPrecedent: actuel.compteId });
+}
+
+/**
+ * UN CHAMP MODIFIÉ DANS LA CASE D'UNE LISTE (décision de Louis du 10/12/2026) :
+ * téléphone, mobile, email, poste ou information, sans ouvrir la fiche.
+ * Comme les notes, un service à part qui n'écrit QUE ce champ : renvoyer toute
+ * la fiche écraserait ce qu'un collègue aurait changé entre-temps. Même droit
+ * que la fiche (`exigerDroitSurFiche`, donc rien en « voir comme »), même
+ * journal, même dédoublonnage de l'email que le formulaire. Un numéro doit
+ * être LISIBLE (`cleTelephone`, la clé du dédoublonnage et de Flunter) : un
+ * numéro qu'on ne saurait pas appeler ne s'enregistre pas.
+ */
+export async function modifierChampContact(
+  id: string,
+  entree: unknown,
+  contexte: Contexte,
+): Promise<ResultatService<Contact>> {
+  const analyse = schemaChampContactSurPlace.safeParse(entree);
+  if (!analyse.success) return echecValidation(analyse.error);
+  const { champ } = analyse.data;
+
+  const lue = schemaContact.shape[champ].safeParse(analyse.data.valeur);
+  if (!lue.success) {
+    return echec(lue.error.issues[0]?.message ?? "Valeur invalide.", { [champ]: lue.error.issues.map((i) => i.message) });
+  }
+  const valeur = (lue.data as string | null) ?? null;
+  if ((champ === "telephone" || champ === "mobile") && valeur !== null && cleTelephone(valeur) === null) {
+    const message = "Numéro invalide : 10 chiffres (06 12 34 56 78) ou au format +33…";
+    return echec(message, { [champ]: [message] });
+  }
+
+  const actuel = await db.contact.findUnique({ where: { id } });
+  if (!actuel) return echecIntrouvable("Ce contact n'existe plus.");
+  if (actuel.archiveLe) return echecFicheArchivee("Ce contact est archivé");
+
+  const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "CONTACT", actuel);
+  if (refusDroit) return refusDroit;
+  if (actuel[champ] === valeur) return reussite(actuel);
+
+  if (champ === "email") {
+    const conflit = await verifierEmailLibre(valeur, contexte, id);
+    if (conflit) return conflit;
+  }
+
+  const contact = await db.$transaction(async (transaction) => {
+    // Relue DANS la transaction : c'est elle que le journal compare (règle 9).
+    const avant = await transaction.contact.findUniqueOrThrow({ where: { id } });
+    const modifie = await transaction.contact.update({ where: { id }, data: { [champ]: valeur } });
+    await journaliserModification(transaction, "CONTACT", id, avant, modifie, contexte);
+    return modifie;
+  });
+  return reussite(contact);
 }
 
 /**

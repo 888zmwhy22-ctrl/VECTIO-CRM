@@ -59,6 +59,8 @@ import {
 } from "@/app/listes/actions";
 import { Coordonnee } from "./coordonnee";
 import { Information } from "./information";
+import { CelluleSurPlace } from "@/components/ui/cellule-sur-place";
+import { modifierChampContactSurPlace } from "@/app/contacts/actions";
 import { GestesLigne } from "./gestes-ligne";
 import { EnvoiFlunter } from "./envoi-flunter";
 import { lireEnvoiFlunter } from "@/lib/services/flunter-envoi";
@@ -138,7 +140,9 @@ export default async function DetailListe({
 
   /** Vrai si cette personne peut écrire sur cette fiche-là. */
   function modifiable(membre: MembreDeListe): boolean {
-    return peut(contexte, "modifier", "CONTACT", membre.contact, perimetre);
+    // Lecture seule en « voir comme » (règle 15) : le service le refuserait,
+    // l'écran ne propose donc pas d'écrire.
+    return !contexte.observateur && peut(contexte, "modifier", "CONTACT", membre.contact, perimetre);
   }
 
   return (
@@ -317,9 +321,12 @@ export default async function DetailListe({
                       </Td>
 
                       <Td libelle="Poste" className="max-w-[200px]">
-                        <p className="truncate text-texte-doux">
-                          {contact.intitulePoste ?? "—"}
-                        </p>
+                        <CelluleSurPlace
+                          valeur={contact.intitulePoste}
+                          libelle={`Poste de ${nom}`}
+                          modifiable={peutEcrire}
+                          enregistrer={modifierChampContactSurPlace.bind(null, contact.id, "intitulePoste")}
+                        />
                       </Td>
 
                       <Td libelle="Information">
@@ -332,31 +339,42 @@ export default async function DetailListe({
                       </Td>
 
                       <Td libelle="Téléphone" className="max-w-[180px]">
-                        {contact.telephone || contact.mobile ? (
-                          <div className="flex min-w-0 flex-col gap-0.5 text-xs">
-                            {contact.telephone ? (
-                              <Coordonnee
-                                valeur={contact.telephone}
-                                genre="telephone"
-                                nom={nom}
-                              />
-                            ) : null}
-                            {contact.mobile ? (
-                              <Coordonnee valeur={contact.mobile} genre="mobile" nom={nom} />
-                            ) : null}
-                          </div>
-                        ) : (
-                          <Vide />
-                        )}
+                        {/* Le fixe se renseigne toujours sur place ; le mobile
+                            aussi, dès qu'il existe (10/12/2026). */}
+                        <div className="flex min-w-0 flex-col gap-0.5 text-xs">
+                          {contact.telephone || !contact.mobile ? (
+                            <CelluleSurPlace
+                              valeur={contact.telephone}
+                              genre="telephone"
+                              libelle={`Téléphone de ${nom}`}
+                              modifiable={peutEcrire}
+                              affichage={contact.telephone ? <Coordonnee valeur={contact.telephone} genre="telephone" nom={nom} /> : undefined}
+                              enregistrer={modifierChampContactSurPlace.bind(null, contact.id, "telephone")}
+                            />
+                          ) : null}
+                          {contact.mobile ? (
+                            <CelluleSurPlace
+                              valeur={contact.mobile}
+                              genre="telephone"
+                              libelle={`Mobile de ${nom}`}
+                              modifiable={peutEcrire}
+                              affichage={<Coordonnee valeur={contact.mobile} genre="mobile" nom={nom} />}
+                              enregistrer={modifierChampContactSurPlace.bind(null, contact.id, "mobile")}
+                            />
+                          ) : null}
+                        </div>
                       </Td>
 
                       <Td libelle="Email" className="max-w-[220px]">
                         <div className="flex min-w-0 items-center gap-1.5 text-xs">
-                          {contact.email ? (
-                            <Coordonnee valeur={contact.email} genre="email" nom={nom} />
-                          ) : (
-                            <Vide />
-                          )}
+                          <CelluleSurPlace
+                            valeur={contact.email}
+                            genre="email"
+                            libelle={`Email de ${nom}`}
+                            modifiable={peutEcrire}
+                            affichage={contact.email ? <Coordonnee valeur={contact.email} genre="email" nom={nom} /> : undefined}
+                            enregistrer={modifierChampContactSurPlace.bind(null, contact.id, "email")}
+                          />
                           {contact.linkedinUrl ? (
                             <a
                               href={contact.linkedinUrl}

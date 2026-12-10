@@ -3026,6 +3026,17 @@ décision, pas paraphraser le *quoi* du code.
     `modifierChampCompte`, qui repasse par `modifierCompte` : un nouveau
     champ modifiable sur place s'ajoute à `CHAMPS_COMPTE_SUR_PLACE`, jamais
     par un second chemin d'écriture.
+    **DANS LES LISTES AUSSI** (décision de Louis du 10/12/2026) : dans
+    Comptes & contacts et une liste de prospection, téléphone, mobile, email,
+    poste et information d'un contact se modifient DANS LA CASE
+    (`CelluleSurPlace`, `src/components/ui/cellule-sur-place.tsx`) par
+    `modifierChampContact` (`services/contacts.ts`) : un seul champ écrit,
+    `CHAMPS_CONTACT_SUR_PLACE` (`validations.ts`), même droit et même journal
+    que la fiche, email dédoublonné, numéro lisible exigé (`cleTelephone`).
+    Le nom reste un lien vers la fiche ; aucune case ne s'ouvre en « voir
+    comme », sur une fiche archivée ni sans le droit de modifier. Entrée
+    enregistre, Échap annule. `npm run test:ecrans` (contrôle 67). La suite
+    proposée est l'audit de `docs/PLAN-SIMPLIFICATION.md`, section 7.
 
 68. **Une erreur nomme son champ, l'entoure de rouge, et la page défile
     jusqu'à lui** (correctif du 08/12/2026, bug de recette du dossier de

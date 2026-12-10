@@ -1403,6 +1403,12 @@ Choix pris sans attendre :
 - [ ] Envoyer une petite liste : dans Flunter, Réglages › Champs de contact,
       les quatre champs « (CRM) » existent ; sur un contact, ils sont remplis ;
       les autres champs personnalisés sont INTACTS
+- [ ] **Édition sur place dans les listes** (10/12/2026) : Comptes & contacts
+  et une liste de prospection — cliquer le « — » d'un poste, taper, Entrée :
+  la case garde la valeur et la fiche aussi ; un téléphone « 12 34 » affiche
+  « Numéro invalide » sous la case et n'enregistre rien ; Échap annule ; le
+  NOM ouvre toujours la fiche ; en « voir comme », aucune case ne s'ouvre.
+  Le journal de la fiche montre la modification.
 - [ ] **Une liste s'envoie en entier** (décision du 10/12/2026) : une liste
   de décideurs chez des CLIENTS part avec tous ceux qui ont un numéro ; le
   compte rendu ne nomme que les opposés et les sans-numéro ; chacun porte

@@ -4861,6 +4861,7 @@ async function main() {
     await lesPermissionsReservees(utilisateurs);
     await lOrganigrammeDessine(utilisateurs);
     await flunterEnrichi(utilisateurs);
+    await editionSurPlaceDesListes(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
@@ -4944,6 +4945,56 @@ async function flunterEnrichi(utilisateurs: Personne[]) {
   } finally {
     await db.contactFlunter.delete({ where: { contactId: chezUnClient.id } });
   }
+}
+
+/**
+ * 67. L'ÉDITION SUR PLACE DANS LES LISTES (décision de Louis du 10/12/2026) :
+ * dans Comptes & contacts et dans une liste de prospection, poste,
+ * téléphone et email se modifient dans la case — le nom reste un lien vers
+ * la fiche — et RIEN ne s'ouvre en « voir comme ».
+ */
+async function editionSurPlaceDesListes(utilisateurs: Personne[]) {
+  titre("67. Édition sur place : poste, téléphone, email dans la case, jamais en « voir comme »");
+  const cosmic = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  const founder = utilisateurs.find((u) => u.habilitation === "FOUNDER");
+  if (!cosmic || !founder) return verifier("un COSMIC FOUNDER et un Founder existent", false);
+  const casesOuvrables = (html: string) => [...html.matchAll(/aria-label="(?:Modifier|Renseigner) : (?:Poste|Téléphone|Mobile|Email) de /g)].length;
+  const enVoirComme = (chemin: string) => {
+    const enTetes = enTetesDe(cosmic, "mistral");
+    return fetch(`${BASE}${chemin}`, {
+      headers: { ...enTetes, cookie: `${enTetes.cookie}; vectio-voir-comme=${founder.id}.${Date.now()}` },
+      redirect: "manual",
+    }).then((r) => r.text());
+  };
+
+  const liste = await ouvrir("/comptes?onglet=contacts", cosmic);
+  verifier(
+    "Comptes & contacts : les cases poste, téléphone et email s'ouvrent sur place",
+    liste.statut === 200 && liste.html.includes("data-cellule-sur-place=") && casesOuvrables(liste.html) > 0,
+    `Statut ${liste.statut}, ${casesOuvrables(liste.html)} case(s).`,
+  );
+  verifier("le nom de chaque ligne reste un lien vers la fiche", /href="\/contacts\/[^"]+"/.test(liste.html));
+  const vu = await enVoirComme("/comptes?onglet=contacts");
+  verifier(
+    "en « voir comme », les cases se lisent et ne s'ouvrent pas",
+    vu.includes("data-cellule-sur-place=") && casesOuvrables(vu) === 0,
+    `${casesOuvrables(vu)} case(s) ouvrable(s).`,
+  );
+
+  const membre = await db.contactDansListe.findFirst({
+    where: { contact: { is: { ...ACTIF } } },
+    orderBy: { ajouteLe: "asc" },
+    select: { listeId: true },
+  });
+  if (!membre) return verifier("une liste de prospection a au moins un contact", false);
+  const page = await ouvrir(`/listes/${membre.listeId}`, cosmic);
+  verifier(
+    "une liste de prospection : les mêmes cases s'ouvrent sur place",
+    page.statut === 200 && casesOuvrables(page.html) > 0,
+    `Statut ${page.statut}, ${casesOuvrables(page.html)} case(s).`,
+  );
+  const pageVue = await enVoirComme(`/listes/${membre.listeId}`);
+  verifier("et pas en « voir comme »", casesOuvrables(pageVue) === 0, `${casesOuvrables(pageVue)} case(s) ouvrable(s).`);
 }
 
 /**
