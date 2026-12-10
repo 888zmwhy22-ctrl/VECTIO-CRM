@@ -23,17 +23,7 @@
 import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
 import { NIVEAUX_ENTRETIEN } from "@/lib/referentiels";
-import { fonctionActive } from "@/lib/interrupteurs";
-import {
-  CATALOGUE_MANQUES,
-  CODES_BLOCAGES_ADMINISTRATION,
-  definitionDuManque,
-  type CodeManque,
-  type DefinitionManque,
-  type Manque,
-  type ManqueAffiche,
-  type ResolutionManque,
-} from "@/lib/manques";
+import { CATALOGUE_MANQUES, definitionDuManque, type CodeManque, type DefinitionManque, type Manque, type ManqueAffiche, type ResolutionManque } from "@/lib/manques";
 import { construireAllerA } from "@/lib/reprise";
 import { nomComplet } from "@/lib/utils";
 import { echecDroit, reussite, type Contexte, type EchecService, type ResultatService } from "@/lib/services/contexte";
@@ -43,16 +33,6 @@ import { MISSIONS_QUI_OCCUPENT, refusSurPersonne, type MissionDuVivier } from "@
 
 /** Ce que `refusSurPersonne` lit d'un candidat relu avec ses missions. */
 type PersonneDuVivier = { statut?: string | null; proprietaireId: string | null; missions: MissionDuVivier[] };
-
-/**
- * BUSINESS FIRST (chantier « Simplification », lot S3) : les manques qui ne
- * sont ni la loi ni une vraie sécurité deviennent des RAPPELS. Une seule
- * question, posée ici : la règle est-elle en vigueur ? Éteinte, tout manque
- * bloque, comme avant.
- */
-export function rappelsActifs(): boolean {
-  return fonctionActive("RAPPELS_PLUTOT_QUE_BLOCAGES");
-}
 
 /** La fiche sur laquelle un manque se lève, et qui la suit. */
 type FicheLue = { fiche: { proprietaireId: string | null } & Record<string, unknown>; porteurId: string | null } | null;
@@ -158,18 +138,12 @@ async function aQuiDemander(lue: FicheLue): Promise<string> {
  * sont lues une fois chacune, même quand plusieurs manques les visent.
  */
 export async function resoudreManques(manques: readonly Manque[], contexte: Contexte): Promise<ManqueAffiche[]> {
-  const active = fonctionActive("DEBLOQUER_EN_UN_CLIC");
-  const blocagesActifs = fonctionActive("BLOCAGES_ADMINISTRATION");
   const fiches = new Map<string, Promise<FicheLue>>();
 
   return Promise.all(
     manques.map(async (entree): Promise<ManqueAffiche> => {
       const definition = definitionDuManque(entree.code);
       if (definition.nature === "REFUS") return { ...entree, nature: "REFUS", resolution: null };
-      if (!active) return { ...entree, nature: "MANQUE", resolution: null };
-      if (!blocagesActifs && CODES_BLOCAGES_ADMINISTRATION.has(entree.code)) {
-        return { ...entree, nature: "MANQUE", resolution: null };
-      }
       // À qui demander : le service l'a nommé, il n'y a rien à vérifier.
       if (definition.resolution === "DEMANDER") {
         return { ...entree, nature: "MANQUE", resolution: { mode: "DEMANDER", aQui: entree.aQui ?? definition.parDefaut } };

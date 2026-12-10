@@ -65,7 +65,7 @@ import { reussite, type Contexte } from "@/lib/services/contexte";
 import { perimetreDe } from "@/lib/services/perimetre";
 import { aLaPermission } from "@/lib/services/droits";
 import { decrireCompteAilleurs } from "@/lib/services/societes";
-import { antiDoubleAppelActif, blocagesDeDemarchage, type Blocage } from "@/lib/services/reservations";
+import { blocagesDeDemarchage, type Blocage } from "@/lib/services/reservations";
 import { CLAUSE_COMPTE_CLIENT, CLAUSE_CONTACT_LIBRE, comptesLibres } from "@/lib/prospection";
 import type { Prisma } from "@/generated/prisma/client";
 
@@ -195,7 +195,6 @@ function clauseCriteres(filtres: FiltresBase, { avecExclus = false }: { avecExcl
 function clauseStatut(
   filtres: FiltresBase,
   maintenant: Date,
-  antiDoubleAppel = antiDoubleAppelActif(),
 ): Prisma.ContactWhereInput | null {
   const finDuJour = endOfDay(maintenant);
   const seuilClient = addDays(startOfDay(maintenant), -JOURS_SANS_NOUVELLES_CLIENT);
@@ -212,11 +211,10 @@ function clauseStatut(
           { AND: [chezUnProspect, { statut: { in: STATUTS_JAMAIS_APPELE } }] },
           // Chez un CLIENT, c'est le silence : trente jours sans nouvelles,
           // quel que soit le statut — sauf qui a dit non ou reste injoignable.
-          // LOT 14 : interrupteur allumé, un client ne s'appelle plus depuis
-          // le mode appel ; son porteur le retrouve dans « Ma journée »
+          // LOT 14 : un client ne s'appelle plus depuis le mode appel ; son porteur le retrouve dans « Ma journée »
           // (`listerClientsSansNouvelles`).
           // Sauf si l'on a CHOISI « Clients seulement » (08/12/2026).
-          ...(antiDoubleAppel && filtres.comptes !== "CLIENTS"
+          ...(filtres.comptes !== "CLIENTS"
             ? []
             : [
                 {
@@ -1272,7 +1270,7 @@ const CLIENTS_SANS_NOUVELLES_AFFICHES = 8;
  * `null` interrupteur éteint : le mode appel les propose encore.
  */
 export async function listerClientsSansNouvelles(contexte: Contexte, maintenant = new Date()) {
-  if (!antiDoubleAppelActif() || !contexte.utilisateurId) return null;
+  if (!contexte.utilisateurId) return null;
   const seuil = addDays(startOfDay(maintenant), -JOURS_SANS_NOUVELLES_CLIENT);
   const where: Prisma.ContactWhereInput = {
     ...ACTIF,

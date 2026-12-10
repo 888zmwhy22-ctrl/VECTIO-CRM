@@ -18,7 +18,7 @@
 import { addDays, endOfDay, subDays } from "date-fns";
 import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
-import { ecFacultatif, parcoursExpress } from "@/lib/services/recrutement";
+import { ecFacultatif } from "@/lib/services/recrutement";
 import { filtreEcheanceAvant } from "@/lib/conservation";
 import { filtreBesoinsParPortee, type Portee } from "@/lib/entite";
 import {
@@ -245,8 +245,7 @@ export async function lireMotifsNoGo(
 async function compterEcSautes(): Promise<Record<string, number>> {
   const ordre = ETAPES_RECRUTEMENT_EN_USAGE.map((etape) => etape.valeur);
   // En parcours express (lot S4), l'EC1 aussi peut être sauté : on le compte.
-  const express = parcoursExpress();
-  const facultatifs = ordre.filter((etape) => ecFacultatif(etape) || (express && etape === "EC1"));
+  const facultatifs = ordre.filter((etape) => ecFacultatif(etape) || etape === "EC1");
   const comptes = await Promise.all(
     facultatifs.map((etape) =>
       db.candidat.count({

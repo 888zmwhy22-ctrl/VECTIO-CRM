@@ -204,8 +204,8 @@ describe("lot 10h — taille du texte et dernier onglet du tableau de bord", () 
     const moi = await creerUtilisateur("MANAGER");
     // Colonne vide au départ : un `NOT` en SQL l'aurait écartée, et la
     // première mémorisation n'aurait jamais eu lieu.
-    attendreReussite(await memoriserOngletTableauDeBord("finance", contexteDUn(moi)));
-    expect(attendreReussite(await lireMonProfil(contexteDUn(moi))).preferences.ongletTableauDeBord).toBe("finance");
+    attendreReussite(await memoriserOngletTableauDeBord("alertes", contexteDUn(moi)));
+    expect(attendreReussite(await lireMonProfil(contexteDUn(moi))).preferences.ongletTableauDeBord).toBe("alertes");
 
     attendreReussite(await memoriserOngletTableauDeBord("activite", contexteDUn(moi)));
     const fiche = await db.utilisateur.findUniqueOrThrow({ where: { id: moi.id }, select: { ongletTableauDeBord: true } });
@@ -222,7 +222,7 @@ describe("lot 10h — taille du texte et dernier onglet du tableau de bord", () 
     const vu = await creerUtilisateur("MANAGER");
     const echec = attendreEchec(
       await memoriserOngletTableauDeBord(
-        "finance",
+        "alertes",
         contexteDUn(vu, {
           observateur: {
             

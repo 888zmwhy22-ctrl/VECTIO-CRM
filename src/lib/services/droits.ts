@@ -43,7 +43,6 @@
  * =============================================================================
  */
 
-import { refusFonctionEteinte } from "@/lib/interrupteurs";
 import {
   comptesPartages,
   estDansPerimetre,
@@ -304,8 +303,6 @@ export function voitLaFinance(contexte: Contexte): boolean {
  * chez qui pilote, on n'en voit ni le registre ni la suite.
  */
 export function refusQualite(contexte: Contexte): EchecService | null {
-  const eteinte = refusFonctionEteinte("QUALITE_ISO");
-  if (eteinte) return eteinte;
   return aLaPermission(contexte, "QUALITE_PILOTER") ? null : echecIntrouvable("Cette page n'existe pas.");
 }
 
@@ -316,7 +313,6 @@ export function refusQualite(contexte: Contexte): EchecService | null {
  * seulement : le registre et les réglages restent fermés par `refusQualite`.
  */
 export function voitLesIndicateursQualite(contexte: Contexte): boolean {
-  if (refusFonctionEteinte("QUALITE_ISO")) return false;
   return aLaPermission(contexte, "QUALITE_PILOTER") || aLaPermission(contexte, "VOIR_INDICATEURS_QUALITE");
 }
 

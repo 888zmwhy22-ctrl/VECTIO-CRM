@@ -28,7 +28,6 @@ import {
   creerContact,
   creerMissionEnBase,
   creerUtilisateur,
-  enProduction,
   objectifSurPeriode,
 } from "../outils";
 import type { PeriodiciteObjectif } from "@/lib/referentiels";
@@ -404,7 +403,7 @@ describe("Ma journée", () => {
     expect(journee.rdvAPreparer[0].compte).toBe("Hélio Énergie");
   });
 
-  it("montre le D+ de la semaine avec sa checklist, et l'accueil client se coche au journal", async () => {
+  it("l'accueil client d'un D+ se coche au journal, par qui porte la mission", async () => {
     const { manager, collegue } = await pyramide();
     const compte = await creerCompte("Nova Retail");
     const besoin = await creerBesoinEnBase({ compteId: compte.id, proprietaireId: manager.id, statut: "R_PLUS" });
@@ -418,21 +417,10 @@ describe("Ma journée", () => {
       demarragePrevuLe: new Date(2026, 10, 13),
     });
 
-    // Règle éteinte (production) : Ma journée essentielle (lot S2) masque ce bloc.
-    const avant = attendreReussite(await enProduction(() => maJournee.lireMaJournee(contexteDUn(manager), MAINTENANT)))!;
-    expect(avant.demarrages).toHaveLength(1);
-    expect(avant.demarrages[0]).toMatchObject({
-      compte: "Nova Retail",
-      accueilClientConfirme: false,
-      pieces: { ordreDeMission: false },
-    });
-
     // Un collègue d'une autre équipe ne coche pas l'accueil de ma mission.
     attendreEchec(await missions.confirmerAccueilClient(mission.id, { confirme: true }, contexteDUn(collegue)));
 
     attendreReussite(await missions.confirmerAccueilClient(mission.id, { confirme: true }, contexteDUn(manager)));
-    const apres = attendreReussite(await enProduction(() => maJournee.lireMaJournee(contexteDUn(manager), MAINTENANT)))!;
-    expect(apres.demarrages[0].accueilClientConfirme).toBe(true);
     const trace = await db.journalModification.findMany({ where: { objetId: mission.id } });
     expect(trace.some((ligneJournal) => ligneJournal.champ === "accueilClientConfirmeLe")).toBe(true);
   });

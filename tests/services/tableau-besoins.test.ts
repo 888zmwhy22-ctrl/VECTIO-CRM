@@ -28,7 +28,6 @@ import {
   type ColonneDuTableau,
 } from "@/lib/services/tableau-besoins";
 import {
-  enProduction,
   attendreEchec,
   attendreReussite,
   contexteDe,
@@ -234,7 +233,7 @@ describe("un déplacement de carte passe par les règles du service", () => {
     expect(refus.message).toContain("le CV du candidat");
   });
 
-  it("R+ : TJM vendu et date de démarrage prévue obligatoires", async () => {
+  it("R+ : le TJM vendu saisi fait le tarif de la carte", async () => {
     const bm = await creerUtilisateur("MANAGER");
     const contexte = contexteDUn(bm);
     const besoin = await besoinDe(bm.id);
@@ -242,14 +241,6 @@ describe("un déplacement de carte passe par les règles du service", () => {
     const positionnement = attendreReussite(
       await positionnements.positionnerCandidat({ besoinId: besoin.id, candidatId: candidat.id, etape: "RT" }, contexte),
     );
-    // Règle éteinte (production) : allumée, le R+ prend le tarif du besoin.
-    const refus = attendreEchec(
-      await enProduction(() =>
-        positionnements.changerEtapePositionnement(positionnement.id, { etape: "R_PLUS" }, contexte),
-      ),
-    );
-    expect(refus.message).toBe("Pour le R+, il manque : le TJM vendu ; la date de démarrage prévue.");
-
     attendreReussite(
       await positionnements.changerEtapePositionnement(
         positionnement.id,
@@ -265,7 +256,7 @@ describe("un déplacement de carte passe par les règles du service", () => {
     expect(carte.missionsADemarrer[0].pieces.ordreDeMission).toBe(false);
   });
 
-  it("D+ : ni sans ordre de mission, ni sans RH+", async () => {
+  it("D+ : ni sans contrat signé, ni sans RH+", async () => {
     const bm = await creerUtilisateur("MANAGER");
     const contexte = contexteDUn(bm);
     const besoin = await besoinDe(bm.id);
@@ -281,11 +272,9 @@ describe("un déplacement de carte passe par les règles du service", () => {
       ),
     );
     const mission = colonne(await lire(contexte), "R_PLUS").cartes[0].missionsADemarrer[0];
-    // Règle éteinte (production) : allumée, l'ordre de mission n'est qu'un rappel.
-    const refus = attendreEchec(
-      await enProduction(() => missions.demarrerMission(mission.id, { demarrageReelLe: "2026-12-01" }, contexte)),
-    );
-    expect(refus.message).toContain("ordre de mission");
+    // L'ordre de mission n'est qu'un rappel ; le contrat signé reste exigé.
+    const refus = attendreEchec(await missions.demarrerMission(mission.id, { demarrageReelLe: "2026-12-01" }, contexte));
+    expect(refus.message).toContain("le contrat signé");
     expect(refus.message).toContain("RH+");
   });
 

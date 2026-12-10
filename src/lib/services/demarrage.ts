@@ -34,7 +34,7 @@
 import { ficheFinanciereDe, remunerationRecrutementVisible, visibiliteFinanciereDe } from "@/lib/services/visibilite";
 import { db } from "@/lib/db";
 import { enRappel, estUnChampDeLAction, manque, manquesBloquants, manquesEnRappel, messageManques, type Manque, type ManqueAffiche } from "@/lib/manques";
-import { rappelsActifs, resoudreManques } from "@/lib/services/manques";
+import { resoudreManques } from "@/lib/services/manques";
 import { ACTIF } from "@/lib/archivage";
 import {
   conflitsDeDemarrage,
@@ -84,7 +84,6 @@ import { exigerDroitSurFiche, exigerLectureDansPerimetre } from "@/lib/services/
 import {
   lireEtatRecrutement,
   niveauNoGo,
-  parcoursExpress,
   preparerPassageEtape,
   rangEtapeRecrutement,
   type EtatRecrutement,
@@ -347,12 +346,8 @@ function analyser(
   // le D+. Ils restent dits, et reviennent dans « À compléter » jusqu'à ce
   // qu'ils soient faits. Contrat, vigilance, titre de séjour et accord du n+1
   // restent bloquants.
-  const rappels = rappelsActifs();
   /** Un manque qui ne retient pas le D+ : il est dit, sans phrase de refus. */
-  const rappeler = (entree: Manque) => manques.push(rappels ? enRappel(entree) : entree);
-  const dire = (phrase: string) => {
-    if (!rappels) phrases.push(phrase);
-  };
+  const rappeler = (entree: Manque) => manques.push(enRappel(entree));
 
   // Le portage se contractualise comme un freelance (`remunerationDe`).
   const estFreelance = remunerationDe(candidat.typeContrat) === "TJM";
@@ -369,7 +364,7 @@ function analyser(
     // y revient par le D+ lui-même — le D+ en fait un consultant. Un « no go »
     // et une opposition restent des décisions de fiche.
     const simpleSortie = !candidat.optOut && !(niveauNoGo(etat) !== null && candidat.statut === "ECARTE");
-    if (!(rappels && simpleSortie)) {
+    if (!simpleSortie) {
       phrases.push(`un candidat « en process » (il est « ${statut} » : remettez-le en process sur sa fiche)`);
     }
     // L'opposition au démarchage n'arrête pas un démarrage (règle 37) ; mais
@@ -395,7 +390,6 @@ function analyser(
   // UN CLIENT A UN SIRET (corrections terrain V1, point 10) : le premier D+
   // fait du compte un client, et c'est ici qu'on le demande, dans le geste.
   if (siretExige(donnees) && !saisie.siretCompte) {
-    dire(`le SIRET de ${donnees.client.nom || "ce client"} (l'établissement facturé)`);
     rappeler(manque("DEMARRAGE_SIRET", "le SIRET du client (14 chiffres)", { ficheId: donnees.client.id }));
   }
 
@@ -411,7 +405,6 @@ function analyser(
   // du 08/12/2026) : un freelance ou un porté n'est pas sous l'autorité de
   // l'employeur ; son contrat de prestation en tient lieu.
   if (!estFreelance && !donnees.ordreDeMissionJoint && !typesJoints.has("ORDRE_MISSION")) {
-    dire("l'ordre de mission en pièce jointe");
     rappeler(manque("DEMARRAGE_ORDRE_DE_MISSION", "l'ordre de mission en pièce jointe", { ficheId: donnees.mission.id }));
   }
 
@@ -421,17 +414,16 @@ function analyser(
     // seconde mission : un consultant a déjà fait ses preuves.
     if (candidat.statut !== "CONSULTANT" && etat.avisParNiveau.get(1) !== "GO") {
       const entretien = `au moins son ${libelle(ETAPES_RECRUTEMENT, etapeEntretien(1))} avec un « go » (il se mène sur sa fiche)`;
-      dire(entretien);
       rappeler(manque("DEMARRAGE_ENTRETIENS", entretien, surLeCandidat));
     }
-    if ((!dejaEnRhPlus || rappels) && !documents.has("CONTRAT")) {
+    if (!documents.has("CONTRAT")) {
       phrases.push("le contrat freelance signé en pièce jointe (exigé pour le D+)");
       manques.push(manque("DEMARRAGE_CONTRAT", "le contrat freelance signé en pièce jointe (exigé pour le D+)"));
     }
   } else if (dejaEnRhPlus) {
     // Le RH+ a pu se faire SANS le contrat (un rappel, lot S3) : le D+, lui,
     // l'exige toujours (décision de Louis du 07/12/2026).
-    if (rappels && !documents.has("CONTRAT")) {
+    if (!documents.has("CONTRAT")) {
       phrases.push("le contrat signé en pièce jointe (exigé pour le D+)");
       manques.push(manque("DEMARRAGE_CONTRAT", "le contrat signé en pièce jointe (exigé pour le D+)"));
     }
@@ -461,24 +453,11 @@ function analyser(
     if (propalNecessaire) {
       // Les EC au-delà de l'EC1 sont FACULTATIFS (corrections terrain V1) :
       // la Propal exige le « go » du dernier entretien MENÉ, et l'EC1 toujours.
-      const premierEc = etapeEntretien(1);
       const propal = preparerPassageEtape(etatCourant, "PROPAL", saisie, maintenant);
       // PARCOURS EXPRESS (lot S4) : avant l'EC1, le D+ saute les entretiens
       // comme le ferait « Passer en RH+ » ; un « no go » reste un refus.
-      if (rang < rangEtapeRecrutement(premierEc) && !parcoursExpress()) {
-        // Le « go » manquant découle de l'étape : le dire une fois suffit.
-        const entretiens = `au moins son ${libelle(ETAPES_RECRUTEMENT, premierEc)} avec un « go » (il est en ${libelle(ETAPES_RECRUTEMENT, candidat.etape)} ; il se mène sur sa fiche)`;
-        chaine.push(entretiens);
-        manques.push(manque("DEMARRAGE_ENTRETIENS", entretiens, surLeCandidat));
-        const autres = propal.manques.filter(
-          (entree) => entree.code !== "CANDIDAT_ENTRETIEN" && entree.code !== "CANDIDAT_AVIS_NO_GO",
-        );
-        chaine.push(...manquesBloquants(autres).map((entree) => entree.libelle));
-        manques.push(...autres.map(reporter));
-      } else {
-        chaine.push(...manquesBloquants(propal.manques).map((entree) => entree.libelle));
-        manques.push(...propal.manques.map(reporter));
-      }
+      chaine.push(...manquesBloquants(propal.manques).map((entree) => entree.libelle));
+      manques.push(...propal.manques.map(reporter));
       passages.push({ cible: "PROPAL", donnees: propal.donnees });
       etatCourant = { ...etatCourant, candidat: { ...etatCourant.candidat, ...propal.donnees } as Candidat };
     }
@@ -726,7 +705,7 @@ export async function lireDemarrage(
         ...manquesEnRappel(hypothese.manques),
         // L'hypothèse suppose les pièces jointes : ce qui manque VRAIMENT et
         // ne bloque pas se redit ici, pour que l'écran l'annonce.
-        ...(rappelsActifs() && !hypothese.estFreelance && !donnees.ordreDeMissionJoint
+        ...(!hypothese.estFreelance && !donnees.ordreDeMissionJoint
           ? [manque("DEMARRAGE_ORDRE_DE_MISSION", "l'ordre de mission en pièce jointe", { ficheId: mission.id, rappel: true })]
           : []),
       ],
@@ -1098,55 +1077,4 @@ export async function lireAccordsDuCandidat(
   if (!peutDeciderDeLAccord(contexte.utilisateurId, ligne)) return { demandes: [], peutDecider: false };
   const lignes = await demandesEnAttente({ mission: { candidatId } });
   return { demandes: lignes.map(versDemande), peutDecider: true };
-}
-
-// -----------------------------------------------------------------------------
-//  « X démarre chez Y, passé par Z » — calculé, jamais stocké
-// -----------------------------------------------------------------------------
-
-/** Fenêtre pendant laquelle le BM du candidat est prévenu d'un démarrage. */
-export const JOURS_AVIS_DEMARRAGE = 7;
-
-export type AvisDemarrage = {
-  missionId: string;
-  candidatId: string;
-  candidat: string;
-  compte: string;
-  passePar: string | null;
-  demarreLe: Date;
-};
-
-/**
- * Les missions démarrées depuis sept jours dont le candidat est À MOI et la
- * mission à QUELQU'UN D'AUTRE. Lecture seule (règle 20).
- */
-export async function lireAvisDemarrage(contexte: Contexte, maintenant = new Date()): Promise<AvisDemarrage[]> {
-  const moi = contexte.utilisateurId;
-  if (!moi) return [];
-  const depuis = new Date(maintenant.getFullYear(), maintenant.getMonth(), maintenant.getDate() - JOURS_AVIS_DEMARRAGE);
-  const missions = await db.mission.findMany({
-    where: {
-      ...ACTIF,
-      demarrageReelLe: { gte: depuis, lte: maintenant },
-      candidat: { proprietaireId: moi },
-      OR: [{ proprietaireId: null }, { proprietaireId: { not: moi } }],
-    },
-    orderBy: { demarrageReelLe: "desc" },
-    select: {
-      id: true,
-      candidatId: true,
-      demarrageReelLe: true,
-      candidat: { select: { prenom: true, nom: true } },
-      compte: { select: { nom: true } },
-      proprietaire: { select: { prenom: true, nom: true } },
-    },
-  });
-  return missions.map((mission) => ({
-    missionId: mission.id,
-    candidatId: mission.candidatId,
-    candidat: nomComplet(mission.candidat.prenom, mission.candidat.nom),
-    compte: mission.compte.nom,
-    passePar: mission.proprietaire ? nomComplet(mission.proprietaire.prenom, mission.proprietaire.nom) : null,
-    demarreLe: mission.demarrageReelLe!,
-  }));
 }

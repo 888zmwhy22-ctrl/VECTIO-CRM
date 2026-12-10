@@ -17,9 +17,8 @@ import { describe, expect, it } from "vitest";
 import * as besoins from "@/lib/services/besoins";
 import * as comptes from "@/lib/services/comptes";
 import * as contacts from "@/lib/services/contacts";
-import * as recrutement from "@/lib/services/recrutement";
+import * as missions from "@/lib/services/missions";
 import {
-  enProduction,
   attendreEchec,
   attendreReussite,
   contexteDe,
@@ -27,6 +26,7 @@ import {
   creerBesoinEnBase,
   creerCandidatEnBase,
   creerCompte,
+  creerMissionEnBase,
   creerUtilisateur,
 } from "../outils";
 
@@ -117,19 +117,21 @@ describe("chaque refus dit de quelle nature il est", () => {
 
   it("une règle métier non respectée : aucun code, et c'est le défaut voulu", async () => {
     const administrateur = await creerUtilisateur("COSMIC_FOUNDER");
+    const compte = await creerCompte();
+    const besoin = await creerBesoinEnBase({ compteId: compte.id, statut: "R_PLUS" });
     const candidat = await creerCandidatEnBase();
+    const mission = await creerMissionEnBase({
+      candidatId: candidat.id,
+      compteId: compte.id,
+      besoinId: besoin.id,
+      proprietaireId: administrateur.id,
+      statut: "A_DEMARRER",
+    });
 
-    // Il manque tout pour passer en EC1 : CV, disponibilité, autorisation de
-    // travail… C'est une condition métier, pas un droit ni une saisie fautive.
-    // Règle éteinte (production) : allumée, ce qui manque à l'EC1 n'est qu'un rappel.
+    // Pas de D+ sans contrat signé : c'est une condition métier, pas un droit
+    // ni une saisie fautive (règle 63 : elle reste bloquante).
     const refus = attendreEchec(
-      await enProduction(() =>
-        recrutement.changerEtapeCandidat(
-          candidat.id,
-          { etape: "EC1" },
-          contexteDe(administrateur.id),
-        ),
-      ),
+      await missions.demarrerMission(mission.id, { demarrageReelLe: "2026-11-02" }, contexteDe(administrateur.id)),
     );
 
     expect(refus.code).toBeUndefined();

@@ -13,7 +13,6 @@
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Carte, EnTeteCarte } from "@/components/ui/primitives";
-import { fonctionActive } from "@/lib/interrupteurs";
 import { clePeriode, libellePeriode, periodePrecedente } from "@/lib/periodes";
 import { objectifQualiteTenu } from "@/lib/qualite";
 import { INDICATEURS_OBJECTIF, lireReferentiel, sensIndicateur } from "@/lib/referentiels";
@@ -46,7 +45,7 @@ export async function IndicateursQualite({
   const saisiesEnAttente = await lireSaisiesQualiteEnRetard(contexte);
   const { mesures, objectifs, periode } = resultat.donnees;
 
-  const dossiers = fonctionActive("BILANS_RH") ? await listerDossiersRh(contexte) : null;
+  const dossiers = await listerDossiersRh(contexte);
   const entretiensEnRetard = dossiers?.succes
     ? dossiers.donnees.filter((ligne) => ligne.echeance && !ligne.echeance.manque && ligne.echeance.enRetard).length
     : null;
@@ -163,14 +162,12 @@ export async function IndicateursQualite({
               </Link>{" "}
               <span className="text-texte-faible">— au trimestre ou à l&apos;année</span>
             </li>
-            {fonctionActive("BIBLIOTHEQUE_DOCUMENTAIRE") ? (
-              <li>
-                <Link href="/bibliotheque" className="text-marque-texte hover:text-marque-texte-fort">
-                  Bibliothèque documentaire
-                </Link>{" "}
-                <span className="text-texte-faible">— modèles en vigueur et documents rangés</span>
-              </li>
-            ) : null}
+            <li>
+              <Link href="/bibliotheque" className="text-marque-texte hover:text-marque-texte-fort">
+                Bibliothèque documentaire
+              </Link>{" "}
+              <span className="text-texte-faible">— modèles en vigueur et documents rangés</span>
+            </li>
           </ul>
         </Carte>
         ) : null}

@@ -25,7 +25,6 @@ import { endOfDay, startOfDay, startOfYear } from "date-fns";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
-import { fonctionActive, refusFonctionEteinte } from "@/lib/interrupteurs";
 import { etapeReclamation, numeroReclamation } from "@/lib/qualite";
 import {
   AVEC_QUI_POINT_SUIVI,
@@ -88,8 +87,6 @@ function lirePeriode(entree: unknown, maintenant: Date): ParametresDossier | { e
 
 /** Lire le dossier : `QUALITE_PILOTER`, et la fonction allumée. */
 function refusLecture(contexte: Contexte) {
-  const eteinte = refusFonctionEteinte("QUALITE_ISO");
-  if (eteinte) return eteinte;
   if (!aLaPermission(contexte, "QUALITE_PILOTER")) {
     return echecDroit("Le dossier ISO 9001 est réservé à qui pilote la qualité.");
   }
@@ -402,7 +399,6 @@ async function sectionCompetences(du: Date, au: Date, contexte: Contexte): Promi
     description: "Dates et états seulement — aucun texte de bilan. Personne désignée par un identifiant court.",
     colonnes: ["Quoi", "Personne", "Date", "État"],
   };
-  if (!fonctionActive("BILANS_RH")) return { ...base, lignes: [], reserve: "Fonction éteinte ici." };
   if (!aLaPermission(contexte, "RH_ENTRETIENS")) return { ...base, lignes: [], reserve: "Réservé à qui porte « Bilans, entretiens et formations de tous »." };
   const qui = (ligne: { utilisateurId: string | null; candidatId: string | null }) =>
     ligne.utilisateurId ? identifiantCourt("C", ligne.utilisateurId) : identifiantCourt("C", ligne.candidatId!);
@@ -464,8 +460,6 @@ const schemaPiece = z.object({
 });
 
 export async function enregistrerPieceDossier(entree: unknown, contexte: Contexte, id?: string): Promise<ResultatService<{ id: string }>> {
-  const eteinte = refusFonctionEteinte("QUALITE_ISO");
-  if (eteinte) return eteinte;
   const refus = exigerPermission(contexte, "QUALITE_PILOTER");
   if (refus) return refus;
   const analyse = schemaPiece.safeParse(entree);
@@ -488,8 +482,6 @@ export async function enregistrerPieceDossier(entree: unknown, contexte: Context
 }
 
 export async function archiverPieceDossier(id: string, contexte: Contexte, maintenant = new Date()): Promise<ResultatService<{ id: string }>> {
-  const eteinte = refusFonctionEteinte("QUALITE_ISO");
-  if (eteinte) return eteinte;
   const refus = exigerPermission(contexte, "QUALITE_PILOTER");
   if (refus) return refus;
   const piece = await db.pieceDossierIso.findUnique({ where: { id }, select: { archiveLe: true } });

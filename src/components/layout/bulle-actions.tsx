@@ -36,7 +36,6 @@ import {
   Contact,
   LifeBuoy,
   Loader2,
-  MailPlus,
   Phone,
   Plus,
   Search,
@@ -82,24 +81,14 @@ function nouveauCandidat(besoinId?: string): Action {
  */
 const POINT_HEBDO: Action = { libelle: "Mon point hebdo", href: "/pilotage/point-hebdo", icone: ClipboardCheck };
 
-/**
- * Lot 10h : « Mes échanges » et « Réunions » quittent le menu. Ils se
- * rattachent à un compte ou à un contact : c'est sur leurs fiches que la
- * bulle les propose.
- */
-const ECHANGES: Action[] = [
-  { libelle: "Remonter mes échanges Outlook", href: "/echanges", icone: MailPlus },
-];
 
 /** Les actions rapides, pré-remplies selon la fiche affichée. */
-function actionsDe(contexte: ContexteBulle | null, chemin: string, menuCourt: boolean): Action[] {
+function actionsDe(contexte: ContexteBulle | null, chemin: string): Action[] {
   const besoinId = contexte?.besoin && !contexte.archive ? contexte.besoin.id : undefined;
-  return [nouveauCandidat(besoinId), ...autresActionsDe(contexte, chemin, menuCourt)];
+  return [nouveauCandidat(besoinId), ...autresActionsDe(contexte, chemin)];
 }
 
-function autresActionsDe(contexte: ContexteBulle | null, chemin: string, menuCourt: boolean): Action[] {
-  // Lot S1 : « Mes échanges » et « Réunions » masqués avec le menu court.
-  const echanges = menuCourt ? [] : ECHANGES;
+function autresActionsDe(contexte: ContexteBulle | null, chemin: string): Action[] {
   // Lot 18 : sans base de prospection, la bulle ouvre le Mode appel.
   const PROSPECTER: Action = { libelle: "Mode appel", href: "/prospection/appel", icone: Phone };
   // Lot 10h : le tableau de bord unique remplace `/pilotage` et `/ma-journee`
@@ -128,7 +117,6 @@ function autresActionsDe(contexte: ContexteBulle | null, chemin: string, menuCou
       { libelle: "Créer un rendez-vous", href: `/contacts/${contact.id}?saisie=RDV`, icone: CalendarPlus },
       { libelle: "Créer un besoin", href: `/besoins/nouveau?compte=${compte.id}`, icone: Target },
       { libelle: `Ouvrir ${compte.nom}`, href: `/comptes/${compte.id}`, icone: Building2 },
-      ...echanges,
     ];
   }
   if (contexte?.besoin && compte) {
@@ -145,7 +133,6 @@ function autresActionsDe(contexte: ContexteBulle | null, chemin: string, menuCou
       { libelle: "Créer un besoin", href: `/besoins/nouveau?compte=${compte.id}`, icone: Target },
       { libelle: "Positionner un candidat", href: `/comptes/${compte.id}?onglet=besoins`, icone: UserPlus },
       { libelle: "Ajouter un contact", href: `/contacts/nouveau?compte=${compte.id}`, icone: Users },
-      ...echanges,
     ];
   }
   return [
@@ -179,13 +166,8 @@ const LIBELLES: Record<ResultatRecherche["type"], string> = {
 
 export function BulleActions({
   actif,
-  moulinette = false,
-  menuCourt = false,
 }: {
   actif: boolean;
-  moulinette?: boolean;
-  /** Lot S1 : le menu court masque « Mes échanges » et « Réunions ». */
-  menuCourt?: boolean;
 }) {
   const chemin = usePathname();
   const router = useRouter();
@@ -268,16 +250,16 @@ export function BulleActions({
     ...(challenge
       ? [{ libelle: `Challenge · ${challenge.nom}`, href: `/challenges/${challenge.id}`, icone: Trophy }]
       : []),
-    ...actionsDe(contexte, chemin, menuCourt),
+    ...actionsDe(contexte, chemin),
     signaler,
   ];
   const recherche = requete.trim().length >= 2 && resultats?.q === requete.trim() ? resultats : null;
   // L'outil en tête de la recherche quand un mot l'appelle ; en fin de liste
   // sinon. Il n'a pas d'adresse : Entrée l'ouvre au lieu de naviguer.
-  const outilTrouve = moulinette && requete.trim().length >= 2 && MOTS_MOULINETTE.test(requete);
+  const outilTrouve = requete.trim().length >= 2 && MOTS_MOULINETTE.test(requete);
   const liens: (string | null)[] = recherche
     ? [...(outilTrouve ? [null] : []), ...recherche.resultats.map((r) => r.href)]
-    : [...actions.map((a) => a.href), ...(moulinette ? [null] : [])];
+    : [...actions.map((a) => a.href), null];
 
   function lancerMoulinette() {
     setOuverte(false);
@@ -409,22 +391,20 @@ export function BulleActions({
                     {action.libelle}
                   </Link>
                 ))}
-                {moulinette ? (
-                  <button
-                    type="button"
-                    onClick={lancerMoulinette}
-                    onMouseEnter={() => setIndexActif(actions.length)}
-                    className={cn(
-                      "flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm font-semibold text-texte",
-                      indexActif === actions.length && "bg-marque-doux",
-                    )}
-                  >
-                    <span aria-hidden className="flex size-7 items-center justify-center rounded-lg bg-marque-doux text-marque-texte">
-                      <Calculator className="size-4" />
-                    </span>
-                    Moulinette TJM
-                  </button>
-                ) : null}
+                <button
+                  type="button"
+                  onClick={lancerMoulinette}
+                  onMouseEnter={() => setIndexActif(actions.length)}
+                  className={cn(
+                    "flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm font-semibold text-texte",
+                    indexActif === actions.length && "bg-marque-doux",
+                  )}
+                >
+                  <span aria-hidden className="flex size-7 items-center justify-center rounded-lg bg-marque-doux text-marque-texte">
+                    <Calculator className="size-4" />
+                  </span>
+                  Moulinette TJM
+                </button>
               </>
             )}
           </div>

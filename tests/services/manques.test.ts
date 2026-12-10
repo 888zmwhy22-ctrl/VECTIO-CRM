@@ -6,15 +6,13 @@
  * le lever par le chemin que l'écran proposerait, puis refaire l'action.
  */
 
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
-import { INTERRUPTEURS } from "@/lib/interrupteurs";
 import * as recrutement from "@/lib/services/recrutement";
 import * as candidats from "@/lib/services/candidats";
 import * as positionnements from "@/lib/services/positionnements";
 import * as missions from "@/lib/services/missions";
 import { manqueLeve, resoudreManques } from "@/lib/services/manques";
-import * as activites from "@/lib/services/activites";
 import * as comptes from "@/lib/services/comptes";
 import * as contacts from "@/lib/services/contacts";
 import * as information from "@/lib/services/information-rgpd";
@@ -31,7 +29,6 @@ import {
   creerContact,
   creerUtilisateur,
   joindreDocument,
-  enProduction,
 } from "../outils";
 
 const passer = (id: string, etape: string, extra: Record<string, unknown> = {}) =>
@@ -59,33 +56,17 @@ async function entretienMene(candidatId: string, niveau: number, avis: "GO" | "N
   );
 }
 
-const environnementAvant = process.env.ENVIRONNEMENT;
-// Depuis le 07/12/2026, « business first » est allumé en production aussi :
-// les tests qui éprouvent la règle éteinte l'éteignent eux-mêmes.
-const rappels: { production: boolean } = INTERRUPTEURS.RAPPELS_PLUTOT_QUE_BLOCAGES;
-function regleEteinte() {
-  process.env.ENVIRONNEMENT = "prod";
-  rappels.production = false;
-}
-afterEach(() => {
-  rappels.production = true;
-  if (environnementAvant === undefined) delete process.env.ENVIRONNEMENT;
-  else process.env.ENVIRONNEMENT = environnementAvant;
-});
 
 describe("un manque résolu sur place débloque l'action", () => {
   it("la disponibilité complétée dans la fenêtre ouvre l'EC1 d'un clic", async () => {
     const candidat = await candidatPretPourEc1();
     await db.candidat.update({ where: { id: candidat.id }, data: { disponibleLe: null } });
 
-    // Règle « business first » éteinte (production) : la disponibilité bloque.
-    regleEteinte();
-    const refus = attendreEchec(await passer(candidat.id, "EC1"));
-    // Le message ne change pas : l'API et les écrans d'avant le lisent.
-    expect(refus.message).toBe("Pour passer en EC1, il manque : la date de disponibilité.");
-    const disponibilite = leManque(refus.manques, "CANDIDAT_DISPONIBILITE");
-    expect(disponibilite.ficheId).toBe(candidat.id);
-    expect(disponibilite.resolution).toEqual({ mode: "SUR_PLACE", editeur: "CHAMP_CANDIDAT", champ: "disponibleLe" });
+    // « Business first » : la disponibilité manquante est un RAPPEL, et la
+    // compléter sur place la lève.
+    const verification = attendreReussite(await recrutement.verifierPassage(candidat.id, contexteDe(null)));
+    const rappel = leManque(verification.manques, "CANDIDAT_DISPONIBILITE");
+    expect(rappel.resolution).toEqual({ mode: "SUR_PLACE", editeur: "CHAMP_CANDIDAT", champ: "disponibleLe" });
 
     attendreReussite(await candidats.completerCandidat(candidat.id, { disponibleLe: "2026-12-01" }, contexteDe(null)));
     expect(attendreReussite(await passer(candidat.id, "EC1")).etape).toBe("EC1");
@@ -137,22 +118,16 @@ describe("un manque résolu sur place débloque l'action", () => {
     expect(attendreReussite(await envoyer()).etape).toBe("SHOOTE");
   });
 
-  it("règle éteinte : l'EC1 mené, enregistré dans la fenêtre, ouvre l'EC2 — jamais un EC daté dans le futur", () =>
-    enProduction(async () => {
+  it("l'EC1 mené, enregistré dans la fenêtre, ouvre l'EC2 — jamais un EC daté dans le futur", async () => {
     const candidat = await candidatPretPourEc1();
     attendreReussite(await passer(candidat.id, "EC1"));
-
-    const refus = attendreEchec(await passer(candidat.id, "EC2"));
-    const ec1 = leManque(refus.manques, "CANDIDAT_ENTRETIEN");
-    expect(ec1.niveau).toBe(1);
-    expect(ec1.resolution).toEqual({ mode: "SUR_PLACE", editeur: "ENTRETIEN" });
 
     const futur = attendreEchec(await entretienMene(candidat.id, 1, "GO", "2099-01-01T10:00"));
     expect(futur.erreurs?.dateEntretien).toBeDefined();
 
     attendreReussite(await entretienMene(candidat.id, 1, "GO"));
     expect(attendreReussite(await passer(candidat.id, "EC2")).etape).toBe("EC2");
-    }));
+  });
 
   it("la remise en process, confirmée, est journalisée et débloque le passage", async () => {
     const candidat = await candidatPretPourEc1({ statut: "EN_VEILLE" });
@@ -299,52 +274,7 @@ describe("« aller à » : l'écran exact, et le retour quand c'est levé", () =
   });
 });
 
-describe("l'interrupteur « Débloquer en un clic »", () => {
-  // Allumé en production depuis le 25/11/2026 : pour éprouver le
-  // comportement ÉTEINT, on l'éteint le temps du test, puis on le remet.
-  it("éteint : les manques restent nommés, sans résolution, et les éditeurs refusent", async () => {
-    process.env.ENVIRONNEMENT = "prod";
-    const interrupteur: { production: boolean } = INTERRUPTEURS.DEBLOQUER_EN_UN_CLIC;
-    const avant = interrupteur.production;
-    interrupteur.production = false;
-    try {
-      const candidat = await candidatPretPourEc1({ statut: "EN_VEILLE" });
-
-      const refus = attendreEchec(await passer(candidat.id, "EC1"));
-      expect(leManque(refus.manques, "CANDIDAT_PAS_EN_PROCESS").resolution).toBeNull();
-      expect(attendreEchec(await recrutement.remettreEnProcess(candidat.id, contexteDe(null))).code).toBe("INTROUVABLE");
-      expect(
-        attendreEchec(await candidats.completerCandidat(candidat.id, { localisation: "Nantes" }, contexteDe(null))).code,
-      ).toBe("INTROUVABLE");
-    } finally {
-      interrupteur.production = avant;
-    }
-  });
-
-  it("allumé en production depuis le 25/11/2026", () => {
-    expect(INTERRUPTEURS.DEBLOQUER_EN_UN_CLIC).toMatchObject({ recette: true, production: true });
-  });
-});
-
 describe("sous-lot 3 : rendez-vous, doublons, information RGPD", () => {
-  it("un rendez-vous réalisé sans suite nomme ses champs, à saisir dans le formulaire même", async () => {
-    // Règle « business first » éteinte (production) ; allumée, il passe.
-    regleEteinte();
-    const contact = await creerContact();
-    const refus = attendreEchec(
-      await activites.creerActivite(
-        { type: "RDV", sens: "SORTANT", sujet: "Point d'étape", dateActivite: "2026-10-14T10:30", contactId: contact.id },
-        contexteDe(null),
-      ),
-    );
-    expect(refus.message).toContain("Pour un rendez-vous réalisé (RDV), il manque :");
-    expect(refus.manques?.map((entree) => entree.code)).toEqual([
-      "ACTIVITE_COMPTE_RENDU",
-      "ACTIVITE_PROCHAINE_ACTION",
-      "ACTIVITE_ECHEANCE_ACTION",
-    ]);
-    expect(refus.manques?.every((entree) => entree.resolution?.mode === "SUR_PLACE")).toBe(true);
-  });
 
   it("un compte en double propose d'ouvrir la fiche existante", async () => {
     const existant = await creerCompte("Banque du Débloquage");

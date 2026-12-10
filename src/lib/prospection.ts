@@ -28,7 +28,6 @@
  */
 
 import type { Prisma } from "@/generated/prisma/client";
-import { fonctionActive } from "@/lib/interrupteurs";
 import { STATUTS_MISSION } from "@/lib/referentiels";
 
 /** Statuts qui ferment un compte au démarchage à froid. */
@@ -103,9 +102,6 @@ type ClientLecture = Pick<Prisma.TransactionClient, "compte">;
 export async function comptesFermesAuDemarchage(
   client: ClientLecture,
   compteIds: readonly string[],
-  // Lot 14 : interrupteur allumé, la définition unique du client (D+, déjà
-  // client, mission, statut) ; éteint, celle d'avant (statut ou D+).
-  definitionUnique = fonctionActive("ANTI_DOUBLE_APPEL"),
 ): Promise<Map<string, string>> {
   const utiles = [...new Set(compteIds.filter(Boolean))];
   if (utiles.length === 0) return new Map();
@@ -115,9 +111,8 @@ export async function comptesFermesAuDemarchage(
       id: { in: utiles },
       // L'ensemble à INCLURE, jamais une négation : `NOT (… IN …)` vaut NULL
       // sur une colonne vide et perdrait des lignes (règle 17).
-      ...(definitionUnique
-        ? CLAUSE_COMPTE_CLIENT
-        : { OR: [{ statut: { in: [...STATUTS_FERMES] } }, { ouverture: { isNot: null } }] }),
+      // La définition unique du client (lot 14) : D+, déjà client, mission, statut.
+      ...CLAUSE_COMPTE_CLIENT,
     },
     select: { id: true, nom: true },
   });

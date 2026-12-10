@@ -212,7 +212,7 @@ const SOCLE_DU_MENU = [
 /** Le menu attendu, entrée par entrée — la liste validée par Louis. */
 const MENUS_ATTENDUS: Record<string, { menu: string[]; tuiles: string[] }> = {
   COSMIC_FOUNDER: {
-    menu: [...SOCLE_DU_MENU.slice(0, 6), "challenges", "missions", "consultants", "finance", "administration"],
+    menu: [...SOCLE_DU_MENU.slice(0, 6), "challenges", "missions", "consultants", "finance", "direction", "moulinette", "administration"],
     tuiles: [
       "utilisateurs",
       "habilitations",
@@ -226,10 +226,16 @@ const MENUS_ATTENDUS: Record<string, { menu: string[]; tuiles: string[] }> = {
       "variables",
       // Corrections terrain V1 : les paramètres financiers, réservés aux Founders.
       "parametres-financiers",
+      "charges-mensuelles",
+      "aide-appel",
+      "animations",
       // 09/12/2026 : les sources des candidats, aux deux Founders.
       "sources-candidat",
       // 09/12/2026 : les origines des besoins et les plateformes, aux deux Founders.
       "origines-besoin",
+      "indicateurs-qualite",
+      "modeles-documents",
+      "plan-classement",
       "validation-variable",
       "sharepoint",
       "ia",
@@ -240,16 +246,30 @@ const MENUS_ATTENDUS: Record<string, { menu: string[]; tuiles: string[] }> = {
       // Lot 3b : problèmes signalés, nouveautés, contrôles de mise en ligne.
       "signalements",
       "nouveautes",
+      "qualite",
+      "dossier-iso",
+      "rh",
       "mise-en-ligne",
       "api",
     ],
   },
   FOUNDER: {
-    menu: [...SOCLE_DU_MENU, "administration"],
-    tuiles: ["acces", "import", "parametres-financiers", "sources-candidat", "origines-besoin", "api"],
+    menu: [...SOCLE_DU_MENU, "direction", "moulinette", "administration"],
+    tuiles: [
+      "acces",
+      "import",
+      "parametres-financiers",
+      "charges-mensuelles",
+      "aide-appel",
+      "animations",
+      "sources-candidat",
+      "origines-besoin",
+      "rh",
+      "api",
+    ],
   },
   // Business Manager (code MANAGER) — les trois habilitations du 07/12/2026.
-  MANAGER: { menu: SOCLE_DU_MENU, tuiles: [] },
+  MANAGER: { menu: [...SOCLE_DU_MENU, "moulinette"], tuiles: [] },
 };
 
 // Admin CRM porte tout le catalogue (règle 61) : le même menu et les mêmes
@@ -283,20 +303,14 @@ describe("plan du site — chaque habilitation voit exactement les entrées pré
     );
   });
 
-  // Décision de Louis du 03/12/2026 : la moulinette dans FINANCE, sous
-  // l'explorateur, pour tous — mais seulement là où elle est allumée.
-  it("« Moulinette » s'ouvre pour tous dans Finance, en dernier, si elle est allumée", () => {
+  // Décision de Louis du 03/12/2026 : la moulinette dans FINANCE, en
+  // dernier, pour tous (son interrupteur est retiré le 10/12/2026).
+  it("« Moulinette » s'ouvre pour tous dans Finance, en dernier", () => {
     for (const code of Object.keys(MENUS_ATTENDUS)) {
-      const allumee = menuDe({
-        permissions: permissionsDe(code),
-        participeAUnChallengePublic: false,
-        fonctionsActives: new Set(["MOULINETTE_TJM"]),
-      });
-      const attendu = MENUS_ATTENDUS[code].menu.filter((cle) => cle !== "administration");
-      expect(allumee.filter((cle) => cle !== "administration"), code).toEqual([...attendu, "moulinette"]);
-      expect(menuDe({ permissions: permissionsDe(code), participeAUnChallengePublic: false }), code).not.toContain(
-        "moulinette",
+      const menu = menuDe({ permissions: permissionsDe(code), participeAUnChallengePublic: false }).filter(
+        (cle) => cle !== "administration",
       );
+      expect(menu.at(-1), code).toBe("moulinette");
     }
   });
 
@@ -306,7 +320,6 @@ describe("plan du site — chaque habilitation voit exactement les entrées pré
     const destinations = destinationsVisibles({
       permissions: permissionsDe("COSMIC_FOUNDER"),
       participeAUnChallengePublic: false,
-      fonctionsActives: new Set(["MOULINETTE_TJM"]),
     });
     expect(destinations.map((d) => d.libelle)).not.toContain("Moulinette");
   });
@@ -319,16 +332,15 @@ describe("plan du site — chaque habilitation voit exactement les entrées pré
     expect(valeurs).not.toContain("recrutement");
   });
 
-  // Chantier « Simplification », lot S1 : le menu court (docs/PLAN-SIMPLIFICATION.md).
-  describe("menu court (MENU_COURT allumé)", () => {
-    const court = (code: string, autres: string[] = []) => ({
+  // Chantier « Simplification », lot S1, puis décision de Louis du 08/12/2026.
+  describe("le menu de Louis", () => {
+    const court = (code: string) => ({
       permissions: permissionsDe(code),
       participeAUnChallengePublic: true,
-      fonctionsActives: new Set(["MENU_COURT", "MOULINETTE_TJM", "ESPACE_FINANCE", ...autres]),
     });
 
-    // DÉCISION DE LOUIS DU 08/12/2026 : le menu est fixé, entrée par entrée,
-    // et le menu court ne le change plus. On n'y touche pas sans son accord.
+    // DÉCISION DE LOUIS DU 08/12/2026 : le menu est fixé, entrée par entrée.
+    // On n'y touche pas sans son accord.
     const MENU_DE_LOUIS = [
       "tableau-de-bord",
       "mode-appel",
@@ -351,38 +363,16 @@ describe("plan du site — chaque habilitation voit exactement les entrées pré
       }
     });
 
-    it("le menu court ne change plus le menu", () => {
-      for (const code of Object.keys(MENUS_ATTENDUS)) {
-        const sans = { ...court(code), fonctionsActives: new Set(["MOULINETTE_TJM", "ESPACE_FINANCE"]) };
-        expect(menuDe(court(code)), code).toEqual(menuDe(sans));
-      }
-    });
-
     it("Ma journée reste le premier onglet du Tableau de bord, et l'Explorateur reste dans ⌘K", () => {
       expect(ONGLETS_TABLEAU_DE_BORD[0].valeur).toBe("journee");
       const allerA = destinationsVisibles(court("FOUNDER")).map((d) => d.href);
       expect(allerA).toContain("/pilotage/explorateur");
     });
 
-    it("aucune page ne se perd : ce qui sort du menu se retrouve par ⌘K", () => {
-      for (const code of Object.keys(MENUS_ATTENDUS)) {
-        const avant = destinationsVisibles({ ...court(code), fonctionsActives: new Set(["MOULINETTE_TJM", "ESPACE_FINANCE"]) });
-        const apres = destinationsVisibles(court(code)).map((d) => d.href);
-        const perdues = avant
-          .map((d) => d.href)
-          .filter((href) => !apres.some((destination) => couvre(destination, href)))
-          // Décision de Louis : masqués tant que Graph ne les ouvre pas.
-          .filter((href) => href !== "/echanges");
-        expect(perdues, code).toEqual([]);
-      }
-    });
-
-    it("Mes échanges est masqué, et revient quand on l'éteint ; Réunions n'existe plus (lot 0 bis)", () => {
-      const allume = destinationsVisibles(court("MANAGER")).map((d) => d.href);
-      expect(allume).not.toContain("/echanges");
-      const eteint = destinationsVisibles({ ...court("MANAGER"), fonctionsActives: new Set<string>() }).map((d) => d.href);
-      expect(eteint).toContain("/echanges");
-      expect(eteint).not.toContain("/reunions");
+    it("Mes échanges est masqué de ⌘K ; Réunions n'existe plus (lot 0 bis)", () => {
+      const destinations = destinationsVisibles(court("MANAGER")).map((d) => d.href);
+      expect(destinations).not.toContain("/echanges");
+      expect(destinations).not.toContain("/reunions");
       expect(REDIRECTIONS.find((r) => r.source === "/reunions")?.destination).toBe("/");
     });
   });
@@ -510,7 +500,13 @@ describe("plan du site — aucune habilitation ne perd une page", () => {
         // 08/12/2026 : « Appels à l'IA » ne se propose plus qu'à qui gère les
         // utilisateurs — la condition de son service. Les autres n'y lisaient
         // déjà que « introuvable » : une promesse retirée, pas une page perdue.
-        .filter((cible) => apres.has("GERER_UTILISATEURS") || cible !== "/administration/ia");
+        .filter((cible) => apres.has("GERER_UTILISATEURS") || cible !== "/administration/ia")
+        // LOT 17, puis nettoyage du 10/12/2026 : l'ancien onglet Finance est
+        // remplacé par la Direction (`VOIR_DIRECTION`), où vit son prévisionnel.
+        .filter((cible) => cible !== "/tableau-de-bord?onglet=finance")
+        // LOT S1, DÉCISION DE LOUIS : Mes échanges est masqué — Microsoft Graph
+        // ne l'ouvre pas en ligne. Il ne se rallume plus d'un interrupteur.
+        .filter((cible) => cible !== "/echanges");
       expect(perdues).toEqual([]);
       const connecte = destinationsVisibles({
         permissions: apres,
@@ -525,10 +521,4 @@ describe("plan du site — aucune habilitation ne perd une page", () => {
     });
   }
 
-  it("le test sait devenir rouge : retirer « Aller à → Mes échanges » fait perdre une page", () => {
-    const sansEchanges = destinationsVisibles({ permissions: permissionsDe("MANAGER"), participeAUnChallengePublic: false })
-      .map((destination) => destination.href)
-      .filter((href) => href !== "/echanges");
-    expect(sansEchanges.some((destination) => couvre(destination, "/echanges"))).toBe(false);
-  });
 });

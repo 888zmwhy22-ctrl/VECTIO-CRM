@@ -29,7 +29,6 @@
  */
 
 import { db } from "@/lib/db";
-import { fonctionActive, refusFonctionEteinte } from "@/lib/interrupteurs";
 import { PORTEE_GROUPE } from "@/lib/entite";
 import {
   filtreBesoins,
@@ -767,13 +766,8 @@ export async function envoyerMonPoint(entree: unknown, contexte: Contexte, maint
   if (!envoiOuvert(semaine, maintenant)) {
     return echecEtat("Un point s'envoie à partir du vendredi de sa semaine.");
   }
-  // Lot S5 (« Simplification ») : allumé, le point part sans texte — ses
-  // chiffres et ses faits marquants se calculent seuls ; le n+1 commente.
-  if (!reussites && !blocages && !priorites && !fonctionActive("POINT_HEBDO_AUTO")) {
-    return echec("Écrivez au moins une ligne — réussites, blocages ou priorités — avant d'envoyer.", {
-      reussites: ["Au moins une des trois zones."],
-    });
-  }
+  // Lot S5 (« Simplification ») : le point part sans texte — ses chiffres et
+  // ses faits marquants se calculent seuls ; le n+1 commente.
   // Déjà envoyé (et pas validé) : un renvoi n'est qu'une correction.
   if (pret.actuel && pret.actuel.statut === "REMPLI") return enregistrerMonPoint(entree, contexte, maintenant);
 
@@ -811,8 +805,6 @@ export async function envoyerMonPoint(entree: unknown, contexte: Contexte, maint
  * vérifications et son figeage ; seule l'entrée est relue ici.
  */
 export async function envoyerMonPointTelQuel(entree: unknown, contexte: Contexte, maintenant = new Date()) {
-  const refus = refusFonctionEteinte("POINT_HEBDO_AUTO");
-  if (refus) return refus;
   const semaine = typeof entree === "object" && entree !== null ? (entree as { semaine?: unknown }).semaine : undefined;
   if (typeof semaine !== "string") return echec("La semaine du point manque.");
   const moi = contexte.utilisateurId;
@@ -1065,7 +1057,7 @@ const SEMAINES_SURVEILLEES = 4;
  * `contexteSysteme()` (origine `SYSTEME`), y compris en « voir comme ».
  */
 async function envoyerLesPointsEchus(fiches: readonly FichePersonne[], maintenant: Date): Promise<void> {
-  if (!fonctionActive("POINT_HEBDO_AUTO") || fiches.length === 0) return;
+  if (fiches.length === 0) return;
   const semaines = semainesEcoulees(maintenant, SEMAINES_SURVEILLEES);
   const [parametres, desactivations, points] = await Promise.all([
     lireParametresPilotage(),
@@ -1220,7 +1212,6 @@ export async function lireRappelsPointHebdo(contexte: Contexte, maintenant = new
     aValider,
     enRetard,
     semaineEcoulee: semaineEcoulee(maintenant),
-    envoiEnUnClic: fonctionActive("POINT_HEBDO_AUTO"),
   };
 }
 

@@ -17,7 +17,6 @@ import { racineDocuments } from "@/lib/documents/stockage-local";
 import { lireEvenementsActivite } from "@/lib/services/indicateurs";
 import { PERIMETRE_TOTAL } from "@/lib/perimetre";
 import * as demarrage from "@/lib/services/demarrage";
-import { manqueLeve } from "@/lib/services/manques";
 import * as missions from "@/lib/services/missions";
 import * as positionnements from "@/lib/services/positionnements";
 import * as candidats from "@/lib/services/candidats";
@@ -31,7 +30,6 @@ import {
   creerUtilisateur,
   joindreDocument,
   joindrePiecesDeVigilance,
-  enProduction,
 } from "../outils";
 
 // Une panne au milieu de la transaction, à la demande : on remplace le corps
@@ -191,11 +189,8 @@ describe("le BM qui porte la mission fait démarrer le candidat d'un autre", () 
     attendreReussite(await demarrage.demarrer(mission.id, SAISIE, PIECES, contexteBruno));
   });
 
-  it("exige au moins l'EC1 « go » règle éteinte ; parcours express (lot S4), il est sauté", async () => {
+  it("parcours express (lot S4) : l'EC1 « go » n'est pas exigé au D+", async () => {
     const { mission, contexteBruno } = await situation({ avecGo: false });
-    // Lecture seule : en production, un dépôt de pièce serait refusé (SharePoint).
-    const eteinte = await enProduction(async () => attendreReussite(await demarrage.lireDemarrage(mission.id, contexteBruno)));
-    expect(eteinte.manquesHorsPanneau.map((entree) => entree.code)).toContain("DEMARRAGE_ENTRETIENS");
     const express = attendreReussite(await demarrage.lireDemarrage(mission.id, contexteBruno));
     expect(express.manquesHorsPanneau.map((entree) => entree.code)).not.toContain("DEMARRAGE_ENTRETIENS");
   });
@@ -480,22 +475,6 @@ describe("l'accord, seulement en cas de conflit", () => {
   });
 });
 
-describe("le BM qui suit le candidat est prévenu", () => {
-  it("« X démarre chez Y, passé par Z », calculé sur sept jours", async () => {
-    const { camille, bruno, mission, contexteBruno } = await situation();
-    const aujourdHui = new Date();
-    const date = `${aujourdHui.getFullYear()}-${String(aujourdHui.getMonth() + 1).padStart(2, "0")}-${String(aujourdHui.getDate()).padStart(2, "0")}`;
-    attendreReussite(await demarrage.demarrer(mission.id, { ...SAISIE, demarrageReelLe: date }, PIECES, contexteBruno));
-
-    const avis = await demarrage.lireAvisDemarrage(contexteDUn(camille));
-    expect(avis).toHaveLength(1);
-    expect(avis[0].compte).toBe("Méridien Tech");
-    expect(avis[0].passePar).toBe("Bruno Martin");
-    // Bruno ne se prévient pas lui-même.
-    expect(await demarrage.lireAvisDemarrage(contexteDUn(bruno))).toEqual([]);
-  });
-});
-
 describe("le D+ « sec » passe par le même chemin", () => {
   it("demarrerMission vérifie aussi les conflits", async () => {
     const base = await situation();
@@ -548,36 +527,6 @@ describe("création d'un candidat avec son CV", () => {
 });
 
 describe("débloquer le D+ en un clic (lot « Débloquer en un clic »)", () => {
-  it("règle éteinte : les entretiens à mener s'ouvrent sur la fiche du candidat, et le retour suit le « go »", () =>
-    enProduction(async () => {
-    const { diane, candidat, mission, contexteBruno } = await situation({ avecGo: false });
-
-    // Diane voit le candidat : le panneau lui offre la fiche, au bon endroit.
-    const pourDiane = attendreReussite(await demarrage.lireDemarrage(mission.id, contexteDUn(diane)));
-    const entretiens = pourDiane.manquesHorsPanneau.find((manque) => manque.code === "DEMARRAGE_ENTRETIENS");
-    expect(entretiens?.resolution?.mode).toBe("ALLER_A");
-    const adresse = entretiens?.resolution?.mode === "ALLER_A" ? entretiens.resolution.adresse : "";
-    expect(adresse.startsWith(`/candidats/${candidat.id}?`)).toBe(true);
-    expect(adresse.endsWith("#processus")).toBe(true);
-
-    // Bruno ne voit pas le candidat de Camille : pas de bouton, mais à qui demander.
-    const pourBruno = attendreReussite(await demarrage.lireDemarrage(mission.id, contexteBruno));
-    const demande = pourBruno.manquesHorsPanneau.find((manque) => manque.code === "DEMARRAGE_ENTRETIENS");
-    expect(demande?.resolution?.mode).toBe("DEMANDER");
-    expect(demande?.resolution?.mode === "DEMANDER" && demande.resolution.aQui).toContain("Camille");
-
-    // Le retour attend le « go » au DERNIER EC : un seul ne suffit pas.
-    const leve = async () =>
-      attendreReussite(await manqueLeve("DEMARRAGE_ENTRETIENS", candidat.id, contexteDUn(diane)));
-    expect(await leve()).toBe(false);
-    for (const niveau of [1, 2]) {
-      await db.entretien.create({
-        data: { candidatId: candidat.id, niveau, dateEntretien: new Date("2026-10-01T10:00:00"), compteRendu: "Bien", avis: "GO" },
-      });
-      expect(await leve()).toBe(niveau === 2);
-    }
-    }));
-
   it("les pièces et la Propal restent des champs du panneau : tout s'écrit en un geste", async () => {
     const { mission, contexteBruno } = await situation();
     const etat = attendreReussite(await demarrage.lireDemarrage(mission.id, contexteBruno));

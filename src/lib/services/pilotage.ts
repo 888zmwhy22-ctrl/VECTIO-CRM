@@ -86,7 +86,6 @@ import { remunerationDe, STATUTS_BESOIN_ACTIFS, type FiltreNature } from "@/lib/
 import { decalerMois, moisDe, type Mois } from "@/lib/finance/valeurs";
 import { nomComplet } from "@/lib/utils";
 import { echecIntrouvable, reussite, type Contexte, type ResultatService } from "@/lib/services/contexte";
-import { refusFonctionEteinte } from "@/lib/interrupteurs";
 import { societesPorteusesDe } from "@/lib/services/societes";
 import { peutVoirCouts, refusSansDirection, refusSansFinance, voitLaFinance } from "@/lib/services/droits";
 import { perimetreDe } from "@/lib/services/perimetre";
@@ -2065,7 +2064,7 @@ export async function lireEspaceFinance(
   maintenant = new Date(),
 ): Promise<ResultatService<EspaceFinance>> {
   // Lot C : l'espace devient l'écran Direction, aux Founders (`VOIR_DIRECTION`).
-  const refus = refusFonctionEteinte("ESPACE_FINANCE") ?? refusSansDirection(contexte);
+  const refus = refusSansDirection(contexte);
   if (refus) return refus;
 
   const choix = await choisirSocieteFinance(demande.societe, contexte);

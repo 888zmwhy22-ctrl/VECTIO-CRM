@@ -19,7 +19,6 @@ import nextConfig from "../../next.config";
 import { memoriserJeton, oublierJeton } from "@/lib/graph/jeton-graph";
 import {
   attendreEchec,
-  enProduction,
   attendreReussite,
   contexteDUn,
   creerBesoinEnBase,
@@ -327,23 +326,6 @@ describe("un entretien crée l'EC", () => {
       ),
     );
     expect(bilan.etape).toBe("EC1");
-  });
-
-  it("refuse tant que l'entrée en EC1 n'est pas complète (règle éteinte, production)", async () => {
-    const recruteur = await creerUtilisateur("RECRUTEUR");
-    const echec = attendreEchec(
-      await enProduction(() =>
-        sourcing.sourcerCandidat(
-          { issue: "ENTRETIEN", candidat: KEVIN, entretien: { compteRendu: "Bon profil", avis: "GO" } },
-          null,
-          contexteDUn(recruteur),
-        ),
-      ),
-    );
-    for (const manque of ["le CV", "la date de disponibilité", "l'autorisation de travail", "le statut recherché", "au moins un levier"]) {
-      expect(echec.message).toContain(manque);
-    }
-    expect(await db.candidat.count({ where: { cleNom: "kevin weber" } })).toBe(0);
   });
 
   it("crée la fiche, la passe en EC1 par la règle ordinaire, et enregistre l'EC1", async () => {

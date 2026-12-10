@@ -25,7 +25,6 @@ import * as activites from "@/lib/services/activites";
 import * as pilotage from "@/lib/services/pilotage";
 import {
   attendreEchec,
-  enProduction,
   attendreReussite,
   contexteDe,
   creerCompte,
@@ -192,19 +191,6 @@ describe("le service pose l'étape et exige ce qu'il faut", () => {
     expect(relue.natureCompte).toBe("PROSPECT");
   });
 
-  it("refuse un rendez-vous RÉALISÉ sans compte rendu ni prochaine action (règle éteinte, production)", async () => {
-    const [moi, compte] = await Promise.all([creerUtilisateur(), creerCompte()]);
-
-    const refus = attendreEchec(
-      await enProduction(() => activites.creerActivite(echange({ compteId: compte.id }), contexteDe(moi.id))),
-    );
-
-    expect(refus.message).toContain("RDV");
-    expect(refus.erreurs?.compteRendu).toBeDefined();
-    expect(refus.erreurs?.prochaineActionTitre).toBeDefined();
-    expect(refus.erreurs?.prochaineActionEcheanceLe).toBeDefined();
-  });
-
   it("accepte un rendez-vous PRIS sans compte rendu : on vient de l'obtenir", async () => {
     const [moi, compte] = await Promise.all([creerUtilisateur(), creerCompte()]);
     const dansUneSemaine = new Date(Date.now() + 7 * 24 * 3600 * 1000);
@@ -218,22 +204,6 @@ describe("le service pose l'étape et exige ce qu'il faut", () => {
 
     expect(creee.etatRendezVous).toBe("PRIS");
     expect(creee.rendezVousPrisLe!.getTime()).toBeLessThanOrEqual(Date.now());
-  });
-
-  it("refuse une prochaine action sans date (règle éteinte, production)", async () => {
-    const [moi, compte] = await Promise.all([creerUtilisateur(), creerCompte()]);
-
-    const refus = attendreEchec(
-      await enProduction(() =>
-        activites.creerActivite(
-          echange({ compteId: compte.id, ...complet, prochaineActionEcheanceLe: "" }),
-          contexteDe(moi.id),
-        ),
-      ),
-    );
-
-    // Une action sans date ne remonte jamais dans « À faire ».
-    expect(refus.erreurs?.prochaineActionEcheanceLe).toBeDefined();
   });
 
   it("lot S3 : un RDV RÉALISÉ sans rien passe — « Relancer » sept jours ouvrés plus tard, à 9 h", async () => {
@@ -382,11 +352,6 @@ describe("un P+ devient RDV quand il a eu lieu", () => {
   it("réalisé, il exige compte rendu et prochaine action, et crée la tâche", async () => {
     const [moi, compte] = await Promise.all([creerUtilisateur(), creerCompte()]);
     const rdv = await rendezVousPrisHier(moi.id, compte.id);
-
-    const refus = attendreEchec(
-      await enProduction(() => activites.conclureRendezVous(rdv.id, { issue: "REALISE" }, contexteDe(moi.id))),
-    );
-    expect(refus.erreurs?.compteRendu).toBeDefined();
 
     attendreReussite(
       await activites.conclureRendezVous(rdv.id, { issue: "REALISE", ...complet }, contexteDe(moi.id)),

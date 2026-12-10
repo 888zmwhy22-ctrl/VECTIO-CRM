@@ -10,11 +10,9 @@
  */
 
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { Carte, EnTeteCarte } from "@/components/ui/primitives";
 import { FormulaireDeclaration } from "@/app/qualite/reclamations/nouvelle/formulaire";
-import { fonctionActive } from "@/lib/interrupteurs";
 import { refusQualite } from "@/lib/services/droits";
 import { lireRattachementPropose } from "@/lib/services/reclamations";
 import { contexteLecture } from "@/lib/utilisateur-courant";
@@ -32,7 +30,6 @@ export default async function PageDeclarer({
 }: {
   searchParams: Promise<{ compte?: string | string[]; mission?: string | string[]; candidat?: string | string[] }>;
 }) {
-  if (!fonctionActive("QUALITE_ISO")) notFound();
   const parametres = await searchParams;
   const missionId = premier(parametres.mission);
   const compteId = missionId ? undefined : premier(parametres.compte);

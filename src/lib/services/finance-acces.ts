@@ -11,7 +11,6 @@
  * =============================================================================
  */
 
-import { refusFonctionEteinte } from "@/lib/interrupteurs";
 import type { Contexte } from "@/lib/services/contexte";
 import { aLaPermission, refusSansDirection } from "@/lib/services/droits";
 
@@ -22,7 +21,7 @@ import { aLaPermission, refusSansDirection } from "@/lib/services/droits";
  */
 export function refusLecture(contexte: Contexte) {
   // Lot C : les charges détaillées sont à la Direction.
-  return refusFonctionEteinte("ESPACE_FINANCE") ?? refusSansDirection(contexte);
+  return refusSansDirection(contexte);
 }
 
 /**

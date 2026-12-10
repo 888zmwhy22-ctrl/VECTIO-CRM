@@ -102,12 +102,6 @@ function enTetesDe(personne: Personne, entite: string): Record<string, string> {
 
 type Page = { statut: number; html: string; texte: string };
 
-/**
- * LOT 17 — l'espace Finance REMPLACE l'onglet Finance du tableau de bord
- * quand il est allumé (sur le poste, tout l'est). Les contrôles de l'ancien
- * onglet ne valent que lorsqu'il existe ; le contrôle 37 éprouve l'espace.
- */
-const ESPACE_FINANCE = fonctionsActives().has("ESPACE_FINANCE");
 // Lot S6 (« Simplification ») : allumé, les onglets Business et Recrutement
 // sont masqués (leur adresse ramène à l'onglet « Tableau de bord »).
 // Lot 0 (08/12/2026) : la saisie financière est SUPPRIMÉE — plus de page
@@ -282,18 +276,14 @@ async function aucunEcranNeTombe(admin: Personne, ids: Record<string, string>) {
     "/tableau-de-bord?onglet=activite",
     "/tableau-de-bord?onglet=activite&periodicite=SEMAINE",
     "/tableau-de-bord?onglet=activite&periodicite=TRIMESTRE",
-    ...(ESPACE_FINANCE
-      ? [
-          "/direction",
-          "/direction?societe=GROUPE&vue=JOUR",
-          "/direction?societe=GROUPE&vue=SEMAINE&indicateur=OCCUPATION",
-          "/direction?societe=GROUPE&vue=TRIMESTRE&indicateur=EBITDA",
-          "/direction?societe=GROUPE&vue=ANNEE&plage=5",
-          ...(SAISIE_FINANCE ? ["/direction/saisie", "/direction/saisie?societe=GROUPE&mois=1"] : []),
-          "/direction/charges",
-          "/direction/charges?vue=annee",
-        ]
-      : ["/tableau-de-bord?onglet=finance"]),
+    "/direction",
+    "/direction?societe=GROUPE&vue=JOUR",
+    "/direction?societe=GROUPE&vue=SEMAINE&indicateur=OCCUPATION",
+    "/direction?societe=GROUPE&vue=TRIMESTRE&indicateur=EBITDA",
+    "/direction?societe=GROUPE&vue=ANNEE&plage=5",
+    ...(SAISIE_FINANCE ? ["/direction/saisie", "/direction/saisie?societe=GROUPE&mois=1"] : []),
+    "/direction/charges",
+    "/direction/charges?vue=annee",
     // Lot 10h.
     "/challenges",
     "/administration",
@@ -427,28 +417,15 @@ async function totalEtDetailSAccordent(admin: Personne) {
   titre("2. Un total non nul n'a jamais un détail vide");
 
   let total = 0;
-  if (ESPACE_FINANCE && !SAISIE_FINANCE) {
+  if (!SAISIE_FINANCE) {
     // Finance indicative : aucune facture ne se saisit, il n'y a plus de total
     // facturé ni de détail à confronter.
     verifier("finance indicative : l'espace Finance ne montre plus de « CA facturé »", !(await ouvrir("/direction?societe=GROUPE", admin)).html.includes("CA facturé"));
-  } else if (ESPACE_FINANCE) {
+  } else {
     // Le total facturé de l'année, lu dans l'espace Finance du Groupe.
     const espace = await ouvrir(`/direction?societe=GROUPE&vue=MOIS&plage=12&fin=${new Date().getFullYear()}-12-15`, admin);
     const cellule = espace.html.match(/data-export-chiffre="CA facturé · total"[^>]*>([^<]*)</);
     total = cellule ? Number(cellule[1].replace(/[^\d]/g, "")) || 0 : 0;
-  } else {
-    const page = await ouvrir("/tableau-de-bord?onglet=finance&portee=groupe", admin);
-    const annuel = euros(fragment(page.texte, "CA facturé — année", "Marge théorique"));
-    total = annuel[0] ?? 0;
-
-    const detail = fragment(page.texte, "Principaux clients");
-    const detailVide = /Aucune facture|Aucun client/i.test(detail) || euros(detail).length === 0;
-
-    verifier(
-      `CA facturé annuel de ${total} € ${total > 0 ? "→ le détail liste des clients" : "(nul : rien à détailler)"}`,
-      total === 0 || !detailVide,
-      "Un total non nul avec un détail vide : les deux ne comptent pas la même chose.",
-    );
   }
 
   // Même invariant sur l'explorateur, qui rappelle le service par dimension
@@ -497,66 +474,17 @@ async function avecPermissions<T>(codes: string[], permissions: string[], contro
 async function leMasqueTient(direction: Personne, sansSalaire: Personne) {
   titre("3. La marge réelle reste masquée pour qui n'y a pas droit");
 
-  if (ESPACE_FINANCE) {
-    // L'espace Finance : la ligne « Marge réelle » n'a aucun montant pour qui
-    // ne voit pas les rémunérations — ou l'espace lui est fermé.
-    const masquee = await ouvrir("/direction?societe=GROUPE", sansSalaire);
-    // Chaque case de la colonne « Marge réelle », total compris.
-    const cellules = [...masquee.html.matchAll(new RegExp(`data-indicateur="${COL_MARGE_REELLE}"[^>]*>([^<]*)<`, "g"))].map((m) => m[1]);
-    const montants = cellules.filter((texte) => euros(texte).length > 0);
-    verifier(
-      `${sansSalaire.prenom} (${sansSalaire.habilitation}) ne lit aucune marge réelle dans l'espace Finance`,
-      masquee.statut === 404 || montants.length === 0,
-      `Statut ${masquee.statut} ; ${montants.length} case(s) portent un montant.`,
-    );
-    return;
-  }
-  const vue = await ouvrir("/tableau-de-bord?onglet=finance&portee=groupe", direction);
-  const masquee = await ouvrir("/tableau-de-bord?onglet=finance&portee=groupe", sansSalaire);
-
-  const compter = (texte: string) => (texte.match(/Marge réelle/g) ?? []).length;
-
+  // L'espace Finance : la ligne « Marge réelle » n'a aucun montant pour qui
+  // ne voit pas les rémunérations — ou l'espace lui est fermé.
+  const masquee = await ouvrir("/direction?societe=GROUPE", sansSalaire);
+  // Chaque case de la colonne « Marge réelle », total compris.
+  const cellules = [...masquee.html.matchAll(new RegExp(`data-indicateur="${COL_MARGE_REELLE}"[^>]*>([^<]*)<`, "g"))].map((m) => m[1]);
+  const montants = cellules.filter((texte) => euros(texte).length > 0);
   verifier(
-    `${direction.prenom} (${direction.habilitation}) voit la marge réelle dans les tableaux de comparaison`,
-    compter(vue.texte) > 1,
-    "La direction ne voit nulle part la marge réelle : le masque est trop large.",
+    `${sansSalaire.prenom} (${sansSalaire.habilitation}) ne lit aucune marge réelle dans l'espace Finance`,
+    masquee.statut === 404 || montants.length === 0,
+    `Statut ${masquee.statut} ; ${montants.length} case(s) portent un montant.`,
   );
-
-  verifier(
-    `${sansSalaire.prenom} (${sansSalaire.habilitation}) ne la voit dans AUCUNE ligne de comparaison`,
-    compter(masquee.texte) <= 1,
-    `« Marge réelle » apparaît ${compter(masquee.texte)} fois : le masque ne tient pas dans les tableaux.`,
-  );
-
-  verifier(
-    "…et l'écran dit pourquoi, au lieu d'afficher un zéro",
-    // Le motif nomme la PERMISSION qui manque, depuis que le rôle SUPPORT a
-    // disparu : « réservé à la direction » désignait des gens, plus des droits.
-    /Réservé à la permission/i.test(masquee.texte),
-    "Aucun motif affiché : un champ vide se confond avec une valeur nulle.",
-  );
-}
-
-/**
- * 4. UNE VUE NE S'OBTIENT PAS EN TAPANT SON ADRESSE.
- *
- * Les chiffres restaient justes, mais le titre « Direction » au-dessus de son
- * propre portefeuille promettait le groupe — un mensonge involontaire.
- */
-async function uneVueNeSeTapePas(sansDirection: Personne) {
-  titre("4. Une vue de direction ne s'obtient pas par l'adresse");
-
-  for (const chemin of [
-    ...(ESPACE_FINANCE ? [] : ["/tableau-de-bord?onglet=finance"]),
-  ]) {
-    const page = await ouvrir(`${chemin}&vue=direction`, sansDirection);
-    const titreDeLaVue = page.texte.split("\n").find((l) => /^(Direction|Mon équipe|Mes affaires)\b/.test(l.trim()));
-    verifier(
-      `${chemin}&vue=direction → ${sansDirection.prenom} (${sansDirection.habilitation}) reste sur sa vue`,
-      !/^Direction/.test((titreDeLaVue ?? "").trim()),
-      `L'écran annonce « ${titreDeLaVue?.trim()} » : la vue s'obtient en tapant l'adresse.`,
-    );
-  }
 }
 
 /**
@@ -666,42 +594,13 @@ async function laPorteeBorne(admin: Personne) {
  */
 async function chaqueChiffreDitSaPeriode(admin: Personne) {
   titre("6. Les cartes financières annoncent leur période");
-  if (ESPACE_FINANCE) {
-    // L'espace Finance n'a pas de cartes : chaque ligne est une période nommée.
-    const espace = await ouvrir("/direction", admin);
-    const periodes = [...espace.html.matchAll(/data-periode="([^"]+)"/g)].map((m) => m[1]);
-    verifier(
-      "l'espace Finance nomme ses douze derniers mois et son total",
-      espace.statut === 200 && espace.texte.includes("12 derniers mois") && periodes.length === 13 && periodes.includes("total"),
-      `Statut ${espace.statut} ; ${periodes.length} ligne(s).`,
-    );
-    return;
-  }
-
-  const page = await ouvrir("/tableau-de-bord?onglet=finance", admin);
-
-  /*
-    SEULES LES CARTES SONT CONCERNÉES, et la distinction n'est pas un détail :
-    les en-têtes de colonnes des tableaux de comparaison portent, eux, leur
-    période dans le titre de leur section (« Sur l'année »), et l'exiger deux
-    fois alourdirait l'écran sans rien clarifier. Les cartes vivent avant la
-    section « À traiter » ; on s'arrête donc là.
-  */
-  const zoneCartes = page.texte.slice(0, page.texte.indexOf("À traiter"));
-  const lignes = zoneCartes.split("\n").map((l) => l.trim());
-
-  const sansPeriode = [
-    "CA facturé",
-    "CA réalisé",
-    "Marge théorique",
-    "Marge réelle",
-    "Taux d'occupation",
-  ].filter((libelle) => lignes.includes(libelle));
-
+  // L'espace Finance n'a pas de cartes : chaque ligne est une période nommée.
+  const espace = await ouvrir("/direction", admin);
+  const periodes = [...espace.html.matchAll(/data-periode="([^"]+)"/g)].map((m) => m[1]);
   verifier(
-    "Chaque carte porte « — mois » ou « — année »",
-    sansPeriode.length === 0,
-    `Sans période : ${sansPeriode.join(", ")}.`,
+    "l'espace Finance nomme ses douze derniers mois et son total",
+    espace.statut === 200 && espace.texte.includes("12 derniers mois") && periodes.length === 13 && periodes.includes("total"),
+    `Statut ${espace.statut} ; ${periodes.length} ligne(s).`,
   );
 }
 
@@ -1235,7 +1134,6 @@ async function laBaseEtLeModeAppel(utilisateurs: Personne[]) {
   };
 
   const MODE_APPEL_SEUL = MODE_APPEL_SEUL_TOUJOURS;
-  const EXPORTS = fonctionsActives().has("EXPORTS");
   // Les lignes de LA LISTE de la session (09/12/2026 : la colonne des comptes
   // a laissé place à une ligne par personne, appelés du jour compris).
   const sommeDesRestants = (html: string) => (html.match(/data-ligne-appel="/g) ?? []).length;
@@ -1278,7 +1176,7 @@ async function laBaseEtLeModeAppel(utilisateurs: Personne[]) {
           "Un lien vers /prospection est encore là.",
         );
         const exporte = /href="\/exports\/prospection/.test(session.html);
-        const attendu = EXPORTS && permissions.has("EXPORTER_DONNEES");
+        const attendu = permissions.has("EXPORTER_DONNEES");
         verifier(
           `${lecteur.prenom} (${lecteur.habilitation}) : « Exporter » ${attendu ? "est" : "n'est pas"} dans le Mode appel`,
           exporte === attendu,
@@ -2757,20 +2655,9 @@ async function lesExportsSontReserves(utilisateurs: Personne[], besoinId: string
     verifier("un COSMIC FOUNDER et un Business Manager existent dans le jeu de démonstration", false);
     return;
   }
-  if (!ESPACE_FINANCE) {
-    const finance = await ouvrir("/tableau-de-bord?onglet=finance", fondateur);
-    verifier("le COSMIC FOUNDER voit « Excel » et « PDF » sur le tableau de bord", finance.html.includes('data-exports="TABLEAU_FINANCE"'));
-  }
-  // Lot 15 : l'onglet Finance exige VOIR_FINANCE ; on la prête au Business Manager
-  // pour éprouver ce qui compte ici — l'onglet sans les boutons d'export.
+  // Lot 15 : l'explorateur exige VOIR_FINANCE ; on la prête au Business
+  // Manager pour éprouver ce qui compte ici — l'écran sans l'export.
   await avecPermissions(["MANAGER"], ["VOIR_FINANCE"], async () => {
-    if (!ESPACE_FINANCE) {
-      const financeDirecteur = await ouvrir("/tableau-de-bord?onglet=finance", directeur);
-      verifier(
-        "le Business Manager ouvre le même onglet sans ces boutons",
-        financeDirecteur.statut === 200 && financeDirecteur.texte.includes("CA facturé") && !financeDirecteur.html.includes("data-exports="),
-      );
-    }
     const explorateur = await ouvrir("/pilotage/explorateur", directeur);
     verifier("le Business Manager n'a pas l'export Excel de l'explorateur", !explorateur.html.includes("/pilotage/explorateur/export"));
   });
@@ -2955,10 +2842,6 @@ async function uneIdentiteNonInviteeNEntrePas(utilisateurs: Personne[]) {
  */
 async function pasDeDoubleAppel(utilisateurs: Personne[]) {
   titre("34. Pas de double appel");
-  if (!fonctionsActives().has("ANTI_DOUBLE_APPEL")) {
-    verifier("l'interrupteur ANTI_DOUBLE_APPEL est allumé sur le poste", false);
-    return;
-  }
   const managers = await db.utilisateur.findMany({
     orderBy: ORDRE_FIXE,
     where: { actif: true, anonymiseLe: null, habilitation: { code: "MANAGER" }, responsable: { is: { actif: true } } },
@@ -3078,24 +2961,15 @@ async function leTableauDeBordDuLot16(utilisateurs: Personne[]) {
   verifier("l'onglet Business montre les besoins actifs", business.texte.includes("Besoins actifs"));
 
   const annee = new Date().getFullYear();
-  if (ESPACE_FINANCE) {
-    // Lot 17 : le prévisionnel vit dans l'espace Finance, et l'onglet a disparu.
-    const espace = await ouvrir(`/direction?vue=MOIS&plage=12&fin=${annee - 1}-12-15`, fondateur);
-    verifier(
-      "l'espace Finance porte le prévu de l'année demandée, mois par mois",
-      espace.statut === 200 && espace.texte.includes(String(annee - 1)) && espace.texte.includes("CA prévu") && espace.texte.includes("Marge prévue"),
-    );
-    verifier("le pipeline pondéré n'y est pas", !espace.texte.includes("Pipeline pondéré"));
-    const onglet = await ouvrir("/tableau-de-bord?onglet=finance", fondateur);
-    verifier("l'ancien onglet Finance ne s'obtient plus", onglet.statut === 307, `Statut ${onglet.statut}.`);
-    return;
-  }
-  const finance = await ouvrir(`/tableau-de-bord?onglet=finance&portee=groupe&annee=${annee - 1}`, fondateur);
+  // Lot 17 : le prévisionnel vit dans l'espace Finance, et l'onglet a disparu.
+  const espace = await ouvrir(`/direction?vue=MOIS&plage=12&fin=${annee - 1}-12-15`, fondateur);
   verifier(
-    "l'onglet Finance porte le prévisionnel de l'année demandée, mois par mois",
-    new RegExp(`Prévisionnel\\s*${annee - 1}`).test(finance.texte) && finance.texte.includes("Marge brute prévisionnelle"),
+    "l'espace Finance porte le prévu de l'année demandée, mois par mois",
+    espace.statut === 200 && espace.texte.includes(String(annee - 1)) && espace.texte.includes("CA prévu") && espace.texte.includes("Marge prévue"),
   );
-  verifier("le pipeline pondéré n'est plus dans l'onglet Finance", !finance.texte.includes("Pipeline pondéré"));
+  verifier("le pipeline pondéré n'y est pas", !espace.texte.includes("Pipeline pondéré"));
+  const onglet = await ouvrir("/tableau-de-bord?onglet=finance", fondateur);
+  verifier("l'ancien onglet Finance ne s'obtient plus", onglet.statut === 307, `Statut ${onglet.statut}.`);
 }
 
 /**
@@ -3108,7 +2982,6 @@ async function leTableauDeBordDuLot16(utilisateurs: Personne[]) {
  */
 async function lEspaceFinance(utilisateurs: Personne[]) {
   titre("37. L'espace Finance : Groupe = somme, coût inconnu jamais zéro, aucune facture en double (lot 17)");
-  if (!ESPACE_FINANCE) return;
   const fondateur = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
   if (!fondateur) {
     verifier("un COSMIC FOUNDER existe dans le jeu de démonstration", false);
@@ -3187,7 +3060,6 @@ async function lEspaceFinance(utilisateurs: Personne[]) {
  */
 async function laFinanceAuJour(utilisateurs: Personne[]) {
   titre("41. Finance au jour : l'estimé se dit, rien après aujourd'hui, coût inconnu jamais zéro");
-  if (!ESPACE_FINANCE) return;
   const fondateur = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
   if (!fondateur) {
     verifier("un COSMIC FOUNDER existe dans le jeu de démonstration", false);
@@ -3287,7 +3159,6 @@ async function laFinanceAuJour(utilisateurs: Personne[]) {
  */
 async function chaqueLienDeLaFinanceSOuvre(utilisateurs: Personne[]) {
   titre("40. Chaque lien de l'espace Finance s'ouvre, « voir comme » compris (Finance v2)");
-  if (!ESPACE_FINANCE) return;
   const fondateur = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
   const founder = utilisateurs.find((u) => u.habilitation === "FOUNDER");
   if (!fondateur || !founder) {
@@ -3495,34 +3366,25 @@ async function quiVoitQuoi(utilisateurs: Personne[]) {
     verifier("un Business Manager et un COSMIC FOUNDER existent dans le jeu de démonstration", false);
     return;
   }
-  if (ESPACE_FINANCE) {
-    // Lot C : la Direction (marge, EBITDA, charges) aux Founders seulement —
-    // adresse tapée, charges et API comprises ; la Finance (CA estimé) à tous.
-    const espaceDirecteur = await ouvrir("/direction", directeur);
-    verifier("la Direction est introuvable pour un Business Manager", espaceDirecteur.statut === 404, `Statut ${espaceDirecteur.statut}.`);
-    const chargesDirecteur = await ouvrir("/direction/charges", directeur);
-    verifier("ses charges aussi", chargesDirecteur.statut === 404, `Statut ${chargesDirecteur.statut}.`);
-    const espaceFounder = await ouvrir("/direction", founder);
-    verifier("un Founder l'ouvre", espaceFounder.statut === 200 && espaceFounder.texte.includes("CA prévu"), `Statut ${espaceFounder.statut}.`);
-    const financeDirecteur = await ouvrir("/finance", directeur);
-    verifier(
-      "la Finance s'ouvre pour un Business Manager, sans marge ni EBITDA",
-      financeDirecteur.statut === 200 && financeDirecteur.texte.includes("CA estimé") && !/marge|EBITDA/i.test(financeDirecteur.texte.slice(financeDirecteur.texte.indexOf("Finance"))),
-      `Statut ${financeDirecteur.statut}.`,
-    );
-  } else {
-    const ONGLET_FINANCE = "CA facturé — année";
-    const financeDirecteur = await ouvrir("/tableau-de-bord?onglet=finance", directeur);
-    verifier("un Business Manager qui tape l'adresse n'obtient pas l'onglet Finance", !financeDirecteur.texte.includes(ONGLET_FINANCE));
-    const financeFounder = await ouvrir("/tableau-de-bord?onglet=finance", founder);
-    verifier("un Founder l'obtient", financeFounder.statut === 200 && financeFounder.texte.includes(ONGLET_FINANCE));
-  }
+  // Lot C : la Direction (marge, EBITDA, charges) aux Founders seulement —
+  // adresse tapée, charges et API comprises ; la Finance (CA estimé) à tous.
+  const espaceDirecteur = await ouvrir("/direction", directeur);
+  verifier("la Direction est introuvable pour un Business Manager", espaceDirecteur.statut === 404, `Statut ${espaceDirecteur.statut}.`);
+  const chargesDirecteur = await ouvrir("/direction/charges", directeur);
+  verifier("ses charges aussi", chargesDirecteur.statut === 404, `Statut ${chargesDirecteur.statut}.`);
+  const espaceFounder = await ouvrir("/direction", founder);
+  verifier("un Founder l'ouvre", espaceFounder.statut === 200 && espaceFounder.texte.includes("CA prévu"), `Statut ${espaceFounder.statut}.`);
+  const financeDirecteur = await ouvrir("/finance", directeur);
+  verifier(
+    "la Finance s'ouvre pour un Business Manager, sans marge ni EBITDA",
+    financeDirecteur.statut === 200 && financeDirecteur.texte.includes("CA estimé") && !/marge|EBITDA/i.test(financeDirecteur.texte.slice(financeDirecteur.texte.indexOf("Finance"))),
+    `Statut ${financeDirecteur.statut}.`,
+  );
   const explorateur = await ouvrir("/pilotage/explorateur", directeur);
   verifier("l'explorateur est introuvable pour le Business Manager", explorateur.statut === 404, `Statut ${explorateur.statut}.`);
   const explorateurFounder = await ouvrir("/pilotage/explorateur", founder);
   verifier("et s'ouvre pour le Founder", explorateurFounder.statut === 200, `Statut ${explorateurFounder.statut}.`);
 
-  if (!fonctionsActives().has("QUALITE_ISO")) return;
   const registre = await ouvrir("/qualite/reclamations", manager);
   verifier("le registre des réclamations est introuvable pour un Business Manager", registre.statut === 404, `Statut ${registre.statut}.`);
   const signaler = await ouvrir("/qualite/reclamations/nouvelle", manager);
@@ -4791,7 +4653,6 @@ async function main() {
     await totalEtDetailSAccordent(admin);
     // Lot 15 : l'onglet Finance exige VOIR_FINANCE, que seuls les Founders portent.
     await avecPermissions([direction.habilitation, sansSalaire.habilitation], ["VOIR_FINANCE"], () => leMasqueTient(direction, sansSalaire));
-    await uneVueNeSeTapePas(sansDirection);
     await lAdministrationNeSeTapePas(sansDirection);
     await laVersionSeLit(admin);
     await laPorteeBorne(admin);

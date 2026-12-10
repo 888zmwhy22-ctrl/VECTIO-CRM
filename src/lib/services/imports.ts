@@ -23,7 +23,6 @@
  * =============================================================================
  */
 
-import { fonctionActive } from "@/lib/interrupteurs";
 import { db } from "@/lib/db";
 import {
   lireFichier,
@@ -300,7 +299,7 @@ export async function analyserFichier(
   const verification = verifierFichier(
     fichier.nom,
     fichier.tailleOctets,
-    fonctionActive("CONTROLE_CONTENU_FICHIERS") ? fichier.contenu : undefined,
+    fichier.contenu,
   );
   if (!verification.valide) return echec(verification.message);
 

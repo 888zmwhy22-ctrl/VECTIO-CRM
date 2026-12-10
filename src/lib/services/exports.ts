@@ -15,19 +15,18 @@
  */
 
 import { estExportReserve, type FormatExport } from "@/lib/exports";
-import { refusFonctionEteinte } from "@/lib/interrupteurs";
 import { echec, reussite, type Contexte, type EchecService, type ResultatService } from "@/lib/services/contexte";
 import { aLaPermission, exigerPermission } from "@/lib/services/droits";
 import { tracerExport } from "@/lib/services/journal";
 
 /** Le refus d'exporter, ou `null` : pour griser un bouton ET pour refuser au service. */
 export function refusExport(contexte: Contexte): EchecService | null {
-  return refusFonctionEteinte("EXPORTS") ?? exigerPermission(contexte, "EXPORTER_DONNEES");
+  return exigerPermission(contexte, "EXPORTER_DONNEES");
 }
 
 /** Pour l'écran : le bouton d'export n'apparaît qu'à qui peut s'en servir. */
 export function peutExporter(contexte: Contexte): boolean {
-  return refusFonctionEteinte("EXPORTS") === null && !contexte.observateur && aLaPermission(contexte, "EXPORTER_DONNEES");
+  return !contexte.observateur && aLaPermission(contexte, "EXPORTER_DONNEES");
 }
 
 /**

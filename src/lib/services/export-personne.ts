@@ -56,7 +56,6 @@ import {
 } from "@/lib/services/contexte";
 import { estChampSensible, exigerLecture, exigerPermission } from "@/lib/services/droits";
 import { journaliserExport } from "@/lib/services/journal";
-import { refusFonctionEteinte } from "@/lib/interrupteurs";
 import { perimetreDe } from "@/lib/services/perimetre";
 import {
   ficheFinanciereDe,
@@ -728,8 +727,6 @@ export async function exporterDonneesPersonne(
 ): Promise<ResultatService<ExportPersonne>> {
   const analyse = schemaExport.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
-  const eteinte = refusFonctionEteinte("EXPORT_DONNEES_PERSONNE");
-  if (eteinte) return eteinte;
   const refus = exigerPermission(contexte, "EXPORTER_DONNEES_PERSONNE");
   if (refus) return refus;
 

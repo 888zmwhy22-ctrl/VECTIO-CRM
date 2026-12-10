@@ -27,7 +27,6 @@
 import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
 import { comptesRessemblants, rattachementCertain } from "@/lib/entreprises";
-import { refusFonctionEteinte, fonctionActive } from "@/lib/interrupteurs";
 import { compteVisible, type Perimetre } from "@/lib/perimetre";
 import { lireTexteCv, type IssueLecture } from "@/lib/cv/lecture";
 import { AUCUN_CHAMP_LU, type ChampsLusDansLeCv } from "@/lib/cv/extraction";
@@ -159,7 +158,7 @@ export async function proposerExperiences(
   lues: readonly ExperienceLue[],
   contexte: Contexte,
 ): Promise<ExperienceProposee[]> {
-  if (lues.length === 0 || !fonctionActive("INTELLIGENCE_COMPTE")) return [];
+  if (lues.length === 0) return [];
   const [comptes, perimetre] = await Promise.all([comptesActifs(), perimetreDe(contexte)]);
   return Promise.all(
     lues.map(async (experience) => ({
@@ -174,8 +173,6 @@ export async function lireFichierPourCandidat(
   contexte: Contexte,
   maintenant = new Date(),
 ): Promise<ResultatService<LectureCandidat>> {
-  const eteinte = refusFonctionEteinte("PRE_REMPLISSAGE");
-  if (eteinte) return eteinte;
   const refus = exigerDroit(contexte, "creer", "CANDIDAT");
   if (refus) return refus;
 
@@ -213,8 +210,6 @@ export async function creerCandidatPrerempli(
   cv: FichierRecu | null,
 ): Promise<ResultatService<Candidat>> {
   if (experiences.length > 0) {
-    const eteinte = refusFonctionEteinte("PRE_REMPLISSAGE");
-    if (eteinte) return eteinte;
   }
   return creerCandidat(entree, contexte, cv, experiences);
 }
@@ -250,8 +245,6 @@ export async function lireFichierPourContact(
   contexte: Contexte,
   maintenant = new Date(),
 ): Promise<ResultatService<LectureContact>> {
-  const eteinte = refusFonctionEteinte("PRE_REMPLISSAGE");
-  if (eteinte) return eteinte;
   const refus = exigerDroit(contexte, "creer", "CONTACT");
   if (refus) return refus;
 
@@ -325,8 +318,6 @@ export async function creerContactPrerempli(
 ): Promise<ResultatService<Contact>> {
   if (!nouveauCompte) return creerContact(contact, contexte);
 
-  const eteinte = refusFonctionEteinte("PRE_REMPLISSAGE");
-  if (eteinte) return eteinte;
 
   const compte = await preparerCreationCompte(nouveauCompte, contexte);
   if (!compte.succes) return compte;

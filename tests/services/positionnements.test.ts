@@ -8,7 +8,6 @@ import { db } from "@/lib/db";
 import * as positionnements from "@/lib/services/positionnements";
 import {
   attendreEchec,
-  enProduction,
   attendreReussite,
   contexteDe,
   contexteDuCode,
@@ -103,27 +102,6 @@ describe("RT", () => {
 describe("R+ et refus", () => {
   const changer = (id: string, entree: Record<string, unknown>) =>
     positionnements.changerEtapePositionnement(id, entree, contexteDe(null));
-
-  it("le R+ exige le TJM vendu et la date de démarrage prévue (règle éteinte, production)", async () => {
-    const positionnement = await rt();
-
-    expect(attendreEchec(await enProduction(() => changer(positionnement.id, { etape: "R_PLUS" }))).message).toBe(
-      "Pour le R+, il manque : le TJM vendu ; la date de démarrage prévue.",
-    );
-    expect(
-      attendreEchec(await enProduction(() => changer(positionnement.id, { etape: "R_PLUS", tjmVendu: 650 }))).message,
-    ).toBe("Pour le R+, il manque : la date de démarrage prévue.");
-
-    const retenu = attendreReussite(
-      await changer(positionnement.id, {
-        etape: "R_PLUS",
-        tjmVendu: 650,
-        demarragePrevuLe: "2026-12-01",
-      }),
-    );
-    expect([retenu.etape, retenu.tjmVendu]).toEqual(["R_PLUS", 650]);
-    expect(retenu.rPlusLe).not.toBeNull();
-  });
 
   it("lot S3 : le R+ reprend le tarif du besoin et la disponibilité du candidat", async () => {
     const positionnement = await rt();

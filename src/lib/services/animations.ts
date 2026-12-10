@@ -20,7 +20,6 @@
 
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { fonctionActive, refusFonctionEteinte } from "@/lib/interrupteurs";
 import { EVENEMENTS_ANIMATION, EVENEMENTS_ANIMATION_RETIRES, valeursAutorisees, type EvenementAnimation } from "@/lib/referentiels";
 import { verifierMediaAnimation, type AnimationsActives, type SonsActifs } from "@/lib/animations";
 import { verifierSonAnimation } from "@/lib/sons";
@@ -46,7 +45,6 @@ const SANS_CONTENU = {
  * média lui-même ne se lit qu'en étant connecté (`lireMediaAnimation`).
  */
 export async function lireAnimationsActives(): Promise<AnimationsActives> {
-  if (!fonctionActive("ANIMATIONS")) return {};
   const actives = await db.animation.findMany({
     where: { retireLe: null },
     orderBy: { creeLe: "desc" },
@@ -74,8 +72,6 @@ export type LigneAnimation = {
 
 /** L'écran d'administration : l'animation active de chaque événement, et les précédentes. */
 export async function listerAnimations(contexte: Contexte): Promise<ResultatService<LigneAnimation[]>> {
-  const eteinte = refusFonctionEteinte("ANIMATIONS");
-  if (eteinte) return eteinte;
   if (!aLaPermission(contexte, "GERER_ANIMATIONS")) return echecIntrouvable("Cette page n'existe pas.");
   return reussite(await db.animation.findMany({ where: { supprimeLe: null }, orderBy: { creeLe: "desc" }, select: SANS_CONTENU, take: 60 }));
 }
@@ -102,8 +98,6 @@ export async function deposerAnimation(
   fichier: { nom: string; tailleOctets: number; contenu: ArrayBuffer | Uint8Array },
   contexte: Contexte,
 ): Promise<ResultatService<{ id: string }>> {
-  const eteinte = refusFonctionEteinte("ANIMATIONS");
-  if (eteinte) return eteinte;
   const analyse = schemaDepot.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
   const refus = exigerPermission(contexte, "GERER_ANIMATIONS");
@@ -145,8 +139,6 @@ export async function retirerAnimation(
   contexte: Contexte,
   maintenant: Date = new Date(),
 ): Promise<ResultatService<{ id: string }>> {
-  const eteinte = refusFonctionEteinte("ANIMATIONS");
-  if (eteinte) return eteinte;
   const refus = exigerPermission(contexte, "GERER_ANIMATIONS");
   if (refus) return refus;
   const animation = await db.animation.findUnique({
@@ -172,8 +164,6 @@ export async function lireMediaAnimation(
   id: string,
   contexte: Contexte,
 ): Promise<ResultatService<{ typeMime: string; contenu: Uint8Array }>> {
-  const eteinte = refusFonctionEteinte("ANIMATIONS");
-  if (eteinte) return eteinte;
   if (!contexte.utilisateurId) return echecIntrouvable("Cette animation n'existe plus.");
   const animation = await db.animation.findUnique({ where: { id, supprimeLe: null }, select: { typeMime: true, contenu: true, retireLe: true } });
   if (!animation) return echecIntrouvable("Cette animation n'existe plus.");
@@ -187,7 +177,6 @@ export async function lireMediaAnimation(
 
 /** Le son actif de chaque événement, SANS son contenu, pour le gabarit. */
 export async function lireSonsActifs(): Promise<SonsActifs> {
-  if (!fonctionActive("ANIMATIONS")) return {};
   const actifs = await db.sonAnimation.findMany({
     where: { retireLe: null },
     orderBy: { creeLe: "desc" },
@@ -215,8 +204,6 @@ export type LigneSon = {
 
 /** L'écran d'administration : le son de chaque événement, et les précédents. */
 export async function listerSons(contexte: Contexte): Promise<ResultatService<LigneSon[]>> {
-  const eteinte = refusFonctionEteinte("ANIMATIONS");
-  if (eteinte) return eteinte;
   if (!aLaPermission(contexte, "GERER_ANIMATIONS")) return echecIntrouvable("Cette page n'existe pas.");
   return reussite(
     await db.sonAnimation.findMany({
@@ -250,8 +237,6 @@ export async function deposerSon(
   fichier: { nom: string; tailleOctets: number; contenu: ArrayBuffer | Uint8Array },
   contexte: Contexte,
 ): Promise<ResultatService<{ id: string }>> {
-  const eteinte = refusFonctionEteinte("ANIMATIONS");
-  if (eteinte) return eteinte;
   const analyse = schemaDepotSon.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
   const refus = exigerPermission(contexte, "GERER_ANIMATIONS");
@@ -293,8 +278,6 @@ export async function retirerSon(
   contexte: Contexte,
   maintenant: Date = new Date(),
 ): Promise<ResultatService<{ id: string }>> {
-  const eteinte = refusFonctionEteinte("ANIMATIONS");
-  if (eteinte) return eteinte;
   const refus = exigerPermission(contexte, "GERER_ANIMATIONS");
   if (refus) return refus;
   const son = await db.sonAnimation.findUnique({
@@ -315,8 +298,6 @@ export async function lireMediaSon(
   id: string,
   contexte: Contexte,
 ): Promise<ResultatService<{ typeMime: string; contenu: Uint8Array }>> {
-  const eteinte = refusFonctionEteinte("ANIMATIONS");
-  if (eteinte) return eteinte;
   if (!contexte.utilisateurId) return echecIntrouvable("Ce son n'existe plus.");
   const son = await db.sonAnimation.findUnique({ where: { id }, select: { typeMime: true, contenu: true, retireLe: true } });
   if (!son) return echecIntrouvable("Ce son n'existe plus.");

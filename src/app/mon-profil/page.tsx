@@ -29,7 +29,6 @@ import { PreferencesProfil } from "./preferences-profil";
 import { TelephoneProfil } from "./telephone-profil";
 import { ProtectionCreateur } from "./protection-createur";
 import { ETOILE_CREATEUR, INFO_BULLE_CREATEUR, etoileVisible } from "@/lib/habilitations-affichage";
-import { fonctionActive } from "@/lib/interrupteurs";
 
 export const metadata: Metadata = { title: "Mon profil" };
 export const dynamic = "force-dynamic";
@@ -149,11 +148,9 @@ export default async function PageMonProfil() {
             </LigneInfo>
           </div>
 
-          {fonctionActive("DOCUMENTS_MISSION") ? (
-            <div className="border-t border-bordure">
-              <TelephoneProfil telephone={moi.telephone} />
-            </div>
-          ) : null}
+          <div className="border-t border-bordure">
+            <TelephoneProfil telephone={moi.telephone} />
+          </div>
 
           {/* La protection du compte créateur : sur son propre profil, hors « voir comme ». */}
           {!observateur && (moi.createurDuCrm || moi.habilitationVerrouillee) ? (

@@ -25,7 +25,6 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Network, ShieldCheck, UserPlus } from "lucide-react";
 import { aLaPermission } from "@/lib/services/droits";
-import { fonctionActive } from "@/lib/interrupteurs";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { BarreFiltres } from "@/components/ui/barre-filtres";
 import { ActionPrincipale, Carte } from "@/components/ui/primitives";
@@ -216,7 +215,7 @@ export default async function PageUtilisateurs({
                   key={utilisateur.id}
                   estMoi={utilisateur.id === moi?.id}
                   peutInviter={!contexte.observateur && aLaPermission(contexte, "GERER_UTILISATEURS")}
-                  peutExporter={fonctionActive("EXPORT_DONNEES_PERSONNE") && aLaPermission(contexte, "EXPORTER_DONNEES_PERSONNE")}
+                  peutExporter={aLaPermission(contexte, "EXPORTER_DONNEES_PERSONNE")}
                   societes={optionsSocietes}
                   habilitations={optionsPour(utilisateur.habilitationId)}
                   rattachement={{

@@ -42,7 +42,6 @@ import {
   schemaCompteACreer,
   schemaMarchesPublics,
 } from "@/lib/validations";
-import { refusFonctionEteinte } from "@/lib/interrupteurs";
 import { comptesLibres } from "@/lib/prospection";
 import {
   avecManques,
@@ -856,8 +855,6 @@ export async function declarerReferenceCitable(
   entree: unknown,
   contexte: Contexte,
 ): Promise<ResultatService<Compte>> {
-  const eteinte = refusFonctionEteinte("AIDE_APPEL");
-  if (eteinte) return eteinte;
   const analyse = schemaReferenceCitable.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
 
@@ -902,8 +899,6 @@ export async function changerMarchesPublics(
   entree: unknown,
   contexte: Contexte,
 ): Promise<ResultatService<Compte>> {
-  const eteinte = refusFonctionEteinte("INTELLIGENCE_COMPTE");
-  if (eteinte) return eteinte;
 
   const analyse = schemaMarchesPublics.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);

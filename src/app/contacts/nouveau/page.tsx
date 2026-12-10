@@ -11,7 +11,6 @@ import { contexteLecture } from "@/lib/utilisateur-courant";
 import { peutReattribuer } from "@/lib/services/droits";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { FormulaireContact } from "@/app/contacts/formulaire-contact";
-import { fonctionActive } from "@/lib/interrupteurs";
 import { creerContact, creerContactDepuisAppelFlunter } from "@/app/contacts/actions";
 import { lireAppelInconnuPourContact } from "@/lib/services/flunter-inconnus";
 import {
@@ -60,7 +59,7 @@ export default async function PageNouveauContact({
           managersPossibles={managersPossibles}
           utilisateurs={peutReattribuer(contexte) ? utilisateurs : null}
           compteParDefaut={parametres.compte}
-          preRemplissage={fonctionActive("PRE_REMPLISSAGE")}
+          preRemplissage
         />
       </div>
     </>

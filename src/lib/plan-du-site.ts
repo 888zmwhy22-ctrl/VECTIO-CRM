@@ -51,19 +51,6 @@ export type Condition =
    * (les modèles de documents servent deux lots).
    */
   | { type: "fonction"; fonction: CleInterrupteur | readonly CleInterrupteur[]; puis: Condition }
-  /**
-   * Lot 13 : une condition de plus QUAND une fonction est allumée — le journal
-   * réservé ajoute `VOIR_JOURNAL` aux traces d'accès, et éteint il ne retire
-   * rien. Sans savoir ce qui est allumé, on suppose « allumée » : dans le
-   * doute, on ne propose pas une page que le service refuserait.
-   */
-  | { type: "si-fonction"; fonction: CleInterrupteur; alors: Condition }
-  /**
-   * Lot 17 : ce qu'une fonction REMPLACE — l'ancien onglet Finance tant que
-   * l'espace Finance est éteint. Sans savoir ce qui est allumé, on garde
-   * l'ancien : il existe toujours.
-   */
-  | { type: "sans-fonction"; fonction: CleInterrupteur; puis: Condition }
   | { type: "toutes"; conditions: readonly Condition[] };
 
 /** Ce qu'il faut savoir de quelqu'un pour décider de ce qu'il voit. */
@@ -92,12 +79,6 @@ const uneParmi = (...permissions: Permission[]): Condition => ({ type: "une-parm
 /** Lot 15 : la finance exige `VOIR_FINANCE` EN PLUS de sa propre case. */
 const finance = (valeur: Permission): Condition => ({ type: "toutes", conditions: [permission("VOIR_FINANCE"), permission(valeur)] });
 const fonction = (cle: CleInterrupteur | readonly CleInterrupteur[], puis: Condition): Condition => ({ type: "fonction", fonction: cle, puis });
-/**
- * Chantier « Simplification », lot S1 : ce que le MENU COURT retire. Éteint,
- * l'entrée reste ; allumé, elle quitte le menu — jamais la page, qui garde
- * son lien et ⌘K (`HORS_MENU_COURT`). Rien n'est supprimé, tout se rallume.
- */
-const horsMenuCourt = (puis: Condition): Condition => ({ type: "sans-fonction", fonction: "MENU_COURT", puis });
 
 export function satisfait(condition: Condition, situation: Situation): boolean {
   switch (condition.type) {
@@ -111,12 +92,6 @@ export function satisfait(condition: Condition, situation: Situation): boolean {
       return situation.permissions.has("GERER_CHALLENGES") || situation.participeAUnChallengePublic;
     case "variable":
       return situation.aUnVariable === true;
-    case "si-fonction":
-      return situation.fonctionsActives !== undefined && !situation.fonctionsActives.has(condition.fonction)
-        ? true
-        : satisfait(condition.alors, situation);
-    case "sans-fonction":
-      return situation.fonctionsActives?.has(condition.fonction) !== true && satisfait(condition.puis, situation);
     case "toutes":
       return condition.conditions.every((sous) => satisfait(sous, situation));
     case "fonction":
@@ -180,10 +155,10 @@ export const MENU = [
       // estimé de son périmètre — est à TOUS ; la Direction, juste après, aux
       // Founders (`VOIR_DIRECTION`).
       { cle: "finance", libelle: "Finance", href: "/finance", condition: TOUJOURS },
-      { cle: "direction", libelle: "Direction", href: "/direction", condition: fonction("ESPACE_FINANCE", permission("VOIR_DIRECTION")) },
+      { cle: "direction", libelle: "Direction", href: "/direction", condition: permission("VOIR_DIRECTION") },
       // Un OUTIL, pas une page (règle 44) : l'entrée ouvre la même fenêtre que
       // la bulle d'actions. Ouverte à tous.
-      { cle: "moulinette", libelle: "Moulinette", outil: "moulinette", condition: fonction("MOULINETTE_TJM", TOUJOURS) },
+      { cle: "moulinette", libelle: "Moulinette", outil: "moulinette", condition: TOUJOURS },
     ],
   },
 ] as const satisfies readonly { titre: string | null; entrees: readonly EntreeMenu[] }[];
@@ -231,9 +206,6 @@ export const ONGLETS_TABLEAU_DE_BORD = [
   // « Recrutement », fondus dans « Tableau de bord » depuis le lot S6, sont
   // SUPPRIMÉS. Leurs adresses (`?onglet=business`, `?onglet=recrutement`)
   // ramènent au tableau de bord (`page.tsx`).
-  // Lot 15 : réservé à `VOIR_FINANCE` (les deux Founders). Lot 17 : il
-  // disparaît quand l'espace Finance est allumé — son prévisionnel y est.
-  { valeur: "finance", libelle: "Finance", condition: { type: "sans-fonction", fonction: "ESPACE_FINANCE", puis: permission("VOIR_FINANCE") } },
   // Lot « Variable » : absent pour qui n'a pas de variable à voir — jamais
   // une page vide (décision F).
   { valeur: "variable", libelle: "Mon variable", condition: { type: "variable" } },
@@ -439,7 +411,7 @@ export const TUILES_ADMINISTRATION: readonly Tuile[] = [
     libelle: "Charges",
     description: "Les postes de charges de chaque société, mois par mois : l'exploitation fait l'EBITDA, l'amortissement l'EBIT.",
     href: "/direction/charges",
-    condition: fonction("ESPACE_FINANCE", finance("SAISIR_FINANCE")),
+    condition: finance("SAISIR_FINANCE"),
     ouvreLAdministration: true,
   },
   {
@@ -449,7 +421,7 @@ export const TUILES_ADMINISTRATION: readonly Tuile[] = [
     libelle: "Aide à l'appel",
     description: "Les phrases d'accroche du mode appel, communes au groupe, remplies de faits du CRM.",
     href: "/administration/aide-appel",
-    condition: fonction("AIDE_APPEL", permission("GERER_MODELES_ACCROCHE")),
+    condition: permission("GERER_MODELES_ACCROCHE"),
     ouvreLAdministration: true,
   },
   // Lot G (décision de Louis du 08/12/2026) : l'animation de chaque événement.
@@ -461,7 +433,7 @@ export const TUILES_ADMINISTRATION: readonly Tuile[] = [
     libelle: "Animations",
     description: "L'image, le GIF ou la courte vidéo montrés à un R+, à un D+ et à l'ouverture d'un compte.",
     href: "/administration/animations",
-    condition: fonction("ANIMATIONS", permission("GERER_ANIMATIONS")),
+    condition: permission("GERER_ANIMATIONS"),
     ouvreLAdministration: true,
   },
   // 09/12/2026 (décision de Louis) : les outils de sourcing, sans livraison.
@@ -494,7 +466,7 @@ export const TUILES_ADMINISTRATION: readonly Tuile[] = [
     libelle: "Indicateurs qualité",
     description: "Cibles, fréquences, pilotes et commentaires des 41 indicateurs MGT-TAB-001, et délais de saisie.",
     href: "/administration/indicateurs-qualite",
-    condition: fonction("QUALITE_ISO", permission("QUALITE_PILOTER")),
+    condition: permission("QUALITE_PILOTER"),
     ouvreLAdministration: true,
   },
   {
@@ -503,7 +475,7 @@ export const TUILES_ADMINISTRATION: readonly Tuile[] = [
     libelle: "Modèles de documents",
     description: "PTF, ordre de mission, suivi de mission et dossier de compétences : les modèles Word de chaque société, versionnés.",
     href: "/administration/modeles-documents",
-    condition: fonction(["DOCUMENTS_MISSION", "DOSSIER_COMPETENCES"], permission("GERER_MODELES_DOCUMENTS")),
+    condition: permission("GERER_MODELES_DOCUMENTS"),
     ouvreLAdministration: true,
   },
   // Lot 11a : processus, types et règle de rangement (ISO 9001, 7.5).
@@ -514,7 +486,7 @@ export const TUILES_ADMINISTRATION: readonly Tuile[] = [
     libelle: "Plan de classement",
     description: "Processus, types de document, durées de conservation et règle de rangement SharePoint.",
     href: "/administration/plan-classement",
-    condition: fonction("BIBLIOTHEQUE_DOCUMENTAIRE", permission("GERER_MODELES_DOCUMENTS")),
+    condition: permission("GERER_MODELES_DOCUMENTS"),
     ouvreLAdministration: true,
   },
   {
@@ -571,7 +543,7 @@ export const TUILES_ADMINISTRATION: readonly Tuile[] = [
       type: "toutes",
       conditions: [
         permission("CONSULTER_TRACES_ACCES"),
-        { type: "si-fonction", fonction: "JOURNAL_RESERVE", alors: permission("VOIR_JOURNAL") },
+        permission("VOIR_JOURNAL"),
       ],
     },
     ouvreLAdministration: true,
@@ -603,7 +575,7 @@ export const TUILES_ADMINISTRATION: readonly Tuile[] = [
     libelle: "Qualité",
     description: "Rythme des points de suivi et des enquêtes de satisfaction.",
     href: "/administration/qualite",
-    condition: fonction("QUALITE_ISO", permission("QUALITE_PILOTER")),
+    condition: permission("QUALITE_PILOTER"),
     ouvreLAdministration: true,
   },
   // Q5 : le dossier ISO 9001 et la revue de direction.
@@ -614,7 +586,7 @@ export const TUILES_ADMINISTRATION: readonly Tuile[] = [
     libelle: "Dossier ISO 9001",
     description: "Les preuves de la période, exigence par exigence ; export et revue de direction.",
     href: "/administration/dossier-iso",
-    condition: fonction("QUALITE_ISO", permission("QUALITE_PILOTER")),
+    condition: permission("QUALITE_PILOTER"),
     ouvreLAdministration: true,
   },
   // Q3b : délais de l'entretien de parcours et modèle de bilan.
@@ -625,7 +597,7 @@ export const TUILES_ADMINISTRATION: readonly Tuile[] = [
     libelle: "Bilans et entretiens",
     description: "Délais de l'entretien de parcours professionnel et modèle du bilan annuel.",
     href: "/administration/rh",
-    condition: fonction("BILANS_RH", permission("RH_ENTRETIENS")),
+    condition: permission("RH_ENTRETIENS"),
     ouvreLAdministration: true,
   },
   {
@@ -699,8 +671,8 @@ export function organiserAdministration(situation: Situation): { sections: Secti
 // -----------------------------------------------------------------------------
 
 /**
- * Les pages que le menu court retire (lot S1) : ⌘K les propose EN TÊTE quand
- * il est allumé (`services/recherche.ts`), puisqu'il est devenu leur porte.
+ * Les pages sorties du menu (lot S1) : ⌘K les propose EN TÊTE
+ * (`services/recherche.ts`), puisqu'il est devenu leur porte.
  */
 export const HORS_MENU_COURT: readonly string[] = ["/pilotage/explorateur"];
 
@@ -710,9 +682,6 @@ export const ALLER_A: readonly Raccourci[] = [
   { libelle: "Mon point hebdo", motsCles: "point hebdo semaine bilan", href: "/pilotage/point-hebdo", condition: TOUJOURS },
   { libelle: "Nouveau candidat (sourcing éclair)", motsCles: "nouveau candidat creer sourcing eclair cv linkedin", href: "/candidats/sourcing", condition: permission("RECRUTEMENT_VOIR") },
   { libelle: "À faire", motsCles: "taches a faire relances", href: "/taches", condition: TOUJOURS },
-  // Lot S1 (décision de Louis) : masqués avec le menu court — Graph ne les
-  // ouvre pas en production, la page serait vide. Ils se rallument avec lui.
-  { libelle: "Mes échanges", motsCles: "echanges outlook emails", href: "/echanges", condition: horsMenuCourt(TOUJOURS) },
   // 08/12/2026 : l'Explorateur n'est plus au menu (décision de Louis) ; ⌘K
   // le propose en tête (`HORS_MENU_COURT`), et la Finance y mène.
   { libelle: "Explorateur", motsCles: "explorateur finance ca marge analyse", href: "/pilotage/explorateur", condition: finance("FINANCE_EXPLORER") },
@@ -733,14 +702,14 @@ export const ALLER_A: readonly Raccourci[] = [
     libelle: "Registre des réclamations",
     motsCles: "qualite iso 9001 reclamation non conformite action corrective",
     href: "/qualite/reclamations",
-    condition: fonction("QUALITE_ISO", permission("QUALITE_PILOTER")),
+    condition: permission("QUALITE_PILOTER"),
   },
   // Lot 15 : chacun SIGNALE une réclamation sans voir le registre.
   {
     libelle: "Signaler une réclamation",
     motsCles: "qualite reclamation signaler non conformite client consultant",
     href: "/qualite/reclamations/nouvelle",
-    condition: fonction("QUALITE_ISO", permission("QUALITE_DECLARER")),
+    condition: permission("QUALITE_DECLARER"),
   },
   // Lot 11a : les modèles en vigueur et la recherche des documents, lus par
   // tous (ISO 9001, 7.5) — aucune entrée de menu (règle 34).
@@ -748,27 +717,27 @@ export const ALLER_A: readonly Raccourci[] = [
     libelle: "Bibliothèque documentaire",
     motsCles: "bibliotheque documents modeles iso 9001 procedure formulaire classement ptf contrat",
     href: "/bibliotheque",
-    condition: fonction("BIBLIOTHEQUE_DOCUMENTAIRE", TOUJOURS),
+    condition: TOUJOURS,
   },
   // 09/12/2026 : le tableau MGT-TAB-001, lu par les Founders (aucune entrée de menu).
   {
     libelle: "Indicateurs qualité",
     motsCles: "indicateurs qualite iso 9001 mgt-tab-001 tableau de bord cible conforme",
     href: "/qualite/indicateurs",
-    condition: fonction("QUALITE_ISO", { type: "une-parmi", permissions: ["QUALITE_PILOTER", "VOIR_INDICATEURS_QUALITE"] }),
+    condition: { type: "une-parmi", permissions: ["QUALITE_PILOTER", "VOIR_INDICATEURS_QUALITE"] },
   },
   {
     libelle: "Registres qualité",
     motsCles: "registre qualite enquete reunion pilotage revue direction audit interne risques",
     href: "/qualite/registres",
-    condition: fonction("QUALITE_ISO", { type: "une-parmi", permissions: ["QUALITE_PILOTER", "VOIR_INDICATEURS_QUALITE"] }),
+    condition: { type: "une-parmi", permissions: ["QUALITE_PILOTER", "VOIR_INDICATEURS_QUALITE"] },
   },
   // Q3b : son propre dossier, et ceux de son équipe.
   {
     libelle: "Bilans et entretiens",
     motsCles: "bilan annuel entretien professionnel parcours formation rh competences",
     href: "/rh",
-    condition: fonction("BILANS_RH", TOUJOURS),
+    condition: TOUJOURS,
   },
 ];
 
@@ -908,7 +877,10 @@ export const ROUTES: Record<string, readonly PointAcces[]> = {
   "/contacts/[id]/modifier": [lien("src/app/contacts/[id]/page.tsx")],
   "/acces": [lien("src/components/activite/raccourcis-fiche.tsx"), lien("src/components/journee/ma-journee.tsx"), tuile("acces"), ALLER],
   "/taches": [lien("src/components/journee/ma-journee.tsx"), ALLER],
-  "/echanges": [lien("src/components/activite/raccourcis-fiche.tsx"), BULLE, ALLER],
+  // Lot S1 (décision de Louis) : masquée de ⌘K, de la bulle et des fiches —
+  // Microsoft Graph ne l'ouvre pas en production. Elle ne s'ouvre plus que
+  // par son adresse ; la retirer ou la rouvrir est une décision de Louis.
+  "/echanges": [technique("masquée depuis le lot S1 : Graph ne l'ouvre pas en ligne")],
   "/import": [tuile("import"), lien("src/app/comptes/liste-contacts.tsx"), lien("src/app/candidats/page.tsx"), ALLER],
   "/import/[id]": [lien("src/app/import/page.tsx")],
 
@@ -938,7 +910,7 @@ export const ROUTES: Record<string, readonly PointAcces[]> = {
   // --- Finance ---
   "/pilotage/explorateur": [lien("src/app/direction/page.tsx"), ALLER],
   "/pilotage/synchronisations": [tuile("synchronisations")],
-  "/pilotage/rapprochement": [tuile("rapprochement"), lien("src/app/tableau-de-bord/onglets/finance.tsx")],
+  "/pilotage/rapprochement": [tuile("rapprochement")],
 
   // --- Administration ---
   "/administration": [menu("administration")],

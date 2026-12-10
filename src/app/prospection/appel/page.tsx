@@ -32,7 +32,6 @@ import { peutExporter } from "@/lib/services/exports";
 import { listerFiltresProspection } from "@/lib/services/filtres-prospection";
 import { ContexteProspect } from "@/components/prospection/contexte-prospect";
 import { PourAccrocher } from "@/components/prospection/pour-accrocher";
-import { fonctionActive } from "@/lib/interrupteurs";
 import { lireAideAppel } from "@/lib/services/aide-appel";
 import { lireAvantAppel } from "@/lib/services/avant-appel";
 import { AvantAppelCarte } from "@/app/prospection/appel/avant-appel";
@@ -136,7 +135,7 @@ export default async function ModeAppelPage({ searchParams }: { searchParams: Pr
   const exporter = peutExporter(contexte);
   const courant = session.courant;
   // Aide à l'appel (interrupteur `AIDE_APPEL`) : le panneau « Pour accrocher ».
-  const aide = courant && fonctionActive("AIDE_APPEL") ? await lireAideAppel(courant.id, contexte) : null;
+  const aide = courant ? await lireAideAppel(courant.id, contexte) : null;
   // « Avant d'appeler » (08/12/2026) : tentatives et derniers échanges, avant le numéro.
   const avant = courant ? await lireAvantAppel(courant.id, contexte) : null;
   const rappelPropose = format(setMinutes(setHours(addDays(new Date(), 1), 9), 30), "yyyy-MM-dd'T'HH:mm");

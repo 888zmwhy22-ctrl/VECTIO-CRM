@@ -125,7 +125,6 @@ export default async function FicheCompte({
   // d'ensemble plutôt qu'à une page vide.
   // Lot « Intelligence de compte » : allumée, l'onglet « Organigramme »
   // devient la CARTOGRAPHIE du compte, et s'adresse aussi par ce nom.
-  const intelligence = fonctionActive("INTELLIGENCE_COMPTE");
   const ongletLu =
     ongletDemande === "cartographie" ? "organigramme" : ongletDemande && ANCIENS_ONGLETS.includes(ongletDemande) ? "apercu" : ongletDemande;
   const onglet = ONGLETS.some((o) => o.valeur === ongletLu) ? (ongletLu as Onglet) : "apercu";
@@ -145,8 +144,8 @@ export default async function FicheCompte({
     peutAttribuer ? listerCollaborateursAQuiAttribuer(contexte) : Promise.resolve([]),
     lireResumeCompte(id, contexte),
     // La carte ne se lit que pour son onglet : elle relit tout le groupe.
-    intelligence && onglet === "organigramme" ? lireCartographie(id, contexte) : Promise.resolve(null),
-    intelligence && onglet === "organigramme" ? lireScoreCompte(id, contexte) : Promise.resolve(null),
+    onglet === "organigramme" ? lireCartographie(id, contexte) : Promise.resolve(null),
+    onglet === "organigramme" ? lireScoreCompte(id, contexte) : Promise.resolve(null),
   ]);
 
   // UN COMPTE D'UNE AUTRE SOCIÉTÉ (lot 9d, règle 32) : on dit chez qui il est
@@ -175,7 +174,7 @@ export default async function FicheCompte({
   const [accesDuCompte, aQuiPartager, contratsClient] = await Promise.all([
     listerAccesDuCompte(compte.id, contexte),
     personnesAQuiPartager(compte.id, contexte),
-    fonctionActive("CONTRATS_VIGILANCE") && onglet === "apercu" ? lireContratsClient(compte.id, contexte) : null,
+    onglet === "apercu" ? lireContratsClient(compte.id, contexte) : null,
   ]);
 
   const statut = lireReferentiel(STATUTS_COMPTE, compte.statut);
@@ -186,7 +185,7 @@ export default async function FicheCompte({
   // le statut client —, cochée par son porteur ou avec la permission. Le
   // service revérifie tout (règle 15).
   const estClient = compte.dejaClientAvantCrm || compte.statut.startsWith("CLIENT");
-  const referenceCitableVisible = fonctionActive("AIDE_APPEL") && estClient;
+  const referenceCitableVisible = estClient;
   const referenceCitableModifiable =
     !compte.archiveLe && (compte.proprietaireId === contexte.utilisateurId || aLaPermission(contexte, "DECLARER_REFERENCE_CITABLE"));
 
@@ -525,28 +524,26 @@ export default async function FicheCompte({
               ) : null}
               {/* Lot « Intelligence de compte » : un compte public s'achète par
                   appel d'offres — il sort du classement, sauf exception. */}
-              {fonctionActive("INTELLIGENCE_COMPTE") ? (
-                <>
-                  <LigneInfo libelle="Secteur public ou marchés publics">
+              <>
+                <LigneInfo libelle="Secteur public ou marchés publics">
+                  <CaseMarchesPublics
+                    compteId={compte.id}
+                    champ="marchesPublics"
+                    coche={compte.marchesPublics}
+                    modifiable={!compte.archiveLe && aLaPermission(contexte, "PROSPECTION_MODIFIER")}
+                  />
+                </LigneInfo>
+                {compte.marchesPublics ? (
+                  <LigneInfo libelle="Exception : à travailler quand même">
                     <CaseMarchesPublics
                       compteId={compte.id}
-                      champ="marchesPublics"
-                      coche={compte.marchesPublics}
+                      champ="exceptionMarchesPublics"
+                      coche={compte.exceptionMarchesPublics}
                       modifiable={!compte.archiveLe && aLaPermission(contexte, "PROSPECTION_MODIFIER")}
                     />
                   </LigneInfo>
-                  {compte.marchesPublics ? (
-                    <LigneInfo libelle="Exception : à travailler quand même">
-                      <CaseMarchesPublics
-                        compteId={compte.id}
-                        champ="exceptionMarchesPublics"
-                        coche={compte.exceptionMarchesPublics}
-                        modifiable={!compte.archiveLe && aLaPermission(contexte, "PROSPECTION_MODIFIER")}
-                      />
-                    </LigneInfo>
-                  ) : null}
-                </>
-              ) : null}
+                ) : null}
+              </>
               <LigneInfo libelle="Modifié le">
                 {formaterDateHeure(compte.modifieLe)}
               </LigneInfo>

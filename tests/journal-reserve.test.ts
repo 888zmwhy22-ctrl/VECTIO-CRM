@@ -12,7 +12,7 @@ import { lireJournalReserve, voitLeJournal } from "@/lib/services/journal";
 import { lireJournalDesActions } from "@/lib/services/reclamations";
 import { exporterTracesAcces, listerTracesAcces } from "@/lib/services/traces-acces";
 import { exporterDonneesPersonne } from "@/lib/services/export-personne";
-import { attendreEchec, attendreReussite, contexteDUn, creerCandidatEnBase, creerCompte, creerUtilisateur, enProduction, porteToutLeCatalogue } from "./outils";
+import { attendreEchec, attendreReussite, contexteDUn, creerCandidatEnBase, creerCompte, creerUtilisateur, porteToutLeCatalogue } from "./outils";
 
 describe("VOIR_JOURNAL n'est porté que par le COSMIC FOUNDER et Admin CRM", () => {
   it("dans les habilitations livrées", () => {
@@ -36,9 +36,6 @@ describe("VOIR_JOURNAL n'est porté que par le COSMIC FOUNDER et Admin CRM", () 
     expect(lignes.every((ligne) => porteToutLeCatalogue(ligne.habilitation))).toBe(true);
   });
 });
-
-/** La production : `JOURNAL_RESERVE` y est éteint tant que Louis ne l'allume pas. */
-const PRODUCTION = { ENVIRONNEMENT: "prod" };
 
 async function compteAvecUnEvenement(auteurId: string) {
   const compte = await creerCompte(`Journal ${randomUUID().slice(0, 6)}`);
@@ -85,17 +82,6 @@ describe("le journal d'une fiche (règle 53)", () => {
       observateur: { utilisateurId: cosmic.id, prenom: "Louis", nom: "D", depuisLe: new Date() },
     });
     expect(await lireJournalReserve("COMPTE", compte.id, regarde)).toBeNull();
-  });
-
-  it("interrupteur éteint (production) : le journal se lit comme avant le lot", async () => {
-    const cosmic = await creerUtilisateur("COSMIC_FOUNDER");
-    const directeur = await creerUtilisateur("DIRECTEUR");
-    const compte = await compteAvecUnEvenement(cosmic.id);
-    // Allumé en production le 07/12/2026 : la règle éteinte s'éprouve à part.
-    await enProduction(async () => {
-      expect(voitLeJournal(contexteDUn(directeur), PRODUCTION)).toBe(true);
-      expect(await lireJournalReserve("COMPTE", compte.id, contexteDUn(directeur), 20, PRODUCTION)).not.toBeNull();
-    });
   });
 
   it("le journal des actions d'une réclamation suit la même règle", async () => {

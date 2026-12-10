@@ -28,7 +28,6 @@ import { refusQualite } from "@/lib/services/droits";
 import { addDays, endOfDay, startOfDay } from "date-fns";
 import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
-import { refusFonctionEteinte } from "@/lib/interrupteurs";
 import { actionEnRetard, etapeReclamation, numeroReclamation, refusCloture } from "@/lib/qualite";
 import type { EtapeReclamation } from "@/lib/referentiels";
 import { nomComplet } from "@/lib/utils";
@@ -128,8 +127,6 @@ export async function declarerReclamation(
   contexte: Contexte,
   maintenant = new Date(),
 ): Promise<ResultatService<{ id: string; numero: number; suiviVisible: boolean }>> {
-  const eteinte = refusFonctionEteinte("QUALITE_ISO");
-  if (eteinte) return eteinte;
   const refus = exigerPermission(contexte, "QUALITE_DECLARER");
   if (refus) return refus;
 
@@ -796,7 +793,6 @@ export async function lireRattachementPropose(
   contexte: Contexte,
   rattachement: { compteId?: string; missionId?: string; candidatId?: string },
 ): Promise<string | null> {
-  if (refusFonctionEteinte("QUALITE_ISO")) return null;
   const perimetre = await perimetreDe(contexte);
   if (rattachement.missionId) {
     const mission = await db.mission.findUnique({

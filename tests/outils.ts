@@ -465,24 +465,17 @@ export async function objectifSurPeriode(p: {
 }
 
 /**
- * Les interrupteurs allumés en production depuis le 07/12/2026 (MODE_APPEL_SEUL, devenu permanent au lot 0, en est
- * sorti ; ANIMATIONS y est entré le 08/12/2026) : le geste « règle éteinte » les éteint tous.
+ * Les interrupteurs allumés en production depuis le 07/12/2026 et GARDÉS au
+ * nettoyage du 10/12/2026 (les autres ont quitté le catalogue, avec leur
+ * ancienne règle) : le geste « règle éteinte » les éteint.
  */
-const ALLUMES_LE_7_DECEMBRE = [
-  "PRE_REMPLISSAGE", "BLOCAGES_ADMINISTRATION", "EXPORT_DONNEES_PERSONNE", "CONTROLE_CONTENU_FICHIERS",
-  "BIBLIOTHEQUE_DOCUMENTAIRE", "CONTRATS_VIGILANCE", "MOULINETTE_TJM", "AIDE_APPEL", "DOCUMENTS_MISSION",
-  "EXPORTS", "JOURNAL_RESERVE", "ESPACE_FINANCE", "ANTI_DOUBLE_APPEL",
-  "CORRESPONDANCE_BESOIN", "MENU_COURT", "JOURNEE_ESSENTIELLE", "RAPPELS_PLUTOT_QUE_BLOCAGES",
-  "PARCOURS_EXPRESS", "POINT_HEBDO_AUTO", "ANIMATIONS",
-];
+const ALLUMES_LE_7_DECEMBRE = ["CORRESPONDANCE_BESOIN"];
 
 /**
- * Le geste « RÈGLE ÉTEINTE » : la production telle qu'elle était AVANT
- * l'allumage du 07/12/2026 — ces 21 interrupteurs éteints pendant le geste,
- * les autres comme le catalogue les dit. Se dire « en production » ne suffit
- * plus à éprouver l'ancienne règle, qui doit pourtant rester juste tant que
- * l'interrupteur existe (on peut l'éteindre d'un commit). Environnement et
- * catalogue sont rendus tels qu'ils étaient, même si le geste échoue.
+ * Le geste « RÈGLE ÉTEINTE » : la production, avec la correspondance besoin
+ * éteinte pendant le geste, les autres interrupteurs comme le catalogue les
+ * dit. Environnement et catalogue sont rendus tels qu'ils étaient, même si le
+ * geste échoue.
  */
 export async function enProduction<T>(geste: () => Promise<T>): Promise<T> {
   const avant = process.env.ENVIRONNEMENT;

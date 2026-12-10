@@ -70,7 +70,6 @@ import { CelluleSurPlace } from "@/components/ui/cellule-sur-place";
 import { SelecteurRapide } from "@/components/ui/selecteur-rapide";
 import { BoutonRelancer } from "@/components/contacts/bouton-relancer";
 import { modifierChampContactSurPlace } from "@/app/contacts/actions";
-import { fonctionActive } from "@/lib/interrupteurs";
 import { BoutonExportPersonne } from "@/components/rgpd/bouton-export-personne";
 
 export const dynamic = "force-dynamic";
@@ -675,7 +674,7 @@ export default async function FicheContact({
               ) : null}
               {/* Droit d'accès (audit I7) : l'archive de tout ce que le CRM
                   détient sur la personne. Le service revérifie tout. */}
-              {fonctionActive("EXPORT_DONNEES_PERSONNE") && aLaPermission(contexte, "EXPORTER_DONNEES_PERSONNE") ? (
+              {aLaPermission(contexte, "EXPORTER_DONNEES_PERSONNE") ? (
                 <div className="border-t border-bordure px-5 py-3">
                   <BoutonExportPersonne genre="CONTACT" id={contact.id} />
                 </div>

@@ -33,7 +33,6 @@ import { formaterDate, formaterNombre, nomComplet } from "@/lib/utils";
 import { libellePermission } from "@/lib/permissions";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 import { aLaPermission } from "@/lib/services/droits";
-import { fonctionActive } from "@/lib/interrupteurs";
 import { BoutonExportPersonne } from "@/components/rgpd/bouton-export-personne";
 import { SelecteurRapide } from "@/components/ui/selecteur-rapide";
 import { BoutonDossierCompetences } from "@/components/dossier/bouton-dossier-competences";
@@ -107,7 +106,7 @@ export default async function FicheConsultantPage({
         }
         actions={
           <>
-            {fonctionActive("EXPORT_DONNEES_PERSONNE") && aLaPermission(contexte, "EXPORTER_DONNEES_PERSONNE") ? (
+            {aLaPermission(contexte, "EXPORTER_DONNEES_PERSONNE") ? (
               <BoutonExportPersonne genre="CANDIDAT" id={consultant.id} />
             ) : null}
             {/* Lot E : le statut de la personne se change d'un clic ; le service
@@ -209,12 +208,10 @@ export default async function FicheConsultantPage({
         </div>
 
         {/* Lot « Moulinette TJM » : le service choisit la base (règle 19). */}
-        {fonctionActive("MOULINETTE_TJM") ? (
-          <Carte>
-            <EnTeteCarte titre="Moulinette TJM" />
-            <ApercuMoulinette candidatId={consultant.id} />
-          </Carte>
-        ) : null}
+        <Carte>
+          <EnTeteCarte titre="Moulinette TJM" />
+          <ApercuMoulinette candidatId={consultant.id} />
+        </Carte>
 
         {/* ------------------------------------------------------------------ */}
         {/*  Le parcours                                                        */}

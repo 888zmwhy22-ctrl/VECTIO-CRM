@@ -26,7 +26,6 @@ import { ETAPES_RECRUTEMENT_EN_USAGE, remunerationDe, type EtapeRecrutement } fr
 import { formaterDate, nomComplet } from "@/lib/utils";
 import { referenceDeFiche } from "@/lib/plan-classement";
 import type { Contexte } from "@/lib/services/contexte";
-import { rappelsActifs } from "@/lib/services/manques";
 import { manquesPourEtape } from "@/lib/services/recrutement";
 
 export type ACompleter = {
@@ -62,7 +61,7 @@ export async function lireACompleter(
   maintenant: Date,
 ): Promise<{ total: number; lignes: ACompleter[] }> {
   const moi = contexte.utilisateurId;
-  if (!moi || !rappelsActifs()) return { total: 0, lignes: [] };
+  if (!moi) return { total: 0, lignes: [] };
 
   const depuis = new Date(maintenant);
   depuis.setDate(depuis.getDate() - JOURS_COMPTE_RENDU);

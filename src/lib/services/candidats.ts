@@ -65,7 +65,6 @@ import { changerArchivage, echecFicheArchivee } from "@/lib/services/archivage";
 import { calculerDateOptOut } from "@/lib/services/contacts";
 import { STATUTS_MISSION_ACTIFS } from "@/lib/missions";
 import { exigerDroit } from "@/lib/services/droits";
-import { refusFonctionEteinte } from "@/lib/interrupteurs";
 import { dernieresMissions, origines, QUI_PORTE } from "@/lib/services/consultants";
 import {
   MISSION_PARENTE,
@@ -919,8 +918,6 @@ export async function completerCandidat(
   entree: unknown,
   contexte: Contexte,
 ): Promise<ResultatService<Candidat>> {
-  const eteinte = refusFonctionEteinte("DEBLOQUER_EN_UN_CLIC");
-  if (eteinte) return eteinte;
 
   const analyse = schemaCompletionCandidat.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);

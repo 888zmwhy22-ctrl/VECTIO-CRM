@@ -904,8 +904,7 @@ décision, pas paraphraser le *quoi* du code.
       `tests/architecture.test.ts` le vérifie. La lecture N'ÉCRIT RIEN : le
       fichier reste en mémoire jusqu'à la décision, ce qui fait de « Pas de
       réponse : ne rien garder » une absence d'appel, pas un effacement.
-    - **UNE SEULE LECTURE POUR TOUT LE CRM** (lot « Pré-remplissage »,
-      interrupteur `PRE_REMPLISSAGE`) : `lireProfil` (`src/lib/cv/profil.ts`)
+    - **UNE SEULE LECTURE POUR TOUT LE CRM** (lot « Pré-remplissage ») : `lireProfil` (`src/lib/cv/profil.ts`)
       reconnaît un export PDF LinkedIn par sa forme fixe (`linkedin.ts`) et
       lit tout autre CV par ses règles et ses périodes (`experiences.ts`,
       toujours « à vérifier »). Sourcing éclair (seule porte de création
@@ -1587,8 +1586,7 @@ décision, pas paraphraser le *quoi* du code.
     les autres elle est ABSENTE, jamais une page vide.
 
     **UNE SECONDE EXCEPTION** (03/12/2026) : « Moulinette », dans
-    FINANCE en dernier, pour TOUS quand `MOULINETTE_TJM` est
-    allumé. C'est une entrée « outil » (`outil`, sans `href`) : elle ouvre
+    FINANCE en dernier, pour TOUS. C'est une entrée « outil » (`outil`, sans `href`) : elle ouvre
     la fenêtre de la bulle, elle ne mène à aucune page, et ⌘K ne la compte
     pas parmi les destinations (`estLienDeMenu`).
 
@@ -1604,10 +1602,11 @@ décision, pas paraphraser le *quoi* du code.
     même derrière un interrupteur — demande son accord écrit dans la
     conversation ; `tests/plan-du-site.test.ts` (`MENU_DE_LOUIS`) le tient.
     Ma journée est le premier onglet du Tableau de bord et l'accueil (`/`) ;
-    l'Explorateur s'ouvre depuis Finance et ⌘K. L'interrupteur `MENU_COURT`
-    ne change plus le menu : il garde ses autres effets — ⌘K met
-    l'Explorateur en tête (`HORS_MENU_COURT`), Mes échanges est
-    masqué (Réunions est supprimée, lot 0 bis) de ⌘K, de la bulle et des fiches.
+    l'Explorateur s'ouvre depuis Finance et ⌘K, qui le met en tête
+    (`HORS_MENU_COURT`). Mes échanges est masqué de ⌘K, de la bulle et des
+    fiches (Microsoft Graph ne l'ouvre pas en ligne) ; Réunions est supprimée
+    (lot 0 bis). L'interrupteur `MENU_COURT` est retiré (10/12/2026) : ces
+    effets sont permanents.
 
     **LE PLAN DU SITE EST UN FICHIER** (`src/lib/plan-du-site.ts`, lot 10h) :
     le menu, les onglets du tableau de bord, les tuiles de l'administration,
@@ -1663,8 +1662,7 @@ décision, pas paraphraser le *quoi* du code.
     - **AUCUNE SUPPRESSION, AUCUN ARCHIVAGE** : un point validé se rouvre,
       motif facultatif (règle 62), au journal. `rgpd-utilisateurs.ts` vide ses textes
       libres à l'anonymisation d'un partant.
-    - **UN POINT ÉCHU PART TOUT SEUL** quand `POINT_HEBDO_AUTO` est allumé
-      (règle 63), pour les QUATRE dernières semaines écoulées
+    - **UN POINT ÉCHU PART TOUT SEUL** (règle 63), pour les QUATRE dernières semaines écoulées
       (`SEMAINES_SURVEILLEES`) : une semaine plus ancienne, échue avant la
       mise en service, reste « en retard » — rien n'est envoyé
       rétroactivement.
@@ -1850,6 +1848,14 @@ décision, pas paraphraser le *quoi* du code.
       ligne » montre chacun. Un interrupteur est provisoire : la fonction
       terminée, on retire l'entrée et ses appels dans le même commit.
       `tests/interrupteurs.test.ts` le vérifie.
+      **LE NETTOYAGE DU 10/12/2026** (décision de Louis) : toutes les
+      fonctions terminées et allumées partout ont perdu leur interrupteur,
+      leur ancienne règle « éteinte » avec. Ne restent que les COUPE-CIRCUITS
+      d'un appel externe ou payant — `ANNUAIRE_ENTREPRISES`,
+      `CONNEXION_QONTO`, `CONNEXION_PAYFIT`, `CONNEXION_FLUNTER`,
+      `FLUNTER_AUTO`, `ENVOI_FLUNTER`, `RDV_FLUNTER_A_CONFIRMER`,
+      `CORRESPONDANCE_BESOIN` — et `DOSSIER_COMPETENCES`, ÉTEINT (règle 48).
+      Un coupe-circuit ne se retire qu'avec l'accord de Louis.
       **UNE EXCEPTION, VOULUE PAR LOUIS (lot 20)** : Claude ne s'allume PAS par
       un interrupteur du code, mais par une DONNÉE — « Activer Claude »
       (Administration › IA, règle 60) —, pour que Louis décide sans livraison.
@@ -1896,10 +1902,8 @@ décision, pas paraphraser le *quoi* du code.
     - **UN EC SAISI SUR PLACE A EU LIEU** : qui l'a mené et sa date sont
       obligatoires, rien n'est pré-rempli, et `enregistrerEntretien` refuse
       une date future.
-    - Interrupteur `DEBLOQUER_EN_UN_CLIC` (règle 40) : éteint, les manques
-      restent nommés sans résolution, et les éditeurs refusent.
-    - **LES BLOCAGES D'ADMINISTRATION AUSSI** (03/12/2026, interrupteur
-      `BLOCAGES_ADMINISTRATION`, `CODES_BLOCAGES_ADMINISTRATION`) : un geste
+    - **LES BLOCAGES D'ADMINISTRATION AUSSI** (03/12/2026,
+      `CODES_BLOCAGES_ADMINISTRATION`) : un geste
       de mission qui ne correspond plus au statut mène au bon formulaire ; un
       compte confié hors de sa société propose l'ACCÈS PARTAGÉ sur place
       (éditeur `ACCES_PARTAGE`, `accorderAcces`) — le compte ne bouge pas ;
@@ -1912,8 +1916,7 @@ décision, pas paraphraser le *quoi* du code.
       ligne le rouvre.
 
 42. **La qualité est un registre, et il se lit comme ses fiches** (lot
-    « Qualité ISO 9001 », `docs/ISO9001-CORRESPONDANCE.md`). Interrupteur
-    `QUALITE_ISO` (règle 40).
+    « Qualité ISO 9001 », `docs/ISO9001-CORRESPONDANCE.md`).
 
     **DEPUIS LE LOT 15, LA QUALITÉ EST AU COSMIC FOUNDER SEUL** (règle 55 ;
     et à Admin CRM depuis le 09/12/2026, règle 61) :
@@ -1956,7 +1959,7 @@ décision, pas paraphraser le *quoi* du code.
       garde sa grille, et son commentaire de fin de mission suit la mission
       (`vueDuPointDeSuivi`).
     - **UN BILAN SE LIT PAR LA PYRAMIDE, JAMAIS PAR LA PORTÉE** (Q3b,
-      `services/competences.ts`, interrupteur `BILANS_RH`) : la personne, sa
+      `services/competences.ts`) : la personne, sa
       ligne (pour un consultant, son manager et la ligne de celui-ci) et
       `RH_ENTRETIENS` — `peutVoirLeRh`, seule règle, que le journal et les
       pièces RH (`TYPES_DOCUMENT_RH`, hors du dépôt ordinaire) suivent aussi.
@@ -1979,8 +1982,7 @@ décision, pas paraphraser le *quoi* du code.
       d'autre ne s'imprime avec elle.
 
 43. **L'intelligence d'un compte propose, elle ne décide ni n'expose**
-    (lot « Intelligence de compte », interrupteur `INTELLIGENCE_COMPTE`,
-    section 4 bis de `docs/VISION.md`).
+    (lot « Intelligence de compte », section 4 bis de `docs/VISION.md`).
 
     - **UNE SEULE CLÉ D'ENTREPRISE** (`cleEntreprise`, `src/lib/entreprises.ts`) :
       accents, forme juridique, « groupe ». Même clé = même entreprise : la
@@ -2044,8 +2046,7 @@ décision, pas paraphraser le *quoi* du code.
       un seul arrondi), et DÉTAILLÉ : la fiche mission, les tableaux de bord, le
       variable et la moulinette TJM le relisent. Ne pas en écrire un
       second.
-    - **LA MOULINETTE TJM** (lot « Moulinette TJM », interrupteur
-      `MOULINETTE_TJM`) : calcul pur dans `src/lib/moulinette.ts`, AU-DESSUS
+    - **LA MOULINETTE TJM** (lot « Moulinette TJM ») : calcul pur dans `src/lib/moulinette.ts`, AU-DESSUS
       de `coutJournalierSalarie` (tarif de référence, marge sur le PRIX DE
       VENTE, augmentation, inverse coût → salaire). Transport mensuel,
       formation et prime d'expérience s'ajoutent AVANT la division (un seul
@@ -2091,8 +2092,7 @@ décision, pas paraphraser le *quoi* du code.
       alerte si la société ou l'établissement est fermé.
 
 46. **L'aide à l'appel ne dit que des faits du CRM, dans le périmètre de qui
-    appelle** (lot « Aide à l'appel », interrupteur `AIDE_APPEL`,
-    `docs/PLAN-AIDE-APPEL.md`). Le panneau « Pour accrocher » du mode appel
+    appelle** (lot « Aide à l'appel », `docs/PLAN-AIDE-APPEL.md`). Le panneau « Pour accrocher » du mode appel
     est lu par `lireAideAppel` (`services/aide-appel.ts`) et composé par des
     fonctions pures (`src/lib/aide-appel.ts`), sans IA ni réseau — même
     vérification que `src/lib/cv/`.
@@ -2124,7 +2124,7 @@ décision, pas paraphraser le *quoi* du code.
 
 47. **Un document de mission se GÉNÈRE depuis un modèle déposé, et ne
     remplace jamais la pièce signée** (lot « Documents de mission »,
-    interrupteur `DOCUMENTS_MISSION`, `services/documents-mission.ts`).
+    `services/documents-mission.ts`).
 
     - **LES MODÈLES SONT DES DONNÉES** (`modeles_documents`, une ligne par
       type et société ; `modeles_documents_versions`, le fichier .docx en
@@ -2241,8 +2241,8 @@ décision, pas paraphraser le *quoi* du code.
     livrée — ni Founder, ni Business Manager —, ni en base, ne les porte.
 
 50. **Un document se classe à sa naissance, sous une RÉFÉRENCE, et garde ce
-    qu'il a reçu** (lot 11a, ISO 9001 7.5, interrupteur
-    `BIBLIOTHEQUE_DOCUMENTAIRE`, `docs/PLAN-BIBLIOTHEQUE-DOCUMENTAIRE.md`).
+    qu'il a reçu** (lot 11a, ISO 9001 7.5,
+    `docs/PLAN-BIBLIOTHEQUE-DOCUMENTAIRE.md`).
 
     - **LE PLAN DE CLASSEMENT EST UNE DONNÉE** (Administration › Plan de
       classement, `services/plan-classement.ts`, COSMIC FOUNDER seul, D1) :
@@ -2282,8 +2282,7 @@ décision, pas paraphraser le *quoi* du code.
       financière » ; la valeur stockée reste `PTC` (règle 14).
 
 51. **Un contrat se génère à son étape, se signe à part, et la vigilance
-    bloque le D+** (lot 11b, interrupteur `CONTRATS_VIGILANCE`,
-    `services/contrats.ts`, calculs purs dans `src/lib/contrats.ts`).
+    bloque le D+** (lot 11b, `services/contrats.ts`, calculs purs dans `src/lib/contrats.ts`).
 
     - **UN MODÈLE DE LA BIBLIOTHÈQUE A UNE ÉTAPE** (`ETAPES_MODELE` : Propal,
       RH+, D+, fin d'essai, renouvellement, variable, matériel) et des
@@ -2354,7 +2353,7 @@ décision, pas paraphraser le *quoi* du code.
       « [à compléter] » — jamais une valeur écrite dans le code.
 
 52. **Un export réservé passe par une seule porte, et dit ce qu'il emporte**
-    (lot 12, interrupteur `EXPORTS`, `src/lib/services/exports.ts`).
+    (lot 12, `src/lib/services/exports.ts`).
 
     - **RÉSERVÉ AUX FOUNDERS** : permission `EXPORTER_DONNEES` (l'ancienne
       `EXPORTER`, que rien ne vérifiait, a quitté le catalogue), portée par
@@ -2364,8 +2363,8 @@ décision, pas paraphraser le *quoi* du code.
       dossier ISO et la revue de direction exigent EN PLUS `QUALITE_PILOTER`
       (COSMIC FOUNDER, règle 49) ; le fichier de paie du variable exige EN
       PLUS `VALIDER_VARIABLES`.
-    - **UNE PORTE** : `refusExport` (interrupteur, puis `exigerPermission`,
-      donc rien en « voir comme »), puis `autoriserExport`, qui écrit la
+    - **UNE PORTE** : `refusExport` (`exigerPermission`, donc rien en « voir
+      comme »), puis `autoriserExport`, qui écrit la
       trace AVANT le fichier — objet `EXPORT_DONNEES`, format, filtres,
       nombre de lignes — lue dans Traces d'accès. `tests/architecture.test.ts`
       exige les deux appels dans chaque export de `exports-listes.ts` et
@@ -2391,14 +2390,13 @@ décision, pas paraphraser le *quoi* du code.
       (`voitLeDocument`, règle 51), hors de cette porte.
 
 53. **Le journal des modifications ne se lit que par le COSMIC FOUNDER**
-    (et Admin CRM depuis le 09/12/2026, règle 61 ; lot 13, interrupteur
-    `JOURNAL_RESERVE`, permission `VOIR_JOURNAL`).
+    (et Admin CRM depuis le 09/12/2026, règle 61 ; lot 13, permission
+    `VOIR_JOURNAL`).
     Savoir qui a changé quoi, et quand, sur chaque fiche, c'est surveiller
     le travail de chacun : Louis l'a réservé.
 
-    - **UNE RÈGLE, `voitLeJournal`** (`services/journal.ts`) : interrupteur
-      éteint = tout le monde, comme avant ; allumé = `VOIR_JOURNAL`, testé
-      par `aLaPermission` (c'est une lecture). En « voir comme », le contexte
+    - **UNE RÈGLE, `voitLeJournal`** (`services/journal.ts`) : `VOIR_JOURNAL`,
+      testé par `aLaPermission` (c'est une lecture). En « voir comme », le contexte
       est celui de la personne regardée : elle ne l'a pas, la carte disparaît.
     - **UNE PORTE POUR LES ÉCRANS, `lireJournalReserve`**, qui rend `null` —
       l'écran n'affiche alors pas la carte, plutôt qu'une carte vide qui
@@ -2410,7 +2408,7 @@ décision, pas paraphraser le *quoi* du code.
       candidat, consultant et mission ; le journal d'une réclamation et de
       ses actions (`lireJournalDesActions`) ; les traces d'accès
       (`peutLireLesTraces` : `CONSULTER_TRACES_ACCES` ET `voitLeJournal`,
-      tuile comprise, condition `si-fonction` du plan du site) ; le NOM de
+      tuile comprise, condition du plan du site) ; le NOM de
       qui a anonymisé un candidat (la date reste à tous).
     - **CE QUI NE L'EST PAS** : l'auteur d'une activité, d'un document, d'un
       entretien, « réalisé par » d'un import, `JOURNAL_COMPLET` (qui n'ouvre
@@ -2423,7 +2421,7 @@ décision, pas paraphraser le *quoi* du code.
 
 54. **Pas de double appel : un contact suivi par un collègue ou chez un
     client sort du mode appel, jamais de la base ni de sa fiche** (lot 14,
-    interrupteur `ANTI_DOUBLE_APPEL`, décisions de Louis du 07/12/2026).
+    décisions de Louis du 07/12/2026).
 
     - **LA RÉSERVATION SE CALCULE, ELLE NE S'ÉCRIT PAS** (règle 20) : la
       nature d'un échange et la réservation sont des fonctions pures
@@ -2549,8 +2547,8 @@ décision, pas paraphraser le *quoi* du code.
       (contrôles 11 bis et 36).
 
 57. **L'espace Finance : un écran, la saisie d'abord, les connexions ne font
-    que remplir les mêmes champs** (lot 17, interrupteur `ESPACE_FINANCE`,
-    décisions de Louis du 07/12/2026).
+    que remplir les mêmes champs** (lot 17, décisions de Louis du
+    07/12/2026).
 
     **DEPUIS LE LOT 0 (08/12/2026), LA SAISIE FINANCIÈRE EST SUPPRIMÉE** :
     page « Saisie », CRA, factures, règlements, créances, « Fin de mois » et
@@ -2587,8 +2585,9 @@ décision, pas paraphraser le *quoi* du code.
       ci-dessous). Les missions du mois et
       le détail des créances vivent sur `/finance/saisie`. Par
       société, ou le GROUPE, qui est la SOMME de ses sociétés et non un calcul
-      de plus. Allumé, il REMPLACE l'onglet Finance du tableau de bord
-      (condition `sans-fonction` du plan du site) ; éteint, l'onglet reste.
+      de plus. Il a REMPLACÉ l'onglet Finance du tableau de bord, supprimé
+      avec son interrupteur le 10/12/2026 (`?onglet=finance` ramène au
+      tableau de bord).
     - **LA LECTURE NE CALCULE RIEN** (`lireEspaceFinance`, `pilotage.ts`) :
       prévu = `previsionMensuelle`, réel = `lireChiffresFinanciers`, marge
       réelle = celle des CRA, DANS TOUTES LES VUES (décision de Louis du
@@ -2912,11 +2911,11 @@ décision, pas paraphraser le *quoi* du code.
       départ ou une anonymisation (gestes irréversibles) reste.
 
 63. **Business first : ce qui manque devient un rappel, pas un mur** (lot S3
-    du chantier « Simplification », interrupteur `RAPPELS_PLUTOT_QUE_BLOCAGES`,
-    décisions de Louis du 07/12/2026, `docs/PLAN-SIMPLIFICATION.md`). Allumé,
-    un manque marqué `rappel` (`src/lib/manques.ts`) laisse passer l'action ;
-    seuls les manques BLOQUANTS (`manquesBloquants`) refusent. Éteint, tout
-    redevient bloquant comme avant (règles 33, 37, 41 et 45).
+    du chantier « Simplification », décisions de Louis du 07/12/2026,
+    `docs/PLAN-SIMPLIFICATION.md` ; permanent depuis le 10/12/2026, son
+    interrupteur est retiré). Un manque marqué `rappel` (`src/lib/manques.ts`)
+    laisse passer l'action ; seuls les manques BLOQUANTS (`manquesBloquants`)
+    refusent. Les règles 33, 37, 41 et 45 se lisent avec cette exception.
 
     - **CE QUI RESTE BLOQUANT** : le contrat signé AU D+ seulement (rappel au
       RH+) ; le titre de séjour et l'autorisation de travail au RH+ et au D+
@@ -2947,11 +2946,12 @@ décision, pas paraphraser le *quoi* du code.
       par personne (`regrouperPointsAValider`, `src/lib/journee-refondue.ts`,
       pur). Mêmes données, mêmes droits : elle range, elle n'élargit rien.
       Une nouvelle alerte de Ma journée reçoit sa place dans le business ou
-      dans une famille de `FAMILLES_SUIVI`. `JOURNEE_ESSENTIELLE` (lot S2)
-      ne fait plus que dispenser le service de lire les D+ de la semaine et
-      les avis de démarrage (l'annonce plein écran dit les démarrages).
+      dans une famille de `FAMILLES_SUIVI`. Ni « D+ cette semaine » ni « Tes
+      candidats qui démarrent » : l'annonce plein écran dit les démarrages
+      (lot S2 ; l'interrupteur `JOURNEE_ESSENTIELLE` et ces deux blocs sont
+      retirés le 10/12/2026).
       `npm run test:ecrans` (contrôle 74).
-    - **LE PARCOURS EXPRESS** (lot S4, interrupteur `PARCOURS_EXPRESS`) :
+    - **LE PARCOURS EXPRESS** (lot S4) :
       « Aller directement en Propal » ou « en RH+ » depuis TOUTE étape
       (`sautPermis`) ; un entretien ABSENT ne retient plus rien, un « no go »
       saisi reste un refus ; le D+ saute de même les entretiens avant l'EC1.
@@ -2990,8 +2990,8 @@ décision, pas paraphraser le *quoi* du code.
       ramène au tableau. `tests/services/tableau-de-bord-par-personne.test.ts` ;
       `npm run test:ecrans` (contrôle 54 : blocs selon la permission, « Mon
       équipe » limitée à la cascade, total = somme des lignes).
-    - **LE POINT HEBDO PART TOUT SEUL** (lot S5, interrupteur
-      `POINT_HEBDO_AUTO`, décision de Louis du 07/12/2026) : `envoyerMonPoint`
+    - **LE POINT HEBDO PART TOUT SEUL** (lot S5, décision de Louis du
+      07/12/2026) : `envoyerMonPoint`
       n'exige plus de texte, et Ma journée dit « prêt · à envoyer » avec
       « Envoyer » d'un clic (`envoyerMonPointTelQuel`, brouillon gardé). À
       l'ÉCHÉANCE, un point non envoyé part de lui-même avec ses chiffres
@@ -3140,8 +3140,8 @@ décision, pas paraphraser le *quoi* du code.
     `LIMITES_DOSSIER`), chaque coupe dite dans « À vérifier ».
 
 69. **Une animation se choisit dans l'administration, se montre à qui a fait
-    le geste, et ne gêne jamais une saisie** (lot G, interrupteur
-    `ANIMATIONS`, décision de Louis du 08/12/2026). Administration ›
+    le geste, et ne gêne jamais une saisie** (lot G, décision de Louis du
+    08/12/2026). Administration ›
     Animations (`GERER_ANIMATIONS`, les deux Founders) : une image, un GIF ou
     une courte vidéo MP4 (5 Mo au plus, poids affiché, aperçu avant
     d'enregistrer) par événement — RT, R+, RH+ (contrat signé), ouverture de
@@ -3447,7 +3447,7 @@ décision, pas paraphraser le *quoi* du code.
 
 76. **Les indicateurs qualité MGT-TAB-001 se calculent dans un service et se
     lisent par les Founders** (décisions de Louis du 09/12/2026,
-    `docs/DECISIONS.md`). Interrupteur `QUALITE_ISO`.
+    `docs/DECISIONS.md`).
 
     - **UN SERVICE, `lireIndicateursMgt`** (`services/indicateurs-mgt.ts`) :
       les 41 indicateurs du catalogue pur (`src/lib/indicateurs-mgt.ts` :

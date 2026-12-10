@@ -10,7 +10,6 @@
 
 import { afterEach, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
-import { INTERRUPTEURS } from "@/lib/interrupteurs";
 import * as comptes from "@/lib/services/comptes";
 import * as contacts from "@/lib/services/contacts";
 import { cleEntreprise, comptesRessemblants, rattachementCertain } from "@/lib/entreprises";
@@ -138,25 +137,6 @@ describe("secteur public ou marchés publics", () => {
     expect(lignes.map((l) => l.champ).sort()).toEqual(["exceptionMarchesPublics", "marchesPublics"]);
   });
 
-  // Allumé en production depuis le 26/11/2026 : pour éprouver le
-  // comportement ÉTEINT, on l'éteint le temps du test, puis on le remet.
-  it("est fermé quand la fonction est éteinte (production)", async () => {
-    const compte = await creerCompte("Région Exemple");
-    process.env.ENVIRONNEMENT = "prod";
-    const interrupteur: { production: boolean } = INTERRUPTEURS.INTELLIGENCE_COMPTE;
-    const avant = interrupteur.production;
-    interrupteur.production = false;
-    try {
-      const echec = attendreEchec(await comptes.changerMarchesPublics(compte.id, { marchesPublics: true }, contexte));
-      expect(echec.code).toBe("INTROUVABLE");
-    } finally {
-      interrupteur.production = avant;
-    }
-  });
-
-  it("allumé en production depuis le 26/11/2026", () => {
-    expect(INTERRUPTEURS.INTELLIGENCE_COMPTE).toMatchObject({ recette: true, production: true });
-  });
 });
 
 describe("la place d'un contact dans la chaîne d'influence", () => {

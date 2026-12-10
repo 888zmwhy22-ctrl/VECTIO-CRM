@@ -28,7 +28,6 @@ import { addDays } from "date-fns";
 import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
 import { cleTelephone } from "@/lib/dedoublonnage";
-import { fonctionActive, type Environnement } from "@/lib/interrupteurs";
 import { ascendantsDe } from "@/lib/point-hebdo";
 import { CLAUSE_COMPTE_CLIENT } from "@/lib/prospection";
 import {
@@ -51,11 +50,6 @@ import {
 } from "@/lib/services/contexte";
 import { aLaPermission, exigerEcriture, exigerPermission } from "@/lib/services/droits";
 import { journaliserDecision } from "@/lib/services/journal";
-
-/** L'interrupteur, lu à UN endroit pour tout le lot. */
-export function antiDoubleAppelActif(env: Environnement = process.env): boolean {
-  return fonctionActive("ANTI_DOUBLE_APPEL", env);
-}
 
 /** Les deux délais réglés (Réglages du pilotage). */
 export async function lireReglagesReservation(): Promise<ReglagesReservation> {
@@ -217,7 +211,7 @@ export async function blocagesDeDemarchage(
   } = {},
 ): Promise<Map<string, Blocage>> {
   const blocages = new Map<string, Blocage>();
-  if (!antiDoubleAppelActif() || contactIds.length === 0) return blocages;
+  if (contactIds.length === 0) return blocages;
 
   const [clients, reservations] = await Promise.all([
     contactsChezUnClient(contactIds),
@@ -257,7 +251,6 @@ export async function peutLiberer(reservation: Pick<Reservation, "parId">, conte
 
 /** Ce que la fiche d'un contact affiche : sa réservation, et si l'on peut la lever. */
 export async function lireReservationDuContact(contactId: string, contexte: Contexte, maintenant = new Date()) {
-  if (!antiDoubleAppelActif()) return null;
   const [reservation, client] = await Promise.all([
     reservationsDesContacts([contactId], maintenant).then((m) => m.get(contactId) ?? null),
     contactsChezUnClient([contactId]),
@@ -283,7 +276,6 @@ export async function libererReservation(
   contexte: Contexte,
   maintenant = new Date(),
 ): Promise<ResultatService<{ id: string; liberees: number }>> {
-  if (!antiDoubleAppelActif()) return echecIntrouvable("Cette fonction n'est pas disponible.");
   const refusLecture = exigerEcriture(contexte);
   if (refusLecture) return refusLecture;
 

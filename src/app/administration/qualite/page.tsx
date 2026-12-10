@@ -14,7 +14,6 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { Carte, EnTeteCarte } from "@/components/ui/primitives";
-import { fonctionActive } from "@/lib/interrupteurs";
 import { lireParametresQualite } from "@/lib/services/suivi-mission";
 import { lireGrilleEnVigueur } from "@/lib/services/evaluations-prestataires";
 import { formaterDate } from "@/lib/utils";
@@ -26,7 +25,7 @@ export const dynamic = "force-dynamic";
 
 export default async function PageReglagesQualite() {
   const contexte = await contexteLecture();
-  if (!fonctionActive("QUALITE_ISO") || !contexte.habilitation.permissions.has("QUALITE_PILOTER")) notFound();
+  if (!contexte.habilitation.permissions.has("QUALITE_PILOTER")) notFound();
   const [reglages, grille] = await Promise.all([lireParametresQualite(), lireGrilleEnVigueur()]);
 
   return (

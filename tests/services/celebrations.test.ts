@@ -30,7 +30,6 @@ import {
   creerCandidatEnBase,
   creerCompte,
   creerUtilisateur,
-  enProduction,
   joindreDocument,
   societesDe,
 } from "../outils";
@@ -79,13 +78,9 @@ describe("la diffusion du R+", () => {
     expect(recues).toEqual([{ positionnementId: scene.rt.id }]);
   });
 
-  it("ne part pas pour un RT, ni quand les animations sont éteintes", async () => {
+  it("ne part pas pour un RT", async () => {
     const recuesRt = await annoncesPendant(() => unRt());
     expect(recuesRt).toEqual([]);
-
-    const scene = await unRt();
-    const eteintes = await annoncesPendant(() => enProduction(() => enRPlus(scene)));
-    expect(eteintes.filter((a) => "positionnementId" in a)).toEqual([]);
   });
 });
 
@@ -294,14 +289,6 @@ describe("le rattrapage du R+ après une veille (curseur « t: »)", () => {
     expect(rejoues).not.toContain(supprime.rt.id);
   });
 
-  it("ne rejoue rien quand les animations sont éteintes", async () => {
-    const curseur = new Date(Date.now() - 1000);
-    const scene = await unRt();
-    attendreReussite(await enRPlus(scene));
-    await enProduction(async () => {
-      expect(idsDe(await rPlusDepuisLe(curseur, scene.contexte, 500))).not.toContain(scene.rt.id);
-    });
-  });
 });
 
 describe("le son d'une célébration", () => {

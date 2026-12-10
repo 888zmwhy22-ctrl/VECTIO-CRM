@@ -22,7 +22,6 @@ import { classerDocument, PREFIXES_REFERENCE, referenceCandidat, referenceDeFich
 import { lireReglesDeRangement } from "@/lib/services/plan-classement";
 import { societesPorteusesDe } from "@/lib/services/societes";
 import { refusDeContenu } from "@/lib/contenu-fichier";
-import { fonctionActive } from "@/lib/interrupteurs";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { z } from "zod";
@@ -126,7 +125,7 @@ export function verifierFichierDocument(fichier: FichierRecu): ResultatService<F
     return echec(`Ce fichier n'est pas un vrai « ${extension} » : son contenu ne correspond pas à son extension.`);
   }
   // Audit I4 : ni macros, ni script PDF, ni programme caché (`contenu-fichier.ts`).
-  const refusContenu = fonctionActive("CONTROLE_CONTENU_FICHIERS") ? refusDeContenu(extension, contenu) : null;
+  const refusContenu = refusDeContenu(extension, contenu);
   if (refusContenu) return echec(refusContenu);
 
   return reussite({
@@ -159,8 +158,6 @@ export type Rangement = {
  * en quelques centaines de millisecondes qu'une transaction n'a pas à attendre.
  */
 export type FichierRange = { cle: string; classement: Classement; texteCv?: string | null };
-
-const SANS_CLASSEMENT: Classement = { entite: null, processusCode: null, chemin: null };
 
 /**
  * Réserve la référence d'un candidat qui n'existe pas encore : son CV se
@@ -214,7 +211,6 @@ async function classementDuDepot(
   contexte: Contexte,
   maintenant: Date,
 ): Promise<Classement> {
-  if (!fonctionActive("BIBLIOTHEQUE_DOCUMENTAIRE")) return SANS_CLASSEMENT;
   const jour = cleJour(maintenant);
   const regles = await lireReglesDeRangement(jour);
   let entite = fiche.entite;

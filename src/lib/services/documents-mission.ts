@@ -26,7 +26,7 @@ import { dossierCompetencesOuvert } from "@/lib/services/activation-claude";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
-import { fonctionActive, refusFonctionEteinte } from "@/lib/interrupteurs";
+import { refusFonctionEteinte } from "@/lib/interrupteurs";
 import { analyserModeleDossier } from "@/lib/documents/dossier-docx";
 import { AVEC_QUI_POINT_SUIVI, SIGNAUX_POINT_SUIVI, libelle, remunerationDe } from "@/lib/referentiels";
 import { lireChamps, ModeleIllisible, remplirModele, texteDuDocx } from "@/lib/documents/docx";
@@ -35,7 +35,6 @@ import {
   BLOCS_SUIVI,
   champsACompleter,
   champsInconnus,
-  interrupteurDuModele,
   MENTION_AVOCAT,
   reference,
   TYPES_MODELE_DOCUMENT,
@@ -171,8 +170,8 @@ function versVersion(
 
 /** Tous les modèles, société par société, versions les plus récentes d'abord. */
 /**
- * Les modèles servent deux lots : l'écran s'ouvre dès que l'un est allumé, et
- * ne montre que les types dont la fonction l'est.
+ * Les types de modèle ouverts ici : tous, sauf le dossier de compétences tant
+ * qu'il n'est pas ouvert (règle 48).
  */
 async function typesOuverts() {
   // Le dossier de compétences s'ouvre par la case « Dossier de compétences »
@@ -181,12 +180,11 @@ async function typesOuverts() {
   // sans rien pouvoir générer.
   const dossierOuvert = await dossierCompetencesOuvert();
   return TYPES_MODELE_DOCUMENT.filter((type) =>
-    type.valeur === "DOSSIER_COMPETENCES" ? dossierOuvert : fonctionActive(interrupteurDuModele(type.valeur)),
+    type.valeur === "DOSSIER_COMPETENCES" ? dossierOuvert : true,
   );
 }
 
 export async function listerModelesDocuments(contexte: Contexte): Promise<ResultatService<ModelesDocuments>> {
-  if ((await typesOuverts()).length === 0) return refusFonctionEteinte("DOCUMENTS_MISSION")!;
   if (!aLaPermission(contexte, "GERER_MODELES_DOCUMENTS")) return echecDroit("Les modèles de documents se règlent avec la permission dédiée.");
 
   const [societes, modeles] = await Promise.all([
@@ -252,7 +250,7 @@ export async function deposerVersionModele(
   const analyse = schemaDepotModele.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
   if (!(await typesOuverts()).some((type) => type.valeur === analyse.data.type)) {
-    return refusFonctionEteinte(interrupteurDuModele(analyse.data.type))!;
+    return refusFonctionEteinte("DOSSIER_COMPETENCES") ?? echecIntrouvable("Le dossier de compétences n'est pas encore ouvert ici.");
   }
   const refus = exigerPermission(contexte, "GERER_MODELES_DOCUMENTS");
   if (refus) return refus;
@@ -340,7 +338,6 @@ export async function lireVersionModele(
   id: string,
   contexte: Contexte,
 ): Promise<ResultatService<{ nomFichier: string; typeMime: string; contenu: Uint8Array }>> {
-  if ((await typesOuverts()).length === 0) return refusFonctionEteinte("DOCUMENTS_MISSION")!;
   if (!aLaPermission(contexte, "GERER_MODELES_DOCUMENTS")) return echecIntrouvable("Ce modèle n'existe plus.");
   const version = await db.modeleDocumentVersion.findUnique({ where: { id }, select: { nomFichier: true, contenu: true } });
   if (!version) return echecIntrouvable("Ce modèle n'existe plus.");
@@ -668,8 +665,6 @@ export async function apercevoirGeneration(
   contexte: Contexte,
   maintenant: Date = new Date(),
 ): Promise<ResultatService<ApercuGeneration>> {
-  const eteinte = refusFonctionEteinte("DOCUMENTS_MISSION");
-  if (eteinte) return eteinte;
   const analyse = schemaGeneration.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
   const preparation = await preparer(analyse.data, contexte, maintenant);
@@ -702,8 +697,6 @@ export async function genererDocumentMission(
   contexte: Contexte,
   maintenant: Date = new Date(),
 ): Promise<ResultatService<DocumentGenere>> {
-  const eteinte = refusFonctionEteinte("DOCUMENTS_MISSION");
-  if (eteinte) return eteinte;
   const analyse = schemaGeneration.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
   const refusDocument = exigerDroit(contexte, "creer", "DOCUMENT");
@@ -802,8 +795,6 @@ export async function candidatsPourPtc(
   besoinId: string,
   contexte: Contexte,
 ): Promise<ResultatService<{ id: string; libelle: string }[]>> {
-  const eteinte = refusFonctionEteinte("DOCUMENTS_MISSION");
-  if (eteinte) return eteinte;
   const besoin = await db.besoin.findUnique({
     where: { id: besoinId },
     select: {
