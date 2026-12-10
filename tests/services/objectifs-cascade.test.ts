@@ -444,3 +444,94 @@ describe("la saisie directe : les Founders partout, les autres entre leurs N-1",
     attendreEchec(await partPersoDe(contexteDUn(chef), ines.id, "2"));
   });
 });
+
+// =============================================================================
+//  L'objectif d'une société dans TOUTES les vues (décision de Louis du 10/12/2026)
+// =============================================================================
+
+describe("l'objectif d'une société se tape en Semaine, Mois, Trimestre et Année", () => {
+  const VUES = [
+    { periodicite: "SEMAINE", debutPeriode: "2026-01-12", objet: "OBJECTIF_SOCIETE_PERIODE" },
+    { periodicite: "MOIS", debutPeriode: JANVIER, objet: "OBJECTIF_SOCIETE" },
+    { periodicite: "TRIMESTRE", debutPeriode: JANVIER, objet: "OBJECTIF_SOCIETE_PERIODE" },
+    { periodicite: "ANNEE", debutPeriode: JANVIER, objet: "OBJECTIF_SOCIETE_PERIODE" },
+  ] as const;
+  const fixer = (ctx: ReturnType<typeof contexteDUn>, periodicite: string, debutPeriode: string, indicateur: string, cible: string) =>
+    cascade.fixerObjectifSociete({ societe: "mistral", periodicite, debutPeriode, indicateur, cible }, ctx, AVANT_2026);
+  const lire = async (ctx: ReturnType<typeof contexteDUn>, periodicite: string, debutPeriode: string) => {
+    const lu = await cascade.lireCascade({ periodicite, debutPeriode }, ctx, AVANT_2026);
+    if (!lu.succes) throw new Error(lu.message);
+    return lu.donnees.bandeaux.find((b) => b.code === "mistral")!;
+  };
+  const etape = (bandeau: Awaited<ReturnType<typeof lire>>, colonne: string) => bandeau.etapes.find((e) => e.colonne === colonne)!;
+
+  for (const vue of VUES) {
+    it(`en vue ${vue.periodicite} : le grand chiffre se saisit, devient l'objectif de CETTE période, journalisé avec elle`, async () => {
+      const { founder } = await equipe();
+      expect((await lire(contexteDUn(founder), vue.periodicite, vue.debutPeriode)).modifiable).toBe(true);
+      attendreReussite(await fixer(contexteDUn(founder), vue.periodicite, vue.debutPeriode, "R_PLUS", "7"));
+      const bandeau = await lire(contexteDUn(founder), vue.periodicite, vue.debutPeriode);
+      expect(etape(bandeau, "R_PLUS")).toMatchObject({ objectif: 7, proposee: false });
+      expect(bandeau.saisies).toEqual({ R_PLUS: 7 });
+      // La cascade suit la vue : le RT se déduit de CE R+ (7 à 30 % → 24).
+      expect(etape(bandeau, "RT")).toMatchObject({ objectif: 24, proposee: true });
+      // Calls se tape aussi, dans cette vue.
+      attendreReussite(await fixer(contexteDUn(founder), vue.periodicite, vue.debutPeriode, "COLD_CALL", "300"));
+      expect(etape(await lire(contexteDUn(founder), vue.periodicite, vue.debutPeriode), "COLD_CALL")).toMatchObject({ objectif: 300, proposee: false });
+
+      // Le journal dit la période, au nom du Founder.
+      const lignes = await db.journalModification.findMany({ where: { objet: vue.objet, auteurId: founder.id } });
+      const periode = vue.periodicite === "MOIS" ? lignes.find((l) => l.champ === "mois") : lignes.find((l) => l.champ === "periodicite");
+      expect(periode?.nouvelleValeur).toBe(vue.periodicite === "MOIS" ? "1" : vue.periodicite);
+      expect(lignes.some((l) => l.champ === "valeur" && l.nouvelleValeur === "7")).toBe(true);
+    });
+  }
+
+  it("une valeur tapée PRIME sur une déduite, dans les deux sens ; vidée, elle redevient déduite", async () => {
+    const { founder } = await equipe();
+    attendreReussite(await fixer(contexteDUn(founder), "ANNEE", JANVIER, "R_PLUS", "120"));
+    // Déduits, en gris : trimestre 30, mois 10, semaine de janvier 10 ÷ 5 = 2.
+    expect(etape(await lire(contexteDUn(founder), "TRIMESTRE", JANVIER), "R_PLUS")).toMatchObject({ objectif: 30, proposee: true });
+    expect(etape(await lire(contexteDUn(founder), "MOIS", JANVIER), "R_PLUS")).toMatchObject({ objectif: 10, proposee: true });
+    expect(etape(await lire(contexteDUn(founder), "SEMAINE", "2026-01-12"), "R_PLUS")).toMatchObject({ objectif: 2, proposee: true });
+
+    // Janvier tapé à 20 : il prime sur sa part ; ses semaines en partent ; l'année tapée ne bouge pas.
+    attendreReussite(await fixer(contexteDUn(founder), "MOIS", JANVIER, "R_PLUS", "20"));
+    expect(etape(await lire(contexteDUn(founder), "MOIS", JANVIER), "R_PLUS")).toMatchObject({ objectif: 20, proposee: false });
+    expect(etape(await lire(contexteDUn(founder), "SEMAINE", "2026-01-12"), "R_PLUS")).toMatchObject({ objectif: 4, proposee: true });
+    expect(etape(await lire(contexteDUn(founder), "TRIMESTRE", JANVIER), "R_PLUS")).toMatchObject({ objectif: 40, proposee: true });
+    expect(etape(await lire(contexteDUn(founder), "ANNEE", JANVIER), "R_PLUS")).toMatchObject({ objectif: 120, proposee: false });
+
+    // Une semaine tapée prime sur la part du mois.
+    attendreReussite(await fixer(contexteDUn(founder), "SEMAINE", "2026-01-12", "R_PLUS", "9"));
+    expect(etape(await lire(contexteDUn(founder), "SEMAINE", "2026-01-12"), "R_PLUS")).toMatchObject({ objectif: 9, proposee: false });
+    expect(etape(await lire(contexteDUn(founder), "MOIS", JANVIER), "R_PLUS")).toMatchObject({ objectif: 20, proposee: false });
+
+    // Vidé, le mois redevient la part de l'année.
+    attendreReussite(await fixer(contexteDUn(founder), "MOIS", JANVIER, "R_PLUS", ""));
+    expect(etape(await lire(contexteDUn(founder), "MOIS", JANVIER), "R_PLUS")).toMatchObject({ proposee: true });
+  });
+
+  it("un non-Founder ne saisit dans AUCUNE vue, et son bandeau est en lecture seule", async () => {
+    const { chef } = await equipe();
+    for (const vue of VUES) {
+      const refus = attendreEchec(await fixer(contexteDUn(chef), vue.periodicite, vue.debutPeriode, "R_PLUS", "5"));
+      expect(refus.code).toBe("DROIT");
+      expect((await lire(contexteDUn(chef), vue.periodicite, vue.debutPeriode)).modifiable).toBe(false);
+    }
+    expect(await db.objectifSocietePeriode.count({ where: { societeCode: "mistral" } })).toBe(0);
+  });
+
+  it("une période passée ne se saisit plus, et un début faux est refusé", async () => {
+    const { founder } = await equipe();
+    const plusTard = new Date(2026, 4, 20, 10); // 20 mai 2026
+    const passe = (periodicite: string, debutPeriode: string) =>
+      cascade.fixerObjectifSociete({ societe: "mistral", periodicite, debutPeriode, indicateur: "R_PLUS", cible: "5" }, contexteDUn(founder), plusTard);
+    attendreEchec(await passe("SEMAINE", "2026-05-11"));
+    attendreEchec(await passe("TRIMESTRE", JANVIER));
+    attendreReussite(await passe("SEMAINE", "2026-05-18"));
+    attendreReussite(await passe("TRIMESTRE", "2026-04-01"));
+    attendreReussite(await passe("ANNEE", JANVIER));
+    attendreEchec(await passe("TRIMESTRE", "2026-02-01"));
+  });
+});

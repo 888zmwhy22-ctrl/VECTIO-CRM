@@ -744,6 +744,15 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     valeur: texte("Valeur"),
     fixeParId: lien("Fixé par", "utilisateur"),
   },
+  // L'objectif d'une société tapé en vue Semaine, Trimestre ou Année (10/12/2026).
+  OBJECTIF_SOCIETE_PERIODE: {
+    societeCode: texte("Société"),
+    periodicite: texte("Période"),
+    debutPeriode: texte("À partir du"),
+    indicateur: texte("Indicateur"),
+    valeur: texte("Valeur"),
+    fixeParId: lien("Fixé par", "utilisateur"),
+  },
   // Un taux de l'entonnoir, en pour mille.
   TAUX_ENTONNOIR: {
     societeCode: texte("Société"),

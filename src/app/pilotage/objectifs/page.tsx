@@ -134,7 +134,7 @@ export default async function PageObjectifs({
             />
           ) : null}
         </div>
-        <EcranCascade donnees={cascade.donnees} base={base} lienMois={lien("MOIS", clePeriode(new Date(`${cascade.donnees.debutPeriode}T12:00:00`), "MOIS"))} />
+        <EcranCascade donnees={cascade.donnees} base={base} />
         <section aria-labelledby="autres-objectifs" className="space-y-3">
           <h2 id="autres-objectifs" className="text-base font-semibold text-texte">
             Autres objectifs

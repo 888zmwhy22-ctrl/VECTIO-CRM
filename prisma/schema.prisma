@@ -428,6 +428,7 @@ model Utilisateur {
   partsPersoMensuellesFixees ObjectifMensuel[]       @relation("ObjectifMensuelPartPersoFixeePar")
   partsPersoHebdoFixees      ObjectifHebdomadaire[]  @relation("ObjectifHebdomadairePartPersoFixeePar")
   objectifsSocietesFixes     ObjectifSociete[]       @relation("ObjectifSocieteFixePar")
+  objectifsSocietesPeriodesFixes ObjectifSocietePeriode[] @relation("ObjectifSocietePeriodeFixePar")
   tauxEntonnoirFixes         TauxEntonnoir[]         @relation("TauxEntonnoirFixePar")
   chargesMensuellesSaisies   ChargesMensuelles[]     @relation("ChargesMensuellesSaisiesPar")
   postesChargesCrees         PosteCharge[]           @relation("PosteChargeCreePar")
@@ -3046,6 +3047,7 @@ model Societe {
   enquetesInternes   EnqueteInterne[]          @relation("SocieteEnqueteInterne")
   saisiesIndicateurs SaisieIndicateurQualite[] @relation("SocieteSaisieIndicateur")
   objectifsSociete   ObjectifSociete[]         @relation("SocieteObjectif")
+  objectifsSocietePeriodes ObjectifSocietePeriode[] @relation("SocieteObjectifPeriode")
   tauxEntonnoir      TauxEntonnoir[]           @relation("SocieteTauxEntonnoir")
 
   @@map("societes")
@@ -3427,6 +3429,36 @@ model ObjectifSociete {
 
   @@unique([societeCode, annee, mois, indicateur])
   @@map("objectifs_societes")
+}
+
+/// L'OBJECTIF D'UNE SOCIÉTÉ TAPÉ EN VUE SEMAINE, TRIMESTRE OU ANNÉE
+/// (décision de Louis du 10/12/2026). Le mois garde sa table,
+/// `objectifs_societes`. Le reste se déduit — divisé vers le bas, additionné
+/// vers le haut, une valeur tapée primant — par `resoudreObjectifSociete`
+/// (`src/lib/objectifs-societe-periodes.ts`). Journalisé (objet
+/// `OBJECTIF_SOCIETE_PERIODE`), jamais supprimé : vidé, `valeur` est nulle.
+model ObjectifSocietePeriode {
+  id String @id @default(cuid())
+
+  societeCode String
+  societe     Societe @relation("SocieteObjectifPeriode", fields: [societeCode], references: [code], onDelete: Restrict)
+
+  /// SEMAINE, TRIMESTRE ou ANNEE (`PERIODICITES_OBJECTIF`, jamais MOIS).
+  periodicite  String
+  /// Le premier jour, « AAAA-MM-JJ » (un lundi pour une semaine).
+  debutPeriode String
+  /// `COLONNES_CASCADE` (src/lib/objectifs-cascade.ts).
+  indicateur   String
+  valeur       BigInt?
+
+  fixeParId String?
+  fixePar   Utilisateur? @relation("ObjectifSocietePeriodeFixePar", fields: [fixeParId], references: [id], onDelete: SetNull)
+
+  creeLe    DateTime @default(now())
+  modifieLe DateTime @updatedAt
+
+  @@unique([societeCode, periodicite, debutPeriode, indicateur])
+  @@map("objectifs_societes_periodes")
 }
 
 /// UN TAUX DE TRANSFORMATION DE L'ENTONNOIR, PAR SOCIÉTÉ (objectifs en

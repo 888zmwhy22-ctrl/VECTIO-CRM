@@ -178,6 +178,7 @@ export const REFERENCES_A_UN_UTILISATEUR: readonly Reference[] = [
   { modele: "ObjectifMensuel", colonne: "partPersoFixeeParId", libelle: "part(s) perso choisie(s)", compter: (id) => db.objectifMensuel.count({ where: { partPersoFixeeParId: id } }) },
   { modele: "ObjectifHebdomadaire", colonne: "partPersoFixeeParId", libelle: "part(s) perso de semaine choisie(s)", compter: (id) => db.objectifHebdomadaire.count({ where: { partPersoFixeeParId: id } }) },
   { modele: "ObjectifSociete", colonne: "fixeParId", libelle: "objectif(s) de société fixé(s)", compter: (id) => db.objectifSociete.count({ where: { fixeParId: id } }) },
+  { modele: "ObjectifSocietePeriode", colonne: "fixeParId", libelle: "objectif(s) de société fixé(s) en semaine, trimestre ou année", compter: (id) => db.objectifSocietePeriode.count({ where: { fixeParId: id } }) },
   { modele: "TauxEntonnoir", colonne: "fixeParId", libelle: "taux d'entonnoir fixé(s)", compter: (id) => db.tauxEntonnoir.count({ where: { fixeParId: id } }) },
   { modele: "CalendrierAnnee", colonne: "modifieParId", libelle: "réglage(s) du calendrier modifié(s)", compter: (id) => db.calendrierAnnee.count({ where: { modifieParId: id } }) },
   { modele: "ParametresPilotage", colonne: "modifieParId", libelle: "réglage(s) du pilotage modifié(s)", compter: (id) => db.parametresPilotage.count({ where: { modifieParId: id } }) },
