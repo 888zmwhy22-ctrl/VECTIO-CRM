@@ -195,6 +195,37 @@ export async function exigerDroitSurFiche(
   return refus;
 }
 
+/**
+ * LES FICHES QU'UN ÉCRAN PEUT PROPOSER D'ÉCRIRE (édition sur place, 10/12/2026) :
+ * la même décision que `exigerDroitSurFiche`, pour toute une liste d'un coup —
+ * un seul calcul du périmètre, une seule requête pour les comptes libres. Une
+ * case ne s'ouvre que si le service l'accepterait : rien en « voir comme »
+ * (`exigerEcriture`), rien hors périmètre, sauf un contact libre (ci-dessus).
+ * L'écran ne décide rien : le service revérifie à l'écriture (règle 15).
+ */
+export async function fichesModifiables(
+  contexte: Contexte,
+  objet: ObjetProtege,
+  fiches: readonly (FicheProtegee & { id: string })[],
+): Promise<Set<string>> {
+  const modifiables = new Set<string>();
+  if (fiches.length === 0) return modifiables;
+  const perimetre = await perimetreDe(contexte);
+  const peutEtreLibre: (FicheProtegee & { id: string; compteId: string })[] = [];
+  for (const fiche of fiches) {
+    const refus = exigerDroit(contexte, "modifier", objet, fiche, perimetre);
+    if (!refus) modifiables.add(fiche.id);
+    else if (refus.code === "PERIMETRE" && objet === "CONTACT" && contexte.utilisateurId && !fiche.proprietaireId && fiche.compteId) {
+      peutEtreLibre.push({ ...fiche, compteId: fiche.compteId });
+    }
+  }
+  if (peutEtreLibre.length > 0) {
+    const libres = await comptesLibres(db, [...new Set(peutEtreLibre.map((f) => f.compteId))]);
+    for (const fiche of peutEtreLibre) if (libres.has(fiche.compteId)) modifiables.add(fiche.id);
+  }
+  return modifiables;
+}
+
 /** Refuse une LECTURE hors du périmètre, pour les objets cloisonnés. */
 export async function exigerLectureDansPerimetre(
   contexte: Contexte,

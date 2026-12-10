@@ -1842,9 +1842,12 @@ async function unBusinessManagerSansEquipe(utilisateurs: Personne[]): Promise<Pe
   for (const personne of utilisateurs.filter((u) => u.habilitation === "MANAGER")) {
     if ((await db.utilisateur.count({ where: { responsableId: personne.id, actif: true } })) > 0) continue;
     const fiches =
-      (await db.candidat.count({ where: { proprietaireId: personne.id } })) +
-      (await db.mission.count({ where: { proprietaireId: personne.id } })) +
-      (await db.compte.count({ where: { proprietaireId: personne.id } }));
+      // Fiches ACTIVES seulement : les contrôles fabriquent des comptes au nom
+      // du BM puis les archivent ; les compter changeait de BM d'un passage
+      // à l'autre, et les contrôles suivants n'avaient plus de « hors périmètre ».
+      (await db.candidat.count({ where: { proprietaireId: personne.id, ...ACTIF } })) +
+      (await db.mission.count({ where: { proprietaireId: personne.id, ...ACTIF } })) +
+      (await db.compte.count({ where: { proprietaireId: personne.id, ...ACTIF } }));
     if (!retenu || fiches < retenu.fiches) retenu = { personne, fiches };
   }
   return retenu?.personne;
@@ -4862,6 +4865,7 @@ async function main() {
     await lOrganigrammeDessine(utilisateurs);
     await flunterEnrichi(utilisateurs);
     await editionSurPlaceDesListes(utilisateurs);
+    await moinsDeClics(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
@@ -4995,6 +4999,78 @@ async function editionSurPlaceDesListes(utilisateurs: Personne[]) {
   );
   const pageVue = await enVoirComme(`/listes/${membre.listeId}`);
   verifier("et pas en « voir comme »", casesOuvrables(pageVue) === 0, `${casesOuvrables(pageVue)} case(s) ouvrable(s).`);
+}
+
+/**
+ * 68. MOINS DE CLICS (audit du 10/12/2026) : sur chaque écran touché, les
+ * cases et les gestes s'ouvrent pour qui peut écrire, le nom reste un lien,
+ * et RIEN ne s'ouvre en « voir comme » (le COSMIC FOUNDER regarde un Founder).
+ */
+async function moinsDeClics(utilisateurs: Personne[]) {
+  titre("68. Moins de clics : cases et gestes sur place, lien gardé, rien en « voir comme »");
+  const cosmic = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  const founder = utilisateurs.find((u) => u.habilitation === "FOUNDER");
+  if (!cosmic || !founder) return verifier("un COSMIC FOUNDER et un Founder existent", false);
+  const enVoirComme = (chemin: string) => {
+    const enTetes = enTetesDe(cosmic, "mistral");
+    return fetch(`${BASE}${chemin}`, {
+      headers: { ...enTetes, cookie: `${enTetes.cookie}; vectio-voir-comme=${founder.id}.${Date.now()}` },
+      redirect: "manual",
+    }).then((r) => r.text());
+  };
+  const compter = (html: string, motif: RegExp) => [...html.matchAll(motif)].length;
+  /** Un écran : ce qui s'ouvre pour le COSMIC FOUNDER, et 0 en « voir comme ». */
+  const ecran = async (libelle: string, chemin: string, motif: RegExp, lien?: RegExp) => {
+    const page = await ouvrir(chemin, cosmic);
+    const nombre = compter(page.html, motif);
+    verifier(`${libelle} : s'ouvre sur place`, page.statut === 200 && nombre > 0, `Statut ${page.statut}, ${nombre} élément(s).`);
+    if (lien) verifier(`${libelle} : le nom reste un lien vers la fiche`, lien.test(page.html));
+    const vu = await enVoirComme(chemin);
+    const nombreVu = compter(vu, motif);
+    verifier(`${libelle} : rien en « voir comme »`, nombreVu === 0, `${nombreVu} élément(s) ouvrable(s).`);
+  };
+
+  await ecran("Comptes & contacts, cocher et Relancer", "/comptes?onglet=contacts", /data-case-contact=|data-relancer=/g, /href="\/contacts\/[^"]+"/);
+  await ecran("Liste des comptes, secteur, type et statut", "/comptes", /aria-label="(?:(?:Modifier|Renseigner) : Secteur|Type|Statut) de /g, /href="\/comptes\/[^"?]+"/);
+  await ecran("Liste des candidats, disponibilité, statut, Noter", "/candidats?statut=TOUS&agence=TOUS", /data-noter-echange=|aria-label="(?:Modifier|Renseigner) : Disponibilité de /g, /href="\/candidats\/c[^"]+"/);
+
+  const contact = await db.contact.findFirst({ where: { ...ACTIF, optOut: false, anonymiseLe: null }, orderBy: { creeLe: "asc" }, select: { id: true } });
+  if (contact) await ecran("Fiche contact, LinkedIn, département, séniorité, Relancer", `/contacts/${contact.id}`, /data-relancer=|aria-label="(?:(?:Modifier|Renseigner) : (?:LinkedIn|Département)|Séniorité) de /g);
+  else verifier("un contact actif existe", false);
+
+  const candidat = await db.candidat.findFirst({ where: { ...ACTIF, anonymiseLe: null, statut: "EN_PROCESS" }, orderBy: { creeLe: "asc" }, select: { id: true } });
+  if (candidat) await ecran("Fiche candidat, poste, disponibilité, localisation", `/candidats/${candidat.id}`, /aria-label="(?:Modifier|Renseigner) : (?:Poste|Disponibilité|Localisation) de /g);
+  else verifier("un candidat en process existe", false);
+
+  const besoin = await db.besoin.findFirst({ where: { ...ACTIF, statut: { notIn: ["PERDU", "ANNULE"] } }, orderBy: { creeLe: "asc" }, select: { id: true } });
+  if (besoin) {
+    await ecran("Fiche besoin, TJM, démarrage, durée, compétences", `/besoins/${besoin.id}`, /aria-label="(?:Modifier|Renseigner) : (?:TJM minimum|TJM maximum|Démarrage|Durée en mois|Compétences)/g);
+    const vu = await enVoirComme(`/besoins/${besoin.id}`);
+    verifier("en « voir comme », le TJM du besoin se lit toujours", vu.includes("data-tjm-besoin"));
+  } else verifier("un besoin actif existe", false);
+
+  // Le mode appel : un prospect de contrôle, sa carte porte ses coordonnées
+  // sur place et « Interlocuteur chez … » ; archivé à la fin.
+  const marque = `Clics${Date.now().toString(36)}`;
+  const compte = await db.compte.create({ data: { nom: `Prospect ${marque}`, entite: "mistral", proprietaireId: cosmic.id } });
+  const prospect = await db.contact.create({
+    data: { prenom: "Lina", nom: marque, compteId: compte.id, entite: "mistral", proprietaireId: cosmic.id, telephone: numeroDeControle() },
+  });
+  try {
+    const adresse = `/prospection/appel?statut=TOUS&q=${marque}&depuis=${encodeURIComponent(new Date(Date.now() + 1000).toISOString())}`;
+    const appel = await ouvrir(adresse, cosmic);
+    verifier("Mode appel : la carte du prospect s'ouvre", appel.html.includes(`data-carte-appel="${prospect.id}"`), `Statut ${appel.statut}.`);
+    verifier(
+      "Mode appel : numéros et email se corrigent sur la carte, « Interlocuteur chez … » est là",
+      appel.html.includes("data-coordonnees-sur-place=") && appel.html.includes("data-ajouter-interlocuteur="),
+    );
+    const vu = await enVoirComme(adresse);
+    verifier("Mode appel : rien à corriger ni à créer en « voir comme »", !vu.includes("data-coordonnees-sur-place=") && !vu.includes("data-ajouter-interlocuteur="));
+  } finally {
+    const maintenant = new Date();
+    await db.contact.updateMany({ where: { id: prospect.id }, data: { archiveLe: maintenant } });
+    await db.compte.updateMany({ where: { id: compte.id }, data: { archiveLe: maintenant } });
+  }
 }
 
 /**

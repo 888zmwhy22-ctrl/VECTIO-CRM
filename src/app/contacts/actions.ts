@@ -211,3 +211,45 @@ export async function modifierChampContactSurPlace(id: string, champ: string, va
   revalidatePath(`/contacts/${id}`);
   return { succes: true, id };
 }
+
+/**
+ * « Relancer » en un clic (10/12/2026) : J+7 ouvrés à 9 h, sans formulaire.
+ * Rend la date pour que le bouton la dise ; une relance déjà ouverte n'est
+ * pas doublée (le service le décide).
+ */
+export async function relancerContactEnUnClic(
+  id: string,
+): Promise<{ succes: true; echeanceLe: string; dejaPrevue: boolean } | { succes: false; message: string }> {
+  const { relancerContact } = await import("@/lib/services/taches");
+  const resultat = await appelerService(
+    async () => relancerContact(id, await contexteCourant()),
+    "La relance n'a pas pu être posée.",
+  );
+  if (!resultat.succes) return { succes: false, message: resultat.message };
+
+  revalidatePath("/comptes");
+  revalidatePath("/listes/[id]", "page");
+  revalidatePath(`/contacts/${id}`);
+  revalidatePath("/taches");
+  return {
+    succes: true,
+    echeanceLe: resultat.donnees.tache.echeanceLe.toISOString(),
+    dejaPrevue: resultat.donnees.dejaPrevue,
+  };
+}
+
+/** « + Interlocuteur » du mode appel : un contact créé sur le compte appelé. */
+export async function ajouterInterlocuteur(
+  compteId: string,
+  champs: { prenom: string; nom: string; intitulePoste: string; telephone: string; email: string },
+): Promise<{ succes: true; id: string } | { succes: false; message: string }> {
+  const resultat = await appelerService(
+    async () => serviceContacts.creerInterlocuteur(compteId, champs, await contexteCourant()),
+    "L'interlocuteur n'a pas pu être créé.",
+  );
+  if (!resultat.succes) return { succes: false, message: resultat.message };
+  revalidatePath("/prospection/appel");
+  revalidatePath(`/comptes/${compteId}`);
+  revalidatePath("/comptes");
+  return { succes: true, id: resultat.donnees.id };
+}

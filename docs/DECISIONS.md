@@ -1409,6 +1409,18 @@ Choix pris sans attendre :
   « Numéro invalide » sous la case et n'enregistre rien ; Échap annule ; le
   NOM ouvre toujours la fiche ; en « voir comme », aucune case ne s'ouvre.
   Le journal de la fiche montre la modification.
+- [ ] **Moins de clics** (10/12/2026, contrôle 68) : cocher des contacts →
+  « Ajouter à une liste » (un opposé est nommé, pas ajouté) ; « Relancer »
+  sur une ligne puis une seconde fois (« Déjà prévue le … ») ; carte du mode
+  appel : corriger mobile / email, « Interlocuteur chez … » ; fiche contact :
+  LinkedIn, département, séniorité ; fiche candidat : poste, disponibilité,
+  localisation, prétention (« 45000 » → 45 000 €) ; liste des candidats :
+  statut, disponibilité, « Noter » ; fiche besoin : TJM bas > haut refusé,
+  besoin perdu en lecture seule ; liste des comptes : secteur, type, statut.
+  En « voir comme », rien de tout cela ne s'ouvre ; le nom ouvre la fiche.
+- [ ] **Flunter « LinkedIn (CRM) »** : renvoyer une liste ; le champ apparaît
+  chez Flunter (le rendre visible sur la fiche d'appel) ; rempli pour un
+  contact qui a un profil, vide sinon.
 - [ ] **Une liste s'envoie en entier** (décision du 10/12/2026) : une liste
   de décideurs chez des CLIENTS part avec tous ceux qui ont un numéro ; le
   compte rendu ne nomme que les opposés et les sans-numéro ; chacun porte

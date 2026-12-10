@@ -45,6 +45,7 @@ import { contientTexte, nomComplet } from "@/lib/utils";
 import { LEVIERS, libelle, type VueArchives } from "@/lib/referentiels";
 import {
   schemaCandidat,
+  schemaChampCandidatSurPlace,
   schemaCompletionCandidat,
   schemaRechercheDoublons,
   schemaStatutCandidat,
@@ -79,6 +80,7 @@ import {
 } from "@/lib/services/visibilite";
 import { bornesPage, liste } from "@/lib/services/liste";
 import { exigerDroitSurFiche, perimetreDe } from "@/lib/services/perimetre";
+import { lireMontantCentimes } from "@/lib/finance/valeurs";
 import { preparerSourceEtSourcePar } from "@/lib/services/sources-candidat";
 import { journaliserCreation, journaliserModification, tracerConsultationSalaire, voitLeJournal } from "@/lib/services/journal";
 import {
@@ -1090,4 +1092,77 @@ export async function restaurerCandidat(
     contexte,
     "Ce candidat n'existe plus.",
   );
+}
+
+// -----------------------------------------------------------------------------
+//  Édition sur place (audit « moins de clics », 10/12/2026)
+// -----------------------------------------------------------------------------
+
+/**
+ * Les champs d'un candidat qui se corrigent SUR PLACE, depuis la fiche ou la
+ * liste. Jamais l'opposition, le porteur, « Sourcé par » ni une étape : ce sont
+ * des décisions, qui ont leur geste. La prétention se tape en EUROS (salaire
+ * brut annuel, TJM) et se range en centimes ici (règle 27).
+ */
+/**
+ * UN SEUL CHAMP ÉCRIT, même droit et même journal que la fiche. La prétention
+ * ne s'écrit que par qui la VOIT (règle 55) : on n'écrase pas ce qu'on ne voit
+ * pas — le refus le dit, plutôt qu'un succès qui n'aurait rien changé.
+ */
+export async function modifierChampCandidat(
+  id: string,
+  entree: unknown,
+  contexte: Contexte,
+): Promise<ResultatService<Candidat>> {
+  const analyse = schemaChampCandidatSurPlace.safeParse(entree);
+  if (!analyse.success) return echecValidation(analyse.error);
+  const { champ, valeur: brute } = analyse.data;
+
+  let colonne: "titre" | "disponibleLe" | "localisation" | "pretentionSalaireCentimes" | "pretentionTjm";
+  let valeur: string | Date | number | null;
+  if (champ === "pretentionSalaire") {
+    colonne = "pretentionSalaireCentimes";
+    const montant = brute.trim() === "" ? null : lireMontantCentimes(brute);
+    valeur = montant;
+    if (brute.trim() !== "" && (montant === null || montant < 0 || montant > 2_000_000_000)) {
+      return echec("Montant illisible : tapez un salaire brut annuel en euros (45 000).", { [champ]: ["Montant illisible."] });
+    }
+  } else {
+    colonne = champ;
+    const lue = schemaCandidat.shape[champ as "titre" | "disponibleLe" | "localisation" | "pretentionTjm"].safeParse(brute);
+    if (!lue.success) return echecValidation(lue.error);
+    valeur = (lue.data as string | Date | number | null) ?? null;
+  }
+
+  const actuel = await db.candidat.findUnique({ where: { id } });
+  if (!actuel || actuel.supprimeLe) return echecIntrouvable("Ce candidat n'existe plus.");
+  if (actuel.anonymiseLe) return echecFicheAnonymisee();
+  if (actuel.archiveLe) return echecFicheArchivee("Ce candidat est archivé");
+
+  const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "CANDIDAT", actuel);
+  if (refusDroit) return refusDroit;
+
+  if (
+    (colonne === "pretentionSalaireCentimes" || colonne === "pretentionTjm") &&
+    !remunerationRecrutementVisible(
+      contexte,
+      visibiliteFinanciere(contexte, await perimetreDe(contexte)),
+      actuel,
+      await ficheFinanciereDe(actuel),
+    )
+  ) {
+    return echecDroit("La prétention de ce candidat est réservée : vous ne pouvez pas la modifier.");
+  }
+
+  const avant = actuel[colonne];
+  const identiques =
+    avant instanceof Date && valeur instanceof Date ? avant.getTime() === valeur.getTime() : avant === valeur;
+  if (identiques) return reussite(actuel);
+
+  const candidat = await db.$transaction(async (transaction) => {
+    const modifie = await transaction.candidat.update({ where: { id }, data: { [colonne]: valeur } });
+    await journaliserModification(transaction, "CANDIDAT", id, actuel, modifie, contexte);
+    return modifie;
+  });
+  return reussite(candidat);
 }

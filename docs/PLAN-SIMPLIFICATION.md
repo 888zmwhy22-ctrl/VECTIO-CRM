@@ -259,6 +259,31 @@ par ligne :
 |---|---|---|---|
 | Comptes & contacts et une liste de prospection : renseigner téléphone, mobile, email, poste, information | ouvrir la fiche → Modifier → champ → Enregistrer → revenir : 5 clics, deux pages, la place perdue dans la liste | la case s'ouvre sur place (`CelluleSurPlace`, `modifierChampContact`) ; Entrée enregistre, Échap annule | 5 → 1 |
 
+### Lignes 1 à 10 — livrées le 10/12/2026 (lot « Moins de clics »)
+
+Décision de Louis du 10/12/2026 : coder tout le classement, dans l'ordre du
+gain. Chaque geste repasse par un service qui revérifie tout (règle 15) ;
+`fichesModifiables` (`services/perimetre.ts`) donne à l'écran la MÊME
+décision que le service — contacts libres compris, rien en « voir comme ».
+
+| # | Livré | Où |
+|---|---|---|
+| 1 | Cases à cocher + « Ajouter à une liste » ; le compte rendu NOMME chaque écarté (opposé, client, suivi par un collègue) | `ajouterContactsAListe`, `selection-contacts.tsx` |
+| 2 | Carte d'appel : poste, mobile, fixe, email sur place | `modifierChampContact`, `prospection/appel/page.tsx` |
+| 3 | « Relancer » : J+7 ouvrés, 9 h, sur la ligne et en tête de fiche ; une relance ouverte n'est pas doublée (« Déjà prévue le … ») | `relancerContact` (`taches.ts`), `BoutonRelancer` |
+| 4 | Fiche contact : LinkedIn (`verifierLinkedinLibre`), département, séniorité | `CHAMPS_CONTACT_SUR_PLACE` |
+| 5 | Fiche candidat : poste, disponibilité, localisation, prétention (euros → centimes ; refusée à qui ne la voit pas, règle 55) | `modifierChampCandidat` |
+| 6 | Liste des candidats : « Noter » (appel ou SMS, Entrée) | `noterEchangeSourcing`, `noter-echange.tsx` |
+| 7 | « Interlocuteur chez … » sur la carte d'appel (un 06/07 va en mobile) | `creerInterlocuteur` → `creerContact` |
+| 8 | Liste des candidats : statut (sans « Consultant », posé au RH+) et disponibilité dans la case | `changerStatutCandidat`, `modifierChampCandidat` |
+| 9 | Fiche besoin : TJM bas / haut, démarrage, durée, compétences ; un besoin clos reste en lecture seule ; jamais le statut | `modifierChampBesoin` |
+| 10 | Liste des comptes : statut, type, secteur | `modifierChampCompte` |
+
+**Non fait, à décider** : « nombre de postes » (ligne 9) n'existe pas dans
+le CRM — aucun champ ne le porte ; le créer est une migration (additive) à
+décider. Mobilité et télétravail du candidat restent au formulaire. Les
+lignes 11 à 15 attendent.
+
 ### Le classement
 
 | # | Écran · action | Aujourd'hui (clics) | Proposé | Visé | Fréq./sem. | Gain | Risque, droit à respecter |

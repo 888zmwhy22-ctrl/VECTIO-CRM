@@ -233,3 +233,19 @@ export async function envoyerListeVersFlunter(listeId: string) {
   revalidatePath(`/listes/${listeId}`);
   return { succes: true as const, bilan: resultat.donnees };
 }
+
+/**
+ * Comptes & contacts : les contacts cochés entrent dans une liste d'un geste.
+ * Le bilan nomme chaque contact écarté et pourquoi.
+ */
+export async function ajouterContactsAListeEnMasse(listeId: string, contactIds: string[]) {
+  const resultat = await appelerService(
+    async () => serviceListes.ajouterContactsAListe(listeId, contactIds, await contexteCourant()),
+    "L'ajout à la liste n'a pas abouti.",
+  );
+  if (!resultat.succes) return { succes: false as const, message: resultat.message };
+  revalidatePath(`/listes/${listeId}`);
+  revalidatePath("/listes");
+  revalidatePath("/comptes");
+  return { succes: true as const, bilan: resultat.donnees };
+}

@@ -355,7 +355,16 @@ export type DonneesContact = z.infer<typeof schemaContact>;
  * formulaire, qui relit tout. La valeur est revalidée par le schéma du champ
  * dans `schemaContact` (mêmes limites que le formulaire).
  */
-export const CHAMPS_CONTACT_SUR_PLACE = ["telephone", "mobile", "email", "intitulePoste", "notes"] as const;
+export const CHAMPS_CONTACT_SUR_PLACE = [
+  "telephone",
+  "mobile",
+  "email",
+  "intitulePoste",
+  "notes",
+  "linkedinUrl",
+  "departement",
+  "seniorite",
+] as const;
 export type ChampContactSurPlace = (typeof CHAMPS_CONTACT_SUR_PLACE)[number];
 
 export const schemaChampContactSurPlace = z.object({
@@ -531,6 +540,25 @@ const MESSAGE_FOURCHETTE = {
   message: "Le TJM minimum dépasse le maximum.",
   path: ["tjmMin"] as PropertyKey[],
 };
+
+/**
+ * Édition sur place d'un besoin (10/12/2026) : TJM, démarrage, durée,
+ * compétences. Jamais le statut (il se calcule, règle 33), le porteur ni le
+ * compte. Chaque valeur est revalidée par le champ de `champsBesoin`.
+ */
+export const CHAMPS_BESOIN_SUR_PLACE = ["tjmMin", "tjmMax", "dateDebut", "dureeMois", "competences"] as const;
+export type ChampBesoinSurPlace = (typeof CHAMPS_BESOIN_SUR_PLACE)[number];
+export const schemaChampBesoinSurPlace = z.object({
+  champ: z.enum(CHAMPS_BESOIN_SUR_PLACE, { message: "Ce champ ne se modifie pas sur place." }),
+  valeur: z.string().max(5000, "5 000 caractères maximum."),
+});
+export const champsBesoinSurPlace = {
+  tjmMin: champsBesoin.tjmMin,
+  tjmMax: champsBesoin.tjmMax,
+  dateDebut: champsBesoin.dateDebut,
+  dureeMois: champsBesoin.dureeMois,
+  competences: champsBesoin.competences,
+} satisfies Record<ChampBesoinSurPlace, unknown>;
 
 export const schemaBesoin = z.object(champsBesoin).refine(fourchetteCoherente, MESSAGE_FOURCHETTE);
 
@@ -1618,6 +1646,24 @@ export const schemaCandidat = z
       path: ["titreSejourJusquau"],
     },
   );
+
+/**
+ * Édition sur place d'un candidat (10/12/2026) : un champ à la fois, depuis la
+ * fiche ou la liste. Jamais l'opposition, le porteur, « Sourcé par » ni une
+ * étape. La prétention salariale se tape en EUROS bruts annuels.
+ */
+export const CHAMPS_CANDIDAT_SUR_PLACE = [
+  "titre",
+  "disponibleLe",
+  "localisation",
+  "pretentionSalaire",
+  "pretentionTjm",
+] as const;
+
+export const schemaChampCandidatSurPlace = z.object({
+  champ: z.enum(CHAMPS_CANDIDAT_SUR_PLACE, { message: "Ce champ ne se modifie pas sur place." }),
+  valeur: z.string().max(5000, "5 000 caractères maximum."),
+});
 
 /**
  * Lot « Débloquer en un clic » : les champs qu'une fenêtre de blocage peut

@@ -36,6 +36,8 @@ export type FaitsContexteFlunter = {
   } | null;
   /** La première phrase d'accroche retenue, déjà filtrée (`accrocheSure`). */
   accroche: string | null;
+  /** L'adresse du profil LinkedIn de la fiche, telle que saisie ; `null` sinon. */
+  linkedin?: string | null;
 };
 
 const jour = (d: Date) =>
@@ -89,10 +91,21 @@ export function champsContexte(faits: FaitsContexteFlunter, disponibles: Readonl
     crmDernierEchange: texteDernierEchange(faits.dernier),
     crmTentatives: texteTentatives(faits.tentatives),
     crmAccroche: faits.accroche ?? "",
+    crmLinkedin: "",
   };
   const rendus: Record<string, string> = {};
   for (const [cle, valeur] of Object.entries(valeurs) as [CleChampCrm, string][]) {
     if (disponibles.has(cle)) rendus[cle] = couper(valeur);
   }
+  // UNE ADRESSE NE SE COUPE PAS : tronquée, elle mènerait ailleurs. Trop
+  // longue ou qui n'est pas une adresse web, le champ part VIDE.
+  if (disponibles.has("crmLinkedin")) rendus.crmLinkedin = linkedinEnvoyable(faits.linkedin);
   return rendus;
+}
+
+/** Le profil LinkedIn tel qu'il part chez Flunter : une adresse http(s) entière, sinon vide. */
+export function linkedinEnvoyable(adresse: string | null | undefined): string {
+  const nette = (adresse ?? "").trim();
+  if (!/^https?:\/\/\S+$/i.test(nette) || nette.length > LONGUEUR_CHAMP_MAX) return "";
+  return nette;
 }

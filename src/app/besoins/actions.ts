@@ -129,3 +129,15 @@ export async function enregistrerAppelOffresBesoin(
   rafraichir(besoinId);
   return { succes: true, id: besoinId };
 }
+
+/** Édition sur place d'un besoin (10/12/2026) : un champ, par le service. */
+export async function modifierChampBesoinSurPlace(id: string, champ: string, valeur: string): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => serviceBesoins.modifierChampBesoin(id, { champ, valeur }, await contexteCourant()),
+    "La modification n'a pas pu être enregistrée.",
+  );
+  if (!resultat.succes) return resultat;
+  revalidatePath("/besoins");
+  revalidatePath(`/besoins/${id}`);
+  return { succes: true, id };
+}

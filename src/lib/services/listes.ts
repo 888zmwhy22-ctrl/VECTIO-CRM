@@ -38,7 +38,7 @@ import {
 } from "@/lib/services/contexte";
 import { exigerDroit } from "@/lib/services/droits";
 import { bornesPage, liste as pageDeListe } from "@/lib/services/liste";
-import { exigerDroitSurFiche, perimetreDe } from "@/lib/services/perimetre";
+import { exigerDroitSurFiche, fichesModifiables, perimetreDe } from "@/lib/services/perimetre";
 import type { Liste, Prisma } from "@/generated/prisma/client";
 
 /** Champs nécessaires au contrôle des droits : qui a créé la liste. */
@@ -519,4 +519,76 @@ export async function deplacerContactsDeLImport(
     }, { timeout: 60_000 });
   }
   return reussite(bilan);
+}
+
+// -----------------------------------------------------------------------------
+//  Ajouter plusieurs contacts d'un geste (audit « moins de clics », 10/12/2026)
+// -----------------------------------------------------------------------------
+
+/** Au-delà, on découpe : la sélection d'une page en compte vingt-cinq. */
+export const AJOUT_EN_MASSE_MAX = 500;
+
+export type BilanAjoutEnMasse = {
+  ajoutes: number;
+  /** Chaque contact écarté est NOMMÉ, avec la raison : jamais compté en silence. */
+  ecartes: { contactId: string; nom: string; raison: string }[];
+};
+
+/**
+ * « Ajouter à une liste » depuis Comptes & contacts : chaque contact passe par
+ * `basculerContactDansListe`, la seule porte d'entrée d'une liste — opposition
+ * au démarchage (règle 4), compte ouvert (lot 9b), réservation d'un collègue
+ * (règle 54) s'y appliquent sans être réécrites. Seuls les contacts VISIBLES
+ * sont pris : une sélection fabriquée à la main n'ouvre rien de plus.
+ */
+export async function ajouterContactsAListe(
+  listeId: string,
+  contactIds: readonly string[],
+  contexte: Contexte,
+  maintenant = new Date(),
+): Promise<ResultatService<BilanAjoutEnMasse>> {
+  const ids = [...new Set(contactIds.filter((id) => typeof id === "string" && id.length > 0))];
+  if (ids.length === 0) return echec("Cochez au moins un contact.");
+  if (ids.length > AJOUT_EN_MASSE_MAX) {
+    return echec(`${AJOUT_EN_MASSE_MAX} contacts au plus d'un coup : réduisez la sélection.`);
+  }
+
+  // La liste d'abord : sans le droit de l'écrire (ou en « voir comme »), rien
+  // ne part, et l'on ne nomme aucun contact.
+  const listeVisee = await db.liste.findUnique({ where: { id: listeId }, select: CHAMPS_DROITS });
+  if (!listeVisee) return echecIntrouvable("Cette liste n'existe plus.");
+  const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "LISTE", listeVisee);
+  if (refusDroit) return refusDroit;
+
+  const visibles = await db.contact.findMany({
+    where: { id: { in: ids }, supprimeLe: null, ...filtreContacts(await perimetreDe(contexte)) },
+    select: { id: true, prenom: true, nom: true },
+  });
+  const noms = new Map(visibles.map((c) => [c.id, `${c.prenom} ${c.nom}`.trim()]));
+
+  const bilan: BilanAjoutEnMasse = { ajoutes: 0, ecartes: [] };
+  for (const contactId of ids) {
+    const nom = noms.get(contactId);
+    if (!nom) {
+      bilan.ecartes.push({ contactId, nom: "Contact introuvable", raison: "hors de votre périmètre ou supprimé" });
+      continue;
+    }
+    const resultat = await basculerContactDansListe({ contactId, listeId, present: true }, contexte, maintenant);
+    if (resultat.succes) bilan.ajoutes += 1;
+    else if (resultat.code === "DROIT" || resultat.code === "PERIMETRE") return resultat;
+    else bilan.ecartes.push({ contactId, nom, raison: resultat.message });
+  }
+  return reussite(bilan);
+}
+
+/**
+ * Les listes où l'on peut AJOUTER : le menu de la barre de sélection. Les
+ * mêmes droits que `basculerContactDansListe`, calculés d'un coup ; rien en
+ * « voir comme ».
+ */
+export async function listerListesModifiables(contexte: Contexte): Promise<{ id: string; nom: string }[]> {
+  if (contexte.observateur) return [];
+  const listes = await db.liste.findMany({ orderBy: { nom: "asc" }, select: { nom: true, ...CHAMPS_DROITS } });
+  const modifiables = await fichesModifiables(contexte, "LISTE", listes);
+  return listes.filter((liste) => modifiables.has(liste.id)).map(({ id, nom }) => ({ id, nom }));
 }

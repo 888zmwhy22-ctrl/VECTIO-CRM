@@ -64,6 +64,11 @@ import {
 import { formaterDate, formaterDateHeure, initiales, nomComplet } from "@/lib/utils";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 import { aLaPermission } from "@/lib/services/droits";
+import { fichesModifiables } from "@/lib/services/perimetre";
+import { CelluleSurPlace } from "@/components/ui/cellule-sur-place";
+import { SelecteurRapide } from "@/components/ui/selecteur-rapide";
+import { BoutonRelancer } from "@/components/contacts/bouton-relancer";
+import { modifierChampContactSurPlace } from "@/app/contacts/actions";
 import { fonctionActive } from "@/lib/interrupteurs";
 import { BoutonExportPersonne } from "@/components/rgpd/bouton-export-personne";
 
@@ -118,6 +123,14 @@ export default async function FicheContact({
   const conservation = conservationLue.succes ? conservationLue.donnees : null;
 
   const seniorite = lireReferentiel(SENIORITES, contact.seniorite);
+  // ÉDITION SUR PLACE (10/12/2026) : LinkedIn, département, séniorité. Une
+  // case ne s'ouvre que si le service l'accepterait — jamais en « voir
+  // comme », sur une fiche archivée ou anonymisée. L'opposition et le porteur
+  // ne se modifient JAMAIS sur place.
+  const surPlace =
+    !contact.archiveLe && !contact.anonymiseLe && (await fichesModifiables(contexte, "CONTACT", [contact])).has(contact.id);
+  const champSurPlace = (cle: string) => modifierChampContactSurPlace.bind(null, contact.id, cle);
+  const nomContact = nomComplet(contact.prenom, contact.nom);
   const source = lireReferentiel(SOURCES_CONTACT, contact.source);
 
   return (
@@ -156,6 +169,7 @@ export default async function FicheContact({
           contact.archiveLe ? undefined : (
             <>
               <SelecteurStatut contactId={contact.id} statutInitial={contact.statut} />
+              {surPlace && !contact.optOut ? <BoutonRelancer contactId={contact.id} nom={nomContact} /> : null}
               <BoutonLien href={`/contacts/${contact.id}/modifier`}>Modifier</BoutonLien>
               {/* BOUTONS QUI SAUTENT AUX YEUX (08/12/2026) : le geste attendu
                   sur un contact est de l'appeler — son numéro, composé d'un
@@ -280,13 +294,38 @@ export default async function FicheContact({
                     bloque={contact.optOut}
                   />
                 ) : null}
-                <BlocContact
-                  icone={<IconeLinkedin className="size-4" />}
-                  libelle="LinkedIn"
-                  valeur={contact.linkedinUrl ? "Voir le profil" : null}
-                  href={contact.linkedinUrl}
-                  externe
-                />
+                {surPlace ? (
+                  <div className="flex items-center gap-3 rounded-lg px-2 py-2" data-linkedin-sur-place="">
+                    <span className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-bordure bg-surface-haute text-texte-doux">
+                      <IconeLinkedin className="size-4" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-xs text-texte-faible">LinkedIn</span>
+                      <CelluleSurPlace
+                        valeur={contact.linkedinUrl}
+                        genre="url"
+                        libelle={`LinkedIn de ${nomContact}`}
+                        modifiable
+                        affichage={
+                          contact.linkedinUrl ? (
+                            <a href={contact.linkedinUrl} target="_blank" rel="noopener noreferrer" className="text-sm text-marque-texte hover:text-marque-texte-fort">
+                              Voir le profil
+                            </a>
+                          ) : undefined
+                        }
+                        enregistrer={champSurPlace("linkedinUrl")}
+                      />
+                    </span>
+                  </div>
+                ) : (
+                  <BlocContact
+                    icone={<IconeLinkedin className="size-4" />}
+                    libelle="LinkedIn"
+                    valeur={contact.linkedinUrl ? "Voir le profil" : null}
+                    href={contact.linkedinUrl}
+                    externe
+                  />
+                )}
               </div>
               {/* Le « x » de FullEnrich : on le garde pour ne pas repayer de
                   crédits sur la même personne. */}
@@ -446,14 +485,32 @@ export default async function FicheContact({
               <EnTeteCarte titre="Qualification" />
               <div className="divide-y divide-bordure px-5 py-1">
                 <LigneInfo libelle="Séniorité">
-                  {contact.seniorite ? (
+                  {surPlace ? (
+                    <SelecteurRapide
+                      valeurInitiale={contact.seniorite ?? ""}
+                      options={SENIORITES}
+                      libelle={`Séniorité de ${nomContact}`}
+                      enregistrer={champSurPlace("seniorite")}
+                      invite="Séniorité à préciser"
+                      largeur="w-[12rem]"
+                    />
+                  ) : contact.seniorite ? (
                     <Badge ton={seniorite.ton} petit>{seniorite.libelle}</Badge>
                   ) : (
                     <Vide />
                   )}
                 </LigneInfo>
                 <LigneInfo libelle="Département">
-                  {contact.departement ?? <Vide />}
+                  {surPlace ? (
+                    <CelluleSurPlace
+                      valeur={contact.departement}
+                      libelle={`Département de ${nomContact}`}
+                      modifiable
+                      enregistrer={champSurPlace("departement")}
+                    />
+                  ) : (
+                    contact.departement ?? <Vide />
+                  )}
                 </LigneInfo>
                 <LigneInfo libelle="Score ICP">
                   {contact.scoreIcp === null ? (

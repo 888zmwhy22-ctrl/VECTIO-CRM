@@ -29,6 +29,8 @@ import { cleTelephone } from "@/lib/dedoublonnage";
 import { cn } from "@/lib/utils";
 import type { ResultatAction } from "@/lib/validations";
 
+const TYPES_DE_CHAMP = { texte: "text", telephone: "tel", email: "email", url: "url", date: "date", nombre: "number" } as const;
+
 const MESSAGE_NUMERO_ILLISIBLE = "Numéro invalide : 10 chiffres ou +33…";
 
 export function CelluleSurPlace({
@@ -43,7 +45,8 @@ export function CelluleSurPlace({
   valeur: string | null;
   /** Ce que la case porte, pour l'intitulé accessible : « Téléphone de Marie Durand ». */
   libelle: string;
-  genre?: "texte" | "telephone" | "email";
+  /** `date` : la valeur est « AAAA-MM-JJ », l'affichage la met en forme. */
+  genre?: "texte" | "telephone" | "email" | "url" | "date" | "nombre";
   /** Ce qui se lit hors édition quand la valeur existe (un lien) ; sinon le texte. */
   affichage?: React.ReactNode;
   /** Action serveur déjà liée au contact et au champ. */
@@ -68,8 +71,12 @@ export function CelluleSurPlace({
   }
 
   useEffect(() => {
-    if (ouvert) champ.current?.select();
-  }, [ouvert]);
+    // Un champ date ne se sélectionne pas : on y met seulement le curseur.
+    if (ouvert) {
+      if (genre === "date") champ.current?.focus();
+      else champ.current?.select();
+    }
+  }, [ouvert, genre]);
 
   function ouvrir() {
     if (!modifiable) return;
@@ -108,7 +115,7 @@ export function CelluleSurPlace({
       <div className={cn("flex min-w-0 flex-col gap-1", className)} data-cellule-sur-place={libelle}>
         <input
           ref={champ}
-          type={genre === "email" ? "email" : genre === "telephone" ? "tel" : "text"}
+          type={TYPES_DE_CHAMP[genre]}
           value={brouillon}
           aria-label={libelle}
           aria-invalid={erreur ? true : undefined}

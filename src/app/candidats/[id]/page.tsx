@@ -4,6 +4,8 @@
  * RGPD, et journal des modifications.
  */
 
+import { fichesModifiables } from "@/lib/services/perimetre";
+import { CelluleSurPlace } from "@/components/ui/cellule-sur-place";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
@@ -21,7 +23,7 @@ import { BandeauArchive } from "@/components/archivage/bandeau-archive";
 import { SuppressionDeLaFiche } from "@/components/suppression/suppression-de-la-fiche";
 import { LienArchives } from "@/components/archivage/lien-archives";
 import { JournalModifications } from "@/components/journal/journal-modifications";
-import { changerStatutCandidat, changerStatutPersonne, restaurerCandidat } from "@/app/candidats/actions";
+import { changerStatutCandidat, changerStatutPersonne, modifierChampCandidatSurPlace, restaurerCandidat } from "@/app/candidats/actions";
 import { ProcessusCandidat } from "@/app/candidats/[id]/processus-candidat";
 import { BoutonDossierCompetences } from "@/components/dossier/bouton-dossier-competences";
 import { RepriseEnCours } from "@/components/manques/reprise-en-cours";
@@ -131,6 +133,13 @@ export default async function FicheCandidat({
 
   const nom = nomComplet(candidat.prenom, candidat.nom);
   const lectureSeule = candidat.archiveLe !== null || candidat.anonymiseLe !== null;
+  // ÉDITION SUR PLACE (10/12/2026) : poste, disponibilité, localisation,
+  // prétention. Une case ne s'ouvre que si le service l'accepterait — jamais
+  // en « voir comme » ; la prétention seulement pour qui la voit (règle 55).
+  const surPlace = !lectureSeule && (await fichesModifiables(contexte, "CANDIDAT", [candidat])).has(candidat.id);
+  const champSurPlace = (cle: string) => modifierChampCandidatSurPlace.bind(null, candidat.id, cle);
+  const jourIso = (date: Date | null) =>
+    date ? `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}` : null;
   const seniorite = lireReferentiel(SENIORITES, candidat.seniorite);
   const fin = finDeConservation(candidat);
   const conservation = TONS_CONSERVATION[etatConservation(candidat)];
@@ -296,7 +305,9 @@ export default async function FicheCandidat({
                   </span>
                 </LigneInfo>
                 <LigneInfo libelle="Poste">
-                  {candidat.titre ? (
+                  {surPlace ? (
+                    <CelluleSurPlace valeur={candidat.titre} libelle={`Poste de ${nom}`} modifiable enregistrer={champSurPlace("titre")} />
+                  ) : candidat.titre ? (
                     <span className="text-right">
                       {candidat.titre}
                       {candidat.anneesExperience !== null ? (
@@ -307,10 +318,49 @@ export default async function FicheCandidat({
                     <Vide />
                   )}
                 </LigneInfo>
-                <LigneInfo libelle="Disponible le">{candidat.disponibleLe ? formaterDate(candidat.disponibleLe) : <Vide />}</LigneInfo>
+                <LigneInfo libelle="Disponible le">
+                  {surPlace ? (
+                    <CelluleSurPlace
+                      valeur={jourIso(candidat.disponibleLe)}
+                      genre="date"
+                      libelle={`Disponibilité de ${nom}`}
+                      modifiable
+                      affichage={candidat.disponibleLe ? <span>{formaterDate(candidat.disponibleLe)}</span> : undefined}
+                      enregistrer={champSurPlace("disponibleLe")}
+                    />
+                  ) : candidat.disponibleLe ? (
+                    formaterDate(candidat.disponibleLe)
+                  ) : (
+                    <Vide />
+                  )}
+                </LigneInfo>
                 <LigneInfo libelle="Prétention">
                   {!candidat.remunerationRecrutementVisible ? (
                     <span className="text-texte-doux">{VALEUR_MASQUEE}</span>
+                  ) : surPlace ? (
+                    <span className="flex flex-col items-end gap-0.5 text-right tabular-nums" data-pretention-sur-place="">
+                      <span className="flex items-center gap-1">
+                        <CelluleSurPlace
+                          valeur={candidat.pretentionSalaireCentimes ? String(Math.round(candidat.pretentionSalaireCentimes / 100)) : null}
+                          genre="nombre"
+                          libelle={`Prétention salariale de ${nom} (brut annuel, €)`}
+                          modifiable
+                          affichage={candidat.pretentionSalaireCentimes ? <span>{euros(candidat.pretentionSalaireCentimes)}</span> : undefined}
+                          enregistrer={champSurPlace("pretentionSalaire")}
+                        />
+                        <span className="text-xs text-texte-doux">brut / an</span>
+                      </span>
+                      <span className="flex items-center gap-1">
+                        <CelluleSurPlace
+                          valeur={candidat.pretentionTjm ? String(candidat.pretentionTjm) : null}
+                          genre="nombre"
+                          libelle={`TJM souhaité par ${nom} (€)`}
+                          modifiable
+                          enregistrer={champSurPlace("pretentionTjm")}
+                        />
+                        <span className="text-xs text-texte-doux">€ / jour</span>
+                      </span>
+                    </span>
                   ) : candidat.pretentionSalaireCentimes || candidat.pretentionTjm ? (
                     <span className="text-right tabular-nums">
                       {candidat.pretentionSalaireCentimes ? (
@@ -540,7 +590,13 @@ export default async function FicheCandidat({
               {candidat.levierCommentaire ? (
                 <p className="py-2 text-xs leading-relaxed text-texte-doux">{candidat.levierCommentaire}</p>
               ) : null}
-              <LigneInfo libelle="Localisation">{candidat.localisation ?? <Vide />}</LigneInfo>
+              <LigneInfo libelle="Localisation">
+                {surPlace ? (
+                  <CelluleSurPlace valeur={candidat.localisation} libelle={`Localisation de ${nom}`} modifiable enregistrer={champSurPlace("localisation")} />
+                ) : (
+                  candidat.localisation ?? <Vide />
+                )}
+              </LigneInfo>
               <LigneInfo libelle="Mobilité">
                 {candidat.mobilite ? (
                   <span className="text-right">
