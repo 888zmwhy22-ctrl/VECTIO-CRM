@@ -138,6 +138,17 @@ décision, pas paraphraser le *quoi* du code.
    utilisateur. Non exploitable ; le forcer en 14 casserait l'API dont
    archiver et rimraf dépendent. À revoir quand `exceljs` changera ses
    dépendances.
+   **`unzipper` 0.10.14 N'EST PAS FORCÉ** (alerte Dependabot n° 11, 10/12/2026,
+   GHSA-2756-j7rr-9464 : « Zip Slip » — une entrée d'archive au chemin piégé
+   écrit un fichier HORS du dossier d'extraction). Il n'arrive que par
+   `exceljs`, qui LIT les classeurs en MÉMOIRE — `classeur.xlsx.readFile` dans
+   `src/lib/import/lecteur-fichier.ts`, `ExcelJS.Workbook` dans
+   `src/lib/export-excel.ts` — et n'appelle JAMAIS `.extract()` d'`unzipper`
+   vers le disque : le chemin vulnérable n'est pas atteint, aucun nom de fichier
+   d'archive venu d'un utilisateur ne sert de chemin de sortie. Non exploitable ;
+   `exceljs` épingle cette version et aucune corrigée n'existe, donc rien à
+   forcer — le forcer casserait `exceljs`. À revoir quand `exceljs` changera ses
+   dépendances.
 
 7. **Toute la logique métier vit dans `src/lib/services/`** (un fichier par
    objet). Un service valide lui-même son entrée avec Zod, reçoit le contexte
@@ -2935,6 +2946,16 @@ décision, pas paraphraser le *quoi* du code.
       dit les démarrages) ; les objectifs du mois tiennent sur une ligne.
       Une nouvelle alerte de Ma journée reçoit sa priorité dans la liste
       `alertes` du composant, sinon elle n'apparaît pas une fois allumé.
+    - **MA JOURNÉE REFONDUE** (10/12/2026, interrupteur `JOURNEE_REFONDUE`,
+      décision de Louis) : allumée, elle REMPLACE l'agencement ci-dessus —
+      « Ta priorité aujourd'hui », trois cartes business jamais repliées
+      (RDV Flunter à confirmer, clients à rappeler, pipeline), comptes à
+      travailler, puis UNE section `<details>` fermée « Suivi &
+      administration » qui montre ses compteurs (`famillesDuSuivi`) ; points
+      hebdo à valider regroupés par personne (`regrouperPointsAValider`,
+      `src/lib/journee-refondue.ts`, pur). Mêmes données, mêmes droits : elle
+      range, elle n'élargit rien. Une nouvelle alerte de Ma journée reçoit sa
+      place dans les DEUX agencements. `npm run test:ecrans` (contrôle 74).
     - **LE PARCOURS EXPRESS** (lot S4, interrupteur `PARCOURS_EXPRESS`) :
       « Aller directement en Propal » ou « en RH+ » depuis TOUTE étape
       (`sautPermis`) ; un entretien ABSENT ne retient plus rien, un « no go »

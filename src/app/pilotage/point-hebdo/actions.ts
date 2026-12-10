@@ -80,6 +80,19 @@ export async function validerPoint(entree: PointDe & { commentaire: string }): P
   );
 }
 
+/**
+ * Valider d'un clic depuis Ma journée (refonte du 10/12/2026) : sans
+ * commentaire, donc celui qui existe déjà est gardé tel quel. Le service
+ * revérifie la ligne hiérarchique et le statut.
+ */
+export async function validerPointTelQuel(entree: PointDe): Promise<ResultatAction> {
+  return executer(
+    async () => servicePoints.validerPoint({ personneId: entree.personneId, semaine: entree.semaine }, await contexteCourant()),
+    "Le point n'a pas pu être validé.",
+    "Point validé.",
+  );
+}
+
 export async function rouvrirPoint(entree: PointDe & { motif: string }): Promise<ResultatAction> {
   return executer(
     async () => servicePoints.rouvrirPoint(entree, await contexteCourant()),

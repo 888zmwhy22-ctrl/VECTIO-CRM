@@ -1368,6 +1368,32 @@ Choix pris sans attendre :
 > Ce qui reste ci-dessous est ce qu'aucun contrôle automatique ne peut dire :
 > les parcours que l'on fait en cliquant.
 
+### Ma journée refondue : le business d'abord (10/12/2026)
+
+Interrupteur `JOURNEE_REFONDUE`, allumé en recette, éteint en production ;
+éteint, l'écran d'avant (`JOURNEE_ESSENTIELLE`, `classerAlertes`) revient
+tel quel. Couvert par `tests/journee-refondue.test.ts` et `npm run
+test:ecrans` (contrôle 74, éprouvé dans les deux sens). Marche à suivre :
+EXPLOITATION § 4.7, 4 sexies.
+
+Choix pris sans attendre :
+- **la bannière d'état devient une phrase** du bloc « Ta priorité
+  aujourd'hui » (son titre « Agenda à remplir »… reste lisible : le
+  contrôle 12 le lit) ; en « Focus besoins », le bloc dit « Prospection en
+  pause » au lieu du bouton d'appels ;
+- **ce que la demande ne rangeait pas** : la relance d'un rendez-vous à
+  conclure, les accords de démarrage, la vente croisée et les démarrages
+  restent dans le business, sous les trois cartes ; l'information RGPD en
+  retard, les demandes d'accès, le suivi des missions et le plafond de
+  Claude vont dans « Suivi & administration » — l'information RGPD y est un
+  compteur ROUGE, visible section fermée (obligation légale) ;
+- **« Mon pipeline »** garde, sous chaque nombre, les trois premiers RT,
+  besoins (avec « N profils correspondent », lot 19) et RDV à préparer ;
+- **valider un point hebdo** depuis Ma journée passe par
+  `validerPointTelQuel` : le service ordinaire, sans commentaire (celui qui
+  existe est gardé) ;
+- « Voir les 10 » des comptes à travailler déplie la suite sur place.
+
 ### RDV pris via Flunter, à confirmer en P+ (10/12/2026)
 
 Règle 25. Interrupteur `RDV_FLUNTER_A_CONFIRMER`, allumé en recette, éteint

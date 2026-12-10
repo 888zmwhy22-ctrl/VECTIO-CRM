@@ -150,6 +150,9 @@ async function construireMaJournee(contexte: Contexte, moi: string, maintenant: 
   const { debut: debutMois, fin: finMois } = bornesPeriode(mois, "MOIS");
   // Chantier « Simplification », lot S2 (docs/PLAN-SIMPLIFICATION.md).
   const essentielle = fonctionActive("JOURNEE_ESSENTIELLE");
+  // 10/12/2026 : l'agencement « business d'abord ». Ne change RIEN à ce qui
+  // est lu ni à qui le voit : l'écran range autrement les mêmes données.
+  const refondue = fonctionActive("JOURNEE_REFONDUE");
 
   const [
     fiche,
@@ -314,6 +317,7 @@ async function construireMaJournee(contexte: Contexte, moi: string, maintenant: 
     // Lot S2 : l'écran range ses alertes (trois visibles) et masque charge,
     // agenda et démarrages quand c'est allumé.
     essentielle,
+    refondue,
     prenom: fiche?.prenom ?? null,
     nom: fiche ? nomComplet(fiche.prenom, fiche.nom) : null,
     maintenant,

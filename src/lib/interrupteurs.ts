@@ -346,6 +346,16 @@ export const INTERRUPTEURS = {
     recette: true,
     production: true,
   },
+  // 10/12/2026, décision de Louis : Ma journée met le business d'abord et
+  // toujours visible (priorité du jour, RDV Flunter à confirmer, clients à
+  // rappeler, pipeline), l'admin en bas dans UNE section repliée. Allumé, cet
+  // agencement remplace celui de JOURNEE_ESSENTIELLE ; éteint, rien ne change.
+  JOURNEE_REFONDUE: {
+    libelle: "Ma journée refondue : le business d'abord, toujours visible ; suivi et administration repliés en bas",
+    chantier: "Refonte de Ma journée (10/12/2026)",
+    recette: true,
+    production: false,
+  },
   // Chantier « Simplification », lot S1 (07/12/2026, docs/PLAN-SIMPLIFICATION.md) :
   // un menu de sept entrées pour un BM. Ce qui en sort garde sa page, son lien
   // et ⌘K ; Mes échanges et Réunions sont masqués (Graph ne les ouvre pas en

@@ -37,7 +37,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { creerClientPrisma } from "../src/lib/client-prisma";
 import { exigerBaseJetable } from "../src/lib/garde-base-reelle";
-import { fonctionsActives } from "../src/lib/interrupteurs";
+import { fonctionActive, fonctionsActives } from "../src/lib/interrupteurs";
 import { encoderPrincipal } from "../src/lib/principal-client";
 import { cleJour } from "../src/lib/periodes";
 import { ACTIF } from "../src/lib/archivage";
@@ -4872,6 +4872,7 @@ async function main() {
     await leDepotSuitLePerimetre(utilisateurs);
     await laFicheMissionReorganisee(utilisateurs);
     await lesRdvFlunterAConfirmer(utilisateurs);
+    await laJourneeRefondue(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
@@ -5662,6 +5663,116 @@ async function lesRdvFlunterAConfirmer(utilisateurs: Personne[]) {
     await db.contactFlunter.delete({ where: { contactId: contact.id } });
     await db.referentielFlunter.delete({ where: { genre_cle: { genre: "ISSUE", cle: String(valeur) } } });
   }
+}
+
+/**
+ * 74. MA JOURNÉE REFONDUE (interrupteur JOURNEE_REFONDUE, 10/12/2026) : le
+ * business d'abord, toujours visible. La priorité du jour et les trois cartes
+ * business (RDV Flunter à confirmer, clients à rappeler, pipeline) se lisent
+ * SANS RIEN DÉPLIER — avant le premier <details> de la page —, un RDV Flunter
+ * y est nommé avec son bouton, et « Suivi & administration » est UNE section
+ * repliée, fermée, qui montre ses compteurs dans son <summary>, APRÈS le
+ * business. Casser l'ordre (l'admin au-dessus) fait rougir ce contrôle.
+ */
+async function laJourneeRefondue(utilisateurs: Personne[]) {
+  titre("74. Ma journée refondue : le business d'abord, l'administration repliée");
+  if (!fonctionActive("JOURNEE_REFONDUE")) {
+    console.log("  (JOURNEE_REFONDUE éteint ici : contrôle sauté)");
+    return;
+  }
+  const managers = utilisateurs.filter((u) => u.habilitation === "MANAGER");
+  const contact = await db.contact.findFirst({
+    where: { ...ACTIF, optOut: false, contactFlunter: { is: null }, proprietaireId: { in: managers.map((m) => m.id) } },
+    orderBy: ORDRE_FIXE,
+    select: { id: true, nom: true, compteId: true, proprietaireId: true },
+  });
+  const bm = managers.find((m) => m.id === contact?.proprietaireId);
+  if (!contact || !bm) return verifier("un contact actif suivi par un Business Manager existe", false);
+
+  const contenuDe = (html: string) => (html.split("<main")[1] ?? "").split("</main>")[0];
+  const premierRepli = (contenu: string) => {
+    const i = contenu.indexOf("<details");
+    return i < 0 ? Number.POSITIVE_INFINITY : i;
+  };
+
+  // Le même rendez-vous Flunter que le contrôle 73 : la carte doit le nommer.
+  const valeur = 990_000 + (Date.now() % 9_000);
+  const appelLe = new Date(Date.now() - 2 * 60 * 60 * 1000);
+  const marque = `ecrans74-${Date.now()}`;
+  await db.referentielFlunter.create({ data: { genre: "ISSUE", cle: String(valeur), libelle: "outcome.meeting_booked", luLe: new Date() } });
+  await db.contactFlunter.create({
+    data: { contactId: contact.id, flunterUuid: marque, issueFlunter: valeur, appelsFlunter: 1, dernierAppelFlunterLe: appelLe, reluLe: new Date() },
+  });
+  const appel = await db.activite.create({
+    data: {
+      type: "APPEL",
+      sens: "SORTANT",
+      sujet: "Appel Flunter (contrôle 74)",
+      dateActivite: appelLe,
+      contactId: contact.id,
+      compteId: contact.compteId,
+      auteurId: bm.id,
+      sourceExterne: "FLUNTER_APPEL",
+      sourceExterneId: `flunter:${marque}`,
+    },
+  });
+  try {
+    const page = await ouvrir("/tableau-de-bord?onglet=journee", bm);
+    const contenu = contenuDe(page.html);
+    const repli = premierRepli(contenu);
+    const positions = {
+      priorite: contenu.indexOf("data-journee-priorite="),
+      rdv: contenu.indexOf('data-bloc-business="rdv-flunter"'),
+      clients: contenu.indexOf('data-bloc-business="clients"'),
+      pipeline: contenu.indexOf('data-bloc-business="pipeline"'),
+      bouton: contenu.indexOf(`data-confirmer-rdv-flunter="${contact.id}"`),
+    };
+    const absents = Object.entries(positions).filter(([, i]) => i < 0).map(([cle]) => cle);
+    const replies = Object.entries(positions).filter(([, i]) => i > repli).map(([cle]) => cle);
+    verifier(
+      "la priorité du jour et les trois cartes business sont là, le RDV Flunter nommé avec son bouton",
+      page.statut === 200 && contenu.includes("data-journee-refondue=") && absents.length === 0 && page.texte.includes(contact.nom ?? ""),
+      `Statut ${page.statut} ; absents : ${absents.join(", ") || "aucun"}.`,
+    );
+    verifier(
+      "tout le business se lit SANS RIEN DÉPLIER (avant le premier <details>)",
+      absents.length === 0 && replies.length === 0,
+      `Derrière un repli : ${replies.join(", ") || "aucun"}.`,
+    );
+  } finally {
+    await db.activite.delete({ where: { id: appel.id } });
+    await db.contactFlunter.delete({ where: { contactId: contact.id } });
+    await db.referentielFlunter.delete({ where: { genre_cle: { genre: "ISSUE", cle: String(valeur) } } });
+  }
+
+  // La section « Suivi & administration » : chez la première personne qui en a une.
+  let vue = false;
+  for (const lecteur of utilisateurs.filter((u) => u.habilitation)) {
+    const contenu = contenuDe((await ouvrir("/tableau-de-bord?onglet=journee", lecteur)).html);
+    const balise = contenu.match(/<details[^>]*data-suivi-administration[^>]*>/);
+    if (!balise || balise.index === undefined) continue;
+    vue = true;
+    const resume = contenu.slice(balise.index, contenu.indexOf("</summary>", balise.index));
+    const dernierBusiness = Math.max(
+      contenu.indexOf('data-bloc-business="rdv-flunter"'),
+      contenu.indexOf('data-bloc-business="clients"'),
+      contenu.indexOf('data-bloc-business="pipeline"'),
+    );
+    verifier(
+      `${lecteur.prenom} : « Suivi & administration » est fermée, sous le business, compteurs visibles`,
+      !/\sopen(=|\s|>)/.test(balise[0]) &&
+        balise.index > dernierBusiness &&
+        dernierBusiness >= 0 &&
+        resume.includes("data-compteur-famille="),
+      `Ouverte : ${/\sopen(=|\s|>)/.test(balise[0])} ; après le business : ${balise.index > dernierBusiness} ; compteurs : ${resume.includes("data-compteur-famille=")}.`,
+    );
+    verifier(
+      `${lecteur.prenom} : une seule section d'administration`,
+      (contenu.match(/data-suivi-administration=/g) ?? []).length === 1,
+    );
+    break;
+  }
+  verifier("au moins une journée de la démonstration a une section « Suivi & administration » (sinon rien n'est prouvé)", vue);
 }
 
 main().catch((erreur) => {
