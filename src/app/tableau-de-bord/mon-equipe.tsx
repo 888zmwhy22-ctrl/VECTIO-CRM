@@ -19,7 +19,12 @@ import Link from "next/link";
 import { Carte } from "@/components/ui/primitives";
 import { BoutonDetail } from "@/app/tableau-de-bord/detail-tableau";
 import { cn } from "@/lib/utils";
-import { arborescence, type NoeudArborescence } from "@/lib/arborescence";
+import {
+  arborescence,
+  attributsLigneArborescence,
+  CellulePersonneArborescence,
+  classesLigneArborescence,
+} from "@/components/pilotage/arborescence-personnes";
 
 type Cellule = { realise: number; cible: number | null };
 type Colonne = { indicateur: string; libelle: string };
@@ -116,37 +121,10 @@ export function TableauMonEquipe({
               <tr
                 key={ligne.id}
                 data-personne={ligne.id}
-                data-profondeur={noeud.profondeur}
-                data-manager={noeud.aUneEquipe ? "" : undefined}
-                className={cn(
-                  "border-b border-bordure/60 transition-colors hover:bg-survol/60",
-                  noeud.aUneEquipe && "bg-surface-basse/70",
-                  ligne.id === selection && "bg-marque/10 hover:bg-marque/10",
-                )}
+                {...attributsLigneArborescence(noeud)}
+                className={classesLigneArborescence(noeud, ligne.id === selection)}
               >
-                <td className="p-0">
-                  <div className="flex h-11 items-stretch pl-2">
-                    <Liaisons noeud={noeud} />
-                    <Link
-                      href={ligne.href}
-                      title={ligne.nom}
-                      className="flex min-w-0 items-center gap-2 py-1.5 pr-2 hover:text-marque-texte"
-                    >
-                      <span
-                        aria-hidden
-                        className={cn(
-                          "flex shrink-0 items-center justify-center rounded-full font-semibold",
-                          noeud.aUneEquipe
-                            ? "size-7 bg-marque text-xs text-sur-marque"
-                            : "size-6 border border-bordure bg-surface text-xs text-texte-doux",
-                        )}
-                      >
-                        {initiales(ligne.nom)}
-                      </span>
-                      <span className={cn("truncate", noeud.aUneEquipe ? "font-semibold text-texte" : "text-texte")}>{ligne.nom}</span>
-                    </Link>
-                  </div>
-                </td>
+                <CellulePersonneArborescence noeud={noeud} nom={ligne.nom} href={ligne.href} />
                 {colonnes.map((colonne) => (
                   <CaseEquipe
                     key={colonne.indicateur}
@@ -221,36 +199,4 @@ function CaseEquipe({
       )}
     </td>
   );
-}
-
-/**
- * Les traits de liaison d'une ligne : un guide vertical par niveau
- * au-dessus d'elle (s'il continue), puis son propre coude « ├ » ou « └ ».
- * Des jetons de bordure, jamais une couleur en dur (règle 1).
- */
-function Liaisons({ noeud }: { noeud: NoeudArborescence }) {
-  if (noeud.profondeur === 0) return null;
-  return (
-    <span aria-hidden className="flex shrink-0 items-stretch">
-      {noeud.guides.map((continue_, k) => (
-        <span key={k} className="relative w-5">
-          {continue_ ? <span className="absolute inset-y-0 left-2.5 w-px bg-bordure-forte" /> : null}
-        </span>
-      ))}
-      <span className="relative w-5">
-        <span className={cn("absolute top-0 left-2.5 w-px bg-bordure-forte", noeud.derniere ? "h-1/2" : "bottom-0")} />
-        <span className="absolute top-1/2 left-2.5 h-px w-2.5 bg-bordure-forte" />
-      </span>
-    </span>
-  );
-}
-
-/** Les initiales d'un nom : « Louis Dubarry » → « LD ». */
-function initiales(nom: string): string {
-  return nom
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((mot) => mot[0]!.toUpperCase())
-    .join("");
 }

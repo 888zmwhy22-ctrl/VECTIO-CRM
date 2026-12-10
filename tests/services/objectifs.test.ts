@@ -257,12 +257,15 @@ describe("qui attribue quels objectifs", () => {
     attendreEchec(await fixer(contexteDUn(directeur), objectif(collegueDAutre.id)));
   });
 
-  it("au sommet, on fixe le sien et on attribue à ses n-1 — pas aux n-2", async () => {
-    const { founder, directeur, manager } = await pyramide();
+  it("un Founder agit à tous les niveaux — le sien, ses n-1, ses n-2 (décision du 10/12/2026)", async () => {
+    const { founder, directeur, manager, collegueDAutre } = await pyramide();
 
     attendreReussite(await fixer(contexteDUn(founder), objectif(founder.id)));
     attendreReussite(await fixer(contexteDUn(founder), objectif(directeur.id)));
-    attendreEchec(await fixer(contexteDUn(founder), objectif(manager.id)));
+    attendreReussite(await fixer(contexteDUn(founder), objectif(manager.id)));
+    // Un Directeur, lui, s'arrête à ses n-1 directs : ni un n-2, ni soi.
+    attendreEchec(await fixer(contexteDUn(directeur), objectif(collegueDAutre.id)));
+    attendreEchec(await fixer(contexteDUn(directeur), objectif(directeur.id)));
   });
 
   it("sans la permission, rien ne s'attribue, même à ses n-1", async () => {

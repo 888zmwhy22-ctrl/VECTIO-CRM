@@ -72,6 +72,7 @@ export async function fixerPartPerso(entree: {
   indicateur: string;
   cible: string;
   jusquALaFinDeLAnnee?: boolean;
+  utilisateurId?: string;
 }): Promise<ResultatAction> {
   const resultat = await appelerService(
     async () => serviceObjectifs.fixerPartPerso(entree, await contexteCourant()),

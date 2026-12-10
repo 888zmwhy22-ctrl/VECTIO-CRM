@@ -1134,6 +1134,32 @@ Choix pris sans attendre :
 - [ ] Recette Organigramme : un arbre par société, repli d'une grande équipe,
       clic sur une bulle → son rattachement
 
+### Objectifs : saisie directe et « Autres objectifs » en arborescence (10/12/2026)
+
+Règles 33 et 77. Aucune migration. `npm run test:ecrans` (contrôle 62).
+
+Choix pris sans attendre :
+- « Founders » = la permission `VOIR_DIRECTION` avec `FIXER_OBJECTIFS`
+  (COSMIC FOUNDER, Founder et Admin CRM), jamais le nom de l'habilitation.
+- Un Founder peut aussi fixer SON propre total, même s'il a un responsable
+  (« tous les niveaux »).
+- L'objectif d'une société reste MENSUEL : en vue Semaine, Trimestre ou
+  Année, le bandeau dit « Saisir l'objectif en vue Mois » au lieu de deviner
+  sur quels mois répartir la valeur tapée.
+
+- [ ] Recette Objectifs (Founder) : clic sur le grand chiffre R+ d'une société,
+      taper, Entrée → enregistré en noir, RT … Calls recalculés en gris ;
+      Calls se tape de même ; une étape du milieu se reprend, et vidée
+      redevient grise ; marche pour CHAQUE société
+- [ ] Recette Objectifs (BM) : bandeau société en lecture seule ; sa part et
+      ses N-1 se modifient, pas son propre total
+- [ ] Recette Objectifs (Founder) : ouvrir le périmètre d'un N-1 → sa part
+      perso et ses N-1 se modifient
+- [ ] Recette « voir comme » un Founder : rien ne se modifie
+- [ ] Recette « Autres objectifs » : même arborescence que « Mon équipe »
+      (traits fins, manager en avant, pas d'escalier)
+- [ ] Recette Administration › Journal : les saisies apparaissent
+
 ## Décisions de la nuit du 08/12 à relire
 
 > Prises seul, sans attendre, selon la consigne : « l'option la plus simple et

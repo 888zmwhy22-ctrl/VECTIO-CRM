@@ -4995,6 +4995,64 @@ async function lesObjectifsEnCascade(utilisateurs: Personne[]) {
     plusPetits.map(([cle]) => cle).join(", ") || `${faitsMois.size} / ${faitsAnnee.size} étapes lues.`,
   );
   verifier("en vue Semaine, plus de « Cette semaine : … »", semaine.statut === 200 && !semaine.html.includes("data-cette-semaine"));
+
+  // 10/12/2026 (soir) : le grand chiffre de chaque carte se saisit d'un clic,
+  // pour TOUTES les sociétés, par les Founders seulement.
+  const bandeauxDe = (html: string) =>
+    html.split("data-bandeau-societe=").slice(1).map((morceau) => ({
+      code: morceau.slice(1, morceau.indexOf('"', 1)),
+      grands: (morceau.match(/data-grand-chiffre-modifiable/g) ?? []).length,
+    }));
+  const founder = utilisateurs.find((u) => u.habilitation === "FOUNDER");
+  for (const [qui, personne] of [["le COSMIC FOUNDER", cosmic], ["un Founder", founder]] as const) {
+    if (!personne) {
+      verifier(`${qui} existe dans la démo`, false);
+      continue;
+    }
+    const lus = bandeauxDe((await ouvrir("/pilotage/objectifs?periodicite=MOIS", personne)).html);
+    const incomplets = lus.filter((b) => b.grands !== 7);
+    verifier(
+      `${qui} saisit les sept grands chiffres de chaque société (${lus.length} sociétés)`,
+      lus.length >= 2 && incomplets.length === 0,
+      incomplets.map((b) => `${b.code} : ${b.grands}`).join(", ") || `${lus.length} bandeau(x).`,
+    );
+  }
+  verifier("un BM n'a aucun grand chiffre à saisir", !pourLeBm.html.includes("data-grand-chiffre-modifiable"));
+  const trimestre = await ouvrir("/pilotage/objectifs?periodicite=TRIMESTRE", cosmic);
+  verifier(
+    "hors vue Mois, un Founder est mené à la vue Mois pour saisir",
+    trimestre.html.includes("data-saisie-en-vue-mois") && !trimestre.html.includes("data-grand-chiffre-modifiable"),
+  );
+  verifier(
+    "…un BM n'y est pas invité",
+    !(await ouvrir("/pilotage/objectifs?periodicite=TRIMESTRE", bm)).html.includes("data-saisie-en-vue-mois"),
+  );
+
+  // « Autres objectifs » (ETP) : le rendu de « Mon équipe », jamais l'escalier.
+  const debutGrille = page.html.indexOf("data-tableau-objectifs");
+  const grille = debutGrille < 0 ? "" : page.html.slice(debutGrille, page.html.indexOf("</table>", debutGrille));
+  const profondeurs = [...grille.matchAll(/data-profondeur="(\d+)"/g)].map((m) => Number(m[1]));
+  const lignesN1 = profondeurs.filter((p) => p > 0).length;
+  verifier(
+    `« Autres objectifs » range ses ${profondeurs.length} lignes en arborescence`,
+    profondeurs.length > 0 && profondeurs[0] === 0,
+    debutGrille < 0 ? "Tableau absent." : `Profondeurs : ${profondeurs.join(",")}.`,
+  );
+  verifier("…sans indentation en escalier", grille.length > 0 && !/padding-left/i.test(grille));
+  verifier(
+    "…des traits de liaison pour chaque N-1, un manager mis en avant",
+    lignesN1 === 0 || ((grille.match(/data-liaisons/g) ?? []).length === lignesN1 && grille.includes("data-manager")),
+    `${lignesN1} N-1, ${(grille.match(/data-liaisons/g) ?? []).length} liaisons.`,
+  );
+  const equipe = await ouvrir("/tableau-de-bord?onglet=activite", cosmic);
+  const debutEquipe = equipe.html.indexOf("data-tableau-equipe");
+  const tableEquipe = debutEquipe < 0 ? "" : equipe.html.slice(debutEquipe, equipe.html.indexOf("</table>", debutEquipe));
+  const n1Equipe = [...tableEquipe.matchAll(/data-profondeur="(\d+)"/g)].filter((m) => Number(m[1]) > 0).length;
+  verifier(
+    "…et le même composant que « Mon équipe » du tableau de bord",
+    n1Equipe > 0 && (tableEquipe.match(/data-liaisons/g) ?? []).length === n1Equipe,
+    debutEquipe < 0 ? "« Mon équipe » absent." : `${n1Equipe} N-1, ${(tableEquipe.match(/data-liaisons/g) ?? []).length} liaisons.`,
+  );
 }
 
 /**

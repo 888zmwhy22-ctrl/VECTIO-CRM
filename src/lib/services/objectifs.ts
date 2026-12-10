@@ -146,6 +146,9 @@ export function refusFixation(contexte: Contexte, personne: PersonneObjectifs): 
     return "Votre habilitation ne permet pas de fixer des objectifs.";
   }
   if (!personne.actif) return "Cette personne n'est plus active : on ne lui fixe plus d'objectif.";
+  // Les Founders agissent à TOUS les niveaux (décision de Louis du
+  // 10/12/2026) : désignés par leur permission, jamais par un nom (règle 15).
+  if (fixeATousLesNiveaux(contexte)) return null;
 
   const soi = personne.id === contexte.utilisateurId;
   if (soi && personne.responsableId) {
@@ -155,6 +158,16 @@ export function refusFixation(contexte: Contexte, personne: PersonneObjectifs): 
     return "On n'attribue d'objectif qu'à ses n-1 directs. Celui-ci relève de son responsable.";
   }
   return null;
+}
+
+/**
+ * Vrai pour qui fixe les objectifs à TOUS les niveaux de la pyramide — la
+ * société, le périmètre de n'importe qui, la part perso de n'importe qui :
+ * les Founders (`FIXER_OBJECTIFS` et `VOIR_DIRECTION`, la même condition que
+ * l'objectif d'une société). Les autres ne répartissent qu'entre leurs N-1.
+ */
+export function fixeATousLesNiveaux(contexte: Contexte): boolean {
+  return aLaPermission(contexte, "FIXER_OBJECTIFS") && aLaPermission(contexte, "VOIR_DIRECTION");
 }
 
 async function lirePersonne(utilisateurId: string): Promise<PersonneObjectifs | null> {
@@ -948,8 +961,18 @@ export async function fixerPartPerso(
   if (!analyse.success) return echecValidation(analyse.error);
   const refusPermission = exigerPermission(contexte, "FIXER_OBJECTIFS");
   if (refusPermission) return refusPermission;
-  const moi = contexte.utilisateurId;
-  if (!moi) return echecDroit("Personne n'est connecté.");
+  if (!contexte.utilisateurId) return echecDroit("Personne n'est connecté.");
+  // La part perso de quelqu'un d'autre : les Founders seulement (tous les
+  // niveaux). Les autres choisissent la leur, et rien d'autre.
+  const moi = analyse.data.utilisateurId ?? contexte.utilisateurId;
+  if (moi !== contexte.utilisateurId) {
+    if (!fixeATousLesNiveaux(contexte)) {
+      return echecDroit("On ne choisit que sa propre part perso. Celle-ci relève de la personne.");
+    }
+    const personne = await lirePersonne(moi);
+    if (!personne) return echecIntrouvable("Cette personne n'existe plus.");
+    if (!personne.actif) return echecDroit("Cette personne n'est plus active : on ne lui fixe plus d'objectif.");
+  }
 
   const { periodicite, debutPeriode, indicateur } = analyse.data;
   if (periodicite !== "MOIS" && periodicite !== "SEMAINE") {
@@ -958,7 +981,7 @@ export async function fixerPartPerso(
   if (!estDebutDePeriode(debutPeriode, periodicite)) return echec("La date de début ne commence pas la période demandée.");
   const equipe = await db.utilisateur.count({ where: { responsableId: moi, actif: true } });
   if (equipe === 0) {
-    return echec("Sans équipe, votre objectif est votre part perso : c'est votre responsable qui le fixe.");
+    return echec("Sans équipe, l'objectif est la part perso : c'est le responsable qui le fixe.");
   }
   let valeur: bigint | null = null;
   if (analyse.data.cible !== null) {
@@ -980,7 +1003,7 @@ export async function fixerPartPerso(
     if (!ligne && valeur === null) return reussite(null);
     const id = await db.$transaction(async (transaction) => {
       const objectifId = existant?.id ?? (await creerObjectifAnnuel(transaction, moi, annee, indicateur, contexte));
-      const donnees = { partPerso: valeur, partPersoFixeeParId: moi };
+      const donnees = { partPerso: valeur, partPersoFixeeParId: contexte.utilisateurId };
       if (ligne) {
         const avant = await transaction.objectifHebdomadaire.findUniqueOrThrow({ where: { id: ligne.id } });
         const apres = await transaction.objectifHebdomadaire.update({ where: { id: ligne.id }, data: donnees });
@@ -1017,7 +1040,7 @@ export async function fixerPartPerso(
     const objectifId = existant?.id ?? (await creerObjectifAnnuel(transaction, moi, premier.annee, indicateur, contexte));
     for (const m of aEcrire) {
       const ligne = existant?.mensuels.get(m.mois);
-      const donnees = { partPerso: valeur, partPersoFixeeParId: moi };
+      const donnees = { partPerso: valeur, partPersoFixeeParId: contexte.utilisateurId };
       if (ligne) {
         const avant = await transaction.objectifMensuel.findUniqueOrThrow({ where: { id: ligne.id } });
         const apres = await transaction.objectifMensuel.update({ where: { id: ligne.id }, data: donnees });

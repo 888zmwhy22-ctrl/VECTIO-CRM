@@ -2465,7 +2465,11 @@ export const schemaObjectif = z.object({
  */
 export const schemaPartPerso = schemaObjectif
   .pick({ periodicite: true, debutPeriode: true, cible: true, jusquALaFinDeLAnnee: true })
-  .extend({ indicateur: z.enum(COLONNES_CASCADE) });
+  .extend({
+    indicateur: z.enum(COLONNES_CASCADE),
+    // Absent = la sienne. Celle d'un autre : les Founders seulement (service).
+    utilisateurId: z.string().trim().min(1).optional().nullable(),
+  });
 
 /** L'objectif d'une SOCIÉTÉ sur une colonne de l'entonnoir, au mois. */
 export const schemaObjectifSociete = schemaObjectif

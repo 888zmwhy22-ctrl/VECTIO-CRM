@@ -24,6 +24,7 @@ import {
 import { enNombre, repartirObjectifs } from "@/lib/rythmes-objectifs";
 import * as objectifs from "@/lib/services/objectifs";
 import * as cascade from "@/lib/services/objectifs-cascade";
+import { db } from "@/lib/db";
 import { attendreEchec, attendreReussite, contexteDUn, creerUtilisateur, rattacherA } from "../outils";
 
 /** Mi-décembre 2025 : janvier 2026 est ouvert à la saisie. */
@@ -335,5 +336,111 @@ describe("le bandeau suit le sens du tableau, et la période change les chiffres
     expect(semaine.bandeaux.every((b) => b.semaine === null)).toBe(true);
     const mois = await lirePeriode(contexteDUn(founder), "MOIS", JANVIER);
     expect(mois.bandeaux.some((b) => b.semaine !== null)).toBe(true);
+  });
+});
+
+// =============================================================================
+//  Qui saisit quoi (décisions de Louis du 10/12/2026)
+// =============================================================================
+
+describe("la saisie directe : les Founders partout, les autres entre leurs N-1", () => {
+  const objectifSociete = (ctx: ReturnType<typeof contexteDUn>, societe: string, indicateur: string, cible: string) =>
+    cascade.fixerObjectifSociete({ societe, debutPeriode: JANVIER, indicateur, cible }, ctx, AVANT_2026);
+  const partPersoDe = (ctx: ReturnType<typeof contexteDUn>, utilisateurId: string, cible: string) =>
+    objectifs.fixerPartPerso({ utilisateurId, periodicite: "MOIS", debutPeriode: JANVIER, indicateur: "R_PLUS", cible }, ctx, AVANT_2026);
+
+  it("un Founder saisit l'objectif de TOUTES les sociétés, journalisé ; un BM aucune", async () => {
+    const { founder, chef } = await equipe();
+    const cosmic = await creerUtilisateur("COSMIC_FOUNDER");
+    for (const societe of ["mistral", "consulting"]) {
+      attendreReussite(await objectifSociete(contexteDUn(founder), societe, "R_PLUS", "8"));
+      attendreReussite(await objectifSociete(contexteDUn(cosmic), societe, "COLD_CALL", "1500"));
+      // Et le BM, rattaché aux deux, n'en saisit aucune.
+      const refus = attendreEchec(await objectifSociete(contexteDUn(chef), societe, "R_PLUS", "9"));
+      expect(refus.code).toBe("DROIT");
+    }
+    // Chaque saisie a sa ligne au journal, au nom de qui l'a faite.
+    const lignes = await db.objectifSociete.findMany({ where: { annee: 2026, mois: 1 }, orderBy: { id: "asc" } });
+    expect(lignes).toHaveLength(4);
+    const journal = await db.journalModification.findMany({
+      where: { objet: "OBJECTIF_SOCIETE", objetId: { in: lignes.map((l) => l.id) } },
+      orderBy: { id: "asc" },
+    });
+    expect(new Set(journal.map((j) => j.objetId)).size).toBe(4);
+    expect(new Set(journal.map((j) => j.auteurId))).toEqual(new Set([founder.id, cosmic.id]));
+
+    // À l'écran : chaque bandeau se saisit pour le Founder, aucun pour le BM.
+    const pourLeFounder = await lireEcran(contexteDUn(founder));
+    expect(pourLeFounder.bandeaux.length).toBeGreaterThanOrEqual(2);
+    expect(pourLeFounder.bandeaux.every((b) => b.modifiable)).toBe(true);
+    expect((await lireEcran(contexteDUn(chef))).bandeaux.every((b) => !b.modifiable)).toBe(true);
+    // En « voir comme », même un Founder est en lecture seule.
+    const observe = contexteDUn(founder, { observateur: { utilisateurId: cosmic.id, prenom: "C", nom: "F", depuisLe: new Date() } });
+    expect((await lireEcran(observe)).bandeaux.every((b) => !b.modifiable)).toBe(true);
+  });
+
+  it("R+ et Calls se tapent, une étape du milieu se reprend : saisie, elle n'est plus recalculée", async () => {
+    const { founder } = await equipe();
+    attendreReussite(await objectifSociete(contexteDUn(founder), "mistral", "R_PLUS", "10"));
+    attendreReussite(await objectifSociete(contexteDUn(founder), "mistral", "COLD_CALL", "2000"));
+    const etape = async (colonne: string) =>
+      (await lireEcran(contexteDUn(founder))).bandeaux.find((b) => b.code === "mistral")!.etapes.find((e) => e.colonne === colonne)!;
+    expect(await etape("RT")).toMatchObject({ objectif: 34, proposee: true });
+
+    attendreReussite(await objectifSociete(contexteDUn(founder), "mistral", "RT", "25"));
+    expect(await etape("RT")).toMatchObject({ objectif: 25, proposee: false });
+    // Le R+ change : le RT saisi ne bouge pas, le CV proposé suit le RT.
+    attendreReussite(await objectifSociete(contexteDUn(founder), "mistral", "R_PLUS", "12"));
+    expect(await etape("RT")).toMatchObject({ objectif: 25, proposee: false });
+    expect((await etape("CV_ENVOYE")).proposee).toBe(true);
+    // Vidée, l'étape redevient proposée.
+    attendreReussite(await objectifSociete(contexteDUn(founder), "mistral", "RT", ""));
+    expect((await etape("RT")).proposee).toBe(true);
+  });
+
+  it("un BM répartit entre sa part et ses N-1, sans toucher à son total ni à la part d'un autre", async () => {
+    const { founder, chef, ines } = await equipe();
+    attendreReussite(await perimetre(contexteDUn(founder), chef.id, "R_PLUS", "10"));
+    // Sa part et ses N-1 : oui.
+    attendreReussite(await partPersoDe(contexteDUn(chef), chef.id, "4"));
+    attendreReussite(await perimetre(contexteDUn(chef), ines.id, "R_PLUS", "6"));
+    // Son propre total, la part perso d'un N-1, le total de son N+1 : non.
+    attendreEchec(await perimetre(contexteDUn(chef), chef.id, "R_PLUS", "12"));
+    expect(attendreEchec(await partPersoDe(contexteDUn(chef), ines.id, "1")).code).toBe("DROIT");
+    attendreEchec(await perimetre(contexteDUn(chef), founder.id, "R_PLUS", "50"));
+
+    const ecran = await lireEcran(contexteDUn(chef));
+    expect(ecran.tableau!.perimetre.R_PLUS.modifiable).toBe(false);
+    expect(ecran.tableau!.perso!.R_PLUS.modifiable).toBe(true);
+    expect(ecran.tableau!.n1.every((ligne) => ligne.cases.R_PLUS.modifiable)).toBe(true);
+  });
+
+  it("un Founder agit à tous les niveaux : le total d'un N-2, la part perso d'un autre", async () => {
+    const { founder, chef, ines } = await equipe();
+    // Inès est une N-2 du Founder : il fixe son objectif quand même.
+    attendreReussite(await perimetre(contexteDUn(founder), ines.id, "R_PLUS", "5"));
+    attendreReussite(await perimetre(contexteDUn(founder), chef.id, "R_PLUS", "12"));
+    attendreReussite(await partPersoDe(contexteDUn(founder), chef.id, "3"));
+
+    const objectif = await db.objectifAnnuel.findFirstOrThrow({
+      where: { utilisateurId: chef.id, indicateur: "R_PLUS", annee: 2026 },
+      orderBy: { id: "asc" },
+      include: { mensuels: { where: { mois: 1 }, orderBy: { id: "asc" } } },
+    });
+    expect(objectif.mensuels[0]).toMatchObject({ partPerso: BigInt(3), partPersoFixeeParId: founder.id });
+    const journal = await db.journalModification.findMany({
+      where: { objetId: objectif.mensuels[0]!.id, auteurId: founder.id },
+      orderBy: { id: "asc" },
+    });
+    expect(journal.length).toBeGreaterThan(0);
+
+    // L'écran du Founder ouvert sur le chef : tout se saisit, à tous les niveaux.
+    const ecran = await lireEcran(contexteDUn(founder), chef.id);
+    expect(ecran.tableau!.titulaire.id).toBe(chef.id);
+    expect(ecran.tableau!.perimetre.R_PLUS.modifiable).toBe(true);
+    expect(ecran.tableau!.perso!.R_PLUS).toMatchObject({ valeur: 3, modifiable: true });
+    expect(ecran.tableau!.n1.every((ligne) => ligne.cases.R_PLUS.modifiable)).toBe(true);
+    // Le BM ouvert sur Inès (sans équipe) : il fixe son total, pas plus.
+    attendreEchec(await partPersoDe(contexteDUn(chef), ines.id, "2"));
   });
 });
