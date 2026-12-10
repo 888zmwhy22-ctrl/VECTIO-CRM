@@ -1704,6 +1704,7 @@ export const OBJETS_JOURNALISES = [
   { valeur: "OBJECTIF_HEBDO", libelle: "Objectif de la semaine", ton: "accent" },
   // Objectifs en cascade (09/12/2026).
   { valeur: "OBJECTIF_SOCIETE", libelle: "Objectif de société", ton: "accent" },
+  { valeur: "OBJECTIF_SOCIETE_PERIODE", libelle: "Objectif de société (semaine, trimestre, année)", ton: "accent" },
   { valeur: "TAUX_ENTONNOIR", libelle: "Taux de l'entonnoir", ton: "accent" },
   // Lot 17 : les saisies de l'espace Finance.
   { valeur: "CRA_SAISI", libelle: "CRA saisi", ton: "info" },

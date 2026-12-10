@@ -5009,23 +5009,27 @@ async function lesObjectifsEnCascade(utilisateurs: Personne[]) {
       verifier(`${qui} existe dans la démo`, false);
       continue;
     }
-    const lus = bandeauxDe((await ouvrir("/pilotage/objectifs?periodicite=MOIS", personne)).html);
-    const incomplets = lus.filter((b) => b.grands !== 7);
+    // Dans TOUTES les vues (10/12/2026, nuit) : Semaine, Mois, Trimestre, Année.
+    for (const vue of ["SEMAINE", "MOIS", "TRIMESTRE", "ANNEE"]) {
+      const lus = bandeauxDe((await ouvrir(`/pilotage/objectifs?periodicite=${vue}`, personne)).html);
+      const incomplets = lus.filter((b) => b.grands !== 7);
+      verifier(
+        `${qui} saisit les sept grands chiffres de chaque société en vue ${vue} (${lus.length} sociétés)`,
+        lus.length >= 2 && incomplets.length === 0,
+        incomplets.map((b) => `${b.code} : ${b.grands}`).join(", ") || `${lus.length} bandeau(x).`,
+      );
+    }
+  }
+  for (const vue of ["SEMAINE", "MOIS", "TRIMESTRE", "ANNEE"]) {
+    const vuParLeBm = await ouvrir(`/pilotage/objectifs?periodicite=${vue}`, bm);
     verifier(
-      `${qui} saisit les sept grands chiffres de chaque société (${lus.length} sociétés)`,
-      lus.length >= 2 && incomplets.length === 0,
-      incomplets.map((b) => `${b.code} : ${b.grands}`).join(", ") || `${lus.length} bandeau(x).`,
+      `un BM n'a aucun grand chiffre à saisir en vue ${vue}`,
+      vuParLeBm.statut === 200 && vuParLeBm.html.includes("data-bandeau-societe") && !vuParLeBm.html.includes("data-grand-chiffre-modifiable"),
     );
   }
-  verifier("un BM n'a aucun grand chiffre à saisir", !pourLeBm.html.includes("data-grand-chiffre-modifiable"));
-  const trimestre = await ouvrir("/pilotage/objectifs?periodicite=TRIMESTRE", cosmic);
   verifier(
-    "hors vue Mois, un Founder est mené à la vue Mois pour saisir",
-    trimestre.html.includes("data-saisie-en-vue-mois") && !trimestre.html.includes("data-grand-chiffre-modifiable"),
-  );
-  verifier(
-    "…un BM n'y est pas invité",
-    !(await ouvrir("/pilotage/objectifs?periodicite=TRIMESTRE", bm)).html.includes("data-saisie-en-vue-mois"),
+    "le lien « Saisir l'objectif en vue Mois » a disparu",
+    !(await ouvrir("/pilotage/objectifs?periodicite=TRIMESTRE", cosmic)).html.includes("data-saisie-en-vue-mois"),
   );
 
   // « Autres objectifs » (ETP) : le rendu de « Mon équipe », jamais l'escalier.

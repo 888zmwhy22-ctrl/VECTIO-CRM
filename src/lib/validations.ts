@@ -2474,7 +2474,12 @@ export const schemaPartPerso = schemaObjectif
 /** L'objectif d'une SOCIÉTÉ sur une colonne de l'entonnoir, au mois. */
 export const schemaObjectifSociete = schemaObjectif
   .pick({ debutPeriode: true, cible: true, jusquALaFinDeLAnnee: true })
-  .extend({ societe: z.string().trim().min(1, "Quelle société ?"), indicateur: z.enum(COLONNES_CASCADE) });
+  .extend({
+    societe: z.string().trim().min(1, "Quelle société ?"),
+    indicateur: z.enum(COLONNES_CASCADE),
+    // La vue où l'objectif est tapé (10/12/2026) ; absente = le mois.
+    periodicite: parmiReferentiel(PERIODICITES_OBJECTIF).optional().nullable(),
+  });
 
 /** Un taux de l'entonnoir, tapé en POURCENTAGE (« 30 », « 2,5 »). Vide = taux réel ou par défaut. */
 export const schemaTauxEntonnoir = z.object({

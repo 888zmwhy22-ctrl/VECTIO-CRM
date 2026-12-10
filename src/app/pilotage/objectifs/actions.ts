@@ -89,6 +89,7 @@ export async function fixerObjectifSociete(entree: {
   debutPeriode: string;
   indicateur: string;
   cible: string;
+  periodicite?: string;
   jusquALaFinDeLAnnee?: boolean;
 }): Promise<ResultatAction> {
   const resultat = await appelerService(

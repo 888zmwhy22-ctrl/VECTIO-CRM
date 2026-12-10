@@ -26,7 +26,6 @@ import { db } from "@/lib/db";
 import { PORTEE_GROUPE } from "@/lib/entite";
 import {
   COLONNES_CASCADE,
-  deduireEntonnoir,
   ETAPES_BANDEAU,
   estColonneCascade,
   etatRepartition,
@@ -38,10 +37,16 @@ import {
   type EtatRepartition,
   type ValeurCascade,
 } from "@/lib/objectifs-cascade";
-import { semainesDuMois, moisDeLaSemaine, propositionDeLaSemaine } from "@/lib/objectifs-hebdo";
+import { semainesDuMois, moisDeLaSemaine } from "@/lib/objectifs-hebdo";
+import {
+  anneeDeLaPeriode,
+  cleSaisie,
+  resoudreObjectifSociete,
+  type PeriodeSociete,
+} from "@/lib/objectifs-societe-periodes";
 import { moisDeLAnnee, moisDuJour, moisEntiersDe, rangDuMois, type Mois } from "@/lib/objectifs-mensuels";
 import { bornesPeriode, clePeriode, cleJour, estDebutDePeriode, libellePeriode, periodePrecedente } from "@/lib/periodes";
-import { INDICATEURS_OBJECTIF, libelle } from "@/lib/referentiels";
+import { INDICATEURS_OBJECTIF, libelle, type PeriodiciteObjectif } from "@/lib/referentiels";
 import { enNombre } from "@/lib/rythmes-objectifs";
 import { signalerActivite } from "@/lib/signaux-activite";
 import { nomComplet } from "@/lib/utils";
@@ -94,9 +99,11 @@ async function lireSocieteDeLEntonnoir(code: string) {
 }
 
 /**
- * FIXE L'OBJECTIF D'UNE SOCIÉTÉ sur une étape de l'entonnoir, pour un mois ou
- * ce mois et les suivants jusqu'en décembre. Vide = de nouveau proposé (pour
- * le R+ : plus d'objectif). Un mois passé ne change plus. Journalisé.
+ * FIXE L'OBJECTIF D'UNE SOCIÉTÉ sur une étape de l'entonnoir, pour la période
+ * de la vue — semaine, mois, trimestre ou année (décision de Louis du
+ * 10/12/2026) ; en vue Mois, aussi ce mois et les suivants jusqu'en
+ * décembre. Vide = de nouveau déduit. Une période passée ne change plus.
+ * Journalisé, avec la période.
  */
 export async function fixerObjectifSociete(
   entree: unknown,
@@ -108,9 +115,10 @@ export async function fixerObjectifSociete(
   const refus = refusSociete(contexte);
   if (refus) return refus;
   const { societe, debutPeriode, indicateur } = analyse.data;
+  const periodicite = analyse.data.periodicite ?? "MOIS";
   const refusSoc = await lireSocieteDeLEntonnoir(societe);
   if (refusSoc) return refusSoc;
-  if (!estDebutDePeriode(debutPeriode, "MOIS")) return echec("L'objectif d'une société se fixe par mois.");
+  if (!estDebutDePeriode(debutPeriode, periodicite)) return echec("La période demandée ne commence pas au bon jour.");
   let valeur: bigint | null = null;
   if (analyse.data.cible !== null) {
     if (!/^\d{1,9}$/.test(analyse.data.cible)) {
@@ -118,6 +126,8 @@ export async function fixerObjectifSociete(
     }
     valeur = BigInt(analyse.data.cible);
   }
+  if (periodicite !== "MOIS") return fixerObjectifSocietePeriode({ societe, periodicite, debutPeriode, indicateur, valeur }, contexte, maintenant);
+
   const premier = moisDuJour(debutPeriode);
   const vises = analyse.data.jusquALaFinDeLAnnee
     ? moisDeLAnnee(premier.annee).filter((m) => m.mois >= premier.mois)
@@ -147,11 +157,64 @@ export async function fixerObjectifSociete(
           data: { societeCode: societe, annee: m.annee, mois: m.mois, indicateur, ...donnees },
         });
         await journaliserCreation(transaction, "OBJECTIF_SOCIETE", creee.id, contexte);
+        // La période et la valeur au journal même, pas seulement « créé ».
+        await journaliserModification(
+          transaction,
+          "OBJECTIF_SOCIETE",
+          creee.id,
+          { ...creee, societeCode: null, annee: null, mois: null, indicateur: null, valeur: null },
+          creee,
+          contexte,
+        );
       }
     }
   });
   signalerActivite();
   return reussite({ ecrits: aEcrire.length });
+}
+
+/** Une période passée : une semaine finie, un trimestre ou une année dont le dernier mois est passé. */
+function periodePassee(periodicite: PeriodiciteObjectif, debutPeriode: string, maintenant: Date): boolean {
+  const finPeriode = cleJour(bornesPeriode(debutPeriode, periodicite).fin);
+  const aujourdHui = cleJour(maintenant);
+  return periodicite === "SEMAINE"
+    ? finPeriode < aujourdHui
+    : rangDuMois(moisDuJour(finPeriode)) < rangDuMois(moisDuJour(aujourdHui));
+}
+
+/** La saisie d'une semaine, d'un trimestre ou d'une année : une ligne, journalisée. */
+async function fixerObjectifSocietePeriode(
+  p: { societe: string; periodicite: PeriodiciteObjectif; debutPeriode: string; indicateur: ColonneCascade; valeur: bigint | null },
+  contexte: Contexte,
+  maintenant: Date,
+): Promise<ResultatService<{ ecrits: number }>> {
+  if (periodePassee(p.periodicite, p.debutPeriode, maintenant)) {
+    return echec(`Cette période est passée (${libellePeriode(p.debutPeriode, p.periodicite)}) : son objectif ne change plus.`);
+  }
+  const cle = { societeCode: p.societe, periodicite: p.periodicite, debutPeriode: p.debutPeriode, indicateur: p.indicateur };
+  const existant = await db.objectifSocietePeriode.findUnique({ where: { societeCode_periodicite_debutPeriode_indicateur: cle } });
+  if (existant ? existant.valeur === p.valeur : p.valeur === null) return reussite({ ecrits: 0 });
+  await db.$transaction(async (transaction) => {
+    const donnees = { valeur: p.valeur, fixeParId: contexte.utilisateurId };
+    if (existant) {
+      const apres = await transaction.objectifSocietePeriode.update({ where: { id: existant.id }, data: donnees });
+      await journaliserModification(transaction, "OBJECTIF_SOCIETE_PERIODE", existant.id, existant, apres, contexte);
+    } else {
+      const creee = await transaction.objectifSocietePeriode.create({ data: { ...cle, ...donnees } });
+      await journaliserCreation(transaction, "OBJECTIF_SOCIETE_PERIODE", creee.id, contexte);
+      // La période et la valeur au journal même, pas seulement « créé ».
+      await journaliserModification(
+        transaction,
+        "OBJECTIF_SOCIETE_PERIODE",
+        creee.id,
+        { ...creee, societeCode: null, periodicite: null, debutPeriode: null, indicateur: null, valeur: null },
+        creee,
+        contexte,
+      );
+    }
+  });
+  signalerActivite();
+  return reussite({ ecrits: 1 });
 }
 
 /**
@@ -195,41 +258,54 @@ export async function fixerTauxEntonnoir(entree: unknown, contexte: Contexte): P
 // -----------------------------------------------------------------------------
 
 /**
- * L'objectif d'une société, colonne par colonne, sur des mois : chaque mois
- * se déduit de ses saisies (R+ et étapes saisies) par les taux, puis les
- * mois s'additionnent.
+ * Les valeurs TAPÉES d'une société sur toute l'année d'une période : les mois
+ * (`objectifs_societes`), les semaines, les trimestres et l'année
+ * (`objectifs_societes_periodes`). Une semaine compte dans l'année de son jeudi.
  */
-export async function lireObjectifsSociete(
-  societe: string,
-  mois: readonly Mois[],
-  options: { maintenant?: Date } = {},
-): Promise<Partial<Record<ColonneCascade, ValeurCascade>>> {
-  if (mois.length === 0) return {};
-  const [lignes, taux] = await Promise.all([
+async function chargerSaisiesSociete(societe: string, annee: number) {
+  const [mois, autres] = await Promise.all([
     db.objectifSociete.findMany({
-      where: { societeCode: societe, OR: mois.map((m) => ({ annee: m.annee, mois: m.mois })) },
-      select: { annee: true, mois: true, indicateur: true, valeur: true },
+      where: { societeCode: societe, annee, valeur: { not: null } },
+      select: { mois: true, indicateur: true, valeur: true },
     }),
+    db.objectifSocietePeriode.findMany({
+      where: { societeCode: societe, valeur: { not: null }, debutPeriode: { gte: `${annee - 1}-12-20`, lte: `${annee}-12-31` } },
+      select: { periodicite: true, debutPeriode: true, indicateur: true, valeur: true },
+    }),
+  ]);
+  const saisies = new Map<string, Partial<Record<ColonneCascade, bigint>>>();
+  const poser = (periode: PeriodeSociete, indicateur: string, valeur: bigint | null) => {
+    if (valeur === null || !estColonneCascade(indicateur)) return;
+    const cle = cleSaisie(periode);
+    saisies.set(cle, { ...saisies.get(cle), [indicateur]: valeur });
+  };
+  for (const ligne of mois) poser({ periodicite: "MOIS", debut: `${annee}-${String(ligne.mois).padStart(2, "0")}-01` }, ligne.indicateur, ligne.valeur);
+  for (const ligne of autres) {
+    const periode = { periodicite: ligne.periodicite as PeriodiciteObjectif, debut: ligne.debutPeriode };
+    if (periode.periodicite === "MOIS" || anneeDeLaPeriode(periode) !== annee) continue;
+    poser(periode, ligne.indicateur, ligne.valeur);
+  }
+  return saisies;
+}
+
+/**
+ * L'OBJECTIF D'UNE SOCIÉTÉ SUR UNE PÉRIODE (n'importe quelle vue), étape par
+ * étape, et ce qui y est TAPÉ — pour pré-remplir l'édition. Le calcul est
+ * `resoudreObjectifSociete` : divisé vers le bas, additionné vers le haut,
+ * une valeur tapée prime ; puis l'entonnoir par les taux.
+ */
+export async function lireObjectifSociete(
+  societe: string,
+  periode: PeriodeSociete,
+  options: { maintenant?: Date } = {},
+): Promise<{ objectifs: Partial<Record<ColonneCascade, ValeurCascade>>; tapees: Partial<Record<ColonneCascade, number>> }> {
+  const [saisies, taux] = await Promise.all([
+    chargerSaisiesSociete(societe, anneeDeLaPeriode(periode)),
     lireTauxDesSocietes([societe], options),
   ]);
-  const tauxSociete = taux.get(societe)!;
-  const total: Partial<Record<ColonneCascade, ValeurCascade>> = {};
-  for (const m of mois) {
-    const saisies = Object.fromEntries(
-      lignes.filter((l) => l.annee === m.annee && l.mois === m.mois && estColonneCascade(l.indicateur)).map((l) => [l.indicateur, l.valeur]),
-    );
-    const duMois = deduireEntonnoir(saisies, tauxSociete);
-    for (const colonne of COLONNES_CASCADE) {
-      const cellule = duMois[colonne];
-      if (!cellule) continue;
-      const avant = total[colonne];
-      total[colonne] = {
-        valeur: (avant?.valeur ?? BigInt(0)) + cellule.valeur,
-        proposee: (avant?.proposee ?? false) || cellule.proposee,
-      };
-    }
-  }
-  return total;
+  const objectifs = resoudreObjectifSociete({ saisies, taux: taux.get(societe)!, periode });
+  const tapees = Object.fromEntries(Object.entries(saisies.get(cleSaisie(periode)) ?? {}).map(([c, v]) => [c, Number(v)]));
+  return { objectifs, tapees };
 }
 
 // -----------------------------------------------------------------------------
@@ -344,16 +420,14 @@ export async function lireCascade(entree: unknown, contexte: Contexte, maintenan
 
   const bandeaux = await Promise.all(
     montrees.map(async (societe) => {
-      const [objectifs, faits, objectifsSemaine] = await Promise.all([
-        lireObjectifsSociete(societe.code, moisDeLaPeriode, { maintenant }),
+      const [{ objectifs, tapees }, faits, objectifsSemaine] = await Promise.all([
+        lireObjectifSociete(societe.code, { periodicite, debut: debutPeriode }, { maintenant }),
         compterEntonnoirSociete(societe.code, { debut, fin }),
-        lundiAffiche ? lireObjectifsSociete(societe.code, [moisDeLaSemaine(lundiAffiche)], { maintenant }) : Promise.resolve({}),
+        lundiAffiche && periodicite !== "SEMAINE"
+          ? lireObjectifSociete(societe.code, { periodicite: "SEMAINE", debut: lundiAffiche }, { maintenant }).then((l) => l.objectifs)
+          : Promise.resolve({} as Partial<Record<ColonneCascade, ValeurCascade>>),
       ]);
-      // Une semaine : l'objectif du mois ÷ ses semaines, arrondi au-dessus.
-      const enSemaine = (valeur: bigint | undefined, m: Mois) =>
-        valeur === undefined ? null : Number(propositionDeLaSemaine(valeur, semainesDuMois(m).length));
-      const valeurDe = (colonne: ColonneCascade) =>
-        periodicite === "SEMAINE" ? enSemaine(objectifs[colonne]?.valeur, moisDeLaPeriode[0]) : objectifs[colonne] ? Number(objectifs[colonne]!.valeur) : null;
+      const valeurDe = (colonne: ColonneCascade) => (objectifs[colonne] ? Number(objectifs[colonne]!.valeur) : null);
       const etapes = ETAPES_BANDEAU.map((colonne) => {
         const objectif = valeurDe(colonne);
         const fait = faits[colonne];
@@ -384,15 +458,12 @@ export async function lireCascade(entree: unknown, contexte: Contexte, maintenan
         const etat = etatRepartition(objectifRPlus, total);
         repartition = { etat, phrase: phraseRepartition(etat, "R+") };
       }
-      const semaineM = lundiAffiche ? moisDeLaSemaine(lundiAffiche) : null;
       return {
         code: societe.code,
         nom: societe.nom,
         // Le grand chiffre se saisit d'un clic par les Founders, pour toutes
-        // les sociétés ; l'objectif d'une société est mensuel.
-        modifiable: tousNiveaux && saisissable && periodicite === "MOIS",
-        // Hors vue Mois, l'écran dit où le saisir plutôt que de se taire.
-        saisieEnVueMois: tousNiveaux && !close && periodicite !== "MOIS",
+        // les sociétés, dans TOUTES les vues (décision de Louis du 10/12/2026).
+        modifiable: tousNiveaux && !close,
         etapes,
         // Les taux, flèche par flèche (P+ → RDV se lit à part : P+ n'est pas une étape du bandeau).
         taux: TRANSITIONS_ENTONNOIR.map((t) => ({
@@ -406,16 +477,16 @@ export async function lireCascade(entree: unknown, contexte: Contexte, maintenan
         // En vue Semaine, « Cette semaine » redirait les chiffres du bandeau
         // (décision de Louis du 10/12/2026) : il ne s'affiche qu'aux autres vues.
         semaine:
-          periodicite !== "SEMAINE" && lundiAffiche && semaineM
+          periodicite !== "SEMAINE" && lundiAffiche
             ? {
                 lundi: lundiAffiche,
-                rPlus: enSemaine((objectifsSemaine as typeof objectifs).R_PLUS?.valeur, semaineM),
-                calls: enSemaine((objectifsSemaine as typeof objectifs).COLD_CALL?.valeur, semaineM),
+                rPlus: objectifsSemaine.R_PLUS ? Number(objectifsSemaine.R_PLUS.valeur) : null,
+                calls: objectifsSemaine.COLD_CALL ? Number(objectifsSemaine.COLD_CALL.valeur) : null,
               }
             : null,
         repartition,
-        // Ce qui est SAISI pour le premier mois, pour pré-remplir l'édition.
-        saisies: periodicite === "MOIS" ? await saisiesSocieteDuMois(societe.code, moisDeLaPeriode[0]) : {},
+        // Ce qui est TAPÉ pour cette période, pour pré-remplir l'édition.
+        saisies: tapees,
       };
     }),
   );
@@ -526,18 +597,6 @@ export async function lireCascade(entree: unknown, contexte: Contexte, maintenan
       total,
     },
   });
-}
-
-/** Les valeurs SAISIES d'une société pour un mois (le reste est proposé). */
-async function saisiesSocieteDuMois(societe: string, m: Mois | undefined): Promise<Partial<Record<ColonneCascade, number>>> {
-  if (!m) return {};
-  const lignes = await db.objectifSociete.findMany({
-    where: { societeCode: societe, annee: m.annee, mois: m.mois },
-    select: { indicateur: true, valeur: true },
-  });
-  return Object.fromEntries(
-    lignes.filter((l) => l.valeur !== null && estColonneCascade(l.indicateur)).map((l) => [l.indicateur, Number(l.valeur)]),
-  );
 }
 
 export type CascadeDeLaPeriode = Extract<Awaited<ReturnType<typeof lireCascade>>, { succes: true }>["donnees"];

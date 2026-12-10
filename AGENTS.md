@@ -1460,9 +1460,20 @@ décision, pas paraphraser le *quoi* du code.
       (`fixerPartPerso(…, { utilisateurId })`). Les autres répartissent entre
       leur part et leurs N-1, sans changer leur propre total ; le bandeau
       société est en lecture seule pour eux. Le GRAND CHIFFRE de chaque carte
-      du bandeau se saisit d'un clic (vue Mois ; ailleurs, un lien y mène) :
-      R+ et Calls se tapent, les étapes du milieu restent proposées en gris et
-      se reprennent. Tout est journalisé ; rien en « voir comme ».
+      du bandeau se saisit d'un clic, DANS TOUTES LES VUES (décision de Louis
+      du 10/12/2026) : R+ et Calls se tapent, les étapes du milieu restent
+      proposées en gris et se reprennent. Tout est journalisé, la période
+      comprise ; rien en « voir comme ».
+    - **L'OBJECTIF D'UNE SOCIÉTÉ À TOUTES LES ÉCHELLES** : tapé en semaine,
+      mois, trimestre ou année, il est l'objectif de CETTE période (le mois :
+      `objectifs_societes` ; le reste : `objectifs_societes_periodes`, objet
+      `OBJECTIF_SOCIETE_PERIODE`). Un seul calcul, pur,
+      `resoudreObjectifSociete` (`src/lib/objectifs-societe-periodes.ts`) :
+      vers le bas on DIVISE (arrondi au-dessus, année → trimestres → mois →
+      semaines du jeudi), vers le haut on ADDITIONNE, et une valeur TAPÉE
+      PRIME toujours — seule en noir, avec la somme d'enfants tous tapés ;
+      puis l'entonnoir par les taux à la période affichée. Le service le lit
+      par `lireObjectifSociete`, jamais à côté.
       Une période est un TEXTE « AAAA-MM-JJ » (`src/lib/periodes.ts`) : une
       date à minuit de Paris serait la veille en UTC. Une cible de CA ou de
       marge est en centimes, d'ETP en centièmes (règle 27), toujours un

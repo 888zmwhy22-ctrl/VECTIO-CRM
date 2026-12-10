@@ -1134,6 +1134,41 @@ Choix pris sans attendre :
 - [ ] Recette Organigramme : un arbre par société, repli d'une grande équipe,
       clic sur une bulle → son rattachement
 
+### Objectifs : l'objectif d'une société se tape dans toutes les vues (10/12/2026)
+
+Règle 33. Migration ADDITIVE `20261231210000_objectifs_societe_periodes`
+(une table, `objectifs_societes_periodes`). `npm run test:ecrans`
+(contrôle 62). Remplace le choix « l'objectif d'une société reste mensuel »
+de la section suivante ; le lien « Saisir l'objectif en vue Mois » est retiré.
+
+Choix pris sans attendre :
+- Une période plus fine sans saisie reçoit la part de la plus proche période
+  TAPÉE au-dessus, cran par cran (année ÷ 4, trimestre ÷ 3, mois ÷ ses 4 ou
+  5 semaines), arrondie au-dessus. Ce n'est pas « ce qui reste » : une
+  semaine tapée ne réduit pas la part de ses voisines.
+- Une période plus large sans saisie vaut la SOMME de ses enfants, ceux qui
+  n'ont rien comptant pour rien. Elle est grise, sauf si tous ses enfants
+  sont tapés.
+- Les étapes jamais tapées se déduisent par les taux À LA PÉRIODE affichée
+  (le RT de l'année part du R+ de l'année), pas en additionnant les RT des
+  mois : les arrondis au-dessus feraient un total plus gros.
+- Une semaine ou un trimestre passés ne se saisissent plus (un trimestre :
+  dès que son dernier mois est passé), comme un mois.
+- À la CRÉATION d'une saisie, le journal écrit aussi la période et la valeur
+  (le mois compris), pas seulement « créé ».
+- « Jusqu'en décembre » reste propre à la vue Mois.
+
+- [ ] Recette Objectifs (Founder), vue Année : taper le R+ d'une société →
+      noir ; en vue Trimestre, Mois, Semaine il apparaît divisé, en gris
+- [ ] Recette Objectifs (Founder), vue Mois : taper un mois → noir, il
+      l'emporte sur la part de l'année ; le trimestre devient la somme
+      (gris) ; l'année tapée ne bouge pas
+- [ ] Recette Objectifs (Founder), vue Semaine et vue Trimestre : le grand
+      chiffre se tape aussi ; Calls de même ; la cascade se recalcule
+- [ ] Recette Objectifs : vider une valeur tapée la rend de nouveau déduite
+- [ ] Recette Objectifs (BM) : aucune vue ne permet de saisir le bandeau
+- [ ] Recette Administration › Journal : la saisie dit sa période
+
 ### Objectifs : saisie directe et « Autres objectifs » en arborescence (10/12/2026)
 
 Règles 33 et 77. Aucune migration. `npm run test:ecrans` (contrôle 62).

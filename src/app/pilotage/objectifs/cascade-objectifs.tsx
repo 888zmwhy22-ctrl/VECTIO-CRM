@@ -193,13 +193,13 @@ function ValeurModifiable({
 export function BandeauSociete({
   bandeau,
   debutPeriode,
+  periodicite,
   jusquEnDecembre,
-  lienMois = null,
 }: {
   bandeau: Bandeau;
   debutPeriode: string;
+  periodicite: string;
   jusquEnDecembre: boolean;
-  lienMois?: string | null;
 }) {
   const router = useRouter();
   const tauxVers = (colonne: string) => {
@@ -211,9 +211,11 @@ export function BandeauSociete({
     const resultat = await fixerObjectifSociete({
       societe: bandeau.code,
       debutPeriode,
+      // L'objectif de la période AFFICHÉE : semaine, mois, trimestre ou année.
+      periodicite,
       indicateur: colonne,
       cible: texte.replace(/\s/g, ""),
-      jusquALaFinDeLAnnee: jusquEnDecembre,
+      jusquALaFinDeLAnnee: periodicite === "MOIS" && jusquEnDecembre,
     });
     if (!resultat.succes) return resultat.message;
     router.refresh();
@@ -236,11 +238,6 @@ export function BandeauSociete({
             <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-medium text-texte", classeBadge(bandeau.repartition.etat))}>
               {bandeau.repartition.phrase}
             </span>
-          ) : null}
-          {bandeau.saisieEnVueMois && lienMois ? (
-            <Link href={lienMois} className="text-marque-texte hover:underline" data-saisie-en-vue-mois>
-              Saisir l&apos;objectif en vue Mois
-            </Link>
           ) : null}
           {bandeau.semaine ? (
             <span data-cette-semaine>
@@ -540,7 +537,7 @@ function initiales(nom: string): string {
  * L'écran entier : la case « jusqu'en décembre » (vue Mois), les bandeaux de
  * société, puis « Mon périmètre ».
  */
-export function EcranCascade({ donnees, base, lienMois }: { donnees: CascadeDeLaPeriode; base: string; lienMois: string }) {
+export function EcranCascade({ donnees, base }: { donnees: CascadeDeLaPeriode; base: string }) {
   const [jusquEnDecembre, setJusquEnDecembre] = useState(false);
   const lienPersonne = (id: string) => `${base}&personne=${id}`;
   return (
@@ -566,8 +563,8 @@ export function EcranCascade({ donnees, base, lienMois }: { donnees: CascadeDeLa
           key={bandeau.code}
           bandeau={bandeau}
           debutPeriode={donnees.debutPeriode}
+          periodicite={donnees.periodicite}
           jusquEnDecembre={jusquEnDecembre}
-          lienMois={lienMois}
         />
       ))}
       {donnees.tableau ? (
