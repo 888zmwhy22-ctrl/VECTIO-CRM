@@ -36,10 +36,18 @@ export function DocumentsCandidat({
   candidatId,
   documents,
   lectureSeule,
+  depotPermis,
 }: {
   candidatId: string;
   documents: DocumentAffiche[];
   lectureSeule: boolean;
+  /**
+   * Le service accepterait-il un dépôt de CETTE personne sur CETTE fiche
+   * (périmètre, jamais en « voir comme ») ? Un candidat disponible se lit par
+   * tous : sans cela, la zone s'offrirait à qui ne peut que lire. Le service
+   * revérifie de toute façon (règle 15).
+   */
+  depotPermis: boolean;
 }) {
   const aUnCv = documents.some((document) => document.type === "CV" && !document.fichierEffaceLe);
 
@@ -72,7 +80,7 @@ export function DocumentsCandidat({
         </ul>
       )}
 
-      {lectureSeule ? null : <FormulaireDepot candidatId={candidatId} typeParDefaut={aUnCv ? "DOSSIER_COMPETENCES" : "CV"} />}
+      {lectureSeule || !depotPermis ? null : <FormulaireDepot candidatId={candidatId} typeParDefaut={aUnCv ? "DOSSIER_COMPETENCES" : "CV"} />}
     </Carte>
   );
 }
@@ -148,7 +156,7 @@ function FormulaireDepot({ candidatId, typeParDefaut }: { candidatId: string; ty
   }, [etat, router]);
 
   return (
-    <form ref={formulaire} action={envoyer} className="space-y-2 border-t border-bordure px-5 py-3">
+    <form ref={formulaire} action={envoyer} data-depot-document="" className="space-y-2 border-t border-bordure px-5 py-3">
       <ZoneDepot name="fichier" requis aria-label="Fichier" texte="Glisse le document ici ou clique pour le choisir" />
       <div className="flex flex-wrap items-center gap-2">
         <ListeChoix

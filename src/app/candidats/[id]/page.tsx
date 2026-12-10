@@ -527,6 +527,7 @@ export default async function FicheCandidat({
               fichierEffaceLe: document.fichierEffaceLe,
             }))}
             lectureSeule={lectureSeule}
+            depotPermis={surPlace}
           />
 
           <Carte>

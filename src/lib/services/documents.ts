@@ -44,8 +44,8 @@ import { changerArchivage } from "@/lib/services/archivage";
 import { exigerDroit } from "@/lib/services/droits";
 import { journaliserCreation, tracerTelechargement } from "@/lib/services/journal";
 import { perimetreDe } from "@/lib/services/perimetre";
-import { PARENTS_DU_DOCUMENT, voitLeDocument } from "@/lib/services/visibilite-documents";
-import type { Document, Prisma } from "@/generated/prisma/client";
+import { PARENTS_DU_DOCUMENT, refusEcritureSurDocument, voitLeDocument } from "@/lib/services/visibilite-documents";
+import type { Document, Mission, Prisma } from "@/generated/prisma/client";
 
 /** Un CV dépasse rarement 2 Mo ; 10 laisse passer un scan de titre de séjour. */
 export const TAILLE_MAX_DOCUMENT = 10 * 1024 * 1024;
@@ -409,25 +409,40 @@ export async function deposerDocument(
 
   const candidat = await db.candidat.findUnique({
     where: { id: analyse.data.candidatId },
-    select: { id: true, prenom: true, nom: true, archiveLe: true, anonymiseLe: true },
+    select: { id: true, prenom: true, nom: true, archiveLe: true, anonymiseLe: true, proprietaireId: true },
   });
   if (!candidat) return echecIntrouvable("Ce candidat n'existe plus.");
   if (candidat.anonymiseLe) return echec("Ce candidat a été anonymisé : on ne lui joint plus de document.");
   if (candidat.archiveLe) return echec("Ce candidat est archivé : restaurez-le avant de lui joindre un document.");
 
   // Un ordre de mission rattaché à la mission d'un AUTRE consultant passerait
-  // inaperçu à l'écran, et validerait un D+ qui ne doit pas l'être.
+  // inaperçu à l'écran, et validerait un D+ qui ne doit pas l'être. La fiche
+  // est relue EN ENTIER : c'est elle que juge le périmètre (société, porteur).
+  let mission: Mission | null = null;
   if (analyse.data.missionId) {
-    const mission = await db.mission.findUnique({
-      where: { id: analyse.data.missionId },
-      select: { candidatId: true, archiveLe: true },
-    });
+    mission = await db.mission.findUnique({ where: { id: analyse.data.missionId } });
     if (!mission) return echecIntrouvable("Cette mission n'existe plus.");
     if (mission.archiveLe) return echec("Cette mission est archivée : restaurez-la d'abord.");
     if (mission.candidatId !== candidat.id) {
       return echec("Cette mission concerne un autre consultant.");
     }
   }
+
+  // LE DROIT D'ÉCRIRE SUR LA FICHE QUI PORTERA LA PIÈCE (règles 15 et 17),
+  // avant toute écriture, fichier compris. La permission seule ne suffit pas :
+  // un candidat disponible se LIT dans tout le groupe, il ne s'écrit que dans
+  // le périmètre de qui le suit. C'est la même règle que pour corriger un
+  // document déjà déposé (`refusEcritureSurDocument`) : une pièce de mission
+  // suit la MISSION — son porteur et sa ligne la déposent, même quand le
+  // consultant est suivi ailleurs (règle 37, le D+) — et toute autre pièce
+  // suit le candidat. « Voir comme » est refusé en amont (`exigerEcriture`).
+  const refusFiche = await refusEcritureSurDocument(contexte, {
+    missionId: mission?.id ?? null,
+    mission,
+    candidat,
+    utilisateurId: null,
+  });
+  if (refusFiche) return refusFiche;
 
   // Le fichier part d'abord dans le stockage, sous un identifiant généré ici :
   // si l'écriture en base échoue ensuite, on l'efface, et rien ne reste orphelin.

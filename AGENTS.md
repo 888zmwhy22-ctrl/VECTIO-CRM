@@ -2284,7 +2284,14 @@ décision, pas paraphraser le *quoi* du code.
     - **UN DOCUMENT SE LIT COMME SA FICHE** (`voitLeDocument`,
       `services/visibilite-documents.ts`) : mission, puis compte (règle 32),
       puis candidat ; un document de COLLABORATEUR suit son dossier RH
-      (`peutVoirLeRh`, règle 42). L'écriture : `refusEcritureSurDocument`.
+      (`peutVoirLeRh`, règle 42). L'écriture : `refusEcritureSurDocument`,
+      que le DÉPÔT appelle aussi (`deposerDocument`, 10/12/2026) — avant,
+      la seule permission suffisait, et un candidat disponible, lisible de
+      tous, recevait la pièce de n'importe qui. Une pièce de mission suit la
+      MISSION (son porteur la dépose même si le consultant est suivi
+      ailleurs, règle 37), toute autre le candidat ; la zone de dépôt et
+      « débloquer en un clic » ne s'offrent qu'à qui le service accepterait.
+      `npm run test:ecrans` (contrôle 71).
     - **LA VIGILANCE (L8222-1, D8222-5)** : pour un freelance ou un porté,
       dès 5 000 € HT prévus (TJM d'achat × jours ouvrés × occupation) — et
       quand le montant est INCONNU. Attestation URSSAF et immatriculation à

@@ -113,9 +113,14 @@ async function refusDeLever(
     // Le champ part avec l'action : c'est elle qui vérifie.
     case "CHAMP_ACTION":
       return null;
-    // `deposerDocument`
+    // `deposerDocument` : la permission, PUIS le droit d'écrire sur le
+    // candidat — le dépôt le revérifie ; sans lui, l'éditeur s'ouvrirait sur
+    // un refus (règle 41).
     case "DEPOT_DOCUMENT":
-      return exigerDroit(contexte, "creer", "DOCUMENT");
+      return (
+        exigerDroit(contexte, "creer", "DOCUMENT") ??
+        (await exigerDroitSurFiche(contexte, "modifier", "CANDIDAT", lue?.fiche))
+      );
     // `enregistrerEntretien`
     case "ENTRETIEN":
       return exigerDroit(contexte, "creer", "ENTRETIEN");

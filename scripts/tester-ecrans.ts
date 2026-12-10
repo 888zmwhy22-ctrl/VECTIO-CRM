@@ -4868,6 +4868,7 @@ async function main() {
     await moinsDeClics(utilisateurs);
     await moinsDeClicsSuite(utilisateurs);
     await flunterLibellesExacts(utilisateurs);
+    await leDepotSuitLePerimetre(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
@@ -4960,6 +4961,30 @@ async function flunterEnrichi(utilisateurs: Personne[]) {
     select: { id: true },
   });
   if (!connu || !inconnu) return verifier("deux contacts actifs existent", false);
+
+  // DEPUIS LE 10/12/2026, la carte affiche le LIBELLÉ EXACT de Flunter, lu
+  // dans le cache `referentiels_flunter` (contrôle 70) — plus « Lead tiède ».
+  // Le contrôle sème l'entrée warm_lead → « Warm lead », comme le ferait une
+  // relecture de Flunter, puis remet le cache tel qu'il l'a trouvé.
+  const cleWarm = { genre: "STATUT", cle: "warm_lead" };
+  const avantWarm = await db.referentielFlunter.findUnique({ where: { genre_cle: cleWarm } });
+  await db.referentielFlunter.upsert({
+    where: { genre_cle: cleWarm },
+    create: { ...cleWarm, libelle: LIBELLE_WARM_LEAD, luLe: new Date() },
+    update: { libelle: LIBELLE_WARM_LEAD, active: true, luLe: new Date() },
+  });
+  try {
+    await flunterEnrichiSurLaFiche(cosmic, connu, inconnu);
+  } finally {
+    if (avantWarm) await db.referentielFlunter.update({ where: { genre_cle: cleWarm }, data: avantWarm });
+    else await db.referentielFlunter.delete({ where: { genre_cle: cleWarm } });
+  }
+}
+
+/** Le libellé de Flunter pour « warm_lead », tel que son API le rend. */
+const LIBELLE_WARM_LEAD = "Warm lead";
+
+async function flunterEnrichiSurLaFiche(cosmic: Personne, connu: { id: string }, inconnu: { id: string }) {
   await db.contactFlunter.create({
     data: { contactId: connu.id, flunterUuid: `ecrans-${Date.now()}`, statutFlunter: "warm_lead", appelsFlunter: 3, dernierAppelFlunterLe: new Date(), reluLe: new Date() },
   });
@@ -4967,7 +4992,7 @@ async function flunterEnrichi(utilisateurs: Personne[]) {
     const fiche = await ouvrir(`/contacts/${connu.id}`, cosmic);
     verifier(
       "la fiche d'un contact connu de Flunter montre son statut de lead et ses appels",
-      fiche.statut === 200 && fiche.html.includes("data-flunter-contact=") && fiche.html.includes("Lead tiède"),
+      fiche.statut === 200 && fiche.html.includes("data-flunter-contact=") && fiche.html.includes(LIBELLE_WARM_LEAD),
       `Statut ${fiche.statut}.`,
     );
     const autre = await ouvrir(`/contacts/${inconnu.id}`, cosmic);
@@ -4992,7 +5017,7 @@ async function flunterEnrichi(utilisateurs: Personne[]) {
     const fiche = await ouvrir(`/contacts/${chezUnClient.id}`, cosmic);
     verifier(
       "la fiche d'un contact chez un client montre aussi son état Flunter",
-      fiche.statut === 200 && fiche.html.includes("data-flunter-contact=") && fiche.html.includes("Lead tiède"),
+      fiche.statut === 200 && fiche.html.includes("data-flunter-contact=") && fiche.html.includes(LIBELLE_WARM_LEAD),
       `Statut ${fiche.statut}.`,
     );
   } finally {
@@ -5453,6 +5478,43 @@ async function lesPermissionsReservees(utilisateurs: Personne[]) {
     await db.permissionHabilitation.deleteMany({ where: { habilitationId: support.id } });
     await db.habilitation.delete({ where: { id: support.id } });
   }
+}
+
+/**
+ * 71. DÉPOSER UNE PIÈCE, C'EST ÉCRIRE SUR LA FICHE (10/12/2026, règles 15
+ * et 17). Un candidat disponible s'ouvre pour tous ; la zone de dépôt, elle,
+ * ne s'offre qu'à qui le service accepterait — son porteur, sa ligne, la
+ * direction —, jamais à un Business Manager hors périmètre.
+ */
+async function leDepotSuitLePerimetre(utilisateurs: Personne[]) {
+  titre("71. Dépôt de document : la zone ne s'offre que dans le périmètre de la fiche");
+  const bm = await unBusinessManagerSansEquipe(utilisateurs);
+  const cosmic = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  if (!bm || !cosmic) return verifier("un Business Manager sans équipe et un COSMIC FOUNDER existent", false);
+
+  const candidats = await db.candidat.findMany({
+    where: { ...ACTIF, anonymiseLe: null, proprietaireId: { notIn: [bm.id] } },
+    orderBy: ORDRE_FIXE,
+    take: 40,
+    select: { id: true, proprietaireId: true },
+  });
+  let choisi: { candidatId: string; porteur: Personne } | undefined;
+  for (const candidat of candidats) {
+    const porteur = utilisateurs.find((u) => u.id === candidat.proprietaireId);
+    if (!porteur) continue;
+    if ((await ouvrir(`/candidats/${candidat.id}`, bm)).statut === 200) {
+      choisi = { candidatId: candidat.id, porteur };
+      break;
+    }
+  }
+  if (!choisi) return verifier("un candidat d'un collègue, lisible par le BM sans équipe, existe dans la démo", false);
+
+  const pourLeBm = await ouvrir(`/candidats/${choisi.candidatId}`, bm);
+  verifier("le BM hors périmètre lit la fiche, sans zone de dépôt", pourLeBm.statut === 200 && !pourLeBm.html.includes("data-depot-document="), `Statut ${pourLeBm.statut}.`);
+  const pourLePorteur = await ouvrir(`/candidats/${choisi.candidatId}`, choisi.porteur);
+  verifier("son porteur y trouve la zone de dépôt", pourLePorteur.html.includes("data-depot-document="), `Statut ${pourLePorteur.statut}.`);
+  const pourLaDirection = await ouvrir(`/candidats/${choisi.candidatId}`, cosmic);
+  verifier("la direction aussi", pourLaDirection.html.includes("data-depot-document="), `Statut ${pourLaDirection.statut}.`);
 }
 
 main().catch((erreur) => {
