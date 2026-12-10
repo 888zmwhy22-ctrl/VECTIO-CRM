@@ -348,6 +348,21 @@ export const schemaContact = z.object({
 
 export type DonneesContact = z.infer<typeof schemaContact>;
 
+/**
+ * ÉDITION SUR PLACE DANS LES LISTES (décision de Louis du 10/12/2026) : les
+ * champs courants d'un contact se modifient dans la case du tableau, sans
+ * ouvrir la fiche. Seuls ceux-ci : un champ hors de cette liste passe par le
+ * formulaire, qui relit tout. La valeur est revalidée par le schéma du champ
+ * dans `schemaContact` (mêmes limites que le formulaire).
+ */
+export const CHAMPS_CONTACT_SUR_PLACE = ["telephone", "mobile", "email", "intitulePoste", "notes"] as const;
+export type ChampContactSurPlace = (typeof CHAMPS_CONTACT_SUR_PLACE)[number];
+
+export const schemaChampContactSurPlace = z.object({
+  champ: z.enum(CHAMPS_CONTACT_SUR_PLACE, { message: "Ce champ ne se modifie pas sur place." }),
+  valeur: z.string().max(5000, "5 000 caractères maximum."),
+});
+
 // -----------------------------------------------------------------------------
 //  Liste de prospection
 // -----------------------------------------------------------------------------

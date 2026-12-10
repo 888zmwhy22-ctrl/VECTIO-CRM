@@ -10,9 +10,9 @@
  *
  *  TROIS CHOIX QUI VIENNENT DE L'USAGE :
  *
- *   · ON ENREGISTRE EN QUITTANT LE CHAMP, et avec Ctrl+Entrée. Pas sur
- *     Entrée seule : une note tient souvent sur deux lignes, et perdre un
- *     retour à la ligne pour un enregistrement surprise est agaçant.
+ *   · ON ENREGISTRE EN QUITTANT LE CHAMP, et avec Entrée (décision du
+ *     10/12/2026 : la même touche que les autres cases modifiables sur
+ *     place) ; Maj+Entrée va à la ligne, pour une note sur deux lignes.
  *   · ÉCHAP ANNULE et remet le texte d'avant. Sans cela, un champ ouvert par
  *     erreur sur une note de trois lignes n'a aucune sortie sûre.
  *   · MISE À JOUR OPTIMISTE, comme `SelecteurRapide` : l'écran garde la
@@ -126,7 +126,7 @@ export function Information({
             evenement.preventDefault();
             annuler();
           }
-          if (evenement.key === "Enter" && (evenement.ctrlKey || evenement.metaKey)) {
+          if (evenement.key === "Enter" && !evenement.shiftKey) {
             evenement.preventDefault();
             valider();
           }

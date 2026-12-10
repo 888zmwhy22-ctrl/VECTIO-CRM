@@ -11,7 +11,7 @@
 
 import { peutExporter } from "@/lib/services/exports";
 import Link from "next/link";
-import { Download, Users, Mail, Phone, ShieldOff } from "lucide-react";
+import { Download, Users, ShieldOff } from "lucide-react";
 import { requeteSansPage } from "@/lib/exports";
 import { IconeLinkedin } from "@/components/ui/icone-linkedin";
 import type { ReactNode } from "react";
@@ -39,6 +39,12 @@ import { lireVueArchives } from "@/lib/archivage";
 import { LienVoirArchives } from "@/components/archivage/lien-voir-archives";
 import { listerContacts } from "@/lib/services/contacts";
 import { contexteLecture } from "@/lib/utilisateur-courant";
+import { peut } from "@/lib/services/droits";
+import { perimetreDe } from "@/lib/services/perimetre";
+import { CelluleSurPlace } from "@/components/ui/cellule-sur-place";
+import { Coordonnee } from "@/app/listes/[id]/coordonnee";
+import { Information } from "@/app/listes/[id]/information";
+import { modifierChampContactSurPlace } from "@/app/contacts/actions";
 
 const PAR_PAGE = 25;
 
@@ -102,6 +108,13 @@ export async function ListeContacts({
   );
 
   const nombrePages = Math.max(1, Math.ceil(total / PAR_PAGE));
+
+  // Édition sur place (10/12/2026) : une case ne s'ouvre que pour qui peut
+  // modifier la fiche, jamais en « voir comme » ni sur une fiche archivée.
+  // Le service revérifie tout (règle 15).
+  const perimetre = await perimetreDe(contexte);
+  const modifiable = (contact: (typeof contacts)[number]) =>
+    !contexte.observateur && !contact.archiveLe && peut(contexte, "modifier", "CONTACT", contact, perimetre);
 
   return (
     <>
@@ -172,14 +185,19 @@ export async function ListeContacts({
                     <Th>Contact</Th>
                     <Th>Entreprise</Th>
                     <Th>Poste</Th>
+                    <Th>Téléphone</Th>
+                    <Th>Email</Th>
+                    <Th>Information</Th>
                     <Th>Statut</Th>
                     <Th className="text-center">Score</Th>
-                    <Th className="text-right">Coordonnées</Th>
                   </tr>
                 </EnTeteTableau>
                 <CorpsTableau>
                   {contacts.map((contact) => {
                     const statut = lireReferentiel(STATUTS_CONTACT, contact.statut);
+                    const nom = nomComplet(contact.prenom, contact.nom);
+                    const peutEcrire = modifiable(contact);
+                    const champ = (cle: string) => modifierChampContactSurPlace.bind(null, contact.id, cle);
                     return (
                       <LigneTableau key={contact.id}>
                         {/* --- Identité --- */}
@@ -207,10 +225,6 @@ export async function ListeContacts({
                                   <ShieldOff className="size-3" />
                                   Opposition au démarchage
                                 </span>
-                              ) : contact.email ? (
-                                <p className="truncate text-xs text-texte-doux">
-                                  {contact.email}
-                                </p>
                               ) : null}
                             </div>
                           </Link>
@@ -232,9 +246,73 @@ export async function ListeContacts({
 
                         {/* --- Poste --- */}
                         <Td libelle="Poste" className="max-w-[12rem]">
-                          <p className="truncate text-texte-doux">
-                            {contact.intitulePoste ?? "—"}
-                          </p>
+                          <CelluleSurPlace
+                            valeur={contact.intitulePoste}
+                            libelle={`Poste de ${nom}`}
+                            modifiable={peutEcrire}
+                            enregistrer={champ("intitulePoste")}
+                          />
+                        </Td>
+
+                        {/* --- Téléphone, email, information : modifiables sur
+                            place (10/12/2026). Un contact opposé garde ses
+                            coordonnées lisibles mais sans lien d'appel. --- */}
+                        <Td libelle="Téléphone" className="max-w-[11rem] text-xs">
+                          <div className="flex min-w-0 flex-col gap-0.5">
+                            {contact.telephone || !contact.mobile ? (
+                              <CelluleSurPlace
+                                valeur={contact.telephone}
+                                genre="telephone"
+                                libelle={`Téléphone de ${nom}`}
+                                modifiable={peutEcrire}
+                                affichage={contact.telephone && !contact.optOut ? <Coordonnee valeur={contact.telephone} genre="telephone" nom={nom} /> : undefined}
+                                enregistrer={champ("telephone")}
+                              />
+                            ) : null}
+                            {contact.mobile ? (
+                              <CelluleSurPlace
+                                valeur={contact.mobile}
+                                genre="telephone"
+                                libelle={`Mobile de ${nom}`}
+                                modifiable={peutEcrire}
+                                affichage={contact.optOut ? undefined : <Coordonnee valeur={contact.mobile} genre="mobile" nom={nom} />}
+                                enregistrer={champ("mobile")}
+                              />
+                            ) : null}
+                          </div>
+                        </Td>
+
+                        <Td libelle="Email" className="max-w-[13rem] text-xs">
+                          <div className="flex min-w-0 items-center gap-1.5">
+                            <CelluleSurPlace
+                              valeur={contact.email}
+                              genre="email"
+                              libelle={`Email de ${nom}`}
+                              modifiable={peutEcrire}
+                              affichage={contact.email && !contact.optOut ? <Coordonnee valeur={contact.email} genre="email" nom={nom} /> : undefined}
+                              enregistrer={champ("email")}
+                            />
+                            {contact.linkedinUrl ? (
+                              <a
+                                href={contact.linkedinUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                title={`Profil LinkedIn de ${nom}`}
+                                className="shrink-0 text-texte-faible transition-colors hover:text-marque-texte"
+                              >
+                                <IconeLinkedin className="size-3.5" />
+                              </a>
+                            ) : null}
+                          </div>
+                        </Td>
+
+                        <Td libelle="Information" className="max-w-[16rem]">
+                          <Information
+                            valeurInitiale={contact.notes}
+                            nom={nom}
+                            modifiable={peutEcrire}
+                            enregistrer={champ("notes")}
+                          />
                         </Td>
 
                         {/* --- Statut --- */}
@@ -272,36 +350,6 @@ export async function ListeContacts({
                           )}
                         </Td>
 
-                        {/* --- Raccourcis de contact --- */}
-                        <Td libelle="Coordonnées">
-                          <div className="flex items-center justify-end gap-1">
-                            <LienContact
-                              href={contact.email ? `mailto:${contact.email}` : null}
-                              titre={contact.email ?? "Email inconnu"}
-                              desactive={contact.optOut}
-                            >
-                              <Mail className="size-3.5" />
-                            </LienContact>
-                            <LienContact
-                              href={
-                                contact.mobile ?? contact.telephone
-                                  ? `tel:${(contact.mobile ?? contact.telephone)!.replace(/\s/g, "")}`
-                                  : null
-                              }
-                              titre={contact.mobile ?? contact.telephone ?? "Téléphone inconnu"}
-                              desactive={contact.optOut}
-                            >
-                              <Phone className="size-3.5" />
-                            </LienContact>
-                            <LienContact
-                              href={contact.linkedinUrl}
-                              titre={contact.linkedinUrl ? "Profil LinkedIn" : "LinkedIn inconnu"}
-                              externe
-                            >
-                              <IconeLinkedin className="size-3.5" />
-                            </LienContact>
-                          </div>
-                        </Td>
                       </LigneTableau>
                     );
                   })}
@@ -320,53 +368,5 @@ export async function ListeContacts({
         </Carte>
       </div>
     </>
-  );
-}
-
-/**
- * Petite icône d'action (mail, téléphone, LinkedIn).
- * Elle se grise toute seule quand la donnée manque — ou quand le contact s'est
- * opposé au démarchage, ce qui évite un envoi par réflexe.
- */
-function LienContact({
-  href,
-  titre,
-  children,
-  externe,
-  desactive,
-}: {
-  href: string | null | undefined;
-  titre: string;
-  children: React.ReactNode;
-  externe?: boolean;
-  desactive?: boolean;
-}) {
-  const classes =
-    "inline-flex size-7 items-center justify-center rounded-md border border-transparent transition-colors";
-
-  if (!href || desactive) {
-    return (
-      <span
-        title={desactive ? "Contact en opposition RGPD : ne pas démarcher" : titre}
-        className={cn(classes, "cursor-not-allowed text-texte-faible/35")}
-      >
-        {children}
-      </span>
-    );
-  }
-
-  return (
-    <a
-      href={href}
-      title={titre}
-      target={externe ? "_blank" : undefined}
-      rel={externe ? "noopener noreferrer" : undefined}
-      className={cn(
-        classes,
-        "text-texte-doux hover:border-bordure hover:bg-surface-haute hover:text-marque-texte",
-      )}
-    >
-      {children}
-    </a>
   );
 }
