@@ -1403,6 +1403,11 @@ Choix pris sans attendre :
 - [ ] Envoyer une petite liste : dans Flunter, Réglages › Champs de contact,
       les quatre champs « (CRM) » existent ; sur un contact, ils sont remplis ;
       les autres champs personnalisés sont INTACTS
+- [ ] **Une liste s'envoie en entier** (décision du 10/12/2026) : une liste
+  de décideurs chez des CLIENTS part avec tous ceux qui ont un numéro ; le
+  compte rendu ne nomme que les opposés et les sans-numéro ; chacun porte
+  ses quatre champs de contexte. Un appel ensuite sur l'un d'eux remonte
+  (statut, résultat, carte Flunter de la fiche) comme pour un prospect.
 - [ ] Renvoyer la liste après un nouvel appel : « Tentatives (CRM) » a bougé
 - [ ] Le bilan d'envoi dit « Contexte CRM écrit sur N contact(s) » et, au
       premier envoi, les champs créés

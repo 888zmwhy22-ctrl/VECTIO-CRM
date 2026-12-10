@@ -29,6 +29,7 @@
  * =============================================================================
  */
 
+import { CLAUSE_COMPTE_CLIENT } from "@/lib/prospection";
 import { createHash } from "node:crypto";
 import "dotenv/config";
 import { spawn, type ChildProcess } from "node:child_process";
@@ -4920,6 +4921,28 @@ async function flunterEnrichi(utilisateurs: Personne[]) {
   } finally {
     // Une ligne de miroir, technique (règle 26) : le contrôle la retire.
     await db.contactFlunter.delete({ where: { contactId: connu.id } });
+  }
+
+  // Décision du 10/12/2026 : un contact CHEZ UN CLIENT part à Flunter comme
+  // un autre ; son retour s'affiche donc pareil sur sa fiche.
+  const chezUnClient = await db.contact.findFirst({
+    where: { ...ACTIF, optOut: false, contactFlunter: { is: null }, compte: { is: CLAUSE_COMPTE_CLIENT } },
+    orderBy: ORDRE_FIXE,
+    select: { id: true },
+  });
+  if (!chezUnClient) return verifier("un contact actif chez un client existe", false);
+  await db.contactFlunter.create({
+    data: { contactId: chezUnClient.id, flunterUuid: `ecrans-client-${Date.now()}`, statutFlunter: "warm_lead", issueFlunter: 11, appelsFlunter: 2, dernierAppelFlunterLe: new Date(), reluLe: new Date() },
+  });
+  try {
+    const fiche = await ouvrir(`/contacts/${chezUnClient.id}`, cosmic);
+    verifier(
+      "la fiche d'un contact chez un client montre aussi son état Flunter",
+      fiche.statut === 200 && fiche.html.includes("data-flunter-contact=") && fiche.html.includes("Lead tiède"),
+      `Statut ${fiche.statut}.`,
+    );
+  } finally {
+    await db.contactFlunter.delete({ where: { contactId: chezUnClient.id } });
   }
 }
 

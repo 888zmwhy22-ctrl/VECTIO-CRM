@@ -3,8 +3,8 @@
 /**
  * « Envoyer à Flunter » (décisions de Louis du 08/12/2026) : la liste devient
  * la campagne d'appel de qui clique. Le compte rendu NOMME chaque contact qui
- * ne part pas, avec sa raison — opposé, suivi par un collègue, client, sans
- * numéro (règle 26) —, et dit quand une panne a arrêté l'envoi en route.
+ * ne part pas, avec sa raison — opposé au démarchage ou sans numéro lisible
+ * (règle 26 ; décision du 10/12/2026 : rien d'autre n'est écarté) —, et dit quand une panne a arrêté l'envoi en route.
  */
 
 import { useState, useTransition } from "react";
