@@ -1370,8 +1370,9 @@ Choix pris sans attendre :
 
 ### Flunter enrichi — contexte à l'envoi, retour des résultats et statuts (10/12/2026)
 
-Règle 25 (Flunter). Interrupteurs INCHANGÉS (`CONNEXION_FLUNTER`,
-`ENVOI_FLUNTER`, `FLUNTER_AUTO`) : rien ne s'allume en production. Écrit sur
+Règle 25 (Flunter). Interrupteurs `CONNEXION_FLUNTER`, `ENVOI_FLUNTER` et
+`FLUNTER_AUTO` ALLUMÉS EN RECETTE le 10/12/2026 (demande de Louis), éteints
+en production. Écrit sur
 la spécification publique relue le 10/12/2026, SANS clé réelle ; couvert par
 `tests/services/flunter-enrichi.test.ts` (faux Flunter) et `npm run
 test:ecrans` (contrôle 66). Marche à suivre : EXPLOITATION § 4.7, 4 quater.

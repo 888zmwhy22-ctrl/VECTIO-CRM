@@ -972,7 +972,7 @@ décision, pas paraphraser le *quoi* du code.
       ni résumé, ni enregistrement.
       **DEPUIS LE 08/12/2026, LE CRM ÉCRIT CHEZ FLUNTER** (décisions de
       Louis, `services/flunter-envoi.ts`, `src/lib/flunter/ecriture.ts`,
-      éteint en recette et en production tant que la clé n'est pas posée) :
+      allumé en RECETTE depuis le 10/12/2026, éteint en production) :
       `FLUNTER_AUTO` relit les appels des deux derniers jours à l'ouverture
       de Ma journée et du Mode appel — cinq minutes au moins entre deux
       lectures, garanti par la base (`lectures_flunter`, mise à jour
