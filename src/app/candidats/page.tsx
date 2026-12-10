@@ -9,6 +9,11 @@
  * =============================================================================
  */
 
+import { fichesModifiables } from "@/lib/services/perimetre";
+import { CelluleSurPlace } from "@/components/ui/cellule-sur-place";
+import { SelecteurRapide } from "@/components/ui/selecteur-rapide";
+import { changerStatutCandidat, modifierChampCandidatSurPlace } from "@/app/candidats/actions";
+import { NoterEchange } from "@/app/candidats/noter-echange";
 import Link from "next/link";
 import { Columns3, List, Plus, ShieldOff, UserSearch } from "lucide-react";
 import type { Metadata } from "next";
@@ -259,6 +264,14 @@ export default async function PageCandidats({
   );
 
   const nombrePages = Math.max(1, Math.ceil(total / PAR_PAGE));
+  // ÉDITION SUR PLACE (10/12/2026) : statut et disponibilité dans la case,
+  // « Noter » un échange depuis la ligne. Une case ne s'ouvre que si le service
+  // l'accepterait — jamais en « voir comme », ni sur une fiche archivée ou
+  // anonymisée. Le statut CONSULTANT se pose au RH+ : il ne se choisit pas ici.
+  const modifiables = await fichesModifiables(contexte, "CANDIDAT", candidats);
+  const modifiable = (candidat: (typeof candidats)[number]) =>
+    !candidat.archiveLe && !candidat.anonymiseLe && modifiables.has(candidat.id);
+  const statutsSaisissables = STATUTS_CANDIDAT.filter((entree) => entree.valeur !== "CONSULTANT");
 
   return (
     <>
@@ -305,6 +318,11 @@ export default async function PageCandidats({
                     const statut = lireReferentiel(STATUTS_CANDIDAT, candidat.statut);
                     const seniorite = lireReferentiel(SENIORITES, candidat.seniorite);
                     const conservation = etatConservation(candidat, maintenant);
+                    const peutEcrire = modifiable(candidat);
+                    const nom = nomComplet(candidat.prenom, candidat.nom);
+                    const jour = candidat.disponibleLe
+                      ? `${candidat.disponibleLe.getFullYear()}-${String(candidat.disponibleLe.getMonth() + 1).padStart(2, "0")}-${String(candidat.disponibleLe.getDate()).padStart(2, "0")}`
+                      : null;
                     return (
                       <LigneTableau key={candidat.id}>
                         <Td>
@@ -348,14 +366,30 @@ export default async function PageCandidats({
                           )}
                         </Td>
                         <Td libelle="Disponible" className="whitespace-nowrap text-texte-doux">
-                          {candidat.disponibleLe ? formaterDate(candidat.disponibleLe) : "—"}
+                          <CelluleSurPlace
+                            valeur={jour}
+                            genre="date"
+                            libelle={`Disponibilité de ${nom}`}
+                            modifiable={peutEcrire}
+                            affichage={candidat.disponibleLe ? <span>{formaterDate(candidat.disponibleLe)}</span> : undefined}
+                            enregistrer={modifierChampCandidatSurPlace.bind(null, candidat.id, "disponibleLe")}
+                          />
                         </Td>
                         <Td libelle="Où il en est">
                           <span className="flex flex-wrap items-center gap-1.5">
                             <Badge ton={lireReferentiel(ETAPES_RECRUTEMENT, candidat.etape).ton} petit>
                               {libelleEtapeRecrutement(candidat.etape, candidat.propositionContrat ?? candidat.typeContrat)}
                             </Badge>
-                            {candidat.statut !== "EN_PROCESS" ? (
+                            {peutEcrire && candidat.statut !== "CONSULTANT" ? (
+                              <SelecteurRapide
+                                valeurInitiale={candidat.statut}
+                                options={statutsSaisissables}
+                                libelle={`Statut de ${nom}`}
+                                enregistrer={changerStatutCandidat.bind(null, candidat.id)}
+                                largeur="w-[10rem]"
+                                aligne="debut"
+                              />
+                            ) : candidat.statut !== "EN_PROCESS" ? (
                               <Badge ton={statut.ton} petit title={statut.aide}>
                                 {statut.libelle}
                               </Badge>
@@ -370,6 +404,9 @@ export default async function PageCandidats({
                                 Archivé
                               </Badge>
                             ) : null}
+                            {/* « Noter » un échange depuis la ligne (10/12/2026) : dans
+                                cette case, pour ne pas ajouter une colonne qui déborderait. */}
+                            {peutEcrire && !candidat.optOut ? <NoterEchange candidatId={candidat.id} nom={nom} /> : null}
                             {conservation === "ECHUE" ? (
                               <Badge ton="danger" petit title="Échéance RGPD dépassée : à traiter">
                                 Conservation échue

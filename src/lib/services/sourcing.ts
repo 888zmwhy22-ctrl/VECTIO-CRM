@@ -726,7 +726,10 @@ export async function noterEchangeSourcing(
       sens: "SORTANT",
       sujet: type === "SMS" ? "SMS" : "Appel",
       compteRendu: note,
-      dateActivite: maintenant,
+      // Le schéma lit un TEXTE de date (champ de formulaire, API) : un objet
+      // `Date` était refusé, et « Noter un échange » échouait toujours
+      // (corrigé le 10/12/2026, vu à l'écran de la liste des candidats).
+      dateActivite: maintenant.toISOString(),
       candidatId,
     },
     contexte,

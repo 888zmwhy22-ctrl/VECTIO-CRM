@@ -48,8 +48,7 @@ import {
 } from "@/lib/referentiels";
 import { formaterDate, formaterNombre, initiales, nomComplet } from "@/lib/utils";
 import { lireFicheListe, type MembreDeListe } from "@/lib/services/listes";
-import { peut } from "@/lib/services/droits";
-import { perimetreDe } from "@/lib/services/perimetre";
+import { fichesModifiables } from "@/lib/services/perimetre";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 import {
   changerInformation,
@@ -112,7 +111,7 @@ export default async function DetailListe({
   const page = Math.max(1, Number(parametres.page) || 1);
   const contexte = await contexteLecture();
 
-  const [resultat, perimetre, envoiFlunter] = await Promise.all([
+  const [resultat, envoiFlunter] = await Promise.all([
     lireFicheListe(
       id,
       {
@@ -125,10 +124,6 @@ export default async function DetailListe({
       },
       contexte,
     ),
-    // Le périmètre sert à savoir, ligne par ligne, si les gestes sont
-    // proposés. Le SERVICE décide (règle 15) : ce test-ci ne fait qu'éviter
-    // d'offrir un bouton qui refuserait.
-    perimetreDe(contexte),
     // Lot « Flunter » : le bouton n'existe que si l'envoi est allumé, la clé
     // posée, et qu'on n'est pas en « voir comme ». Le service revérifie tout.
     lireEnvoiFlunter(id, contexte),
@@ -138,11 +133,13 @@ export default async function DetailListe({
   const liste = resultat.donnees;
   const relanceProposeeLe = dansUneSemaine();
 
+  // Lecture seule en « voir comme » (règle 15) : le service le refuserait,
+  // l'écran ne propose donc pas d'écrire. `fichesModifiables` est la décision
+  // du service, contacts libres compris (10/12/2026).
+  const modifiables = await fichesModifiables(contexte, "CONTACT", liste.lignes.map((membre) => membre.contact));
   /** Vrai si cette personne peut écrire sur cette fiche-là. */
   function modifiable(membre: MembreDeListe): boolean {
-    // Lecture seule en « voir comme » (règle 15) : le service le refuserait,
-    // l'écran ne propose donc pas d'écrire.
-    return !contexte.observateur && peut(contexte, "modifier", "CONTACT", membre.contact, perimetre);
+    return modifiables.has(membre.contact.id);
   }
 
   return (

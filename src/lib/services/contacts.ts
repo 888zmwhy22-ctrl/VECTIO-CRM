@@ -655,6 +655,10 @@ export async function modifierChampContact(
     const conflit = await verifierEmailLibre(valeur, contexte, id);
     if (conflit) return conflit;
   }
+  if (champ === "linkedinUrl") {
+    const memeProfil = await verifierLinkedinLibre(valeur, contexte, id);
+    if (memeProfil) return memeProfil;
+  }
 
   const contact = await db.$transaction(async (transaction) => {
     // Relue DANS la transaction : c'est elle que le journal compare (règle 9).
@@ -814,5 +818,43 @@ export async function restaurerContact(
     },
     contexte,
     "Ce contact n'existe plus.",
+  );
+}
+
+// -----------------------------------------------------------------------------
+//  « + Interlocuteur » depuis le mode appel (audit « moins de clics », 10/12/2026)
+// -----------------------------------------------------------------------------
+
+/**
+ * Le standard donne un autre nom : on le crée sans quitter la carte d'appel.
+ * Quatre champs, le compte déjà connu. Tout passe par `creerContact`, donc par
+ * `preparerCreationContact` : dédoublonnage de l'email (qui suit la fiche),
+ * empreintes d'opposition (règle 4), accès au compte (règle 32), porteur posé
+ * selon la règle 17 — un compte libre n'attribue rien. Un numéro illisible est
+ * refusé comme à l'édition sur place.
+ */
+export async function creerInterlocuteur(
+  compteId: string,
+  entree: { prenom?: unknown; nom?: unknown; intitulePoste?: unknown; telephone?: unknown; email?: unknown },
+  contexte: Contexte,
+): Promise<ResultatService<Contact>> {
+  const telephone = typeof entree.telephone === "string" ? entree.telephone.trim() : "";
+  if (telephone && cleTelephone(telephone) === null) {
+    return echec("Numéro invalide : 10 chiffres (06 12 34 56 78) ou au format +33…");
+  }
+  const mobile = telephone.replace(/[\s.()-]/g, "").match(/^(\+33|0033|0)[67]/) ? telephone : "";
+  return creerContact(
+    {
+      prenom: entree.prenom,
+      nom: entree.nom,
+      intitulePoste: entree.intitulePoste,
+      email: entree.email,
+      telephone: mobile ? "" : telephone,
+      mobile,
+      compteId,
+      statut: "A_CONTACTER",
+      source: "SAISIE_MANUELLE",
+    },
+    contexte,
   );
 }

@@ -39,6 +39,8 @@ export const CHAMPS_CRM = [
   { cle: "crmDernierEchange", libelle: "Dernier échange (CRM)" },
   { cle: "crmTentatives", libelle: "Tentatives (CRM)" },
   { cle: "crmAccroche", libelle: "Accroche (CRM)" },
+  // 10/12/2026 : le profil LinkedIn, pour l'ouvrir depuis la fiche d'appel.
+  { cle: "crmLinkedin", libelle: "LinkedIn (CRM)" },
 ] as const;
 export type CleChampCrm = (typeof CHAMPS_CRM)[number]["cle"];
 

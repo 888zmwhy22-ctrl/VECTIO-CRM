@@ -7,6 +7,9 @@
  * clôture, interlocuteurs, pilotage, notes et journal sont dans la colonne.
  */
 
+import { fichesModifiables } from "@/lib/services/perimetre";
+import { CelluleSurPlace } from "@/components/ui/cellule-sur-place";
+import { modifierChampBesoinSurPlace } from "@/app/besoins/actions";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
@@ -53,6 +56,7 @@ import {
   MOTIFS_CLOTURE_BESOIN,
   STATUTS_BESOIN,
   STATUTS_BESOIN_ACTIFS,
+  STATUTS_BESOIN_CLOS,
   STATUTS_DOCUMENT,
   PRIORITES,
   SENIORITES,
@@ -152,6 +156,17 @@ export default async function FicheBesoin({
     .filter(Boolean);
   const tarif = tarifDuBesoin({ tjmMin: besoin.tjmMin, tjmMax: besoin.tjmMax });
   const actif = STATUTS_BESOIN_ACTIFS.includes(besoin.statut);
+  // ÉDITION SUR PLACE (10/12/2026) : TJM, démarrage, durée, compétences. Une
+  // case ne s'ouvre que si le service l'accepterait — jamais en « voir comme »,
+  // ni sur un besoin archivé ou clos. Le statut se calcule : jamais ici.
+  const surPlace =
+    !besoin.archiveLe &&
+    !STATUTS_BESOIN_CLOS.includes(besoin.statut) &&
+    (await fichesModifiables(contexte, "BESOIN", [besoin])).has(besoin.id);
+  const champSurPlace = (cle: string) => modifierChampBesoinSurPlace.bind(null, besoin.id, cle);
+  const debutIso = besoin.dateDebut
+    ? `${besoin.dateDebut.getFullYear()}-${String(besoin.dateDebut.getMonth() + 1).padStart(2, "0")}-${String(besoin.dateDebut.getDate()).padStart(2, "0")}`
+    : null;
   const claude =
     suggestions.succes && suggestions.donnees.total !== null
       ? {
@@ -239,22 +254,65 @@ export default async function FicheBesoin({
             </div>
             <div className="text-right">
               <p className="text-xs text-texte-doux">TJM</p>
-              <p className="text-xl font-bold tabular-nums text-texte" data-tjm-besoin>
-                {besoin.tjmMin || besoin.tjmMax
-                  ? `${besoin.tjmMin ? formaterNombre(besoin.tjmMin) : "?"} – ${besoin.tjmMax ? formaterNombre(besoin.tjmMax) : "?"} €`
-                  : "—"}
-              </p>
+              {surPlace ? (
+                <p className="flex items-center justify-end gap-1 text-xl font-bold tabular-nums text-texte" data-tjm-sur-place="">
+                  <span className="w-20">
+                    <CelluleSurPlace valeur={besoin.tjmMin ? String(besoin.tjmMin) : null} genre="nombre" libelle="TJM minimum" modifiable enregistrer={champSurPlace("tjmMin")} />
+                  </span>
+                  –
+                  <span className="w-20">
+                    <CelluleSurPlace valeur={besoin.tjmMax ? String(besoin.tjmMax) : null} genre="nombre" libelle="TJM maximum" modifiable enregistrer={champSurPlace("tjmMax")} />
+                  </span>
+                  €
+                </p>
+              ) : (
+                <p className="text-xl font-bold tabular-nums text-texte" data-tjm-besoin>
+                  {besoin.tjmMin || besoin.tjmMax
+                    ? `${besoin.tjmMin ? formaterNombre(besoin.tjmMin) : "?"} – ${besoin.tjmMax ? formaterNombre(besoin.tjmMax) : "?"} €`
+                    : "—"}
+                </p>
+              )}
               <p className="text-xs text-texte-doux">par jour</p>
             </div>
           </div>
           <dl className="grid gap-x-6 gap-y-3 px-5 py-4 text-sm sm:grid-cols-3 lg:grid-cols-6">
             <div>
               <dt className="text-xs text-texte-doux">Démarrage</dt>
-              <dd className="font-semibold text-texte">{besoin.dateDebut ? formaterDate(besoin.dateDebut) : <Vide />}</dd>
+              <dd className="font-semibold text-texte">
+                {surPlace ? (
+                  <CelluleSurPlace
+                    valeur={debutIso}
+                    genre="date"
+                    libelle="Démarrage"
+                    modifiable
+                    affichage={besoin.dateDebut ? <span>{formaterDate(besoin.dateDebut)}</span> : undefined}
+                    enregistrer={champSurPlace("dateDebut")}
+                  />
+                ) : besoin.dateDebut ? (
+                  formaterDate(besoin.dateDebut)
+                ) : (
+                  <Vide />
+                )}
+              </dd>
             </div>
             <div>
               <dt className="text-xs text-texte-doux">Durée</dt>
-              <dd className="font-semibold text-texte">{besoin.dureeMois ? `${besoin.dureeMois} mois` : <Vide />}</dd>
+              <dd className="font-semibold text-texte">
+                {surPlace ? (
+                  <CelluleSurPlace
+                    valeur={besoin.dureeMois ? String(besoin.dureeMois) : null}
+                    genre="nombre"
+                    libelle="Durée en mois"
+                    modifiable
+                    affichage={besoin.dureeMois ? <span>{besoin.dureeMois} mois</span> : undefined}
+                    enregistrer={champSurPlace("dureeMois")}
+                  />
+                ) : besoin.dureeMois ? (
+                  `${besoin.dureeMois} mois`
+                ) : (
+                  <Vide />
+                )}
+              </dd>
             </div>
             <div>
               <dt className="text-xs text-texte-doux">Lieu</dt>
@@ -277,7 +335,25 @@ export default async function FicheBesoin({
             <div className="sm:col-span-3 lg:col-span-6">
               <dt className="text-xs text-texte-doux">Compétences</dt>
               <dd className="mt-1 flex flex-wrap gap-1.5">
-                {competences.length > 0 ? (
+                {surPlace ? (
+                  <CelluleSurPlace
+                    valeur={besoin.competences}
+                    libelle="Compétences (séparées par des virgules)"
+                    modifiable
+                    affichage={
+                      competences.length > 0 ? (
+                        <span className="flex flex-wrap gap-1.5">
+                          {competences.map((c) => (
+                            <Badge key={c} ton="neutre" petit>
+                              {c}
+                            </Badge>
+                          ))}
+                        </span>
+                      ) : undefined
+                    }
+                    enregistrer={champSurPlace("competences")}
+                  />
+                ) : competences.length > 0 ? (
                   competences.map((c) => (
                     <Badge key={c} ton="neutre" petit>
                       {c}

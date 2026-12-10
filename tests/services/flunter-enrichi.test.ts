@@ -197,6 +197,34 @@ describe("envoyer une liste avec le contexte du CRM", () => {
     expect(JSON.stringify(flunter.requetes)).not.toMatch(/salaire|tjm|rémunération/i);
   });
 
+  it("« LinkedIn (CRM) » : créé s'il manque seul, rempli avec l'adresse du profil, vide sans profil (10/12/2026)", async () => {
+    vi.stubEnv("FLUNTER_CLE_API", "cle-de-test");
+    const moi = await creerUtilisateur("MANAGER");
+    const profil = `https://www.linkedin.com/in/ada-${unique()}`;
+    const avec = await creerContact({ prenom: "Ada", nom: `Profil ${unique()}`, mobile: unNumero(), proprietaireId: moi.id });
+    await db.contact.update({ where: { id: avec.id }, data: { linkedinUrl: profil } });
+    const sans = await creerContact({ prenom: "Bob", nom: `Sans profil ${unique()}`, mobile: unNumero(), proprietaireId: moi.id });
+    const liste = await listeAvec([avec, sans]);
+    // Les quatre champs d'avant existent déjà chez Flunter : seul le LinkedIn manque.
+    const anciens = Object.fromEntries(
+      CHAMPS_CRM.filter((c) => c.cle !== "crmLinkedin").map((c) => [c.cle, { label: c.libelle, enabled: true, visible: true, required: false, custom: true }]),
+    );
+    const flunter = fauxFlunter(moi.email, { champs: { ...anciens, secteurLouis: { label: "Secteur", enabled: true, visible: true, required: false, custom: true } } });
+
+    const bilan = attendreReussite(await envoyerListeAFlunter(liste.id, contexteDUn(moi), { lire: flunter.lire, pause: 0, maintenant: MAINTENANT }));
+    expect(bilan.champsCrees).toEqual(["LinkedIn (CRM)"]);
+    const reglage = flunter.ecritures().find((r) => r.chemin === "/v1/organization/preferences");
+    const champs = reglage?.corps?.contactFields as Record<string, Record<string, unknown>>;
+    expect(champs.crmLinkedin).toEqual({ label: "LinkedIn (CRM)", enabled: true, visible: true, required: false, custom: true });
+    // Dans l'autre sens : le champ de Louis est renvoyé tel quel, jamais perdu.
+    expect(champs.secteurLouis).toMatchObject({ label: "Secteur" });
+
+    const crees = flunter.ecritures().filter((r) => r.methode === "POST" && r.chemin === "/v1/contacts");
+    const champsDe = (prenom: string) => crees.find((r) => r.corps?.firstName === prenom)?.corps?.customFields as Record<string, string>;
+    expect(champsDe("Ada").crmLinkedin).toBe(profil);
+    expect(champsDe("Bob").crmLinkedin).toBe("");
+  });
+
   it("réutilise les champs existants, et rafraîchit un contact connu sans effacer ses autres champs", async () => {
     vi.stubEnv("FLUNTER_CLE_API", "cle-de-test");
     const moi = await creerUtilisateur("MANAGER");

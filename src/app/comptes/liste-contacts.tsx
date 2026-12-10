@@ -39,8 +39,15 @@ import { lireVueArchives } from "@/lib/archivage";
 import { LienVoirArchives } from "@/components/archivage/lien-voir-archives";
 import { listerContacts } from "@/lib/services/contacts";
 import { contexteLecture } from "@/lib/utilisateur-courant";
-import { peut } from "@/lib/services/droits";
-import { perimetreDe } from "@/lib/services/perimetre";
+import { fichesModifiables } from "@/lib/services/perimetre";
+import { listerListesModifiables } from "@/lib/services/listes";
+import { BoutonRelancer } from "@/components/contacts/bouton-relancer";
+import {
+  BarreSelectionContacts,
+  CaseContact,
+  CaseToutLaPage,
+  FournisseurSelectionContacts,
+} from "@/app/comptes/selection-contacts";
 import { CelluleSurPlace } from "@/components/ui/cellule-sur-place";
 import { Coordonnee } from "@/app/listes/[id]/coordonnee";
 import { Information } from "@/app/listes/[id]/information";
@@ -112,9 +119,13 @@ export async function ListeContacts({
   // Édition sur place (10/12/2026) : une case ne s'ouvre que pour qui peut
   // modifier la fiche, jamais en « voir comme » ni sur une fiche archivée.
   // Le service revérifie tout (règle 15).
-  const perimetre = await perimetreDe(contexte);
-  const modifiable = (contact: (typeof contacts)[number]) =>
-    !contexte.observateur && !contact.archiveLe && peut(contexte, "modifier", "CONTACT", contact, perimetre);
+  // `fichesModifiables` est la décision du service, contacts libres compris.
+  const modifiables = await fichesModifiables(contexte, "CONTACT", contacts);
+  const modifiable = (contact: (typeof contacts)[number]) => !contact.archiveLe && modifiables.has(contact.id);
+  // « Ajouter à une liste » (10/12/2026) : les listes où l'on peut ajouter ;
+  // aucune en « voir comme », et les cases ne s'affichent pas.
+  const listesModifiables = await listerListesModifiables(contexte);
+  const selectionPossible = listesModifiables.length > 0;
 
   return (
     <>
@@ -178,10 +189,15 @@ export async function ListeContacts({
               }
             />
           ) : (
-            <>
+            <FournisseurSelectionContacts>
               <Tableau enCartes>
                 <EnTeteTableau>
                   <tr>
+                    {selectionPossible ? (
+                      <Th className="w-8">
+                        <CaseToutLaPage ids={contacts.filter((c) => !c.optOut && !c.archiveLe).map((c) => c.id)} />
+                      </Th>
+                    ) : null}
                     <Th>Contact</Th>
                     <Th>Entreprise</Th>
                     <Th>Poste</Th>
@@ -190,6 +206,9 @@ export async function ListeContacts({
                     <Th>Information</Th>
                     <Th>Statut</Th>
                     <Th className="text-center">Score</Th>
+                    <Th>
+                      <span className="sr-only">Relancer</span>
+                    </Th>
                   </tr>
                 </EnTeteTableau>
                 <CorpsTableau>
@@ -200,6 +219,12 @@ export async function ListeContacts({
                     const champ = (cle: string) => modifierChampContactSurPlace.bind(null, contact.id, cle);
                     return (
                       <LigneTableau key={contact.id}>
+                        {selectionPossible ? (
+                          <Td>
+                            {/* Un contact opposé ou archivé n'entre dans aucune liste (règle 4). */}
+                            {!contact.optOut && !contact.archiveLe ? <CaseContact id={contact.id} nom={nom} /> : null}
+                          </Td>
+                        ) : null}
                         {/* --- Identité --- */}
                         <Td className="max-w-[17rem]">
                           <Link
@@ -350,11 +375,17 @@ export async function ListeContacts({
                           )}
                         </Td>
 
+                        {/* --- Relancer en un clic (J+7 ouvrés, 9 h) --- */}
+                        <Td libelle="Relance">
+                          {peutEcrire && !contact.optOut ? <BoutonRelancer contactId={contact.id} nom={nom} compact /> : null}
+                        </Td>
                       </LigneTableau>
                     );
                   })}
                 </CorpsTableau>
               </Tableau>
+
+              {selectionPossible ? <BarreSelectionContacts listes={listesModifiables} /> : null}
 
               <Pagination
                 page={page}
@@ -363,7 +394,7 @@ export async function ListeContacts({
                 parPage={PAR_PAGE}
                 parametres={parametres}
               />
-            </>
+            </FournisseurSelectionContacts>
           )}
         </Carte>
       </div>

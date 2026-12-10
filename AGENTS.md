@@ -997,7 +997,9 @@ décision, pas paraphraser le *quoi* du code.
       vaut que répondeur, NRP, pas intéressé ou à rappeler : un RDV ou un
       besoin se saisissent dans le mode appel, jamais déduits.
       **LE CONTEXTE PART, LE STATUT REVIENT** (10/12/2026) : à l'envoi,
-      quatre champs personnalisés (`CHAMPS_CRM`, `src/lib/flunter/preferences.ts`,
+      cinq champs personnalisés (`CHAMPS_CRM`, `src/lib/flunter/preferences.ts` ;
+      le cinquième, « LinkedIn (CRM) », porte l'adresse du profil ENTIÈRE ou
+      rien — une adresse ne se coupe pas, `linkedinEnvoyable`,
       créés chez Flunter s'ils manquent, jamais un autre champ touché — un
       `PUT` remplace TOUS les champs : on relit et on fusionne) portent le
       contexte composé par `src/lib/flunter/contexte.ts` depuis
@@ -3037,6 +3039,23 @@ décision, pas paraphraser le *quoi* du code.
     comme », sur une fiche archivée ni sans le droit de modifier. Entrée
     enregistre, Échap annule. `npm run test:ecrans` (contrôle 67). La suite
     proposée est l'audit de `docs/PLAN-SIMPLIFICATION.md`, section 7.
+    **ET PARTOUT OÙ L'AUDIT L'A DEMANDÉ** (lot « Moins de clics », décision
+    de Louis du 10/12/2026, lignes 1 à 10 de l'audit) : fiche contact
+    (LinkedIn, département, séniorité), carte du mode appel (poste, numéros,
+    email, « Interlocuteur chez … », `creerInterlocuteur`), fiche candidat
+    (`modifierChampCandidat` : poste, disponibilité, localisation,
+    prétention en euros — refusée à qui ne la voit pas, règle 55), liste des
+    candidats (statut sans « Consultant », disponibilité, « Noter »), fiche
+    besoin (`modifierChampBesoin` : TJM, démarrage, durée, compétences ;
+    besoin clos en lecture seule), liste des comptes (statut, type, secteur,
+    `modifierChampCompte`) ; « Relancer » en un clic (`relancerContact`,
+    J+7 ouvrés 9 h, jamais doublée) ; cocher des contacts puis « Ajouter à
+    une liste » (`ajouterContactsAListe`, chaque écarté NOMMÉ). Un écran
+    décide quelles cases s'ouvrent par `fichesModifiables`
+    (`services/perimetre.ts`), la décision même du service — jamais un
+    `peut(…)` recopié. JAMAIS sur place : l'opposition, le porteur, un statut
+    calculé (besoin, « Consultant », situation). `npm run test:ecrans`
+    (contrôle 68).
 
 68. **Une erreur nomme son champ, l'entoure de rouge, et la page défile
     jusqu'à lui** (correctif du 08/12/2026, bug de recette du dossier de

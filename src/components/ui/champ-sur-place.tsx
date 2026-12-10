@@ -23,6 +23,7 @@ export function ChampSurPlace({
   affichage,
   options,
   multiligne = false,
+  type = "text",
   enregistrer,
   desactive = false,
 }: {
@@ -34,6 +35,8 @@ export function ChampSurPlace({
   /** Une liste à choix plutôt qu'un texte. */
   options?: readonly EntreeReferentiel<string>[];
   multiligne?: boolean;
+  /** Le type du champ de saisie (`date` : valeur « AAAA-MM-JJ »). */
+  type?: "text" | "date" | "number" | "email" | "tel" | "url";
   /** Action serveur déjà liée à la fiche et au champ. */
   enregistrer: (valeur: string) => Promise<ResultatAction>;
   desactive?: boolean;
@@ -116,6 +119,7 @@ export function ChampSurPlace({
           ) : (
             <input
               aria-label={libelle}
+              type={type}
               value={saisie}
               autoFocus
               onChange={(e) => setSaisie(e.target.value)}

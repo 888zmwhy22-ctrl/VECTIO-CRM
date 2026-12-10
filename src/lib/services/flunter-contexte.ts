@@ -13,6 +13,7 @@
  * =============================================================================
  */
 
+import { db } from "@/lib/db";
 import { accrocheSure, type FaitsContexteFlunter } from "@/lib/flunter/contexte";
 import { lireAideAppel } from "@/lib/services/aide-appel";
 import { lireAvantAppel } from "@/lib/services/avant-appel";
@@ -39,5 +40,7 @@ export async function faitsContexteFlunter(contactId: string, contexte: Contexte
         }
       : null,
     accroche: aide.succes && !aide.donnees.opposition?.contact ? accrocheSure(aide.donnees.phrases) : null,
+    // 10/12/2026 : le profil LinkedIn de la fiche, déjà lisible (ci-dessus).
+    linkedin: (await db.contact.findUnique({ where: { id: contactId }, select: { linkedinUrl: true } }))?.linkedinUrl ?? null,
   };
 }

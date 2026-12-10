@@ -34,8 +34,15 @@ import {
 } from "@/lib/referentiels";
 import { statutBesoinCalcule } from "@/lib/business";
 import { contientTexte } from "@/lib/utils";
-import { schemaBesoin, schemaBesoinACreer, schemaStatutBesoin } from "@/lib/validations";
 import {
+  champsBesoinSurPlace,
+  schemaBesoin,
+  schemaBesoinACreer,
+  schemaChampBesoinSurPlace,
+  schemaStatutBesoin,
+} from "@/lib/validations";
+import {
+  echec,
   echecEtat,
   echecIntrouvable,
   echecValidation,
@@ -572,4 +579,56 @@ export async function restaurerBesoin(
     contexte,
     "Ce besoin n'existe plus.",
   );
+}
+
+// -----------------------------------------------------------------------------
+//  Édition sur place (audit « moins de clics », 10/12/2026)
+// -----------------------------------------------------------------------------
+
+/**
+ * UN CHAMP À LA FOIS depuis la fiche besoin : TJM, démarrage, durée,
+ * compétences. Mêmes refus que `modifierBesoin` — archivé, droit de modifier
+ * (donc rien en « voir comme »), fourchette de TJM cohérente — et un besoin
+ * CLOS (perdu, abandonné) reste en lecture seule : on le rouvre d'abord. Le
+ * statut ne s'écrit jamais ici (il se calcule, règle 33).
+ */
+export async function modifierChampBesoin(
+  id: string,
+  entree: unknown,
+  contexte: Contexte,
+): Promise<ResultatService<Besoin>> {
+  const analyse = schemaChampBesoinSurPlace.safeParse(entree);
+  if (!analyse.success) return echecValidation(analyse.error);
+  const { champ } = analyse.data;
+  const lue = champsBesoinSurPlace[champ].safeParse(analyse.data.valeur);
+  if (!lue.success) return echecValidation(lue.error);
+  const valeur = (lue.data as string | number | Date | null) ?? null;
+
+  const actuel = await db.besoin.findUnique({ where: { id } });
+  if (!actuel || actuel.supprimeLe) return echecIntrouvable("Ce besoin n'existe plus.");
+  if (actuel.archiveLe) return echecFicheArchivee("Ce besoin est archivé");
+  if (STATUTS_BESOIN_CLOS.includes(actuel.statut)) {
+    return echecEtat("Ce besoin est clos : rouvrez-le avant de le modifier.");
+  }
+  const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "BESOIN", actuel);
+  if (refusDroit) return refusDroit;
+
+  const tjmMin = champ === "tjmMin" ? (valeur as number | null) : actuel.tjmMin;
+  const tjmMax = champ === "tjmMax" ? (valeur as number | null) : actuel.tjmMax;
+  if (tjmMin !== null && tjmMax !== null && tjmMin > tjmMax) {
+    return echec("Le TJM minimum dépasse le maximum.", { [champ]: ["Le TJM minimum dépasse le maximum."] });
+  }
+
+  const avant = actuel[champ];
+  const identiques =
+    avant instanceof Date && valeur instanceof Date ? avant.getTime() === valeur.getTime() : avant === valeur;
+  if (identiques) return reussite(actuel);
+
+  const besoin = await db.$transaction(async (transaction) => {
+    const modifie = await transaction.besoin.update({ where: { id }, data: { [champ]: valeur } });
+    await journaliserModification(transaction, "BESOIN", id, actuel, modifie, contexte);
+    return modifie;
+  });
+  signalerActivite();
+  return reussite(besoin);
 }

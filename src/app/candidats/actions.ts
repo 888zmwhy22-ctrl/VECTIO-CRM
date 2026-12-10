@@ -315,3 +315,28 @@ export async function verifierDoublonsCandidat(criteres: {
   // refusera de toute façon un vrai doublon à l'enregistrement.
   return resultat.succes ? resultat.donnees : [];
 }
+
+/** Édition sur place d'un candidat (10/12/2026) : un champ, par le service. */
+export async function modifierChampCandidatSurPlace(id: string, champ: string, valeur: string): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => serviceCandidats.modifierChampCandidat(id, { champ, valeur }, await contexteCourant()),
+    "La modification n'a pas pu être enregistrée.",
+  );
+  if (!resultat.succes) return resultat;
+  revalidatePath("/candidats");
+  revalidatePath(`/candidats/${id}`);
+  return { succes: true, id };
+}
+
+/** « Noter » un échange depuis la liste des candidats : le service du sourcing éclair. */
+export async function noterEchangeCandidat(id: string, typeEchange: string, note: string) {
+  const { noterEchangeSourcing } = await import("@/lib/services/sourcing");
+  const resultat = await appelerService(
+    async () => noterEchangeSourcing(id, { typeEchange, note }, await contexteCourant()),
+    "L'échange n'a pas pu être noté.",
+  );
+  if (!resultat.succes) return { succes: false as const, message: resultat.message };
+  revalidatePath("/candidats");
+  revalidatePath(`/candidats/${id}`);
+  return { succes: true as const };
+}

@@ -54,6 +54,10 @@ import { contexteLecture } from "@/lib/utilisateur-courant";
 import { cn, initiales, nomComplet } from "@/lib/utils";
 import { enregistrerAppel } from "../actions";
 import { CarteAppel } from "./carte-appel";
+import { InterlocuteurRapide } from "./interlocuteur-rapide";
+import { CelluleSurPlace } from "@/components/ui/cellule-sur-place";
+import { fichesModifiables } from "@/lib/services/perimetre";
+import { modifierChampContactSurPlace } from "@/app/contacts/actions";
 import { FiltresProspection } from "../filtres";
 
 export const dynamic = "force-dynamic";
@@ -154,6 +158,13 @@ export default async function ModeAppelPage({ searchParams }: { searchParams: Pr
   const adresseSuivantSansAppeler =
     courant && session.suivantId ? adresseAvecPasses([...passes.filter((id) => id !== courant.id), courant.id]) : null;
   const telephone = courant ? courant.mobile || courant.telephone || null : null;
+  // CORRIGER SANS QUITTER LA CARTE (audit « moins de clics », 10/12/2026) :
+  // poste, numéros et email sur place, par le service de l'édition en liste.
+  // Rien en « voir comme » ; un contact opposé ne se corrige pas d'ici.
+  const corrigeable =
+    !!courant && !courant.optOut && (await fichesModifiables(contexte, "CONTACT", [courant])).has(courant.id);
+  const champCourant = (cle: string) => modifierChampContactSurPlace.bind(null, courant?.id ?? "", cle);
+  const nomCourant = courant ? nomComplet(courant.prenom, courant.nom) : "";
 
   return (
     <>
@@ -278,11 +289,22 @@ export default async function ModeAppelPage({ searchParams }: { searchParams: Pr
                   <Link href={`/contacts/${courant.id}`} className="truncate text-xl font-extrabold tracking-tight text-texte hover:text-marque-texte">
                     {nomComplet(courant.prenom, courant.nom)}
                   </Link>
-                  <span className="text-sm text-texte-doux">
-                    {courant.intitulePoste}
+                  <span className="flex flex-wrap items-center gap-x-1 text-sm text-texte-doux">
+                    {corrigeable ? (
+                      <span className="max-w-[16rem]">
+                        <CelluleSurPlace
+                          valeur={courant.intitulePoste}
+                          libelle={`Poste de ${nomCourant}`}
+                          modifiable
+                          enregistrer={champCourant("intitulePoste")}
+                        />
+                      </span>
+                    ) : (
+                      courant.intitulePoste
+                    )}
                     {courant.compte ? (
                       <>
-                        {courant.intitulePoste ? " · " : ""}
+                        {courant.intitulePoste || corrigeable ? " · " : ""}
                         <Link href={`/comptes/${courant.compte.id}`} className="font-semibold text-marque-texte">
                           {courant.compte.nom}
                         </Link>
@@ -351,6 +373,27 @@ export default async function ModeAppelPage({ searchParams }: { searchParams: Pr
                   ) : null}
                 </div>
               </div>
+
+              {/* Les coordonnées, corrigeables sans quitter la carte (10/12/2026). */}
+              {corrigeable ? (
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border border-bordure px-3 py-2 text-xs text-texte-doux" data-coordonnees-sur-place="">
+                  <span className="flex min-w-0 items-center gap-1">
+                    Mobile
+                    <CelluleSurPlace valeur={courant.mobile} genre="telephone" libelle={`Mobile de ${nomCourant}`} modifiable enregistrer={champCourant("mobile")} />
+                  </span>
+                  <span className="flex min-w-0 items-center gap-1">
+                    Fixe
+                    <CelluleSurPlace valeur={courant.telephone} genre="telephone" libelle={`Téléphone de ${nomCourant}`} modifiable enregistrer={champCourant("telephone")} />
+                  </span>
+                  <span className="flex min-w-0 items-center gap-1">
+                    Email
+                    <CelluleSurPlace valeur={courant.email} genre="email" libelle={`Email de ${nomCourant}`} modifiable enregistrer={champCourant("email")} />
+                  </span>
+                </div>
+              ) : null}
+              {courant.compte && corrigeable ? (
+                <InterlocuteurRapide key={courant.id} compteId={courant.compte.id} compteNom={courant.compte.nom} />
+              ) : null}
 
               {/* La clé fait repartir le formulaire de zéro à chaque contact. */}
               <CarteAppel

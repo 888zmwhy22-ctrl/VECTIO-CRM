@@ -9,6 +9,10 @@
  * =============================================================================
  */
 
+import { fichesModifiables } from "@/lib/services/perimetre";
+import { CelluleSurPlace } from "@/components/ui/cellule-sur-place";
+import { SelecteurRapide } from "@/components/ui/selecteur-rapide";
+import { modifierChampCompte } from "@/app/comptes/actions";
 import { peutExporter } from "@/lib/services/exports";
 import Link from "next/link";
 import { Building2, Download, Globe, Network, PartyPopper } from "lucide-react";
@@ -120,6 +124,15 @@ export default async function PageComptes({
    * ferait échouer toute une sélection pour une ligne qu'on avait oubliée.
    */
   const selectionnable = peutAttribuer && collaborateurs.length > 0;
+  // ÉDITION SUR PLACE (10/12/2026) : statut, type et secteur dans la case, par
+  // `modifierChampCompte` (donc `modifierCompte` : mêmes validations, mêmes
+  // droits, même journal). Rien en « voir comme » ni sur un compte archivé.
+  // Le porteur ne se modifie jamais ici : il a son geste (« Attribuer »).
+  const comptesModifiables = new Set(
+    [...(await fichesModifiables(contexte, "COMPTE", comptes))].filter(
+      (id) => !comptes.find((compte) => compte.id === id)?.archiveLe,
+    ),
+  );
 
   const nombrePages = Math.max(1, Math.ceil(total / PAR_PAGE));
 
@@ -271,10 +284,13 @@ export default async function PageComptes({
                           </Link>
                         </Td>
 
-                        <Td libelle="Secteur" className="max-w-[9rem]">
-                          <p className="truncate text-texte-doux">
-                            {compte.secteur ?? "—"}
-                          </p>
+                        <Td libelle="Secteur" className="max-w-[9rem] text-texte-doux">
+                          <CelluleSurPlace
+                            valeur={compte.secteur}
+                            libelle={`Secteur de ${compte.nom}`}
+                            modifiable={comptesModifiables.has(compte.id)}
+                            enregistrer={modifierChampCompte.bind(null, compte.id, "secteur")}
+                          />
                         </Td>
 
                         <Td libelle="Localisation">
@@ -290,16 +306,38 @@ export default async function PageComptes({
                         </Td>
 
                         <Td libelle="Type">
-                          <Badge ton={type.ton} petit title={type.aide}>
-                            {type.libelle}
-                          </Badge>
+                          {comptesModifiables.has(compte.id) ? (
+                            <SelecteurRapide
+                              valeurInitiale={compte.typeCompte}
+                              options={TYPES_COMPTE}
+                              libelle={`Type de ${compte.nom}`}
+                              enregistrer={modifierChampCompte.bind(null, compte.id, "typeCompte")}
+                              largeur="w-[10rem]"
+                              aligne="debut"
+                            />
+                          ) : (
+                            <Badge ton={type.ton} petit title={type.aide}>
+                              {type.libelle}
+                            </Badge>
+                          )}
                         </Td>
 
                         <Td libelle="Statut">
                           <span className="flex flex-wrap items-center gap-1.5">
-                            <Badge ton={statut.ton} petit title={statut.aide}>
-                              {statut.libelle}
-                            </Badge>
+                            {comptesModifiables.has(compte.id) ? (
+                              <SelecteurRapide
+                                valeurInitiale={compte.statut}
+                                options={STATUTS_COMPTE}
+                                libelle={`Statut de ${compte.nom}`}
+                                enregistrer={modifierChampCompte.bind(null, compte.id, "statut")}
+                                largeur="w-[10rem]"
+                                aligne="debut"
+                              />
+                            ) : (
+                              <Badge ton={statut.ton} petit title={statut.aide}>
+                                {statut.libelle}
+                              </Badge>
+                            )}
                             {compte.archiveLe ? (
                               <Badge ton="attention" petit>
                                 Archivé

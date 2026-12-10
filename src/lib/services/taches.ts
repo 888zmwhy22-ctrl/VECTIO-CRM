@@ -12,6 +12,8 @@
  */
 
 import { db } from "@/lib/db";
+import { echeanceParDefaut } from "@/lib/business";
+import { nomComplet } from "@/lib/utils";
 import { exigerAccesAuCompte } from "@/lib/services/societes";
 import { filtreArchives } from "@/lib/archivage";
 import { filtreTachesParPortee, type Portee } from "@/lib/entite";
@@ -415,4 +417,54 @@ export async function restaurerTache(
     contexte,
     "Cette tâche n'existe plus.",
   );
+}
+
+// -----------------------------------------------------------------------------
+//  « Relancer » en un clic (audit « moins de clics », 10/12/2026)
+// -----------------------------------------------------------------------------
+
+/**
+ * UN CLIC POSE LA RELANCE À J+7 OUVRÉS, 9 h (`echeanceParDefaut`, la même
+ * valeur que la prochaine action d'un RDV conclu d'un clic, règle 63). Rien à
+ * saisir : on corrige la date ensuite dans « À faire » si besoin.
+ *
+ * TROIS GARDE-FOUS : un contact opposé ne se relance pas (règle 4) ; il faut
+ * pouvoir MODIFIER la fiche — la même porte que l'édition sur place, donc rien
+ * en « voir comme » —, et une relance DÉJÀ OUVERTE de ma part sur ce contact
+ * n'est pas doublée : on la rend, avec `dejaPrevue`, pour que l'écran dise sa
+ * date plutôt que d'en empiler une seconde.
+ */
+export async function relancerContact(
+  contactId: string,
+  contexte: Contexte,
+  maintenant: Date = new Date(),
+): Promise<ResultatService<{ tache: Tache; dejaPrevue: boolean }>> {
+  const contact = await db.contact.findUnique({ where: { id: contactId } });
+  if (!contact || contact.supprimeLe) return echecIntrouvable("Ce contact n'existe plus.");
+  if (contact.archiveLe) return echecFicheArchivee("Ce contact est archivé");
+  if (contact.optOut) {
+    return echec("Ce contact s'est opposé au démarchage : il ne se relance pas.");
+  }
+  const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "CONTACT", contact);
+  if (refusDroit) return refusDroit;
+
+  const ouverte = await db.tache.findFirst({
+    where: { contactId, statut: "A_FAIRE", archiveLe: null, assigneAId: contexte.utilisateurId },
+    orderBy: { echeanceLe: "asc" },
+  });
+  if (ouverte) return reussite({ tache: ouverte, dejaPrevue: true });
+
+  const echeance = echeanceParDefaut(maintenant);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const resultat = await creerTache(
+    {
+      titre: `Relancer ${nomComplet(contact.prenom, contact.nom)}`,
+      echeanceLe: `${echeance.getFullYear()}-${pad(echeance.getMonth() + 1)}-${pad(echeance.getDate())}T09:00`,
+      contactId,
+      compteId: contact.compteId ?? undefined,
+    },
+    contexte,
+  );
+  if (!resultat.succes) return resultat;
+  return reussite({ tache: resultat.donnees, dejaPrevue: false });
 }
