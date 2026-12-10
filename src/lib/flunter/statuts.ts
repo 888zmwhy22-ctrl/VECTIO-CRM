@@ -1,0 +1,76 @@
+/**
+ * =============================================================================
+ *  Flunter — ce que vaut un statut de lead Flunter dans le CRM (pur)
+ * =============================================================================
+ *  Flunter range ses leads par statuts (`contactStatuses`) : « new »,
+ *  « in_progress », et ceux que l'organisation ajoute (« Warm lead »…). La
+ *  correspondance vers `STATUTS_CONTACT` se RÈGLE dans Administration › Aide
+ *  à l'appel (table `statuts_flunter`) ; sans réglage, elle se déduit du
+ *  libellé, prudemment : ce qu'on ne reconnaît pas ne change RIEN.
+ *
+ *  CE QUI NE SE DÉDUIT JAMAIS : l'opposition au démarchage (règle 4) — un
+ *  « do not call » chez Flunter ne fait pas un contact opposé dans le CRM, il
+ *  se déclare sur la fiche. Et « À contacter » : revenir en arrière effacerait
+ *  le travail fait, la valeur reste « ne rien changer ».
+ * =============================================================================
+ */
+
+import { STATUTS_CONTACT, type StatutContact } from "@/lib/referentiels";
+
+/** Les statuts du CRM qu'un statut Flunter peut poser. */
+export const STATUTS_DEDUCTIBLES = STATUTS_CONTACT.map((s) => s.valeur).filter((v) => v !== "A_CONTACTER") as Exclude<StatutContact, "A_CONTACTER">[];
+export type StatutDeductible = (typeof STATUTS_DEDUCTIBLES)[number];
+
+export function estStatutDeductible(valeur: string | null | undefined): valeur is StatutDeductible {
+  return (STATUTS_DEDUCTIBLES as readonly string[]).includes(valeur ?? "");
+}
+
+const sansAccents = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[._-]/g, " ");
+
+/** Les clés de base de Flunter, en français. */
+const LIBELLES_CONNUS: Record<string, string> = {
+  new: "Nouveau",
+  in_progress: "En cours",
+  warm_lead: "Lead tiède",
+  hot_lead: "Lead chaud",
+  cold_lead: "Lead froid",
+  not_interested: "Pas intéressé",
+  won: "Gagné",
+  lost: "Perdu",
+};
+
+/** « in_progress » → « En cours » ; un libellé personnalisé reste tel quel. */
+export function libelleStatutFlunter(cle: string, libelle: string | null = null): string {
+  const base = cle.replace(/^status\./, "").replace(/^contact_status\./, "");
+  return LIBELLES_CONNUS[base] ?? (libelle && !libelle.includes(".") ? libelle : base.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()));
+}
+
+/**
+ * La correspondance PAR DÉFAUT, d'après la clé et le libellé. Ordre voulu :
+ * « pas intéressé » avant « intéressé », « injoignable » avant le reste.
+ */
+export function statutParDefaut(cle: string, libelle: string | null = null): StatutDeductible | null {
+  const t = sansAccents(`${cle} ${libelle ?? ""}`);
+  if (/\bnot interested\b|\bpas interesse|\bnon interesse|\blost\b|\bperdu\b|\brefus/.test(t)) return "PAS_INTERESSE";
+  if (/\bwrong (number|contact)\b|\binvalid\b|\binjoignable\b|\bmauvais (numero|contact)\b|\bleft company\b/.test(t)) return "INJOIGNABLE";
+  if (/\bno answer\b|\bunreachable\b|\bne repond|\bnrp\b/.test(t)) return "NRP";
+  if (/\bhot\b|\bwarm\b|\bchaud\b|\btiede\b|\binterested\b|\binteresse\b|\bmeeting\b|\brdv\b|\bwon\b|\bgagne\b|\bqualified\b|\bqualifie/.test(t)) return "INTERESSE";
+  if (/\bcall ?back\b|\bfollow ?up\b|\brappel|\brelance|\bnegociation\b|\bdiscussion\b/.test(t)) return "EN_DISCUSSION";
+  if (/\bin progress\b|\ben cours\b|\bcontacted\b|\bcontacte\b|\bcold\b|\bfroid\b/.test(t)) return "CONTACTE";
+  // « new », « do not call » et l'inconnu : on ne change rien.
+  return null;
+}
+
+/** Le statut du CRM que pose un statut Flunter : réglé, sinon déduit. `null` = ne rien changer. */
+export function statutDuLead(
+  cleFlunter: string | null,
+  reglees: ReadonlyMap<string, string | null>,
+  libelles: ReadonlyMap<string, string> = new Map(),
+): StatutDeductible | null {
+  if (!cleFlunter) return null;
+  if (reglees.has(cleFlunter)) {
+    const reglee = reglees.get(cleFlunter) ?? null;
+    return estStatutDeductible(reglee) ? reglee : null;
+  }
+  return statutParDefaut(cleFlunter, libelles.get(cleFlunter) ?? null);
+}

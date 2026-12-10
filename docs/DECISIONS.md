@@ -421,7 +421,8 @@ Choix pris sans attendre :
   « Enregistrer et suivant » ;
 - 500 lignes au plus dans la liste ; au-delà, l'écran le dit.
 
-Flunter, pour plus tard (rien de codé) : rien ne bloque. La liste est
+Flunter, pour plus tard : le contexte à l'envoi et le retour des statuts sont
+livrés le 10/12/2026 (section 6) ; le reste ne bloque rien. La liste est
 l'unité d'envoi (une campagne par liste ET par personne,
 `CampagneFlunter`), et `ContactFlunter` relie déjà chaque contact à son
 identifiant Flunter, donc un retour peut viser la bonne fiche. Il manque la
@@ -1366,6 +1367,53 @@ Choix pris sans attendre :
 > et que « Attribuer » n'est proposé qu'à qui peut répartir.
 > Ce qui reste ci-dessous est ce qu'aucun contrôle automatique ne peut dire :
 > les parcours que l'on fait en cliquant.
+
+### Flunter enrichi — contexte à l'envoi, retour des résultats et statuts (10/12/2026)
+
+Règle 25 (Flunter). Interrupteurs INCHANGÉS (`CONNEXION_FLUNTER`,
+`ENVOI_FLUNTER`, `FLUNTER_AUTO`) : rien ne s'allume en production. Écrit sur
+la spécification publique relue le 10/12/2026, SANS clé réelle ; couvert par
+`tests/services/flunter-enrichi.test.ts` (faux Flunter) et `npm run
+test:ecrans` (contrôle 66). Marche à suivre : EXPLOITATION § 4.7, 4 quater.
+
+Choix pris sans attendre :
+- **quatre champs personnalisés** créés chez Flunter s'ils manquent
+  (`CHAMPS_CRM`) : « Contexte CRM » (synthèse), « Dernier échange (CRM) »,
+  « Tentatives (CRM) », « Accroche (CRM) ». Un champ que Louis désactive dans
+  Flunter n'est pas réactivé, seulement plus rempli ;
+- **ni compte rendu, ni note, ni prénom de consultant** dans le contexte :
+  textes libres et données de tiers. L'accroche « mission en cours » et
+  « ce que vous aviez noté » ne partent pas ;
+- **`voiceMailMessageUrl` n'est plus lu** (il servait à détecter une
+  messagerie) : la messagerie se lit par l'issue « voicemail » ;
+- **le statut du lead prime sur l'issue** pour le statut du contact ; sans
+  statut lisible, l'issue du dernier appel fait le statut, comme dans le Mode
+  appel. Un contact opposé ne bouge jamais ; « À contacter » et l'opposition
+  ne se déduisent jamais ;
+- **seuls les contacts qui viennent de recevoir un appel** sont relus chez
+  Flunter (100 au plus par import), pour tenir les 2 500 requêtes par heure.
+
+À vérifier avec la vraie clé (la spécification ne le dit pas) :
+- [ ] **Le statut du lead est-il lisible par l'API ?** La spécification ne
+      documente aucun statut sur le contact (`contactStatuses` n'existe que
+      dans les préférences). Le CRM le cherche sous `contactStatus`, `status`,
+      `leadStatus` : s'il n'y est pas, la carte « Flunter » de la fiche dit
+      « — » pour le statut et seule l'issue fait le statut du contact
+- [ ] Envoyer une petite liste : dans Flunter, Réglages › Champs de contact,
+      les quatre champs « (CRM) » existent ; sur un contact, ils sont remplis ;
+      les autres champs personnalisés sont INTACTS
+- [ ] Renvoyer la liste après un nouvel appel : « Tentatives (CRM) » a bougé
+- [ ] Le bilan d'envoi dit « Contexte CRM écrit sur N contact(s) » et, au
+      premier envoi, les champs créés
+- [ ] Mes connexions › Flunter, « 7 derniers jours » : « Statut repris de
+      Flunter sur N contact(s) » ; la fiche du contact montre la carte
+      « Flunter » (statut, dernier résultat, appels, dernier appel)
+- [ ] Administration › Aide à l'appel › Statuts de lead Flunter : vos statuts
+      personnalisés apparaissent ; changer « Warm lead » en « En discussion »,
+      réimporter un appel sur un tel lead : la fiche suit
+- **Nouveauté** : « Flunter enrichi : vos contacts arrivent dans Flunter avec
+  leur contexte du CRM (dernier échange, société, tentatives, accroche), et le
+  CRM reprend le résultat et le statut de chaque lead appelé. »
 
 ### Lot K — célébrations du R+ et de l'ouverture de compte (08/12/2026)
 

@@ -144,6 +144,8 @@ async function main() {
   await db.rythmeObjectif.deleteMany();
   // Lot C (08/12/2026) : les objectifs de la semaine pointent vers leur objectif annuel.
   await db.objectifSociete.deleteMany();
+  // 10/12/2026 : les objectifs tapés en semaine, trimestre ou année tiennent aussi la société.
+  await db.objectifSocietePeriode.deleteMany();
   await db.tauxEntonnoir.deleteMany();
   await db.objectifHebdomadaire.deleteMany();
   await db.objectifAnnuel.deleteMany();

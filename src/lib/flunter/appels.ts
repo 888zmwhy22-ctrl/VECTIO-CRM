@@ -15,9 +15,13 @@
  *  (FLUNTER-CLE-API) et n'arrive ici que par l'environnement (règle 12).
  *
  *  DONNÉES MINIMALES (règle 25) : on ne lit ni la transcription, ni son
- *  résumé, ni l'enregistrement — la parole d'un tiers n'a rien à faire dans
- *  le CRM. Un appel, c'est qui, à qui, quand, combien de temps, et s'il a
- *  abouti.
+ *  résumé, ni l'enregistrement, ni le message laissé sur la messagerie
+ *  (`transcript`, `transcriptResume`, `recordingUrl`, `voiceMailMessageUrl`)
+ *  — pas même pour savoir s'ils existent (10/12/2026 : la messagerie se lit
+ *  désormais par l'issue « voicemail », `issues.ts`). La parole d'un tiers
+ *  n'a rien à faire dans le CRM. Un appel, c'est qui, à qui, quand, combien
+ *  de temps, et ce qu'il a donné. `tests/services/flunter-enrichi.test.ts`
+ *  refuse ces noms dans le code qui lit Flunter.
  * =============================================================================
  */
 
@@ -35,7 +39,6 @@ export type AppelFlunter = {
   dureeSecondes: number;
   /** Statut d'appel Flunter : 3 décroché, 7 terminé, 4 sans réponse, 5 occupé… */
   statut: number;
-  messagerie: boolean;
   entrant: boolean;
   contactUuid: string | null;
   contactEmail: string | null;
@@ -99,7 +102,6 @@ function lireAppel(brut: unknown): AppelFlunter | null {
     le: new Date(le),
     dureeSecondes: entier(appel.callDuration) ?? 0,
     statut: entier(appel.callStatus) ?? -1,
-    messagerie: texte(appel.voiceMailMessageUrl) !== null,
     entrant: appel.isIncoming === true,
     contactUuid: texte(contact?.uuid),
     contactEmail: texte(contact?.email),
@@ -155,7 +157,32 @@ export type ContactLuFlunter = {
   telephones: string[];
   entreprise: string | null;
   poste: string | null;
+  /**
+   * Les champs personnalisés tels que Flunter les rend (texte seulement) :
+   * un `PUT` les REMPLACE tous, il faut donc renvoyer ceux qu'on garde.
+   * `null` si la réponse ne les porte pas.
+   */
+  champs: Record<string, string> | null;
+  /**
+   * Le statut du lead, s'il figure sur le contact. La spécification relue le
+   * 10/12/2026 ne le documente PAS sur le contact : on le lit sous les noms
+   * plausibles, et son absence ne change rien (à vérifier en recette).
+   */
+  statut: string | null;
 };
+
+/** Le statut d'un lead, sous l'une des formes plausibles (texte, ou objet à clé). */
+export function lireStatutDuContact(contact: Record<string, unknown>): string | null {
+  for (const nom of ["contactStatus", "status", "leadStatus", "statusKey"]) {
+    const valeur = contact[nom];
+    const direct = texte(valeur);
+    if (direct) return direct;
+    const enObjet = objet(valeur);
+    const cle = texte(enObjet?.key) ?? texte(enObjet?.value) ?? texte(enObjet?.label);
+    if (cle) return cle;
+  }
+  return null;
+}
 
 /** Un contact Flunter : de quoi le reconnaître, ou pré-remplir sa fiche. `null` si illisible. */
 export async function lireContactFlunter(lire: LecteurFlunter, cle: string, uuid: string): Promise<ContactLuFlunter | null> {
@@ -178,7 +205,17 @@ export async function lireContactFlunter(lire: LecteurFlunter, cle: string, uuid
     telephones: [contact.phone, contact.phone2, contact.phone3].map(texte).filter((t): t is string => t !== null),
     entreprise: texte(contact.company),
     poste: texte(contact.jobTitle),
+    champs: champsPersonnalises(contact.customFields),
+    statut: lireStatutDuContact(contact),
   };
+}
+
+function champsPersonnalises(v: unknown): Record<string, string> | null {
+  const brut = objet(v);
+  if (!brut) return null;
+  const rendus: Record<string, string> = {};
+  for (const [cle, valeur] of Object.entries(brut)) if (typeof valeur === "string") rendus[cle] = valeur;
+  return rendus;
 }
 
 /** Le téléphone d'un contact Flunter, quand l'appel ne porte pas d'email connu. */
@@ -187,13 +224,18 @@ export async function telephonesDuContact(lire: LecteurFlunter, cle: string, uui
 }
 
 /**
- * Les issues d'appel de l'organisation (`GET /organization/preferences/outcomes`),
- * actives ou non : un appel ancien peut porter une issue désactivée depuis.
+ * Les issues d'appel de l'organisation, actives ou non : un appel ancien peut
+ * porter une issue désactivée depuis. Lues dans les préférences
+ * (`GET /organization/preferences`) ; l'ancien chemin
+ * (`/organization/preferences/outcomes`, déprécié) sert de repli.
  */
 export async function lireIssuesFlunter(
   lire: LecteurFlunter,
   cle: string,
 ): Promise<Lu<{ valeur: number; libelle: string; active: boolean }[]>> {
+  const { lirePreferencesFlunter } = await import("@/lib/flunter/preferences");
+  const preferences = await lirePreferencesFlunter(lire, cle);
+  if (preferences.succes && preferences.donnees.issues.length > 0) return { succes: true, donnees: preferences.donnees.issues };
   const lu = await lireJson(lire, cle, "/organization/preferences/outcomes");
   if (!lu.succes) return lu;
   const data = objet(lu.donnees.data);

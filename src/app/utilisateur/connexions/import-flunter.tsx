@@ -45,6 +45,14 @@ export function ImportFlunter() {
               {resultat.bilan.dejaConnus} déjà importé(s)
               {resultat.bilan.ecartes.length > 0 ? ` · ${resultat.bilan.ecartes.length} non consigné(s) :` : "."}
             </p>
+            {resultat.bilan.retour.statutsMisAJour > 0 || resultat.bilan.retour.statutsRefuses > 0 ? (
+              <p data-flunter-retour>
+                Statut repris de Flunter sur {resultat.bilan.retour.statutsMisAJour} contact(s)
+                {resultat.bilan.retour.statutsRefuses > 0
+                  ? ` · ${resultat.bilan.retour.statutsRefuses} non modifié(s) : fiche hors de votre périmètre.`
+                  : "."}
+              </p>
+            ) : null}
             {resultat.bilan.ecartes.length > 0 ? (
               <ul className="space-y-1 rounded-lg border border-bordure bg-surface-basse px-4 py-3">
                 {resultat.bilan.ecartes.slice(0, 50).map((ecarte, index) => (

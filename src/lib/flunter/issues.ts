@@ -73,10 +73,12 @@ export function issueParDefaut(libelle: string): IssueDeductible | null {
  * par l'appelant dans Flunter : réglée, sinon déduite de son libellé.
  */
 export function issueDeLAppel(
-  appel: { messagerie: boolean; statut: number; issue: number | null },
+  appel: { messagerie?: boolean; statut: number; issue: number | null },
   reglees: ReadonlyMap<number, string | null>,
   libelles: ReadonlyMap<number, string>,
 ): IssueDeductible | null {
+  // `messagerie` n'est plus lue chez Flunter (règle 25, 10/12/2026) : seul un
+  // appelant qui le sait d'ailleurs la passe ; sinon l'issue « voicemail » le dit.
   if (appel.messagerie) return "REPONDEUR";
   if (SANS_REPONSE.has(appel.statut)) return "NRP";
   if (appel.issue === null) return null;

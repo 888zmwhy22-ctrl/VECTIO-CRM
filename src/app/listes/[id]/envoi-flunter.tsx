@@ -37,6 +37,13 @@ export function EnvoiFlunter({ listeId, dernierEnvoiLe }: { listeId: string; der
               présent(s) · {resultat.bilan.retires} retiré(s)
               {resultat.bilan.ecartes.length > 0 ? ` · ${resultat.bilan.ecartes.length} non envoyé(s) :` : "."}
             </p>
+            <p data-flunter-contexte>
+              {resultat.bilan.contextesEcrits > 0
+                ? `Contexte CRM écrit sur ${resultat.bilan.contextesEcrits} contact(s) dans Flunter.`
+                : "Aucun contexte CRM à écrire."}
+              {resultat.bilan.champsCrees.length > 0 ? ` Champs créés dans Flunter : ${resultat.bilan.champsCrees.join(", ")}.` : ""}
+              {resultat.bilan.messageContexte ? ` ${resultat.bilan.messageContexte}` : ""}
+            </p>
             {resultat.bilan.interrompu ? (
               <p role="alert" className="text-sm text-attention">
                 Flunter a arrêté l&apos;envoi en route. Ce qui est parti est gardé : renvoyez la liste dans quelques minutes.

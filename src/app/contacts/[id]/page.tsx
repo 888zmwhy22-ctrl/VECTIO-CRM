@@ -46,6 +46,7 @@ import { JournalModifications } from "@/components/journal/journal-modifications
 import { lireJournalReserve } from "@/lib/services/journal";
 import { lireFicheContact } from "@/lib/services/contacts";
 import { lireReservationDuContact } from "@/lib/services/reservations";
+import { lireFlunterDuContact } from "@/lib/services/flunter-retour";
 import { BandeauReservation } from "@/app/contacts/[id]/bandeau-reservation";
 import {
   CE_QUI_EST_EFFACE_CONTACT,
@@ -94,7 +95,7 @@ export default async function FicheContact({
   const afficherArchives = archives === "tous";
 
   const contexte = await contexteLecture();
-  const [fiche, toutesLesListes, utilisateurs, journal, conservationLue, reservation] = await Promise.all([
+  const [fiche, toutesLesListes, utilisateurs, journal, conservationLue, reservation, flunter] = await Promise.all([
     lireFicheContact(id, { archives: afficherArchives }, contexte),
     db.liste.findMany({
       orderBy: { nom: "asc" },
@@ -106,6 +107,8 @@ export default async function FicheContact({
     lireConservationDuContact(id, contexte),
     // Lot 14 : qui le suit, et si l'on peut le libérer.
     lireReservationDuContact(id, contexte),
+    // 10/12/2026 : ce que Flunter dit de ce lead (statut, dernier résultat, appels).
+    lireFlunterDuContact(id, contexte),
   ]);
 
   // La barrière est dans le service ; `notFound()` n'est que la politesse due
@@ -466,6 +469,23 @@ export default async function FicheContact({
                 </LigneInfo>
               </div>
             </Carte>
+
+            {/* --- Flunter (10/12/2026) : le reflet de l'état du lead --- */}
+            {flunter ? (
+              <Carte data-flunter-contact="">
+                <EnTeteCarte titre="Flunter" sousTitre="Repris à chaque import d'appels." />
+                <div className="divide-y divide-bordure px-5 py-1">
+                  <LigneInfo libelle="Statut du lead">{flunter.statut ?? <Vide />}</LigneInfo>
+                  <LigneInfo libelle="Dernier résultat">{flunter.dernierResultat ?? <Vide />}</LigneInfo>
+                  <LigneInfo libelle="Appels">
+                    <span className="tabular-nums">{flunter.appels}</span>
+                  </LigneInfo>
+                  <LigneInfo libelle="Dernier appel">
+                    {flunter.dernierAppelLe ? formaterDateHeure(flunter.dernierAppelLe) : <Vide />}
+                  </LigneInfo>
+                </div>
+              </Carte>
+            ) : null}
 
             {/* --- Étiquettes --- */}
             {contact.tags.length > 0 ? (

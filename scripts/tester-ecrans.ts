@@ -4859,6 +4859,7 @@ async function main() {
     await lEtoileDuCreateur(utilisateurs);
     await lesPermissionsReservees(utilisateurs);
     await lOrganigrammeDessine(utilisateurs);
+    await flunterEnrichi(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
@@ -4873,6 +4874,53 @@ async function main() {
   }
 
   process.exit(echecs === 0 ? 0 : 1);
+}
+
+/**
+ * 66. FLUNTER ENRICHI (10/12/2026) : la correspondance des statuts de lead
+ * se règle dans Administration › Aide à l'appel, pré-remplie même sans clé,
+ * et un Business Manager n'y entre pas ; la fiche d'un contact connu de
+ * Flunter montre son statut de lead et ses appels, celle d'un contact
+ * inconnu de Flunter ne montre rien.
+ */
+async function flunterEnrichi(utilisateurs: Personne[]) {
+  titre("66. Flunter : statuts de lead réglables, état Flunter sur la fiche du contact");
+  const cosmic = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  const bm = await unBusinessManagerSansEquipe(utilisateurs);
+  if (!cosmic || !bm) return verifier("un COSMIC FOUNDER et un Business Manager existent", false);
+
+  const reglage = await ouvrir("/administration/aide-appel", cosmic);
+  verifier(
+    "la correspondance des statuts Flunter s'affiche, pré-remplie",
+    reglage.statut === 200 && reglage.html.includes("data-statuts-flunter=") && reglage.html.includes("Statuts de lead Flunter") && reglage.html.includes("En cours"),
+    `Statut ${reglage.statut}.`,
+  );
+  const pourLeBm = await ouvrir("/administration/aide-appel", bm);
+  verifier("un Business Manager ne la règle pas", !pourLeBm.html.includes("data-statuts-flunter="), `Statut ${pourLeBm.statut}.`);
+
+  const [connu, inconnu] = await db.contact.findMany({
+    where: { ...ACTIF, optOut: false, contactFlunter: { is: null } },
+    orderBy: ORDRE_FIXE,
+    take: 2,
+    select: { id: true },
+  });
+  if (!connu || !inconnu) return verifier("deux contacts actifs existent", false);
+  await db.contactFlunter.create({
+    data: { contactId: connu.id, flunterUuid: `ecrans-${Date.now()}`, statutFlunter: "warm_lead", appelsFlunter: 3, dernierAppelFlunterLe: new Date(), reluLe: new Date() },
+  });
+  try {
+    const fiche = await ouvrir(`/contacts/${connu.id}`, cosmic);
+    verifier(
+      "la fiche d'un contact connu de Flunter montre son statut de lead et ses appels",
+      fiche.statut === 200 && fiche.html.includes("data-flunter-contact=") && fiche.html.includes("Lead tiède"),
+      `Statut ${fiche.statut}.`,
+    );
+    const autre = await ouvrir(`/contacts/${inconnu.id}`, cosmic);
+    verifier("celle d'un contact inconnu de Flunter n'en montre rien", autre.statut === 200 && !autre.html.includes("data-flunter-contact="), `Statut ${autre.statut}.`);
+  } finally {
+    // Une ligne de miroir, technique (règle 26) : le contrôle la retire.
+    await db.contactFlunter.delete({ where: { contactId: connu.id } });
+  }
 }
 
 /**

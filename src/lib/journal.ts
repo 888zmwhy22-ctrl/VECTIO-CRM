@@ -662,6 +662,10 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     libelleFlunter: texte("Issue Flunter"),
     issueAppel: texte("Issue du CRM"),
   },
+  STATUT_FLUNTER: {
+    libelleFlunter: texte("Statut Flunter"),
+    statutContact: texte("Statut du CRM"),
+  },
   // Lot « Flunter » : une liste envoyée en campagne d'appel.
   FLUNTER: {
     format: texte("Format"),
