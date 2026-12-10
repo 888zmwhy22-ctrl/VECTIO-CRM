@@ -49,7 +49,7 @@ import { lireContrats } from "@/lib/services/contrats";
 import { ContratsDeLaFiche } from "@/components/contrats/contrats-de-la-fiche";
 import { DonneesContrat } from "@/components/contrats/donnees-contrat";
 import { cleJour } from "@/lib/periodes";
-import { aLaPermission, VALEUR_MASQUEE } from "@/lib/services/droits";
+import { aLaPermission, peut, VALEUR_MASQUEE } from "@/lib/services/droits";
 import { BoutonExportPersonne } from "@/components/rgpd/bouton-export-personne";
 import {
   AUTORISATIONS_TRAVAIL,
@@ -136,6 +136,10 @@ export default async function FicheCandidat({
   // ÉDITION SUR PLACE (10/12/2026) : poste, disponibilité, localisation,
   // prétention. Une case ne s'ouvre que si le service l'accepterait — jamais
   // en « voir comme » ; la prétention seulement pour qui la voit (règle 55).
+  // Une pièce de candidat se dépose par QUICONQUE VOIT la fiche (décision du
+  // 10/12/2026) : la page ne s'affiche qu'à lui. Restent la permission et le
+  // refus de « voir comme » — le service revérifie tout (règle 15).
+  const depotPermis = !lectureSeule && !contexte.observateur && peut(contexte, "creer", "DOCUMENT");
   const surPlace = !lectureSeule && (await fichesModifiables(contexte, "CANDIDAT", [candidat])).has(candidat.id);
   const champSurPlace = (cle: string) => modifierChampCandidatSurPlace.bind(null, candidat.id, cle);
   const jourIso = (date: Date | null) =>
@@ -527,7 +531,7 @@ export default async function FicheCandidat({
               fichierEffaceLe: document.fichierEffaceLe,
             }))}
             lectureSeule={lectureSeule}
-            depotPermis={surPlace}
+            depotPermis={depotPermis}
           />
 
           <Carte>

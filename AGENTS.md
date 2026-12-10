@@ -996,6 +996,21 @@ décision, pas paraphraser le *quoi* du code.
       objet `ISSUE_FLUNTER`), sinon une déduction du libellé. Une issue ne
       vaut que répondeur, NRP, pas intéressé ou à rappeler : un RDV ou un
       besoin se saisissent dans le mode appel, jamais déduits.
+      **UN RDV PRIS DANS FLUNTER SE CONFIRME EN P+** (10/12/2026,
+      interrupteur `RDV_FLUNTER_A_CONFIRMER`, `services/rdv-flunter.ts`) :
+      quand le DERNIER résultat Flunter d'un contact dit « Rendez-vous pris »
+      — correspondance réglée (`issues_flunter` → « RDV pris — à confirmer »,
+      `ISSUES_REGLABLES`), sinon le libellé exact (`libelleDitRendezVous`,
+      résultat ou statut du lead), `resultatDitRendezVous`, pur — et qu'aucun
+      P+ n'est consigné depuis cet appel, l'AUTEUR de l'appel (l'échange
+      importé à son nom) lit « N rendez-vous pris via Flunter à confirmer »
+      dans Ma journée, chaque contact nommé. Calculé à l'affichage (règle 20),
+      rien n'est créé à l'import : l'appel reste sans issue. « Consigner le
+      P+ » ouvre le P+ prérempli (contact, compte) : DATE obligatoire, compte
+      rendu facultatif, par `creerActivite` au nom de qui confirme
+      (`confirmerRdvFlunter`, jamais en « voir comme »). Jamais un contact
+      opposé ou marqué « ne pas appeler », ni un contact hors de vue
+      (règle 17). `npm run test:ecrans` (contrôle 73).
       **LE CONTEXTE PART, LE STATUT REVIENT** (10/12/2026) : à l'envoi,
       cinq champs personnalisés (`CHAMPS_CRM`, `src/lib/flunter/preferences.ts` ;
       le cinquième, « LinkedIn (CRM) », porte l'adresse du profil ENTIÈRE ou
@@ -2284,13 +2299,15 @@ décision, pas paraphraser le *quoi* du code.
     - **UN DOCUMENT SE LIT COMME SA FICHE** (`voitLeDocument`,
       `services/visibilite-documents.ts`) : mission, puis compte (règle 32),
       puis candidat ; un document de COLLABORATEUR suit son dossier RH
-      (`peutVoirLeRh`, règle 42). L'écriture : `refusEcritureSurDocument`,
-      que le DÉPÔT appelle aussi (`deposerDocument`, 10/12/2026) — avant,
-      la seule permission suffisait, et un candidat disponible, lisible de
-      tous, recevait la pièce de n'importe qui. Une pièce de mission suit la
-      MISSION (son porteur la dépose même si le consultant est suivi
-      ailleurs, règle 37), toute autre le candidat ; la zone de dépôt et
-      « débloquer en un clic » ne s'offrent qu'à qui le service accepterait.
+      (`peutVoirLeRh`, règle 42). Corriger un document déposé :
+      `refusEcritureSurDocument`. DÉPOSER (`deposerDocument`, décision de
+      Louis du 10/12/2026) : une pièce de MISSION suit la MISSION (son porteur
+      la dépose même si le consultant est suivi ailleurs, règle 37) ; une
+      pièce du CANDIDAT se dépose par QUICONQUE VOIT SA FICHE — le verdict du
+      vivier (`refusSurPersonne`, règle 17), pas le droit de la modifier. Un
+      consultant en mission hors périmètre reste refusé ; « voir comme »
+      n'écrit rien. La zone de dépôt et « débloquer en un clic »
+      (`DEPOT_DOCUMENT`) suivent la même règle.
       `npm run test:ecrans` (contrôle 71).
     - **LA VIGILANCE (L8222-1, D8222-5)** : pour un freelance ou un porté,
       dès 5 000 € HT prévus (TJM d'achat × jours ouvrés × occupation) — et
@@ -3477,6 +3494,17 @@ décision, pas paraphraser le *quoi* du code.
       jeton `bordure-forte`). Chaque bulle mène à sa ligne de
       « Rattachements », où restent les gestes (responsable, agence,
       délégation de signature).
+    - **LA FICHE MISSION** (10/12/2026) : un bandeau d'identité pleine
+      largeur (initiales, nom, « rôle · compte · agence », statut, période,
+      « Corriger » en action secondaire), puis deux colonnes — à gauche
+      « Conditions » (trois `CarteChiffre` : TJM vendu, occupation,
+      télétravail ; les dates ; la frise `avancementMission`,
+      `src/lib/missions.ts`, pure) et la carte « Heures non ouvrées »
+      (Founders, règle 55) ; à droite « D'où elle vient », dont
+      l'INTERLOCUTEUR CLIENT, demandeur du besoin d'origine, lu comme sa fiche
+      (`lireFicheMission` → `interlocuteur` : hors de vue, le compte sans
+      nom, et la réponse ne le nomme nulle part). `npm run test:ecrans`
+      (contrôle 72).
     - `tests/organigramme.test.ts`, `tests/arborescence.test.ts`,
       `tests/services/objectifs-cascade.test.ts` ; `npm run test:ecrans`
       (contrôles 52, 56, 62 et 65), chacun éprouvé dans les deux sens.

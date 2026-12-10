@@ -1368,6 +1368,27 @@ Choix pris sans attendre :
 > Ce qui reste ci-dessous est ce qu'aucun contrôle automatique ne peut dire :
 > les parcours que l'on fait en cliquant.
 
+### RDV pris via Flunter, à confirmer en P+ (10/12/2026)
+
+Règle 25. Interrupteur `RDV_FLUNTER_A_CONFIRMER`, allumé en recette, éteint
+en production. Couvert par `tests/services/rdv-flunter.test.ts` et `npm run
+test:ecrans` (contrôle 73). Marche à suivre : EXPLOITATION § 4.7, 4 quinquies.
+
+Choix pris sans attendre :
+- **« Rendez-vous pris »** = le réglage « RDV pris — à confirmer en P+ »
+  d'Administration › Aide à l'appel, sinon un libellé Flunter qui dit
+  rendez-vous (« meeting », « rendez-vous », « RDV »), sur le résultat du
+  dernier appel ou le statut du lead ;
+- **seul l'auteur du dernier appel** reçoit l'alerte : c'est lui qui a pris
+  le rendez-vous ; un P+ saisi par quiconque après l'appel l'éteint ;
+- l'alerte est rangée parmi les « décisions attendues » de Ma journée.
+
+À vérifier avec la vraie clé :
+- [ ] Le libellé du résultat « Rendez-vous pris » de votre compte Flunter
+      est-il reconnu ? Sinon, le régler dans Aide à l'appel.
+- [ ] Le parcours de bout en bout : appel Flunter → import → Ma journée →
+      P+ consigné.
+
 ### Flunter enrichi — contexte à l'envoi, retour des résultats et statuts (10/12/2026)
 
 Règle 25 (Flunter). Interrupteurs `CONNEXION_FLUNTER`, `ENVOI_FLUNTER` et

@@ -38,7 +38,11 @@ import { construireAllerA } from "@/lib/reprise";
 import { nomComplet } from "@/lib/utils";
 import { echecDroit, reussite, type Contexte, type EchecService, type ResultatService } from "@/lib/services/contexte";
 import { aLaPermission, exigerDroit } from "@/lib/services/droits";
-import { exigerDroitSurFiche, exigerLectureDansPerimetre } from "@/lib/services/perimetre";
+import { exigerDroitSurFiche, exigerLectureDansPerimetre, perimetreDe } from "@/lib/services/perimetre";
+import { MISSIONS_QUI_OCCUPENT, refusSurPersonne, type MissionDuVivier } from "@/lib/services/visibilite";
+
+/** Ce que `refusSurPersonne` lit d'un candidat relu avec ses missions. */
+type PersonneDuVivier = { statut?: string | null; proprietaireId: string | null; missions: MissionDuVivier[] };
 
 /**
  * BUSINESS FIRST (chantier « Simplification », lot S3) : les manques qui ne
@@ -56,7 +60,7 @@ type FicheLue = { fiche: { proprietaireId: string | null } & Record<string, unkn
 async function lireFiche(objet: DefinitionManque & { nature: "MANQUE" }, ficheId: string): Promise<FicheLue> {
   switch (objet.objet) {
     case "CANDIDAT": {
-      const fiche = await db.candidat.findUnique({ where: { id: ficheId } });
+      const fiche = await db.candidat.findUnique({ where: { id: ficheId }, include: { missions: MISSIONS_QUI_OCCUPENT } });
       return fiche ? { fiche, porteurId: fiche.proprietaireId } : null;
     }
     case "POSITIONNEMENT": {
@@ -113,14 +117,17 @@ async function refusDeLever(
     // Le champ part avec l'action : c'est elle qui vérifie.
     case "CHAMP_ACTION":
       return null;
-    // `deposerDocument` : la permission, PUIS le droit d'écrire sur le
-    // candidat — le dépôt le revérifie ; sans lui, l'éditeur s'ouvrirait sur
-    // un refus (règle 41).
-    case "DEPOT_DOCUMENT":
-      return (
-        exigerDroit(contexte, "creer", "DOCUMENT") ??
-        (await exigerDroitSurFiche(contexte, "modifier", "CANDIDAT", lue?.fiche))
-      );
+    // `deposerDocument` : la permission, PUIS le droit de VOIR le candidat
+    // (une pièce de candidat se dépose par qui voit la fiche, décision du
+    // 10/12/2026) — le dépôt le revérifie ; sans lui, l'éditeur s'ouvrirait
+    // sur un refus (règle 41).
+    case "DEPOT_DOCUMENT": {
+      const refusPermission = exigerDroit(contexte, "creer", "DOCUMENT");
+      if (refusPermission) return refusPermission;
+      const personne = lue?.fiche as PersonneDuVivier | undefined;
+      if (!personne?.missions) return echecDroit("Ce candidat est introuvable.");
+      return refusSurPersonne(contexte, await perimetreDe(contexte), personne);
+    }
     // `enregistrerEntretien`
     case "ENTRETIEN":
       return exigerDroit(contexte, "creer", "ENTRETIEN");

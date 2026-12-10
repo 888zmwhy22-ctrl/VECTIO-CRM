@@ -108,8 +108,11 @@ describe("la correspondance des issues, dans Administration", () => {
     // Un Business Manager ne règle rien.
     attendreEchec(await lireReglageIssuesFlunter(contexteDUn(moi), { lire }));
     attendreEchec(await enregistrerReglageIssuesFlunter({ lignes: [{ valeur: 3, cle: "outcome.call_back", issue: "NRP" }] }, contexteDUn(moi)));
-    // Un rendez-vous ne se déduit pas : refusé par le schéma.
-    attendreEchec(await enregistrerReglageIssuesFlunter({ lignes: [{ valeur: 3, cle: "outcome.call_back", issue: "RDV_PRIS" }] }, contexteDUn(admin)));
+    // 10/12/2026 : « RDV pris » se RÈGLE (il signale un P+ à confirmer dans
+    // Ma journée), mais l'import n'en déduit toujours rien (voir plus haut).
+    attendreReussite(await enregistrerReglageIssuesFlunter({ lignes: [{ valeur: 0, cle: "outcome.not_interested", issue: "RDV_PRIS" }] }, contexteDUn(admin)));
+    // Une valeur hors liste reste refusée par le schéma.
+    attendreEchec(await enregistrerReglageIssuesFlunter({ lignes: [{ valeur: 3, cle: "outcome.call_back", issue: "BESOIN_DETECTE" }] }, contexteDUn(admin)));
 
     const enregistre = attendreReussite(
       await enregistrerReglageIssuesFlunter({ lignes: [{ valeur: 3, cle: "outcome.call_back", issue: "PAS_INTERESSE" }] }, contexteDUn(admin)),

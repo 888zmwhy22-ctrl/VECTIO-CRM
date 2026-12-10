@@ -1,12 +1,12 @@
 /**
- * Déposer une pièce, c'est ÉCRIRE sur une fiche (règles 15 et 17).
+ * Déposer une pièce : qui VOIT la fiche (décision de Louis du 10/12/2026).
  *
- * Un candidat disponible se LIT dans tout le groupe ; jusqu'au 10/12/2026, la
- * seule permission « créer un document » suffisait pour lui joindre une pièce,
- * périmètre ignoré. Le dépôt suit désormais la même règle que la correction
- * d'un document (`refusEcritureSurDocument`) : une pièce de mission suit la
- * MISSION, toute autre pièce suit le CANDIDAT. Et « débloquer en un clic »
- * n'offre le dépôt qu'à qui le service l'accepterait (règle 41).
+ * Une pièce du CANDIDAT (CV, titre de séjour…) se dépose par quiconque voit
+ * sa fiche — la règle du vivier (`refusSurPersonne`, règle 17) : un candidat
+ * disponible, lisible de tous, reçoit le CV d'un collègue ; un consultant en
+ * mission hors périmètre reste refusé. Une pièce de MISSION suit la mission
+ * (règle 37). « Débloquer en un clic » offre le dépôt à qui le service
+ * l'accepterait (règle 41).
  */
 
 import { describe, expect, it } from "vitest";
@@ -37,9 +37,35 @@ async function pyramide() {
   return { responsable, porteur, collegue, candidat };
 }
 
-describe("dépôt d'un document : le périmètre de la fiche candidat", () => {
-  it("refuse un collègue hors périmètre, sans rien écrire", async () => {
+/** Un consultant EN MISSION chez un porteur de mission que le collègue ne voit pas. */
+async function consultantEnMissionAilleurs(porteurCandidatId: string) {
+  const porteurMission = await creerUtilisateur("MANAGER", { prenom: "Marc" });
+  const candidat = await creerCandidatEnBase({ proprietaireId: porteurCandidatId });
+  const compte = await creerCompte(`Client ${candidat.id}`);
+  const besoin = await creerBesoinEnBase({ compteId: compte.id, proprietaireId: porteurMission.id });
+  await creerMissionEnBase({
+    candidatId: candidat.id,
+    compteId: compte.id,
+    besoinId: besoin.id,
+    proprietaireId: porteurMission.id,
+    statut: "EN_COURS",
+  });
+  return { porteurMission, candidat };
+}
+
+describe("dépôt d'un document : qui voit la fiche candidat", () => {
+  it("un collègue qui VOIT un candidat disponible y dépose une pièce", async () => {
     const { collegue, candidat } = await pyramide();
+
+    const document = attendreReussite(await deposerDocument({ candidatId: candidat.id, type: "CV" }, pdf("cv.pdf"), contexteDUn(collegue)));
+
+    expect(document.candidatId).toBe(candidat.id);
+    expect(await db.document.count({ where: { candidatId: candidat.id } })).toBe(1);
+  });
+
+  it("refuse qui ne VOIT pas le candidat (en mission hors de son périmètre), sans rien écrire", async () => {
+    const { porteur, collegue } = await pyramide();
+    const { candidat } = await consultantEnMissionAilleurs(porteur.id);
 
     const refus = attendreEchec(await deposerDocument({ candidatId: candidat.id, type: "CV" }, pdf("cv.pdf"), contexteDUn(collegue)));
 
@@ -47,8 +73,9 @@ describe("dépôt d'un document : le périmètre de la fiche candidat", () => {
     expect(await db.document.count({ where: { candidatId: candidat.id } })).toBe(0);
   });
 
-  it("laisse déposer le porteur du candidat et sa ligne hiérarchique", async () => {
-    const { responsable, porteur, candidat } = await pyramide();
+  it("laisse déposer le porteur du candidat et sa ligne hiérarchique, même en mission ailleurs", async () => {
+    const { responsable, porteur } = await pyramide();
+    const { candidat } = await consultantEnMissionAilleurs(porteur.id);
 
     attendreReussite(await deposerDocument({ candidatId: candidat.id, type: "CV" }, pdf("cv.pdf"), contexteDUn(porteur)));
     attendreReussite(await deposerDocument({ candidatId: candidat.id, type: "CONTRAT" }, pdf("contrat.pdf"), contexteDUn(responsable)));
@@ -106,23 +133,27 @@ describe("dépôt d'une pièce de mission : le périmètre de la MISSION", () =>
     expect(await db.document.count({ where: { missionId: mission.id } })).toBe(0);
   });
 
-  it("sans mission, le porteur de la mission n'écrit pas sur le dossier du consultant d'un autre", async () => {
+  it("sans mission, le porteur de la mission dépose une pièce du consultant : il voit sa fiche", async () => {
     const { porteurMission, candidat } = await missionDUnAutre();
 
-    const refus = attendreEchec(await deposerDocument({ candidatId: candidat.id, type: "CV" }, pdf("cv.pdf"), contexteDUn(porteurMission)));
-    expect(refus.code).toBe("PERIMETRE");
+    const document = attendreReussite(await deposerDocument({ candidatId: candidat.id, type: "CV" }, pdf("cv.pdf"), contexteDUn(porteurMission)));
+    expect(document.missionId).toBeNull();
   });
 });
 
-describe("débloquer en un clic : le dépôt ne s'offre qu'à qui le service l'accepterait", () => {
-  it("éditeur sur place pour le porteur, « à qui demander » pour un collègue hors périmètre", async () => {
+describe("débloquer en un clic : le dépôt s'offre à qui voit la fiche", () => {
+  it("éditeur sur place pour un collègue qui voit le candidat, « à qui demander » pour qui ne le voit pas", async () => {
     const { porteur, collegue, candidat } = await pyramide();
-    const entree = [manque("CANDIDAT_CV", "le CV", { ficheId: candidat.id })];
+    const { candidat: enMission } = await consultantEnMissionAilleurs(porteur.id);
+    const visible = [manque("CANDIDAT_CV", "le CV", { ficheId: candidat.id })];
+    const invisible = [manque("CANDIDAT_CV", "le CV", { ficheId: enMission.id })];
 
-    const [pourLePorteur] = await resoudreManques(entree, contexteDUn(porteur));
-    const [pourLeCollegue] = await resoudreManques(entree, contexteDUn(collegue));
+    const [pourLePorteur] = await resoudreManques(visible, contexteDUn(porteur));
+    const [pourLeCollegue] = await resoudreManques(visible, contexteDUn(collegue));
+    const [horsDeVue] = await resoudreManques(invisible, contexteDUn(collegue));
 
     expect(pourLePorteur.resolution).toMatchObject({ mode: "SUR_PLACE", editeur: "DEPOT_DOCUMENT" });
-    expect(pourLeCollegue.resolution).toMatchObject({ mode: "DEMANDER" });
+    expect(pourLeCollegue.resolution).toMatchObject({ mode: "SUR_PLACE", editeur: "DEPOT_DOCUMENT" });
+    expect(horsDeVue.resolution).toMatchObject({ mode: "DEMANDER" });
   });
 });

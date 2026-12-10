@@ -21,6 +21,8 @@ import type { ResultatAction } from "@/lib/validations";
 const OPTIONS = [
   { valeur: "AUCUNE", libelle: "Aucune (décroché, sans issue)" },
   ...ISSUES_DEDUCTIBLES.map((valeur) => ({ valeur, libelle: ISSUES_APPEL.find((issue) => issue.valeur === valeur)?.libelle ?? valeur })),
+  // 10/12/2026 : rien n'est créé à l'import ; l'auteur confirme le P+ dans Ma journée.
+  { valeur: "RDV_PRIS", libelle: "RDV pris — à confirmer en P+" },
 ];
 
 export function IssuesFlunter({ reglage }: { reglage: ReglageIssuesFlunter }) {

@@ -1,0 +1,201 @@
+/**
+ * =============================================================================
+ *  Service — Les rendez-vous pris via Flunter, à confirmer (10/12/2026)
+ * =============================================================================
+ *  Un BM qui obtient un rendez-vous au téléphone le note dans FLUNTER (résultat
+ *  « Rendez-vous pris »). L'import n'en fabrique RIEN (règle 25 : une issue
+ *  Flunter ne crée ni P+ ni besoin) : sans date ni lieu, ce ne serait pas un
+ *  rendez-vous. Ce service le SIGNALE à son auteur, dans Ma journée, et un
+ *  clic ouvre le P+ prérempli — date obligatoire, compte rendu facultatif —,
+ *  qui passe par le service ordinaire des échanges (`creerActivite`).
+ *
+ *  RIEN N'EST STOCKÉ (règle 20) : la liste se calcule à l'affichage, depuis le
+ *  miroir `contacts_flunter` (dernier résultat, date du dernier appel) et les
+ *  échanges. Elle se vide d'elle-même quand un P+ est consigné après l'appel.
+ *
+ *  QUI : l'AUTEUR du dernier appel Flunter (l'échange importé à son nom). Le
+ *  contact doit rester VISIBLE de lui (règle 17) et NON opposé (règle 4) ; ni
+ *  transcription, ni résumé, ni enregistrement ne sont lus (règle 25).
+ * =============================================================================
+ */
+
+import { z } from "zod";
+import { db } from "@/lib/db";
+import { refusFonctionEteinte, fonctionActive } from "@/lib/interrupteurs";
+import { libelleDitRendezVous, libelleResultatFlunter, resultatDitRendezVous } from "@/lib/flunter/issues";
+import { estConnecte, ficheVisible } from "@/lib/perimetre";
+import { nomComplet } from "@/lib/utils";
+import { creerActivite } from "@/lib/services/activites";
+import { estContactLibre } from "@/lib/services/contacts";
+import { echec, echecIntrouvable, echecValidation, type Contexte, type ResultatService } from "@/lib/services/contexte";
+import { exigerEcriture } from "@/lib/services/droits";
+import { SOURCE_FLUNTER } from "@/lib/services/flunter";
+import { lireLibellesFlunter } from "@/lib/services/flunter-referentiels";
+import { perimetreDe } from "@/lib/services/perimetre";
+import type { Activite } from "@/generated/prisma/client";
+
+export type RdvFlunterAConfirmer = {
+  contactId: string;
+  nom: string;
+  intitulePoste: string | null;
+  compte: { id: string; nom: string } | null;
+  /** Le dernier appel Flunter, celui qui a donné le rendez-vous. */
+  appelLe: Date;
+  /** Le libellé exact de Flunter (résultat, sinon statut du lead). */
+  resultat: string;
+};
+
+/** Au-delà, la liste dit combien il en reste : elle ne se tronque pas en silence. */
+const LIGNES_MAX = 20;
+
+/**
+ * Les rendez-vous pris via Flunter que J'AI à confirmer. Vide si la fonction
+ * est éteinte, sans identité, ou en « voir comme » (la confirmation écrit).
+ */
+export async function lireRdvFlunterAConfirmer(
+  contexte: Contexte,
+  maintenant: Date = new Date(),
+): Promise<{ lignes: RdvFlunterAConfirmer[]; total: number }> {
+  const vide = { lignes: [], total: 0 };
+  if (!fonctionActive("RDV_FLUNTER_A_CONFIRMER") || !contexte.utilisateurId) return vide;
+  const tous = await candidatsDe(contexte, maintenant);
+  return { lignes: tous.slice(0, LIGNES_MAX), total: tous.length };
+}
+
+async function candidatsDe(contexte: Contexte, maintenant: Date): Promise<RdvFlunterAConfirmer[]> {
+  const miroirs = await db.contactFlunter.findMany({
+    where: {
+      dernierAppelFlunterLe: { not: null, lte: maintenant },
+      OR: [{ issueFlunter: { not: null } }, { statutFlunter: { not: null } }],
+      // Règle 4 : un contact opposé n'est jamais proposé, et « ne pas appeler »
+      // posé chez Flunter vaut la même chose.
+      nePasAppelerLe: null,
+      contact: { optOut: false, archiveLe: null, supprimeLe: null },
+    },
+    select: {
+      contactId: true,
+      issueFlunter: true,
+      statutFlunter: true,
+      dernierAppelFlunterLe: true,
+      contact: {
+        select: {
+          id: true,
+          prenom: true,
+          nom: true,
+          intitulePoste: true,
+          proprietaireId: true,
+          entite: true,
+          compteId: true,
+          compte: { select: { id: true, nom: true } },
+        },
+      },
+    },
+  });
+  if (miroirs.length === 0) return [];
+
+  // Le sens de chaque résultat : la correspondance RÉGLÉE, sinon le libellé
+  // exact de Flunter (cache des référentiels, relu s'il manque une valeur).
+  const [reglees, libelles] = await Promise.all([
+    db.issueFlunter.findMany({ select: { valeurFlunter: true, issueAppel: true } }),
+    lireLibellesFlunter({ issues: miroirs.map((m) => m.issueFlunter), statuts: miroirs.map((m) => m.statutFlunter) }, { maintenant }),
+  ]);
+  const parValeur = new Map(reglees.map((r) => [r.valeurFlunter, r.issueAppel]));
+  const disentRdv = miroirs.filter(
+    (m) =>
+      resultatDitRendezVous(m.issueFlunter, parValeur, libelles.issues) ||
+      (m.statutFlunter !== null && libelleDitRendezVous(libelles.statuts.get(m.statutFlunter) ?? m.statutFlunter)),
+  );
+  if (disentRdv.length === 0) return [];
+
+  // L'AUTEUR du dernier appel Flunter de chaque contact : l'échange importé.
+  const ids = disentRdv.map((m) => m.contactId);
+  const appels = await db.activite.findMany({
+    where: { contactId: { in: ids }, sourceExterne: SOURCE_FLUNTER, type: "APPEL", supprimeLe: null },
+    orderBy: { dateActivite: "desc" },
+    select: { contactId: true, auteurId: true, dateActivite: true },
+  });
+  const dernierAppel = new Map<string, { auteurId: string | null; le: Date }>();
+  for (const appel of appels) {
+    if (appel.contactId && !dernierAppel.has(appel.contactId)) dernierAppel.set(appel.contactId, { auteurId: appel.auteurId, le: appel.dateActivite });
+  }
+
+  // Un P+ consigné APRÈS cet appel (pris, réalisé ou annulé) éteint l'alerte.
+  const rendezVous = await db.activite.findMany({
+    where: { contactId: { in: ids }, etapeBusiness: "P_PLUS", supprimeLe: null },
+    select: { contactId: true, creeLe: true, rendezVousPrisLe: true },
+  });
+
+  const perimetre = await perimetreDe(contexte);
+  const lignes: RdvFlunterAConfirmer[] = [];
+  for (const miroir of disentRdv) {
+    const appel = dernierAppel.get(miroir.contactId);
+    if (!appel || appel.auteurId !== contexte.utilisateurId) continue;
+    const depuis = miroir.dernierAppelFlunterLe ?? appel.le;
+    const dejaConsigne = rendezVous.some(
+      (r) => r.contactId === miroir.contactId && (r.creeLe >= depuis || (r.rendezVousPrisLe !== null && r.rendezVousPrisLe >= depuis)),
+    );
+    if (dejaConsigne) continue;
+    // Règle 17 : le contact se lit comme sa fiche.
+    const contact = miroir.contact;
+    if (!ficheVisible(perimetre, contact) && !(estConnecte(perimetre) && (await estContactLibre(contact)))) continue;
+    lignes.push({
+      contactId: contact.id,
+      nom: nomComplet(contact.prenom, contact.nom),
+      intitulePoste: contact.intitulePoste,
+      compte: contact.compte,
+      appelLe: depuis,
+      resultat:
+        libelleResultatFlunter(miroir.issueFlunter, libelles.issues) ??
+        (miroir.statutFlunter ? (libelles.statuts.get(miroir.statutFlunter) ?? "Rendez-vous") : "Rendez-vous"),
+    });
+  }
+  return lignes.sort((a, b) => b.appelLe.getTime() - a.appelLe.getTime());
+}
+
+const schemaConfirmation = z.object({
+  contactId: z.string().trim().min(1),
+  /** « AAAA-MM-JJTHH:mm », heure locale : le format des échanges. */
+  dateRendezVous: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, "La date du rendez-vous est obligatoire."),
+  compteRendu: z.string().trim().max(5000).optional(),
+  lieu: z.string().trim().max(200).optional(),
+});
+
+/**
+ * CONFIRMER : le P+ prérempli, au nom de qui confirme, par le service
+ * ordinaire. Refusé si le contact n'est plus à confirmer pour lui (déjà
+ * consigné, hors de vue, opposé, appel d'un autre).
+ */
+export async function confirmerRdvFlunter(
+  entree: unknown,
+  contexte: Contexte,
+  maintenant: Date = new Date(),
+): Promise<ResultatService<Activite>> {
+  const eteinte = refusFonctionEteinte("RDV_FLUNTER_A_CONFIRMER");
+  if (eteinte) return eteinte;
+  const lecture = exigerEcriture(contexte);
+  if (lecture) return lecture;
+  const analyse = schemaConfirmation.safeParse(entree);
+  if (!analyse.success) return echecValidation(analyse.error);
+
+  const aConfirmer = (await candidatsDe(contexte, maintenant)).find((ligne) => ligne.contactId === analyse.data.contactId);
+  if (!aConfirmer) {
+    const existe = await db.contact.count({ where: { id: analyse.data.contactId } });
+    return existe
+      ? echec("Ce rendez-vous n'est plus à confirmer : il a déjà été consigné, ou il ne vous revient pas.")
+      : echecIntrouvable("Ce contact n'existe plus.");
+  }
+
+  return creerActivite(
+    {
+      type: "RDV",
+      sens: "SORTANT",
+      sujet: `Rendez-vous avec ${aConfirmer.nom} (pris via Flunter)`,
+      dateActivite: analyse.data.dateRendezVous,
+      contactId: aConfirmer.contactId,
+      compteId: aConfirmer.compte?.id ?? "",
+      ...(analyse.data.compteRendu ? { compteRendu: analyse.data.compteRendu } : {}),
+      ...(analyse.data.lieu ? { lieu: analyse.data.lieu } : {}),
+    },
+    contexte,
+  );
+}

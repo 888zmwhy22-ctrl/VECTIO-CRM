@@ -37,7 +37,8 @@ import {
   reculerDe,
   STATUTS_MISSION_ACTIFS,
 } from "@/lib/missions";
-import { filtreMissions, type Perimetre } from "@/lib/perimetre";
+import { estConnecte, ficheVisible, filtreMissions, type Perimetre } from "@/lib/perimetre";
+import { estContactLibre } from "@/lib/services/contacts";
 import { remunerationDe, type VueArchives } from "@/lib/referentiels";
 import { moisDe } from "@/lib/finance/valeurs";
 import { recalculerStatutBesoin } from "@/lib/services/besoins";
@@ -252,6 +253,17 @@ export async function lireMission(
   });
 }
 
+/** Ce qu'on relit d'un contact client pour le nommer, et pour juger s'il se voit. */
+const CHAMPS_INTERLOCUTEUR = {
+  id: true,
+  prenom: true,
+  nom: true,
+  intitulePoste: true,
+  proprietaireId: true,
+  entite: true,
+  compteId: true,
+} as const;
+
 /** La fiche complète d'une mission : conditions, avenants, ordre de mission. */
 export async function lireFicheMission(id: string, contexte: Contexte) {
   const mission = await db.mission.findUnique({
@@ -259,7 +271,9 @@ export async function lireFicheMission(id: string, contexte: Contexte) {
     include: {
       ...CHAMPS_LISTE,
       archivePar: { select: { prenom: true, nom: true } },
-      contact: { select: { id: true, prenom: true, nom: true, intitulePoste: true } },
+      contact: { select: CHAMPS_INTERLOCUTEUR },
+      // L'interlocuteur client est d'abord le demandeur du BESOIN d'origine.
+      besoin: { select: { id: true, titre: true, contact: { select: CHAMPS_INTERLOCUTEUR } } },
       positionnement: { select: { id: true, etape: true, rPlusLe: true } },
       // ARCHIVÉS COMPRIS, puis séparés plus bas : un avenant archivé par erreur
       // doit pouvoir se restaurer depuis la fiche (règle 8), et il n'y a qu'ici
@@ -305,8 +319,35 @@ export async function lireFicheMission(id: string, contexte: Contexte) {
       coutJournalier: fiche.financeMasquee ? null : avenant.coutJournalier,
     }));
 
+  // L'INTERLOCUTEUR CLIENT (fiche mission réorganisée, 10/12/2026) : le
+  // demandeur du besoin d'origine, sinon le contact saisi sur la mission. Il
+  // se lit comme sa fiche (règle 17) : hors de vue, l'écran montre le compte
+  // sans nommer la personne.
+  const ficheVisibleOuLibre = new Set<string>();
+  for (const contact of [mission.besoin.contact, mission.contact]) {
+    if (contact && (ficheVisible(perimetre, contact) || (estConnecte(perimetre) && (await estContactLibre(contact))))) {
+      ficheVisibleOuLibre.add(contact.id);
+    }
+  }
+  const contactClient = mission.besoin.contact ?? mission.contact;
+  const interlocuteur = contactClient
+    ? ficheVisibleOuLibre.has(contactClient.id)
+      ? {
+          visible: true as const,
+          id: contactClient.id,
+          prenom: contactClient.prenom,
+          nom: contactClient.nom,
+          intitulePoste: contactClient.intitulePoste,
+        }
+      : { visible: false as const }
+    : null;
+
   return reussite({
     ...fiche,
+    // Un contact hors de vue n'est nommé NULLE PART dans la réponse, API comprise.
+    contact: fiche.contact && ficheVisibleOuLibre.has(fiche.contact.id) ? fiche.contact : null,
+    besoin: { id: mission.besoin.id, titre: mission.besoin.titre },
+    interlocuteur,
     // Lot A : les HNO sont la finance de la mission — aux Founders seuls
     // depuis le 08/12/2026 (`financeDeMissionVisible`).
     hnoMensuels: fiche.financeMasquee ? [] : mission.hnoMensuels,

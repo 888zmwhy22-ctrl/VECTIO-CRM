@@ -347,3 +347,33 @@ export function estOccupeLe(occupations: readonly Occupation[], date: Date): boo
 export function libelleStatutMission(statut: StatutMission | string): string {
   return STATUTS_MISSION.find((entree) => entree.valeur === statut)?.libelle ?? statut;
 }
+
+/**
+ * L'AVANCEMENT D'UNE MISSION, pour la frise de sa fiche (10/12/2026) : du
+ * démarrage (réel, sinon prévu) à la fin qui fait foi, en jours CIVILS
+ * (`joursEntre`). Sans fin connue, aucune proportion n'est inventée : la frise
+ * dit seulement depuis combien de jours la mission court.
+ */
+export type AvancementMission =
+  | { etat: "A_VENIR"; joursAvantDebut: number }
+  | { etat: "EN_COURS"; pourcentage: number; joursEcoules: number; joursRestants: number }
+  | { etat: "SANS_FIN"; joursEcoules: number }
+  | { etat: "TERMINEE" };
+
+export function avancementMission(
+  debut: Date,
+  fin: Date | null,
+  aujourdhui: Date,
+): AvancementMission {
+  const ecoules = joursEntre(debut, aujourdhui);
+  if (ecoules < 0) return { etat: "A_VENIR", joursAvantDebut: -ecoules };
+  if (!fin) return { etat: "SANS_FIN", joursEcoules: ecoules };
+  const total = joursEntre(debut, fin);
+  if (total <= 0 || ecoules >= total) return { etat: "TERMINEE" };
+  return {
+    etat: "EN_COURS",
+    pourcentage: Math.round((ecoules / total) * 100),
+    joursEcoules: ecoules,
+    joursRestants: total - ecoules,
+  };
+}

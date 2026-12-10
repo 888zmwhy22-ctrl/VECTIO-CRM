@@ -227,6 +227,16 @@ export const INTERRUPTEURS = {
     recette: true,
     production: false,
   },
+  // 10/12/2026 : un RDV pris dans Flunter (dernier résultat « Rendez-vous
+  // pris ») attend sa confirmation dans Ma journée — un clic ouvre le P+
+  // prérempli. Calculé à l'affichage (règle 20). Allumé en RECETTE, comme le
+  // reste de Flunter ; éteint en production.
+  RDV_FLUNTER_A_CONFIRMER: {
+    libelle: "Confirmer en P+ les rendez-vous pris via Flunter",
+    chantier: "Lot « Flunter »",
+    recette: true,
+    production: false,
+  },
   // Décision du 02/12/2026 : le coût employeur par le journal comptable de
   // Payfit (`accounting-v2`), en lecture seule. Éteint tant que Louis n'a pas
   // vérifié, avec une vraie clé, que le journal est détaillé par salarié.

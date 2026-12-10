@@ -3594,7 +3594,8 @@ async function lesComptesNonAttribues(utilisateurs: Personne[]) {
 /**
  * 43. LES HNO AU PLUS SIMPLE (lot A, décision de Louis du 08/12/2026) : la
  * carte « Jours du mois » du variable a disparu ; une mission en cours SANS
- * HNO ne montre que le bouton « + HNO », jamais une section vide ; et les
+ * HNO montre sa carte « Heures non ouvrées » sans tableau (« Ajouter » dans
+ * l'en-tête, depuis le 10/12/2026) ; et les
  * anciennes « Conditions HNO » (majorations par type) n'existent plus.
  */
 async function lesHnoSimples(utilisateurs: Personne[]) {
@@ -3621,7 +3622,7 @@ async function lesHnoSimples(utilisateurs: Personne[]) {
   }
   const fiche = await ouvrir(`/missions/${mission.id}`, fondateur);
   verifier("la fiche mission s'ouvre", fiche.statut === 200, `Statut ${fiche.statut}.`);
-  verifier("sans HNO, seul le bouton « + HNO » se voit", fiche.html.includes("Ajouter des HNO") && !fiche.texte.includes("Facturé en plus"));
+  verifier("sans HNO, la carte dit « aucune » et offre « Ajouter »", fiche.html.includes("Ajouter des HNO") && !fiche.texte.includes("Facturé en plus"));
   verifier("les anciennes « Conditions HNO » ont disparu", !fiche.texte.includes("Conditions HNO") && !fiche.html.includes("data-conditions-hno"));
 }
 
@@ -4869,6 +4870,8 @@ async function main() {
     await moinsDeClicsSuite(utilisateurs);
     await flunterLibellesExacts(utilisateurs);
     await leDepotSuitLePerimetre(utilisateurs);
+    await laFicheMissionReorganisee(utilisateurs);
+    await lesRdvFlunterAConfirmer(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
@@ -5487,7 +5490,7 @@ async function lesPermissionsReservees(utilisateurs: Personne[]) {
  * direction —, jamais à un Business Manager hors périmètre.
  */
 async function leDepotSuitLePerimetre(utilisateurs: Personne[]) {
-  titre("71. Dépôt de document : la zone ne s'offre que dans le périmètre de la fiche");
+  titre("71. Dépôt de document : la zone s'offre à qui voit la fiche candidat");
   const bm = await unBusinessManagerSansEquipe(utilisateurs);
   const cosmic = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
   if (!bm || !cosmic) return verifier("un Business Manager sans équipe et un COSMIC FOUNDER existent", false);
@@ -5495,26 +5498,170 @@ async function leDepotSuitLePerimetre(utilisateurs: Personne[]) {
   const candidats = await db.candidat.findMany({
     where: { ...ACTIF, anonymiseLe: null, proprietaireId: { notIn: [bm.id] } },
     orderBy: ORDRE_FIXE,
-    take: 40,
+    take: 80,
     select: { id: true, proprietaireId: true },
   });
-  let choisi: { candidatId: string; porteur: Personne } | undefined;
+  let visible: { candidatId: string; porteur: Personne } | undefined;
+  let invisible: string | undefined;
   for (const candidat of candidats) {
     const porteur = utilisateurs.find((u) => u.id === candidat.proprietaireId);
     if (!porteur) continue;
-    if ((await ouvrir(`/candidats/${candidat.id}`, bm)).statut === 200) {
-      choisi = { candidatId: candidat.id, porteur };
-      break;
-    }
+    const statut = (await ouvrir(`/candidats/${candidat.id}`, bm)).statut;
+    if (statut === 200 && !visible) visible = { candidatId: candidat.id, porteur };
+    if (statut !== 200 && !invisible) invisible = candidat.id;
+    if (visible && invisible) break;
   }
-  if (!choisi) return verifier("un candidat d'un collègue, lisible par le BM sans équipe, existe dans la démo", false);
+  if (!visible) return verifier("un candidat d'un collègue, lisible par le BM sans équipe, existe dans la démo", false);
 
-  const pourLeBm = await ouvrir(`/candidats/${choisi.candidatId}`, bm);
-  verifier("le BM hors périmètre lit la fiche, sans zone de dépôt", pourLeBm.statut === 200 && !pourLeBm.html.includes("data-depot-document="), `Statut ${pourLeBm.statut}.`);
-  const pourLePorteur = await ouvrir(`/candidats/${choisi.candidatId}`, choisi.porteur);
-  verifier("son porteur y trouve la zone de dépôt", pourLePorteur.html.includes("data-depot-document="), `Statut ${pourLePorteur.statut}.`);
-  const pourLaDirection = await ouvrir(`/candidats/${choisi.candidatId}`, cosmic);
+  // Une pièce de candidat se dépose par QUICONQUE voit la fiche (décision du
+  // 10/12/2026) : le BM qui lit le candidat d'un collègue y trouve la zone.
+  const pourLeBm = await ouvrir(`/candidats/${visible.candidatId}`, bm);
+  verifier("le BM qui VOIT le candidat d'un collègue y trouve la zone de dépôt", pourLeBm.statut === 200 && pourLeBm.html.includes("data-depot-document="), `Statut ${pourLeBm.statut}.`);
+  const pourLePorteur = await ouvrir(`/candidats/${visible.candidatId}`, visible.porteur);
+  verifier("son porteur aussi", pourLePorteur.html.includes("data-depot-document="), `Statut ${pourLePorteur.statut}.`);
+  const pourLaDirection = await ouvrir(`/candidats/${visible.candidatId}`, cosmic);
   verifier("la direction aussi", pourLaDirection.html.includes("data-depot-document="), `Statut ${pourLaDirection.statut}.`);
+
+  // Qui ne voit PAS la fiche (consultant en mission hors périmètre) n'a ni la
+  // fiche ni la zone — le service refuse de même (tests unitaires).
+  if (invisible) {
+    const horsDeVue = await ouvrir(`/candidats/${invisible}`, bm);
+    verifier("un candidat que le BM ne voit pas ne lui offre aucune zone de dépôt", horsDeVue.statut !== 200 && !horsDeVue.html.includes("data-depot-document="), `Statut ${horsDeVue.statut}.`);
+  }
+}
+
+/**
+ * 72. LA FICHE MISSION RÉORGANISÉE (10/12/2026) : un bandeau d'identité, les
+ * conditions à gauche (trois tuiles, les dates, la frise), « D'où elle vient »
+ * à droite avec l'interlocuteur client ; les heures non ouvrées sont une
+ * vraie carte, aux Founders seuls ; aucun coût ni marge (règle 55) ; au plus
+ * une action principale (règle 64).
+ */
+async function laFicheMissionReorganisee(utilisateurs: Personne[]) {
+  titre("72. Fiche mission : bandeau, conditions, origine, HNO en carte, aucun coût");
+  const cosmic = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  if (!cosmic) return verifier("un COSMIC FOUNDER existe dans le jeu de démonstration", false);
+
+  const mission = await db.mission.findFirst({
+    where: { archiveLe: null, statut: "EN_COURS", besoin: { contact: { isNot: null } } },
+    orderBy: { id: "asc" },
+    select: { id: true, besoin: { select: { contact: { select: { prenom: true, nom: true } } } } },
+  });
+  if (!mission) return verifier("une mission en cours dont le besoin a un demandeur existe dans la démo", false);
+
+  const fiche = await ouvrir(`/missions/${mission.id}`, cosmic);
+  verifier("la fiche mission s'ouvre", fiche.statut === 200, `Statut ${fiche.statut}.`);
+  verifier(
+    "bandeau d'identité, conditions, origine et frise sont là",
+    ["data-bandeau-mission=", "data-conditions-mission=", "data-origine-mission=", "data-frise-mission="].every((m) => fiche.html.includes(m)),
+  );
+  verifier("les trois tuiles : TJM vendu, Occupation, Télétravail", ["TJM vendu", "Occupation", "Télétravail"].every((t) => fiche.texte.includes(t)));
+  const contact = mission.besoin.contact;
+  verifier(
+    "l'interlocuteur client (demandeur du besoin) est nommé",
+    !!contact && fiche.texte.includes(contact.nom ?? "") && fiche.texte.includes("Interlocuteur client"),
+  );
+  verifier(
+    "les HNO sont une carte « Heures non ouvrées » avec son bouton, plus de « + HNO » flottant",
+    fiche.html.includes("data-hno-mission") && fiche.texte.includes("Heures non ouvrées") && fiche.html.includes("Ajouter des HNO"),
+  );
+  verifier("aucun coût ni marge sur la fiche (règle 55)", !/Coût journalier|Marge brute|Marge réelle/.test(fiche.texte));
+  const principales = (fiche.html.match(/data-action-principale/g) ?? []).length;
+  verifier("au plus une action principale (règle 64)", principales <= 1, `${principales} trouvées.`);
+
+  // Le Business Manager porteur : la fiche, sans la carte des HNO (Founders).
+  const bms = utilisateurs.filter((u) => u.habilitation === "MANAGER").map((u) => u.id);
+  const sienne = await db.mission.findFirst({
+    where: { archiveLe: null, statut: "EN_COURS", proprietaireId: { in: bms } },
+    orderBy: { id: "asc" },
+    select: { id: true, proprietaireId: true },
+  });
+  const bm = utilisateurs.find((u) => u.id === sienne?.proprietaireId);
+  if (!sienne || !bm) return verifier("une mission en cours portée par un Business Manager existe", false);
+  const pourLeBm = await ouvrir(`/missions/${sienne.id}`, bm);
+  verifier(
+    "le BM porteur a le bandeau, mais pas la carte des HNO",
+    pourLeBm.statut === 200 && pourLeBm.html.includes("data-bandeau-mission=") && !pourLeBm.html.includes("data-hno-mission"),
+    `Statut ${pourLeBm.statut}.`,
+  );
+}
+
+/**
+ * 73. LES RDV PRIS VIA FLUNTER, À CONFIRMER (10/12/2026) : l'auteur du dernier
+ * appel Flunter (résultat « Rendez-vous pris ») le lit dans Ma journée, avec
+ * le contact nommé et son bouton ; personne d'autre ; et un P+ consigné après
+ * l'appel le fait disparaître (calculé à l'affichage, règle 20).
+ */
+async function lesRdvFlunterAConfirmer(utilisateurs: Personne[]) {
+  titre("73. Ma journée : les rendez-vous pris via Flunter, à confirmer en P+");
+  const cosmic = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  const managers = utilisateurs.filter((u) => u.habilitation === "MANAGER");
+  const contact = await db.contact.findFirst({
+    where: { ...ACTIF, optOut: false, contactFlunter: { is: null }, proprietaireId: { in: managers.map((m) => m.id) } },
+    orderBy: ORDRE_FIXE,
+    select: { id: true, nom: true, compteId: true, proprietaireId: true },
+  });
+  const bm = managers.find((m) => m.id === contact?.proprietaireId);
+  if (!cosmic || !contact || !bm) return verifier("un contact actif suivi par un Business Manager existe", false);
+
+  const valeur = 950_000 + (Date.now() % 40_000);
+  const appelLe = new Date(Date.now() - 2 * 60 * 60 * 1000);
+  const marque = `ecrans73-${Date.now()}`;
+  await db.referentielFlunter.create({ data: { genre: "ISSUE", cle: String(valeur), libelle: "outcome.meeting_booked", luLe: new Date() } });
+  await db.contactFlunter.create({
+    data: { contactId: contact.id, flunterUuid: marque, issueFlunter: valeur, appelsFlunter: 1, dernierAppelFlunterLe: appelLe, reluLe: new Date() },
+  });
+  const appel = await db.activite.create({
+    data: {
+      type: "APPEL",
+      sens: "SORTANT",
+      sujet: "Appel Flunter (contrôle 73)",
+      dateActivite: appelLe,
+      contactId: contact.id,
+      compteId: contact.compteId,
+      auteurId: bm.id,
+      sourceExterne: "FLUNTER_APPEL",
+      sourceExterneId: `flunter:${marque}`,
+    },
+  });
+  let rdvId: string | null = null;
+  try {
+    const journee = await ouvrir("/tableau-de-bord?onglet=journee", bm);
+    verifier(
+      "l'auteur de l'appel lit l'alerte, le contact nommé, avec son bouton",
+      journee.statut === 200 &&
+        journee.html.includes("data-rdv-flunter=") &&
+        journee.html.includes(`data-confirmer-rdv-flunter="${contact.id}"`) &&
+        journee.texte.includes(contact.nom ?? ""),
+      `Statut ${journee.statut}.`,
+    );
+    const pourUnAutre = await ouvrir("/tableau-de-bord?onglet=journee", cosmic);
+    verifier("personne d'autre ne la reçoit", !pourUnAutre.html.includes(`data-confirmer-rdv-flunter="${contact.id}"`));
+
+    // Le P+ consigné après l'appel : l'alerte disparaît d'elle-même.
+    const rdv = await db.activite.create({
+      data: {
+        type: "RDV",
+        sens: "SORTANT",
+        sujet: "Rendez-vous (contrôle 73)",
+        dateActivite: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+        contactId: contact.id,
+        compteId: contact.compteId,
+        auteurId: bm.id,
+        etapeBusiness: "P_PLUS",
+        etatRendezVous: "PRIS",
+        rendezVousPrisLe: new Date(),
+      },
+    });
+    rdvId = rdv.id;
+    const apres = await ouvrir("/tableau-de-bord?onglet=journee", bm);
+    verifier("une fois le P+ consigné, l'alerte disparaît", apres.statut === 200 && !apres.html.includes(`data-confirmer-rdv-flunter="${contact.id}"`));
+  } finally {
+    // Lignes du contrôle : retirées (miroir et cache sont techniques, règle 26).
+    await db.activite.deleteMany({ where: { id: { in: [appel.id, ...(rdvId ? [rdvId] : [])] } } });
+    await db.contactFlunter.delete({ where: { contactId: contact.id } });
+    await db.referentielFlunter.delete({ where: { genre_cle: { genre: "ISSUE", cle: String(valeur) } } });
+  }
 }
 
 main().catch((erreur) => {

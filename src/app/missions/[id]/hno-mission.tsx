@@ -2,10 +2,10 @@
 
 /**
  * LOT A — LES HNO D'UNE MISSION, au plus simple (décision de Louis du
- * 08/12/2026) : un bouton « + HNO », puis, pour un mois, ce qui est facturé en
- * plus au client et payé en plus à l'intervenant, avec un commentaire
- * facultatif. Sans aucune ligne, la section n'existe pas : seul le bouton se
- * voit. Le service vérifie le droit et journalise (règle 15) ; l'écran
+ * 08/12/2026) : pour un mois, ce qui est facturé en plus au client et payé en
+ * plus à l'intervenant, avec un commentaire facultatif. Depuis le 10/12/2026,
+ * c'est une carte « Heures non ouvrées » à part entière, bouton « Ajouter »
+ * dans son en-tête, même sans aucune ligne. Le service vérifie le droit et journalise (règle 15) ; l'écran
  * transmet.
  */
 
@@ -133,43 +133,40 @@ export function HnoMission({
     </p>
   ) : null;
 
-  // AUCUNE HNO : la section n'existe pas, seul le bouton se voit.
+  // Fiche mission réorganisée (10/12/2026) : une VRAIE carte, toujours, avec
+  // son bouton « Ajouter » dans l'en-tête — plus de « + HNO » flottant.
+  const ajouter =
+    peutSaisir && !ouvert && moisPossibles.length > 0 ? (
+      <Bouton taille="sm" onClick={() => ouvrir()} aria-label="Ajouter des HNO">
+        <Plus className="size-4" /> Ajouter
+      </Bouton>
+    ) : undefined;
+
   if (visibles.length === 0) {
-    if (!peutSaisir || moisPossibles.length === 0) return null;
     return (
-      <div className="xl:col-span-2" data-hno-mission>
-        {ouvert ? (
-          <Carte>
-            <EnTeteCarte titre="HNO" sousTitre="Heures non ouvrées : ce qui est facturé et payé en plus, par mois." />
-            {formulaire}
-            {retour}
-          </Carte>
-        ) : (
-          <>
-            <Bouton onClick={() => ouvrir()} aria-label="Ajouter des HNO">
-              <Plus className="size-4" /> HNO
-            </Bouton>
-            {retour}
-          </>
+      <Carte data-hno-mission>
+        <EnTeteCarte titre="Heures non ouvrées" sousTitre="Ce qui est facturé et payé en plus, mois par mois." action={ajouter} />
+        {ouvert ? null : (
+          <p className="px-5 pb-4 text-sm text-texte-doux">
+            {moisPossibles.length > 0
+              ? "Aucune heure non ouvrée saisie sur cette mission."
+              : "Les heures non ouvrées se saisissent à partir du démarrage de la mission."}
+          </p>
         )}
-      </div>
+        {formulaire}
+        {retour}
+      </Carte>
     );
   }
 
   const totalFacture = visibles.reduce((t, l) => t + l.factureEnPlusCentimes, 0);
   const totalPaye = visibles.reduce((t, l) => t + l.payeEnPlusCentimes, 0);
   return (
-    <Carte className="xl:col-span-2" data-hno-mission>
+    <Carte data-hno-mission>
       <EnTeteCarte
-        titre="HNO"
-        sousTitre="Heures non ouvrées : ajoutées au CA, au coût et à la marge estimés du mois."
-        action={
-          peutSaisir && !ouvert && moisPossibles.length > 0 ? (
-            <Bouton onClick={() => ouvrir()} aria-label="Ajouter des HNO">
-              <Plus className="size-4" /> HNO
-            </Bouton>
-          ) : undefined
-        }
+        titre="Heures non ouvrées"
+        sousTitre="Ajoutées au CA, au coût et à la marge estimés du mois."
+        action={ajouter}
       />
       <div className="overflow-x-auto px-5 pb-4">
         <table className="w-full text-sm">
