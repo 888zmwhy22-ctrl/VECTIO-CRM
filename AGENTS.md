@@ -978,8 +978,11 @@ décision, pas paraphraser le *quoi* du code.
       lectures, garanti par la base (`lectures_flunter`, mise à jour
       conditionnelle), jamais en « voir comme », une panne se tait ;
       `ENVOI_FLUNTER` fait d'une liste la campagne d'appel de qui l'envoie
-      (contacts visibles, ni opposés, ni réservés ni clients — règle 54 —,
-      avec un numéro ; les autres NOMMÉS ; 500 par envoi ; renvoyer ajoute
+      (une liste s'envoie EN ENTIER, décision du 10/12/2026 : tout contact
+      visible avec un numéro lisible et non opposé, prospect ou chez un
+      client, suivi par un collègue ou non — le tri des contacts déjà
+      travaillés se fait en composant la liste, pas à l'envoi ; les deux
+      écartés NOMMÉS ; 500 par envoi ; renvoyer ajoute
       les nouveaux et retire les sortants ; ligne `EXPORT` objet `FLUNTER`
       AVANT l'envoi) et pose « ne pas appeler » (`doNotCall`) sur tout
       contact opposé que Flunter connaît, en le retirant des campagnes. Ce

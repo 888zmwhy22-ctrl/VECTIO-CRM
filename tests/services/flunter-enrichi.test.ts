@@ -366,6 +366,68 @@ describe("le retour de Flunter sur la fiche", () => {
   });
 });
 
+describe("une liste s'envoie en entier (décision du 10/12/2026)", () => {
+  async function compteClient() {
+    const compte = await creerCompte(`Client ${unique()}`);
+    return db.compte.update({ where: { id: compte.id }, data: { dejaClientAvantCrm: true } });
+  }
+
+  it("un contact chez un client et un contact suivi par un collègue partent, avec leur contexte ; seuls l'opposé et le sans-numéro sont nommés", async () => {
+    vi.stubEnv("FLUNTER_CLE_API", "cle-de-test");
+    const moi = await creerUtilisateur("MANAGER");
+    const collegue = await creerUtilisateur("MANAGER", { prenom: "Hugo" });
+    const client = await compteClient();
+    const decideur = await creerContact({ prenom: "Dora", nom: `Décideuse ${unique()}`, mobile: unNumero(), compteId: client.id, proprietaireId: moi.id });
+    const suiviAilleurs = await creerContact({ prenom: "Rémi", nom: `Suivi ${unique()}`, mobile: unNumero(), compteId: client.id, proprietaireId: moi.id });
+    // Un vrai échange d'un collègue il y a deux jours : il le « réserve » (règle 54).
+    await db.activite.create({
+      data: { type: "APPEL", sens: "SORTANT", sujet: "Appel", issueAppel: "PAS_INTERESSE", dateActivite: new Date(2026, 11, 8, 9), contactId: suiviAilleurs.id, compteId: client.id, auteurId: collegue.id },
+    });
+    const oppose = await creerContact({ prenom: "Opp", nom: `Osé ${unique()}`, mobile: unNumero(), optOut: true, compteId: client.id, proprietaireId: moi.id });
+    const sansNumero = await creerContact({ prenom: "Sans", nom: `Numéro ${unique()}`, compteId: client.id, proprietaireId: moi.id });
+    const liste = await listeAvec([decideur, suiviAilleurs, oppose, sansNumero]);
+    const flunter = fauxFlunter(moi.email);
+
+    const bilan = attendreReussite(await envoyerListeAFlunter(liste.id, contexteDUn(moi), { lire: flunter.lire, pause: 0, maintenant: MAINTENANT }));
+    expect(bilan).toMatchObject({ ajoutes: 2, contextesEcrits: 2, interrompu: false });
+    expect(bilan.ecartes.map((e) => e.motif).sort()).toEqual(["Aucun numéro de téléphone lisible.", "Opposé(e) au démarchage."]);
+
+    const crees = flunter.ecritures().filter((r) => r.methode === "POST" && r.chemin === "/v1/contacts");
+    expect(crees.map((r) => r.corps?.firstName).sort()).toEqual(["Dora", "Rémi"]);
+    for (const cree of crees) {
+      const champs = cree.corps?.customFields as Record<string, string>;
+      expect(Object.keys(champs).sort()).toEqual(CHAMPS_CRM.map((c) => c.cle).sort());
+    }
+    // Le contexte du contact suivi par un collègue dit cet échange.
+    const rem = crees.find((r) => r.corps?.firstName === "Rémi")?.corps?.customFields as Record<string, string>;
+    expect(rem.crmDernierEchange).toContain("Hugo");
+    expect(JSON.stringify(flunter.ecritures())).not.toContain(oppose.nom);
+
+    // Renvoyer ne retire ni le client ni le contact suivi par un collègue.
+    const renvoi = attendreReussite(await envoyerListeAFlunter(liste.id, contexteDUn(moi), { lire: flunter.lire, pause: 0, maintenant: MAINTENANT }));
+    expect(renvoi).toMatchObject({ ajoutes: 0, dejaPresents: 2, retires: 0 });
+  });
+
+  it("le retour (statut, résultat, nombre d'appels, carte) vaut pour un contact chez un client", async () => {
+    vi.stubEnv("FLUNTER_CLE_API", "cle-de-test");
+    const moi = await creerUtilisateur("MANAGER");
+    const client = await compteClient();
+    const telephone = unNumero();
+    const contact = await creerContact({ nom: `Chez client ${unique()}`, telephone, compteId: client.id, proprietaireId: moi.id });
+    const flunter = fauxFlunter(moi.email, {
+      appels: [appel(e164(telephone), { createdAt: "2026-12-10T08:00:00Z", callOutcome: 11, contact: { uuid: "fc-client" } })],
+      contacts: { "fc-client": { uuid: "fc-client", firstName: "Client", contactStatus: "warm_lead" } },
+    });
+
+    const bilan = attendreReussite(await importerAppelsFlunter({ jours: 1 }, contexteDUn(moi), { lire: flunter.lire, pause: 0, maintenant: MAINTENANT }));
+    expect(bilan.consignes).toBe(1);
+    expect(bilan.retour).toMatchObject({ statutsMisAJour: 1 });
+    expect((await db.contact.findUniqueOrThrow({ where: { id: contact.id } })).statut).toBe("INTERESSE");
+    expect(await db.contactFlunter.findUniqueOrThrow({ where: { contactId: contact.id } })).toMatchObject({ statutFlunter: "warm_lead", issueFlunter: 11, appelsFlunter: 1 });
+    expect(await lireFlunterDuContact(contact.id, contexteDUn(moi))).toMatchObject({ statut: "Lead tiède", appels: 1 });
+  });
+});
+
 describe("la correspondance des statuts, dans Administration", () => {
   it("se lit pré-remplie sans clé, s'enregistre, se journalise, et seul qui gère l'aide à l'appel y touche", async () => {
     vi.stubEnv("FLUNTER_CLE_API", "");

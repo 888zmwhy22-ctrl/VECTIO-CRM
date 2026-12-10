@@ -6,11 +6,15 @@
  *  jusque-là le CRM ne faisait que LIRE (règle 25) :
  *
  *  1. UNE LISTE DE PROSPECTION DEVIENT UNE CAMPAGNE D'APPEL (interrupteur
- *     `ENVOI_FLUNTER`), d'un bouton, au nom de qui l'envoie. Seuls partent les
- *     contacts qu'on peut appeler : visibles (règle 17), pas opposés au
- *     démarchage (règle 4), ni suivis par un collègue ni chez un client
- *     (`blocagesDeDemarchage`, règle 54), et avec un numéro. Les autres sont
- *     NOMMÉS dans le compte rendu (règle 26), jamais écartés en silence.
+ *     `ENVOI_FLUNTER`), d'un bouton, au nom de qui l'envoie. Une liste
+ *     s'envoie EN ENTIER (décision de Louis du 10/12/2026) : tout contact
+ *     visible (règle 17) qui a un numéro lisible et n'est pas opposé au
+ *     démarchage (règle 4) part, prospect ou chez un client, suivi par un
+ *     collègue ou non. « Client » dit seulement que la SOCIÉTÉ est ouverte :
+ *     ce décideur-là n'a peut-être jamais été appelé. Le tri des contacts
+ *     déjà travaillés se fait en COMPOSANT la liste (le Mode appel applique la
+ *     règle 54), pas à l'envoi. Les deux seuls écartés sont NOMMÉS avec leur
+ *     raison (règle 26), jamais écartés en silence.
  *     Renvoyer la liste n'ajoute que les nouveaux et RETIRE de la campagne
  *     ceux qui ne doivent plus être appelés. Des coordonnées sortent du CRM :
  *     l'envoi laisse sa ligne au journal (action `EXPORT`, objet `FLUNTER`),
@@ -66,7 +70,6 @@ import {
 import { assurerChampsCrm } from "@/lib/flunter/preferences";
 import { champsContexte } from "@/lib/flunter/contexte";
 import { faitsContexteFlunter } from "@/lib/services/flunter-contexte";
-import { blocagesDeDemarchage } from "@/lib/services/reservations";
 import { importerAppelsFlunter } from "@/lib/services/flunter";
 import { tracerEnvoiFlunter } from "@/lib/services/journal";
 import { echec, echecDroit, echecIntrouvable, reussite, type Contexte, type ResultatService } from "@/lib/services/contexte";
@@ -236,7 +239,6 @@ export async function envoyerListeAFlunter(
     contextesEcrits: 0, champsCrees: [], messageContexte: null,
   };
   const contacts = membres.map((m) => m.contact);
-  const blocages = await blocagesDeDemarchage(contacts.map((c) => c.id), contexte, maintenant);
 
   type Partant = (typeof contacts)[number] & { numero: string; repere: string };
   const partants: Partant[] = [];
@@ -245,12 +247,6 @@ export async function envoyerListeAFlunter(
     const repere = `${contact.prenom} ${contact.nom}`.trim() + (contact.compte ? ` (${contact.compte.nom})` : "");
     if (contact.optOut) {
       bilan.ecartes.push({ repere, motif: "Opposé(e) au démarchage." });
-      nePartentPas.add(contact.id);
-      continue;
-    }
-    const blocage = blocages.get(contact.id);
-    if (blocage) {
-      bilan.ecartes.push({ repere, motif: `${blocage.libelle}.` });
       nePartentPas.add(contact.id);
       continue;
     }
@@ -364,7 +360,7 @@ export async function envoyerListeAFlunter(
   }
 
   // Ceux qui étaient dans la campagne et ne doivent plus l'être : sortis de
-  // la liste, devenus opposés, réservés par un collègue, passés client.
+  // la liste, devenus opposés, ou qui n'ont plus de numéro lisible.
   const gardes = new Set(partants.map((c) => c.id));
   const aRetirer = [...dansLaCampagne].filter((id) => !gardes.has(id));
   if (aRetirer.length > 0) {
