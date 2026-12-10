@@ -1370,9 +1370,10 @@ Choix pris sans attendre :
 
 ### Ma journée refondue : le business d'abord (10/12/2026)
 
-Interrupteur `JOURNEE_REFONDUE`, allumé en recette, éteint en production ;
-éteint, l'écran d'avant (`JOURNEE_ESSENTIELLE`, `classerAlertes`) revient
-tel quel. Couvert par `tests/journee-refondue.test.ts` et `npm run
+Validée en recette, elle REMPLACE l'écran d'avant depuis le 10/12/2026
+(décision de Louis) : l'interrupteur `JOURNEE_REFONDUE`, l'ancien agencement
+et son tri (`classerAlertes`, `src/lib/alertes-journee.ts`) sont retirés ; il
+n'y a plus de retour en arrière par réglage. Couvert par `tests/journee-refondue.test.ts` et `npm run
 test:ecrans` (contrôle 74, éprouvé dans les deux sens). Marche à suivre :
 EXPLOITATION § 4.7, 4 sexies.
 
