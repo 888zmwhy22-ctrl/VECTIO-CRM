@@ -21,7 +21,7 @@ import { db } from "@/lib/db";
 import { refusFonctionEteinte } from "@/lib/interrupteurs";
 import { secretDeLEnvironnement } from "@/lib/finance/source";
 import { lireIssuesFlunter, type LecteurFlunter } from "@/lib/flunter/appels";
-import { ISSUES_DEDUCTIBLES, issueParDefaut, libelleIssueFlunter } from "@/lib/flunter/issues";
+import { ISSUES_REGLABLES, issueParDefaut, libelleDitRendezVous, libelleIssueFlunter } from "@/lib/flunter/issues";
 import { journaliserCreation, journaliserModification } from "@/lib/services/journal";
 import { echecDroit, echecValidation, reussite, type Contexte, type ResultatService } from "@/lib/services/contexte";
 import { aLaPermission, exigerPermission } from "@/lib/services/droits";
@@ -75,7 +75,9 @@ export async function lireReglageIssuesFlunter(
         cle: cleFlunter,
         libelle: libelleIssueFlunter(cleFlunter),
         active,
-        issue: reglee ? (regleesParValeur.get(valeur) ?? null) : issueParDefaut(cleFlunter),
+        issue: reglee
+          ? (regleesParValeur.get(valeur) ?? null)
+          : (issueParDefaut(cleFlunter) ?? (libelleDitRendezVous(cleFlunter) ? "RDV_PRIS" : null)),
         parDefaut: !reglee,
       };
     });
@@ -90,7 +92,7 @@ const schemaReglage = z.object({
       z.object({
         valeur: z.coerce.number().int().min(0).max(1_000_000),
         cle: z.string().trim().min(1).max(200),
-        issue: z.enum([AUCUNE, ...ISSUES_DEDUCTIBLES]),
+        issue: z.enum([AUCUNE, ...ISSUES_REGLABLES]),
       }),
     )
     .min(1, "Aucune issue à enregistrer.")

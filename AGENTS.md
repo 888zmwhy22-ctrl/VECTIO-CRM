@@ -996,6 +996,21 @@ décision, pas paraphraser le *quoi* du code.
       objet `ISSUE_FLUNTER`), sinon une déduction du libellé. Une issue ne
       vaut que répondeur, NRP, pas intéressé ou à rappeler : un RDV ou un
       besoin se saisissent dans le mode appel, jamais déduits.
+      **UN RDV PRIS DANS FLUNTER SE CONFIRME EN P+** (10/12/2026,
+      interrupteur `RDV_FLUNTER_A_CONFIRMER`, `services/rdv-flunter.ts`) :
+      quand le DERNIER résultat Flunter d'un contact dit « Rendez-vous pris »
+      — correspondance réglée (`issues_flunter` → « RDV pris — à confirmer »,
+      `ISSUES_REGLABLES`), sinon le libellé exact (`libelleDitRendezVous`,
+      résultat ou statut du lead), `resultatDitRendezVous`, pur — et qu'aucun
+      P+ n'est consigné depuis cet appel, l'AUTEUR de l'appel (l'échange
+      importé à son nom) lit « N rendez-vous pris via Flunter à confirmer »
+      dans Ma journée, chaque contact nommé. Calculé à l'affichage (règle 20),
+      rien n'est créé à l'import : l'appel reste sans issue. « Consigner le
+      P+ » ouvre le P+ prérempli (contact, compte) : DATE obligatoire, compte
+      rendu facultatif, par `creerActivite` au nom de qui confirme
+      (`confirmerRdvFlunter`, jamais en « voir comme »). Jamais un contact
+      opposé ou marqué « ne pas appeler », ni un contact hors de vue
+      (règle 17). `npm run test:ecrans` (contrôle 73).
       **LE CONTEXTE PART, LE STATUT REVIENT** (10/12/2026) : à l'envoi,
       cinq champs personnalisés (`CHAMPS_CRM`, `src/lib/flunter/preferences.ts` ;
       le cinquième, « LinkedIn (CRM) », porte l'adresse du profil ENTIÈRE ou

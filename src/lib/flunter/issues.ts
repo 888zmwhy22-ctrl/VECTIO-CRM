@@ -22,6 +22,14 @@ import type { IssueAppel } from "@/lib/referentiels";
 export const ISSUES_DEDUCTIBLES = ["REPONDEUR", "NRP", "PAS_INTERESSE", "RAPPELER"] as const satisfies readonly IssueAppel[];
 export type IssueDeductible = (typeof ISSUES_DEDUCTIBLES)[number];
 
+/**
+ * Ce qu'une issue Flunter peut RÉGLER dans Administration › Aide à l'appel :
+ * les quatre issues déduites, plus « RDV pris » (10/12/2026). Celle-ci ne
+ * fabrique RIEN à l'import — l'appel reste sans issue — : elle signale le
+ * contact dans Ma journée, où son auteur confirme le P+ (`rdv-flunter.ts`).
+ */
+export const ISSUES_REGLABLES = [...ISSUES_DEDUCTIBLES, "RDV_PRIS"] as const satisfies readonly IssueAppel[];
+
 export function estIssueDeductible(valeur: string | null | undefined): valeur is IssueDeductible {
   return (ISSUES_DEDUCTIBLES as readonly string[]).includes(valeur ?? "");
 }
@@ -86,6 +94,31 @@ export function issueParDefaut(libelle: string): IssueDeductible | null {
   if (/\bvoice ?mail\b|\brepondeur\b|\bmessagerie\b/.test(t)) return "REPONDEUR";
   if (/\bno answer\b|\bunreachable\b|\bne repond|\bnrp\b|\binjoignable\b|\bpas de reponse\b/.test(t)) return "NRP";
   return null;
+}
+
+/**
+ * « RENDEZ-VOUS PRIS » se lit-il dans ce libellé Flunter (résultat d'appel ou
+ * statut de lead) ? « meeting », « meeting booked », « Rendez-vous pris »,
+ * « RDV ». Prudent comme `issueParDefaut` : rien d'autre ne se devine.
+ */
+export function libelleDitRendezVous(libelle: string): boolean {
+  const t = sansAccents(libelleIssueFlunter(libelle)).replace(/[._-]/g, " ");
+  return /\bmeeting\b|\brendez ?vous\b|\brdv\b/.test(t);
+}
+
+/**
+ * Ce résultat d'appel Flunter vaut-il « RDV pris » ? La correspondance RÉGLÉE
+ * d'abord (`issues_flunter`), sinon le libellé.
+ */
+export function resultatDitRendezVous(
+  valeur: number | null,
+  reglees: ReadonlyMap<number, string | null>,
+  libelles: ReadonlyMap<number, string>,
+): boolean {
+  if (valeur === null) return false;
+  if (reglees.has(valeur)) return reglees.get(valeur) === "RDV_PRIS";
+  const libelle = libelles.get(valeur);
+  return libelle ? libelleDitRendezVous(libelle) : false;
 }
 
 /**

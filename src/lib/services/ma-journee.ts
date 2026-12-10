@@ -38,6 +38,7 @@ import { lireActionsDocumentsRequises } from "@/lib/services/contrats";
 import { lireRelancesSuivi } from "@/lib/services/suivi-mission";
 import { lireRelancesEvaluation } from "@/lib/services/evaluations-prestataires";
 import { lireRelancesRh } from "@/lib/services/competences";
+import { lireRdvFlunterAConfirmer } from "@/lib/services/rdv-flunter";
 import { addDays, endOfDay, startOfDay } from "date-fns";
 import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
@@ -176,6 +177,7 @@ async function construireMaJournee(contexte: Contexte, moi: string, maintenant: 
     clientsSansNouvelles,
     consommationIa,
     aCompleter,
+    rdvFlunter,
   ] = await Promise.all([
     db.utilisateur.findUnique({ where: { id: moi }, select: { prenom: true, nom: true } }),
     seuilsDe(moi),
@@ -253,6 +255,9 @@ async function construireMaJournee(contexte: Contexte, moi: string, maintenant: 
     // Simplification, lot S3 : ce que les rappels ont laissé passer, calculé
     // depuis les fiches (règle 20). Vide tant que la règle est éteinte.
     lireACompleter(contexte, maintenant),
+    // 10/12/2026 : mes rendez-vous pris via Flunter, à confirmer en P+.
+    // Calculé à l'affichage (règle 20), vide si la fonction est éteinte.
+    lireRdvFlunterAConfirmer(contexte, maintenant),
   ]);
 
   const rdvParSemaine = semaines.map(
@@ -345,6 +350,7 @@ async function construireMaJournee(contexte: Contexte, moi: string, maintenant: 
     relancesRh,
     actionsDocuments,
     clientsSansNouvelles,
+    rdvFlunter,
     besoinsAStaffer: affiches,
     besoinsAStafferTotal: aStaffer.length,
     rdvAPreparer: rdvAPreparer satisfies LigneDetailIndicateur[],

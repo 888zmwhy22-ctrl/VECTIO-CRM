@@ -4871,6 +4871,7 @@ async function main() {
     await flunterLibellesExacts(utilisateurs);
     await leDepotSuitLePerimetre(utilisateurs);
     await laFicheMissionReorganisee(utilisateurs);
+    await lesRdvFlunterAConfirmer(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
@@ -5583,6 +5584,84 @@ async function laFicheMissionReorganisee(utilisateurs: Personne[]) {
     pourLeBm.statut === 200 && pourLeBm.html.includes("data-bandeau-mission=") && !pourLeBm.html.includes("data-hno-mission"),
     `Statut ${pourLeBm.statut}.`,
   );
+}
+
+/**
+ * 73. LES RDV PRIS VIA FLUNTER, À CONFIRMER (10/12/2026) : l'auteur du dernier
+ * appel Flunter (résultat « Rendez-vous pris ») le lit dans Ma journée, avec
+ * le contact nommé et son bouton ; personne d'autre ; et un P+ consigné après
+ * l'appel le fait disparaître (calculé à l'affichage, règle 20).
+ */
+async function lesRdvFlunterAConfirmer(utilisateurs: Personne[]) {
+  titre("73. Ma journée : les rendez-vous pris via Flunter, à confirmer en P+");
+  const cosmic = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  const managers = utilisateurs.filter((u) => u.habilitation === "MANAGER");
+  const contact = await db.contact.findFirst({
+    where: { ...ACTIF, optOut: false, contactFlunter: { is: null }, proprietaireId: { in: managers.map((m) => m.id) } },
+    orderBy: ORDRE_FIXE,
+    select: { id: true, nom: true, compteId: true, proprietaireId: true },
+  });
+  const bm = managers.find((m) => m.id === contact?.proprietaireId);
+  if (!cosmic || !contact || !bm) return verifier("un contact actif suivi par un Business Manager existe", false);
+
+  const valeur = 950_000 + (Date.now() % 40_000);
+  const appelLe = new Date(Date.now() - 2 * 60 * 60 * 1000);
+  const marque = `ecrans73-${Date.now()}`;
+  await db.referentielFlunter.create({ data: { genre: "ISSUE", cle: String(valeur), libelle: "outcome.meeting_booked", luLe: new Date() } });
+  await db.contactFlunter.create({
+    data: { contactId: contact.id, flunterUuid: marque, issueFlunter: valeur, appelsFlunter: 1, dernierAppelFlunterLe: appelLe, reluLe: new Date() },
+  });
+  const appel = await db.activite.create({
+    data: {
+      type: "APPEL",
+      sens: "SORTANT",
+      sujet: "Appel Flunter (contrôle 73)",
+      dateActivite: appelLe,
+      contactId: contact.id,
+      compteId: contact.compteId,
+      auteurId: bm.id,
+      sourceExterne: "FLUNTER_APPEL",
+      sourceExterneId: `flunter:${marque}`,
+    },
+  });
+  let rdvId: string | null = null;
+  try {
+    const journee = await ouvrir("/tableau-de-bord?onglet=journee", bm);
+    verifier(
+      "l'auteur de l'appel lit l'alerte, le contact nommé, avec son bouton",
+      journee.statut === 200 &&
+        journee.html.includes("data-rdv-flunter=") &&
+        journee.html.includes(`data-confirmer-rdv-flunter="${contact.id}"`) &&
+        journee.texte.includes(contact.nom ?? ""),
+      `Statut ${journee.statut}.`,
+    );
+    const pourUnAutre = await ouvrir("/tableau-de-bord?onglet=journee", cosmic);
+    verifier("personne d'autre ne la reçoit", !pourUnAutre.html.includes(`data-confirmer-rdv-flunter="${contact.id}"`));
+
+    // Le P+ consigné après l'appel : l'alerte disparaît d'elle-même.
+    const rdv = await db.activite.create({
+      data: {
+        type: "RDV",
+        sens: "SORTANT",
+        sujet: "Rendez-vous (contrôle 73)",
+        dateActivite: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+        contactId: contact.id,
+        compteId: contact.compteId,
+        auteurId: bm.id,
+        etapeBusiness: "P_PLUS",
+        etatRendezVous: "PRIS",
+        rendezVousPrisLe: new Date(),
+      },
+    });
+    rdvId = rdv.id;
+    const apres = await ouvrir("/tableau-de-bord?onglet=journee", bm);
+    verifier("une fois le P+ consigné, l'alerte disparaît", apres.statut === 200 && !apres.html.includes(`data-confirmer-rdv-flunter="${contact.id}"`));
+  } finally {
+    // Lignes du contrôle : retirées (miroir et cache sont techniques, règle 26).
+    await db.activite.deleteMany({ where: { id: { in: [appel.id, ...(rdvId ? [rdvId] : [])] } } });
+    await db.contactFlunter.delete({ where: { contactId: contact.id } });
+    await db.referentielFlunter.delete({ where: { genre_cle: { genre: "ISSUE", cle: String(valeur) } } });
+  }
 }
 
 main().catch((erreur) => {

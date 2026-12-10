@@ -24,12 +24,14 @@
  */
 
 import { EnvoiPointEnUnClic } from "@/components/journee/envoi-point-en-un-clic";
+import { ConfirmerRdvFlunter } from "@/components/journee/confirmer-rdv-flunter";
 import { Fragment, type ReactNode } from "react";
 import Link from "next/link";
 import {
   ClipboardCheck,
   FileWarning,
   ArrowRight,
+  CalendarCheck,
   ListChecks,
   Phone,
   PauseCircle,
@@ -202,6 +204,40 @@ export async function MaJournee({
         <Link href="/administration/ia" className="text-sm font-semibold text-marque-texte hover:underline">
           Voir les appels
         </Link>
+      </Carte>
+    ) : null;
+  // 10/12/2026 : les rendez-vous notés dans Flunter attendent leur P+. Un clic
+  // l'ouvre prérempli ; la ligne disparaît quand il est consigné (règle 20).
+  const alerteRdvFlunter = journee.rdvFlunter.total > 0 ? (
+      <Carte aria-label="Rendez-vous pris via Flunter à confirmer" data-rdv-flunter="" className="p-0">
+        <div className="flex items-center gap-2 border-b border-bordure px-4 py-3">
+          <CalendarCheck className="h-4 w-4 text-marque-texte" aria-hidden />
+          <h2 className="text-sm font-semibold text-texte">
+            {journee.rdvFlunter.total} rendez-vous pris via Flunter à confirmer
+          </h2>
+          <span className="ml-auto text-xs text-texte-doux">un clic pour consigner le P+</span>
+        </div>
+        <ul className="divide-y divide-bordure">
+          {journee.rdvFlunter.lignes.map((rdv) => (
+            <li key={rdv.contactId} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-sm">
+              <Link href={`/contacts/${rdv.contactId}`} className="font-semibold text-texte hover:text-marque-texte">
+                {rdv.nom}
+              </Link>
+              {rdv.compte ? <span className="text-xs text-texte-doux">{rdv.compte.nom}</span> : null}
+              <span className="text-xs text-texte-doux">
+                {rdv.resultat} · appel du {DATE_COURTE.format(rdv.appelLe)}
+              </span>
+              <span className="ml-auto">
+                <ConfirmerRdvFlunter contactId={rdv.contactId} nom={rdv.nom} />
+              </span>
+            </li>
+          ))}
+        </ul>
+        {journee.rdvFlunter.total > journee.rdvFlunter.lignes.length ? (
+          <p className="border-t border-bordure px-4 py-2.5 text-xs text-texte-doux">
+            + {journee.rdvFlunter.total - journee.rdvFlunter.lignes.length} autres
+          </p>
+        ) : null}
       </Carte>
     ) : null;
   const alerteClients = journee.clientsSansNouvelles && journee.clientsSansNouvelles.total > 0 ? (
@@ -415,6 +451,7 @@ export async function MaJournee({
       { cle: "point-hebdo", priorite: "DECISION", enRetard: false, contenu: alertePointHebdo },
       { cle: "rh", priorite: "DECISION", enRetard: journee.relancesRh.some((r) => r.enRetard), contenu: alerteRh },
       { cle: "qualite", priorite: "DECISION", enRetard: journee.relancesQualite.some((r) => r.enRetard), contenu: alerteQualite },
+      { cle: "rdv-flunter", priorite: "DECISION", enRetard: false, contenu: alerteRdvFlunter },
       { cle: "clients", priorite: "ARGENT", enRetard: false, contenu: alerteClients },
       {
         cle: "suivi",
@@ -472,6 +509,7 @@ export async function MaJournee({
         {/* Lot 14 : mes clients silencieux depuis trente jours. Ils ne sont plus
             dans le mode appel — ni le mien, ni celui d'un collègue : c'est le
             porteur du compte qui les rappelle, depuis leur fiche. */}
+        {essentielle ? null : alerteRdvFlunter}
         {essentielle ? null : alerteClients}
 
         {essentielle ? null : alerteSuivi}
