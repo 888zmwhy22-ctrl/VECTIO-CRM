@@ -1579,6 +1579,18 @@ const caseACocher = z.preprocess(
 );
 
 /**
+ * 11/12/2026 — un profil NON COMMERCIAL (CFO, CTO…) : hors de « Mon équipe »
+ * et sans objectif commercial. Le libellé est libre et purement indicatif.
+ */
+export const schemaHorsPilotage = z.object({
+  horsPilotageCommercial: caseACocher,
+  profilNonCommercial: z.preprocess(
+    normaliserVide,
+    z.string().trim().max(60, "60 caractères au plus.").nullable().optional(),
+  ).transform((valeur) => (valeur ? valeur : null)),
+});
+
+/**
  * Liste de leviers. Un formulaire envoie une valeur par case cochée ; une API
  * enverra un tableau. Absent signifie « aucun ».
  */

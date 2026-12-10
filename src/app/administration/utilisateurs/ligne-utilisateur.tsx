@@ -25,6 +25,7 @@ import { Td, LigneTableau } from "@/components/ui/tableau";
 import { formaterDateHeure } from "@/lib/utils";
 import { enregistrerUtilisateur } from "@/app/administration/utilisateurs/actions";
 import { SocietesUtilisateur } from "@/app/administration/utilisateurs/societes-utilisateur";
+import { HorsPilotage } from "@/app/administration/utilisateurs/hors-pilotage";
 import { ListeManques } from "@/components/manques/liste-manques";
 import type { ManqueAffiche } from "@/lib/manques";
 import { InviterComme } from "@/app/administration/utilisateurs/inviter-comme";
@@ -51,6 +52,9 @@ export type UtilisateurAffiche = {
    * autres. Le service refuse de toute façon (règle 15).
    */
   createur: { etoile: boolean; protege: boolean };
+  /** 11/12/2026 : hors « Mon équipe » et sans objectif commercial. */
+  horsPilotageCommercial: boolean;
+  profilNonCommercial: string | null;
 };
 
 export function LigneUtilisateur({
@@ -254,6 +258,13 @@ export function LigneUtilisateur({
         </p>
         {utilisateur.anonymise || utilisateur.createur.protege ? null : (
           <SocietesUtilisateur id={utilisateur.id} codes={utilisateur.societes} societes={societes} />
+        )}
+        {utilisateur.anonymise ? null : (
+          <HorsPilotage
+            id={utilisateur.id}
+            horsPilotageCommercial={utilisateur.horsPilotageCommercial}
+            profilNonCommercial={utilisateur.profilNonCommercial}
+          />
         )}
       </Td>
       <Td className="whitespace-nowrap text-xs text-texte-doux">

@@ -40,6 +40,7 @@ import { estIndicateurQualite } from "@/lib/referentiels";
 import { mesurerQualite, valeurPourObjectif, type MesuresQualite } from "@/lib/services/indicateurs-qualite";
 import { signalerActivite } from "@/lib/signaux-activite";
 import { db } from "@/lib/db";
+import { n1SansHorsPilotage } from "@/lib/hors-pilotage";
 import { lireCentiemes, lireMontantCentimes } from "@/lib/finance/valeurs";
 import {
   bornesPeriode,
@@ -141,6 +142,8 @@ export type PersonneObjectifs = {
   id: string;
   responsableId: string | null;
   actif: boolean;
+  /** 11/12/2026 : un profil non commercial ne reçoit aucun objectif commercial. */
+  horsPilotageCommercial?: boolean;
 };
 
 /**
@@ -152,6 +155,11 @@ export function refusFixation(contexte: Contexte, personne: PersonneObjectifs): 
     return "Votre habilitation ne permet pas de fixer des objectifs.";
   }
   if (!personne.actif) return "Cette personne n'est plus active : on ne lui fixe plus d'objectif.";
+  // Un profil NON COMMERCIAL (CFO, CTO…) ne reçoit aucun objectif commercial,
+  // pas même d'un Founder (11/12/2026). On le décoche d'abord s'il le faut.
+  if (personne.horsPilotageCommercial) {
+    return "Cette personne est hors pilotage commercial : elle ne reçoit pas d'objectif commercial.";
+  }
   // Les Founders agissent à TOUS les niveaux (décision de Louis du
   // 10/12/2026) : désignés par leur permission, jamais par un nom (règle 15).
   if (fixeATousLesNiveaux(contexte)) return null;
@@ -179,7 +187,7 @@ export function fixeATousLesNiveaux(contexte: Contexte): boolean {
 async function lirePersonne(utilisateurId: string): Promise<PersonneObjectifs | null> {
   return db.utilisateur.findUnique({
     where: { id: utilisateurId },
-    select: { id: true, responsableId: true, actif: true },
+    select: { id: true, responsableId: true, actif: true, horsPilotageCommercial: true },
   });
 }
 
@@ -975,9 +983,12 @@ export async function fixerPartPerso(
     if (!fixeATousLesNiveaux(contexte)) {
       return echecDroit("On ne choisit que sa propre part perso. Celle-ci relève de la personne.");
     }
-    const personne = await lirePersonne(moi);
-    if (!personne) return echecIntrouvable("Cette personne n'existe plus.");
-    if (!personne.actif) return echecDroit("Cette personne n'est plus active : on ne lui fixe plus d'objectif.");
+  }
+  const personne = await lirePersonne(moi);
+  if (!personne) return echecIntrouvable("Cette personne n'existe plus.");
+  if (!personne.actif) return echecDroit("Cette personne n'est plus active : on ne lui fixe plus d'objectif.");
+  if (personne.horsPilotageCommercial) {
+    return echecDroit("Cette personne est hors pilotage commercial : elle ne reçoit pas d'objectif commercial.");
   }
 
   const { periodicite, debutPeriode, indicateur } = analyse.data;
@@ -1131,7 +1142,7 @@ export async function reconduireObjectifsAnneePrecedente(
 
   const anciens = await db.objectifAnnuel.findMany({
     where: { annee: annee - 1 },
-    select: { utilisateurId: true, indicateur: true, utilisateur: { select: { id: true, responsableId: true, actif: true } } },
+    select: { utilisateurId: true, indicateur: true, utilisateur: { select: { id: true, responsableId: true, actif: true, horsPilotageCommercial: true } } },
   });
   const ids = [...new Set(anciens.map((ancien) => ancien.utilisateurId))];
   const [charges, cal] = await Promise.all([chargerObjectifs(ids, [annee - 1, annee]), lireCalendrier()]);
@@ -1202,7 +1213,7 @@ export async function reconduireObjectifsMoisPrecedent(
 
   const anciens = await db.objectifAnnuel.findMany({
     where: { annee: source.annee },
-    select: { utilisateurId: true, indicateur: true, utilisateur: { select: { id: true, responsableId: true, actif: true } } },
+    select: { utilisateurId: true, indicateur: true, utilisateur: { select: { id: true, responsableId: true, actif: true, horsPilotageCommercial: true } } },
   });
   const ids = [...new Set(anciens.map((ancien) => ancien.utilisateurId))];
   const [charges, cal] = await Promise.all([chargerObjectifs(ids, [source.annee, cible.annee]), lireCalendrier()]);
@@ -1519,14 +1530,28 @@ export async function lireObjectifs(entree: unknown, contexte: Contexte, mainten
   // Toute la pyramide en UNE requête, puis la descente en mémoire.
   const tous = await db.utilisateur.findMany({
     where: { anonymiseLe: null },
-    select: { id: true, prenom: true, nom: true, responsableId: true, actif: true, intitulePoste: true },
+    select: {
+      id: true,
+      prenom: true,
+      nom: true,
+      responsableId: true,
+      actif: true,
+      intitulePoste: true,
+      horsPilotageCommercial: true,
+    },
     orderBy: [{ nom: "asc" }, { prenom: "asc" }],
   });
-  const n1Directs = new Map<string, string[]>();
+  const n1Reels = new Map<string, string[]>();
   for (const personne of tous) {
     if (!personne.responsableId || !personne.actif) continue;
-    n1Directs.set(personne.responsableId, [...(n1Directs.get(personne.responsableId) ?? []), personne.id]);
+    n1Reels.set(personne.responsableId, [...(n1Reels.get(personne.responsableId) ?? []), personne.id]);
   }
+  // HORS PILOTAGE COMMERCIAL (11/12/2026) : transparent, comme au tableau de
+  // bord — ni ligne ni objectif, ses rattachés remontent à son responsable.
+  const n1Directs = n1SansHorsPilotage(
+    n1Reels,
+    new Set(tous.filter((personne) => personne.horsPilotageCommercial).map((personne) => personne.id)),
+  );
 
   /** La cascade active d'une personne, elle comprise. */
   const cascade = (id: string): string[] => {
@@ -1576,7 +1601,12 @@ export async function lireObjectifs(entree: unknown, contexte: Contexte, mainten
       peutFixer:
         close === null &&
         !contexte.observateur &&
-        refusFixation(contexte, { id, responsableId: fiche.responsableId, actif: fiche.actif }) === null,
+        refusFixation(contexte, {
+          id,
+          responsableId: fiche.responsableId,
+          actif: fiche.actif,
+          horsPilotageCommercial: fiche.horsPilotageCommercial,
+        }) === null,
       // Les ETP se suivent aussi sans objectif : c'est la croissance.
       etp: indicateurs.includes("ETP")
         ? { personnel: suivi.detailEtp(id, false)!, perimetre: suivi.detailEtp(id, true)! }

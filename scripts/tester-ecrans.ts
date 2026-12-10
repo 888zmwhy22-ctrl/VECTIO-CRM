@@ -4315,8 +4315,15 @@ async function leTableauDeBordParPersonne(utilisateurs: Personne[]) {
   const fiches = await db.utilisateur.findMany({
     orderBy: ORDRE_FIXE,
     where: { actif: true, anonymiseLe: null },
-    select: { id: true, responsableId: true, habilitation: { select: { code: true, permissions: { select: { permission: true } } } } },
+    select: {
+      id: true,
+      responsableId: true,
+      horsPilotageCommercial: true,
+      habilitation: { select: { code: true, permissions: { select: { permission: true } } } },
+    },
   });
+  // Un profil hors pilotage commercial (CFO, CTO…) n'a jamais de ligne (11/12/2026).
+  const horsPilotage = new Set(fiches.filter((f) => f.horsPilotageCommercial).map((f) => f.id));
   const enfants = (id: string) => fiches.filter((f) => f.responsableId === id).map((f) => f.id);
   const descendance = (id: string) => {
     const vus = new Set<string>();
@@ -4350,7 +4357,11 @@ async function leTableauDeBordParPersonne(utilisateurs: Personne[]) {
 
     const tableau = page.html.split("data-tableau-equipe")[1]?.split("</table>")[0] ?? null;
     const total = await voitToutLeMonde(lecteur.id);
-    const attendus = total ? new Set(fiches.map((f) => f.id).filter((id) => id !== lecteur.id)) : descendance(lecteur.id);
+    const attendus = new Set(
+      [...(total ? fiches.map((f) => f.id).filter((id) => id !== lecteur.id) : descendance(lecteur.id))].filter(
+        (id) => !horsPilotage.has(id),
+      ),
+    );
     if (attendus.size === 0) {
       verifier(`${lecteur.prenom} : sans n-1, pas de « Mon équipe »`, tableau === null, "Le tableau « Mon équipe » s'affiche sans n-1.");
       continue;
@@ -4387,6 +4398,69 @@ async function leTableauDeBordParPersonne(utilisateurs: Personne[]) {
   for (const code of ["COSMIC_FOUNDER", "FOUNDER", "MANAGER"]) {
     verifier(`au moins un lecteur ${code} éprouvé`, (parHabilitation.get(code) ?? 0) > 0, "Aucun lecteur de cette habilitation.");
   }
+  await horsPilotageEtSociete(utilisateurs);
+}
+
+/**
+ * 54 bis (11/12/2026). Dans les deux sens : une personne cochée « hors
+ * pilotage commercial » quitte « Mon équipe » et le total reste la somme des
+ * lignes ; décochée, elle revient. Et la société choisie restreint la LISTE :
+ * Mistral ne montre que des personnes rattachées à Mistral, le Groupe en
+ * montre d'autres.
+ */
+async function horsPilotageEtSociete(utilisateurs: Personne[]) {
+  const fondateur = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  if (!fondateur) return verifier("un COSMIC FOUNDER pour éprouver « Mon équipe »", false);
+  const lignesDe = async (adresse: string) => {
+    const page = await ouvrir(adresse, fondateur);
+    const tableau = page.html.split("data-tableau-equipe")[1]?.split("</table>")[0] ?? "";
+    const lignes = [...tableau.matchAll(/<tr[^>]*data-personne="([^"]+)"[^>]*>([\s\S]*?)<\/tr>/g)];
+    const valeurs = (html: string) => [...html.matchAll(/<td[^>]*data-realise="(-?\d+)"/g)].map((m) => Number(m[1]));
+    const totaux = valeurs(/<tr[^>]*data-total-equipe[^>]*>([\s\S]*?)<\/tr>/.exec(tableau)?.[1] ?? "");
+    const juste =
+      totaux.length > 0 &&
+      totaux.every((valeur, colonne) => valeur === lignes.reduce((somme, m) => somme + (valeurs(m[2])[colonne] ?? 0), 0));
+    return { ids: lignes.map((m) => m[1]), juste };
+  };
+  const adresse = "/tableau-de-bord?onglet=activite";
+  const avant = await lignesDe(adresse);
+  const cible = avant.ids[0];
+  if (!cible) return verifier("« Mon équipe » du COSMIC FOUNDER a au moins une ligne", false);
+  await db.utilisateur.update({ where: { id: cible }, data: { horsPilotageCommercial: true } });
+  try {
+    const pendant = await lignesDe(adresse);
+    verifier(
+      "hors pilotage commercial : sa ligne disparaît de « Mon équipe », le total reste la somme des lignes",
+      !pendant.ids.includes(cible) && pendant.juste && pendant.ids.length === avant.ids.length - 1,
+      `Lignes ${avant.ids.length} → ${pendant.ids.length}, total juste : ${pendant.juste}.`,
+    );
+  } finally {
+    await db.utilisateur.update({ where: { id: cible }, data: { horsPilotageCommercial: false } });
+  }
+  const apres = await lignesDe(adresse);
+  verifier("décochée, la personne revient dans « Mon équipe »", apres.ids.includes(cible), "Elle n'est pas revenue.");
+
+  const societes = new Map(
+    (await db.utilisateurSociete.findMany({ orderBy: { societeCode: "asc" }, select: { utilisateurId: true, societeCode: true } })).reduce(
+      (carte, ligne) => carte.set(ligne.utilisateurId, [...(carte.get(ligne.utilisateurId) ?? []), ligne.societeCode]),
+      new Map<string, string[]>(),
+    ),
+  );
+  for (const societe of ["mistral", "consulting"]) {
+    const filtree = await lignesDe(`${adresse}&portee=${societe}`);
+    const intrus = filtree.ids.filter((id) => !(societes.get(id) ?? []).includes(societe));
+    verifier(
+      `société ${societe} : « Mon équipe » ne liste que ses membres (${filtree.ids.length} ligne(s)), total = somme`,
+      intrus.length === 0 && (filtree.ids.length === 0 || filtree.juste),
+      intrus.length > 0 ? `Hors société : ${intrus.join(", ")}.` : "Le total ne retombe pas.",
+    );
+  }
+  const horsMistral = apres.ids.filter((id) => !(societes.get(id) ?? []).includes("mistral"));
+  verifier(
+    "Groupe : « Mon équipe » liste aussi des personnes hors Mistral (l'autre sens)",
+    horsMistral.length > 0,
+    "Le jeu de démonstration n'a personne hors Mistral : le filtre ne s'éprouve pas dans l'autre sens.",
+  );
 }
 
 async function avantDAppeler(utilisateurs: Personne[]) {

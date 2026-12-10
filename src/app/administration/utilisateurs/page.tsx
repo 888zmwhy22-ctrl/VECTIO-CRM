@@ -234,6 +234,8 @@ export default async function PageUtilisateurs({
                     habilitationId: utilisateur.habilitationId,
                     habilitationNom: utilisateur.habilitation.nomAffiche,
                     intitulePoste: utilisateur.intitulePoste,
+                    horsPilotageCommercial: utilisateur.horsPilotageCommercial,
+                    profilNonCommercial: utilisateur.profilNonCommercial,
                     actif: utilisateur.actif,
                     anonymise: utilisateur.anonymiseLe !== null,
                     societes: utilisateur.societes.toutLeGroupe

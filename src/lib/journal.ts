@@ -311,6 +311,9 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     entreeLe: { libelle: "Date d'entrée", genre: "date" },
     rhNonConcerneMotif: texte("Hors bilans et entretiens (motif)"),
     actif: { libelle: "Compte actif", genre: "booleen" },
+    // 11/12/2026 : hors « Mon équipe » et sans objectif commercial.
+    horsPilotageCommercial: { libelle: "Hors pilotage commercial", genre: "booleen" },
+    profilNonCommercial: texte("Profil non commercial"),
     entraOid: texte("Compte Microsoft"),
     // 09/12/2026 : la protection du compte créateur, levée ou remise.
     createurDuCrm: { libelle: "Compte créateur protégé", genre: "booleen" },

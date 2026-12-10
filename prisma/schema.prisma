@@ -237,6 +237,14 @@ model Utilisateur {
 
   actif Boolean @default(true)
 
+  /// 11/12/2026 — HORS PILOTAGE COMMERCIAL : un profil non commercial (CFO,
+  /// CTO…) qui n'a ni ligne dans « Mon équipe » ni objectif commercial. Il
+  /// reste dans la pyramide (ses rattachés remontent) et partout ailleurs. Ne
+  /// touche ni au poste ni à l'habilitation. Réglé avec GERER_UTILISATEURS.
+  horsPilotageCommercial Boolean @default(false)
+  /// Le libellé affiché de ce profil — « CFO », « CTO » —, purement indicatif.
+  profilNonCommercial    String?
+
   /// Responsable hiérarchique. VIDE pour la direction : c'est ce qui ferme la
   /// pyramide par le haut, et une fiche sans responsable n'est donc pas une
   /// anomalie. Un cycle (A responsable de B, B responsable de A) est refusé

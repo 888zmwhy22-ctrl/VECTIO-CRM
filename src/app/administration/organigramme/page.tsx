@@ -38,10 +38,12 @@ import { cn, nomComplet } from "@/lib/utils";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 import { FormulaireAgence } from "@/app/administration/organigramme/formulaire-agence";
 import { LigneRattachement } from "@/app/administration/organigramme/ligne-rattachement";
+import { HorsPilotage } from "@/app/administration/utilisateurs/hors-pilotage";
 import { LigneDelegation } from "@/app/administration/organigramme/ligne-delegation";
 import { FormulaireReattribution } from "@/app/administration/organigramme/formulaire-reattribution";
 import { ArbreOrganigramme, type FicheBulle } from "@/app/administration/organigramme/arbre-organigramme";
 import { arbresParSociete } from "@/lib/organigramme";
+import { aLaPermission } from "@/lib/services/droits";
 import { ETOILE_CREATEUR, INFO_BULLE_CREATEUR, etoileVisible, nomDHabilitationAffiche } from "@/lib/habilitations-affichage";
 
 export const metadata: Metadata = { title: "Organigramme" };
@@ -57,6 +59,9 @@ export default async function PageOrganigramme() {
 
   const { agences, collaborateurs } = resultat.donnees;
   const voitLEtoile = etoileVisible(contexte);
+  // 11/12/2026 : le réglage « hors pilotage commercial » est celui de qui gère
+  // les utilisateurs, jamais en « voir comme ». Le service revérifie.
+  const peutReglerPilotage = aLaPermission(contexte, "GERER_UTILISATEURS") && !contexte.observateur;
   // Les sociétés du groupe (lot 9d) : des données, réglées ici.
   const societes = await listerSocietes();
   const nomsDesSocietes = new Map(societes.map((societe) => [societe.code, societe.nom]));
@@ -262,7 +267,19 @@ export default async function PageOrganigramme() {
                             </span>
                           ) : null}
                         </Badge>
+                        {collaborateur.horsPilotageCommercial && !peutReglerPilotage ? (
+                          <Badge ton="neutre" petit className="ml-1" title="Hors « Mon équipe » et sans objectif commercial">
+                            {collaborateur.profilNonCommercial ?? "Hors pilotage"}
+                          </Badge>
+                        ) : null}
                       </p>
+                      {peutReglerPilotage && collaborateur.actif? (
+                        <HorsPilotage
+                          id={collaborateur.id}
+                          horsPilotageCommercial={collaborateur.horsPilotageCommercial}
+                          profilNonCommercial={collaborateur.profilNonCommercial}
+                        />
+                      ) : null}
                     </Td>
                     <Td>
                       {collaborateur.createurDuCrm && collaborateur.id !== contexte.utilisateurId ? (
