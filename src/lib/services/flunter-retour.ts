@@ -31,9 +31,11 @@
 import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
 import { lireContactFlunter, type AppelFlunter, type LecteurFlunter } from "@/lib/flunter/appels";
-import { issueDeLAppel, libelleIssueFlunter } from "@/lib/flunter/issues";
+import { issueDeLAppel, libelleResultatFlunter } from "@/lib/flunter/issues";
+import { enregistrerReferentielsFlunter, lireLibellesFlunter } from "@/lib/services/flunter-referentiels";
+import type { LecteurFlunter as Lecteur } from "@/lib/flunter/appels";
 import { lirePreferencesFlunter } from "@/lib/flunter/preferences";
-import { libelleStatutFlunter, statutDuLead } from "@/lib/flunter/statuts";
+import { libelleStatutFlunter, statutDuLead, statutParDefaut } from "@/lib/flunter/statuts";
 import { refusFonctionEteinte } from "@/lib/interrupteurs";
 import { estConnecte, ficheVisible } from "@/lib/perimetre";
 import { estContactLibre } from "@/lib/services/contacts";
@@ -70,6 +72,7 @@ export async function refleterEtatFlunter(
     if (libellesStatuts) return libellesStatuts;
     const lues = await lirePreferencesFlunter(options.lire, options.cle);
     libellesStatuts = new Map(lues.succes ? lues.donnees.statuts.map((s) => [s.cle, s.libelle]) : []);
+    if (lues.succes) await enregistrerReferentielsFlunter(lues.donnees, options.maintenant);
     return libellesStatuts;
   };
 
@@ -113,8 +116,20 @@ export async function refleterEtatFlunter(
         ? statutDuLead(statutFlunter, reglesStatuts, await libelles())
         : statutDuLead(statutFlunter, reglesStatuts);
     const issue = estLePlusRecent ? issueDeLAppel(dernier, correspondancesIssues.reglees, correspondancesIssues.libelles) : null;
-    const parLIssue = issue ? (ISSUES_APPEL.find((entree) => entree.valeur === issue)?.statutContact ?? null) : null;
-    const voulu = parLeLead ?? parLIssue;
+    // Un résultat qui n'est pas une issue du Mode appel (« Numéro invalide »,
+    // « Intéressé ») range quand même le contact, d'après son libellé — sauf
+    // s'il est RÉGLÉ dans Administration (« aucune » veut dire ne rien changer).
+    const libelleIssue = dernier.issue !== null ? correspondancesIssues.libelles.get(dernier.issue) : undefined;
+    const parLibelle =
+      estLePlusRecent && !issue && dernier.issue !== null && !correspondancesIssues.reglees.has(dernier.issue) && libelleIssue
+        ? statutParDefaut(libelleIssue)
+        : null;
+    const parLIssue = issue ? (ISSUES_APPEL.find((entree) => entree.valeur === issue)?.statutContact ?? null) : parLibelle;
+    // LE PLUS PRÉCIS L'EMPORTE (10/12/2026) : un statut de lead parlant
+    // (« Warm lead », « Perdu ») prime ; un statut qui ne dit qu'« on a
+    // appelé » (« En cours » → Contacté) cède au résultat du dernier appel —
+    // « Pas de réponse » fait « Ne répond pas ».
+    const voulu = parLeLead && parLeLead !== "CONTACTE" ? parLeLead : (parLIssue ?? parLeLead);
     if (!voulu) continue;
 
     const actuel = await db.contact.findUnique({ where: { id: contactId } });
@@ -152,7 +167,11 @@ export type VueFlunterContact = {
  * `null` quand la connexion est éteinte, la fiche invisible ou le contact
  * inconnu de Flunter — la carte n'apparaît alors pas.
  */
-export async function lireFlunterDuContact(contactId: string, contexte: Contexte): Promise<VueFlunterContact | null> {
+export async function lireFlunterDuContact(
+  contactId: string,
+  contexte: Contexte,
+  options: { lire?: Lecteur; cle?: string | null; maintenant?: Date; forcer?: boolean } = {},
+): Promise<VueFlunterContact | null> {
   if (refusFonctionEteinte("CONNEXION_FLUNTER")) return null;
   const [contact, perimetre, miroir] = await Promise.all([
     db.contact.findUnique({ where: { id: contactId, supprimeLe: null }, select: { id: true, proprietaireId: true, entite: true, compteId: true } }),
@@ -163,14 +182,20 @@ export async function lireFlunterDuContact(contactId: string, contexte: Contexte
   if (!ficheVisible(perimetre, contact) && !(estConnecte(perimetre) && (await estContactLibre(contact)))) return null;
   if (miroir.reluLe === null && miroir.appelsFlunter === 0 && miroir.statutFlunter === null) return null;
 
-  const [statutRegle, issueReglee] = await Promise.all([
+  // LE LIBELLÉ EXACT DE FLUNTER (10/12/2026) : le cache, relu d'abord s'il
+  // ne connaît pas ce résultat ; puis le libellé gardé par une correspondance
+  // réglée ; jamais un numéro (« Résultat Flunter » en dernier recours).
+  const [statutRegle, issueReglee, libelles] = await Promise.all([
     miroir.statutFlunter ? db.statutFlunter.findUnique({ where: { cleFlunter: miroir.statutFlunter } }) : null,
     miroir.issueFlunter !== null ? db.issueFlunter.findUnique({ where: { valeurFlunter: miroir.issueFlunter } }) : null,
+    lireLibellesFlunter({ issues: [miroir.issueFlunter], statuts: [miroir.statutFlunter] }, options),
   ]);
+  if (issueReglee && !libelles.issues.has(issueReglee.valeurFlunter)) libelles.issues.set(issueReglee.valeurFlunter, issueReglee.libelleFlunter);
   return {
-    statut: miroir.statutFlunter ? libelleStatutFlunter(miroir.statutFlunter, statutRegle?.libelleFlunter ?? null) : null,
-    dernierResultat:
-      miroir.issueFlunter === null ? null : issueReglee ? libelleIssueFlunter(issueReglee.libelleFlunter) : `Issue n° ${miroir.issueFlunter}`,
+    statut: miroir.statutFlunter
+      ? libelleStatutFlunter(miroir.statutFlunter, libelles.statuts.get(miroir.statutFlunter) ?? statutRegle?.libelleFlunter ?? null)
+      : null,
+    dernierResultat: libelleResultatFlunter(miroir.issueFlunter, libelles.issues),
     appels: miroir.appelsFlunter,
     dernierAppelLe: miroir.dernierAppelFlunterLe,
     reluLe: miroir.reluLe,

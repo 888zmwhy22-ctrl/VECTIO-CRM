@@ -1010,7 +1010,21 @@ décision, pas paraphraser le *quoi* du code.
       et le statut du contact, journalisé : statut du lead par
       `statuts_flunter` (Administration › Aide à l'appel,
       `GERER_MODELES_ACCROCHE`, objet `STATUT_FLUNTER`), sinon l'issue du
-      dernier appel. Jamais sur un opposé. `transcript`, `transcriptResume`,
+      dernier appel — et l'issue PRIME sur un statut de lead qui ne dit
+      qu'« on a appelé » (« En cours » → Contacté) : « Pas de réponse » fait
+      « Ne répond pas » (décision du 10/12/2026) ; un résultat qui n'est pas
+      une issue du Mode appel (« Numéro invalide », « Intéressé ») range par
+      son libellé, sauf s'il est réglé. Jamais sur un opposé.
+      **LE LIBELLÉ EXACT, JAMAIS UN NUMÉRO** (10/12/2026) : résultats et
+      statuts de lead sont gardés dans `referentiels_flunter`
+      (`services/flunter-referentiels.ts`, copie technique), relus à chaque
+      import, et à l'affichage quand le cache a un jour ou ne connaît pas une
+      valeur — au plus toutes les cinq minutes, jamais par un minuteur. La
+      carte Flunter et la colonne « Dernier résultat » du Mode appel
+      affichent le libellé de Flunter tel quel (`libelleResultatFlunter`),
+      « Résultat Flunter » en dernier recours ; la correspondance ne sert
+      qu'à ranger le contact. Le statut CRM est un badge en tête de la fiche
+      contact. `npm run test:ecrans` (contrôle 70). `transcript`, `transcriptResume`,
       `recordingUrl` et `voiceMailMessageUrl` ne sont JAMAIS lus — un test
       refuse ces noms dans le code Flunter. `npm run test:ecrans` (contrôle 66).
       **UN APPEL VERS UN INCONNU EST GARDÉ** (`appels_flunter_inconnus`,

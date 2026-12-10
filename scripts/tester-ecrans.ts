@@ -4866,6 +4866,7 @@ async function main() {
     await flunterEnrichi(utilisateurs);
     await editionSurPlaceDesListes(utilisateurs);
     await moinsDeClics(utilisateurs);
+    await flunterLibellesExacts(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
@@ -4889,6 +4890,53 @@ async function main() {
  * Flunter montre son statut de lead et ses appels, celle d'un contact
  * inconnu de Flunter ne montre rien.
  */
+/*
+ * 70. FLUNTER, LES VRAIS LIBELLÉS (décision de Louis du 10/12/2026) : la fiche
+ * d'un contact montre le résultat Flunter par son libellé exact, jamais
+ * « Issue n° X » ; un résultat inconnu dit « Résultat Flunter » ; et le statut
+ * CRM se lit en badge en tête de fiche.
+ */
+async function flunterLibellesExacts(utilisateurs: Personne[]) {
+  titre("70. Flunter : le libellé exact du résultat, jamais un numéro, et le badge du statut CRM");
+  const cosmic = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  if (!cosmic) return verifier("un COSMIC FOUNDER existe", false);
+  const [connu, inconnu] = await db.contact.findMany({
+    where: { ...ACTIF, optOut: false, contactFlunter: { is: null } },
+    orderBy: ORDRE_FIXE,
+    take: 2,
+    select: { id: true, statut: true },
+  });
+  if (!connu || !inconnu) return verifier("deux contacts actifs existent", false);
+  const valeurConnue = 900_000 + (Date.now() % 50_000);
+  const valeurInconnue = valeurConnue + 50_001;
+  const libelle = "Pas de réponse (contrôle 70)";
+  await db.referentielFlunter.create({ data: { genre: "ISSUE", cle: String(valeurConnue), libelle, luLe: new Date() } });
+  await db.contactFlunter.createMany({
+    data: [
+      { contactId: connu.id, flunterUuid: `ecrans70-${Date.now()}`, issueFlunter: valeurConnue, appelsFlunter: 1, dernierAppelFlunterLe: new Date(), reluLe: new Date() },
+      { contactId: inconnu.id, flunterUuid: `ecrans70b-${Date.now()}`, issueFlunter: valeurInconnue, appelsFlunter: 1, dernierAppelFlunterLe: new Date(), reluLe: new Date() },
+    ],
+  });
+  try {
+    const fiche = await ouvrir(`/contacts/${connu.id}`, cosmic);
+    verifier("la carte Flunter dit le libellé exact du résultat", fiche.statut === 200 && fiche.html.includes(libelle), `Statut ${fiche.statut}.`);
+    verifier("aucune fiche ne montre « Issue n° »", !fiche.html.includes("Issue n°"));
+    verifier(
+      "le statut CRM se lit en badge en tête de fiche",
+      fiche.html.includes(`data-statut-contact="${connu.statut}"`),
+    );
+    const autre = await ouvrir(`/contacts/${inconnu.id}`, cosmic);
+    verifier(
+      "un résultat inconnu dit « Résultat Flunter », jamais son numéro",
+      autre.html.includes("Résultat Flunter") && !autre.html.includes("Issue n°") && !autre.html.includes(`>${valeurInconnue}<`),
+    );
+  } finally {
+    // Lignes techniques (règle 26) : le contrôle les retire.
+    await db.contactFlunter.deleteMany({ where: { contactId: { in: [connu.id, inconnu.id] } } });
+    await db.referentielFlunter.delete({ where: { genre_cle: { genre: "ISSUE", cle: String(valeurConnue) } } });
+  }
+}
+
 async function flunterEnrichi(utilisateurs: Personne[]) {
   titre("66. Flunter : statuts de lead réglables, état Flunter sur la fiche du contact");
   const cosmic = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");

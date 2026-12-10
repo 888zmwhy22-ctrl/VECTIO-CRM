@@ -321,7 +321,7 @@ describe("le retour de Flunter sur la fiche", () => {
     expect(journal.map((l) => l.nouvelleValeur)).toContain("INTERESSE");
 
     const vue = await lireFlunterDuContact(contact.id, contexteDUn(moi));
-    expect(vue).toMatchObject({ statut: "Lead tiède", appels: 2 });
+    expect(vue).toMatchObject({ statut: "Warm lead", appels: 2 });
 
     // Réimporter la même fenêtre ne gonfle rien.
     attendreReussite(await importerAppelsFlunter({ jours: 1 }, contexteDUn(moi), { lire: flunter.lire, pause: 0, maintenant: MAINTENANT }));
@@ -452,7 +452,7 @@ describe("une liste s'envoie en entier (décision du 10/12/2026)", () => {
     expect(bilan.retour).toMatchObject({ statutsMisAJour: 1 });
     expect((await db.contact.findUniqueOrThrow({ where: { id: contact.id } })).statut).toBe("INTERESSE");
     expect(await db.contactFlunter.findUniqueOrThrow({ where: { contactId: contact.id } })).toMatchObject({ statutFlunter: "warm_lead", issueFlunter: 11, appelsFlunter: 1 });
-    expect(await lireFlunterDuContact(contact.id, contexteDUn(moi))).toMatchObject({ statut: "Lead tiède", appels: 1 });
+    expect(await lireFlunterDuContact(contact.id, contexteDUn(moi))).toMatchObject({ statut: "Warm lead", appels: 1 });
   });
 });
 

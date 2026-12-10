@@ -47,6 +47,7 @@ import {
 import { issueDeLAppel } from "@/lib/flunter/issues";
 import { creerActivite } from "@/lib/services/activites";
 import { refleterEtatFlunter, type BilanRetourFlunter } from "@/lib/services/flunter-retour";
+import { enregistrerReferentielsFlunter } from "@/lib/services/flunter-referentiels";
 import { echec, echecDroit, echecValidation, reussite, type Contexte, type ResultatService } from "@/lib/services/contexte";
 import { exigerDroit } from "@/lib/services/droits";
 
@@ -122,12 +123,16 @@ function duree(secondes: number): string {
  * seulement si un appel porte une issue qui n'est pas réglée. Une panne de
  * cette lecture n'arrête rien : l'issue reste alors vide, jamais inventée.
  */
-async function correspondancesIssues(appels: readonly AppelFlunter[], lire: LecteurFlunter, cle: string) {
+async function correspondancesIssues(appels: readonly AppelFlunter[], lire: LecteurFlunter, cle: string, maintenant: Date) {
   const reglees = new Map((await db.issueFlunter.findMany()).map((ligne) => [ligne.valeurFlunter, ligne.issueAppel]));
   const libelles = new Map<number, string>();
   if (appels.some((appel) => appel.issue !== null && !reglees.has(appel.issue))) {
     const lues = await lireIssuesFlunter(lire, cle);
-    if (lues.succes) for (const issue of lues.donnees) libelles.set(issue.valeur, issue.libelle);
+    if (lues.succes) {
+      for (const issue of lues.donnees) libelles.set(issue.valeur, issue.libelle);
+      // Gardés pour l'affichage (« Pas de réponse », jamais « Issue n° 9 »).
+      await enregistrerReferentielsFlunter({ issues: lues.donnees, statuts: [] }, maintenant);
+    }
   }
   return { reglees, libelles };
 }
@@ -217,7 +222,7 @@ export async function importerAppelsFlunter(
     ).map((a) => a.sourceExterneId),
   );
   const { parEmail, parNumero } = await annuaire();
-  const issues = await correspondancesIssues(sortants, lire, cle);
+  const issues = await correspondancesIssues(sortants, lire, cle, maintenant);
   const { reglees, libelles } = issues;
   const issueDe = (appel: AppelFlunter) => issueDeLAppel(appel, reglees, libelles);
   const dejaGardes = new Set(

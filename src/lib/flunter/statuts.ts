@@ -42,7 +42,12 @@ const LIBELLES_CONNUS: Record<string, string> = {
 /** « in_progress » → « En cours » ; un libellé personnalisé reste tel quel. */
 export function libelleStatutFlunter(cle: string, libelle: string | null = null): string {
   const base = cle.replace(/^status\./, "").replace(/^contact_status\./, "");
-  return LIBELLES_CONNUS[base] ?? (libelle && !libelle.includes(".") ? libelle : base.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()));
+  // Le libellé de Flunter, tel quel, quand c'en est un (10/12/2026) ; une
+  // simple clé de traduction se traduit.
+  // « in_progress », « status.new » sont des CLÉS (minuscules, chiffres, « _ »
+  // et « . » seulement) ; « Warm lead », « Relance J+7 » sont des libellés.
+  if (libelle && !/^[a-z0-9_.]+$/.test(libelle)) return libelle;
+  return LIBELLES_CONNUS[base] ?? base.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
 }
 
 /**
@@ -52,7 +57,7 @@ export function libelleStatutFlunter(cle: string, libelle: string | null = null)
 export function statutParDefaut(cle: string, libelle: string | null = null): StatutDeductible | null {
   const t = sansAccents(`${cle} ${libelle ?? ""}`);
   if (/\bnot interested\b|\bpas interesse|\bnon interesse|\blost\b|\bperdu\b|\brefus/.test(t)) return "PAS_INTERESSE";
-  if (/\bwrong (number|contact)\b|\binvalid\b|\binjoignable\b|\bmauvais (numero|contact)\b|\bleft company\b/.test(t)) return "INJOIGNABLE";
+  if (/\bwrong (number|contact)\b|\binvalide?\b|\binjoignable\b|\bmauvais (numero|contact)\b|\bleft company\b/.test(t)) return "INJOIGNABLE";
   if (/\bno answer\b|\bunreachable\b|\bne repond|\bnrp\b/.test(t)) return "NRP";
   if (/\bhot\b|\bwarm\b|\bchaud\b|\btiede\b|\binterested\b|\binteresse\b|\bmeeting\b|\brdv\b|\bwon\b|\bgagne\b|\bqualified\b|\bqualifie/.test(t)) return "INTERESSE";
   if (/\bcall ?back\b|\bfollow ?up\b|\brappel|\brelance|\bnegociation\b|\bdiscussion\b/.test(t)) return "EN_DISCUSSION";

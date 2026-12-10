@@ -18,6 +18,11 @@
 import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
 import { nomComplet } from "@/lib/utils";
+import { libelleResultatFlunter } from "@/lib/flunter/issues";
+import { lireLibellesFlunter } from "@/lib/services/flunter-referentiels";
+
+/** La source d'un appel importé de Flunter (`SOURCE_FLUNTER`, `services/flunter.ts`). */
+const SOURCE_APPEL_FLUNTER = "FLUNTER_APPEL";
 
 /** Au-delà, la liste le dit : on n'affiche pas mille lignes d'un coup. */
 export const LIGNES_APPEL_MAX = 500;
@@ -30,6 +35,11 @@ export type LigneAppel = {
   telephone: string | null;
   /** La valeur d'`ISSUES_APPEL` du dernier appel consigné, s'il y en a un. */
   dernierResultat: string | null;
+  /**
+   * Quand le dernier appel vient de Flunter : son résultat tel que Flunter le
+   * nomme (« Pas de réponse », « Numéro invalide »), jamais un numéro.
+   */
+  dernierResultatFlunter: string | null;
   /** Les appels consignés sur la fiche, tous auteurs confondus. */
   tentatives: number;
   /** La prochaine relance ouverte, à n'importe quelle date. */
@@ -69,9 +79,15 @@ export async function decrireLignesAppel(
     db.activite.findMany({
       where: { ...ACTIF, type: "APPEL", contactId: { in: ids } },
       orderBy: [{ dateActivite: "desc" }, { creeLe: "desc" }],
-      select: { contactId: true, issueAppel: true },
+      select: { contactId: true, issueAppel: true, sourceExterne: true },
     }),
   ]);
+  const miroirs = new Map(
+    (await db.contactFlunter.findMany({ where: { contactId: { in: ids } }, select: { contactId: true, issueFlunter: true } })).map((m) => [
+      m.contactId,
+      m.issueFlunter,
+    ]),
+  );
 
   const relanceDe = new Map<string, Date>();
   for (const relance of relances) {
@@ -81,13 +97,19 @@ export async function decrireLignesAppel(
   }
   const tentativesDe = new Map<string, number>();
   const dernierDe = new Map<string, string | null>();
+  const dernierFlunterDe = new Map<string, number | null>();
   for (const appel of appels) {
     if (!appel.contactId) continue;
     tentativesDe.set(appel.contactId, (tentativesDe.get(appel.contactId) ?? 0) + 1);
     // Les appels arrivent du plus récent au plus ancien : le premier vu est le dernier passé.
-    if (!dernierDe.has(appel.contactId)) dernierDe.set(appel.contactId, appel.issueAppel);
+    if (!dernierDe.has(appel.contactId)) {
+      dernierDe.set(appel.contactId, appel.issueAppel);
+      if (appel.sourceExterne === SOURCE_APPEL_FLUNTER) dernierFlunterDe.set(appel.contactId, miroirs.get(appel.contactId) ?? null);
+    }
   }
 
+  const libellesFlunter =
+    dernierFlunterDe.size > 0 ? (await lireLibellesFlunter({ issues: [...dernierFlunterDe.values()] })).issues : new Map<number, string>();
   const parId = new Map(contacts.map((contact) => [contact.id, contact]));
   const lignes = ids.flatMap((id): LigneAppel[] => {
     const contact = parId.get(id);
@@ -100,6 +122,7 @@ export async function decrireLignesAppel(
         entreprise: contact.compte?.nom ?? null,
         telephone: contact.mobile || contact.telephone || null,
         dernierResultat: dernierDe.get(id) ?? null,
+        dernierResultatFlunter: dernierFlunterDe.has(id) ? libelleResultatFlunter(dernierFlunterDe.get(id) ?? null, libellesFlunter) : null,
         tentatives: tentativesDe.get(id) ?? 0,
         relanceLe: relanceDe.get(id) ?? null,
         appeleAujourdhui: traites.get(id) ?? null,

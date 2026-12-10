@@ -60,6 +60,7 @@ import {
   SOURCES_CONTACT,
   STATUTS_COMPTE,
   lireReferentiel,
+  STATUTS_CONTACT,
 } from "@/lib/referentiels";
 import { formaterDate, formaterDateHeure, initiales, nomComplet } from "@/lib/utils";
 import { contexteLecture } from "@/lib/utilisateur-courant";
@@ -150,6 +151,14 @@ export default async function FicheContact({
         }
         sousTitre={
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            {/* LE STATUT CRM, EN BADGE (10/12/2026) : celui que l'import
+                Flunter a posé par la correspondance se lit d'un coup d'œil,
+                pas seulement dans la carte Flunter. */}
+            <span data-statut-contact={contact.statut} title="Statut du contact dans le CRM">
+              <Badge ton={lireReferentiel(STATUTS_CONTACT, contact.statut).ton}>
+                {lireReferentiel(STATUTS_CONTACT, contact.statut).libelle}
+              </Badge>
+            </span>
             {contact.intitulePoste ?? "Poste non renseigné"}
             {contact.compte ? (
               <>
@@ -533,7 +542,14 @@ export default async function FicheContact({
                 <EnTeteCarte titre="Flunter" sousTitre="Repris à chaque import d'appels." />
                 <div className="divide-y divide-bordure px-5 py-1">
                   <LigneInfo libelle="Statut du lead">{flunter.statut ?? <Vide />}</LigneInfo>
-                  <LigneInfo libelle="Dernier résultat">{flunter.dernierResultat ?? <Vide />}</LigneInfo>
+                  <LigneInfo libelle="Dernier résultat">
+                    {flunter.dernierResultat ? <span data-resultat-flunter="">{flunter.dernierResultat}</span> : <Vide />}
+                  </LigneInfo>
+                  <LigneInfo libelle="Statut CRM">
+                    <Badge petit ton={lireReferentiel(STATUTS_CONTACT, contact.statut).ton}>
+                      {lireReferentiel(STATUTS_CONTACT, contact.statut).libelle}
+                    </Badge>
+                  </LigneInfo>
                   <LigneInfo libelle="Appels">
                     <span className="tabular-nums">{flunter.appels}</span>
                   </LigneInfo>
