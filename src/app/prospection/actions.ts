@@ -89,3 +89,20 @@ export async function creerListeDepuisSelection(nom: string, requete: string, de
   revalidatePath(depuis === "contacts" ? "/comptes" : "/prospection/appel");
   return { succes: true as const, bilan: resultat.donnees };
 }
+
+/**
+ * « Ajouter depuis la base » (11/12/2026) : les filtres de l'onglet Contacts
+ * remplissent une liste EXISTANTE. Même cœur que la création ; le bilan dit
+ * les ajoutés, les écartés nommés et les déjà présents.
+ */
+export async function ajouterALaListeDepuisContacts(listeId: string, requete: string) {
+  const resultat = await appelerService(
+    async () => serviceListesSelection.ajouterALaListeDepuisContacts({ listeId, requete }, await contexteCourant()),
+    "Les contacts n'ont pas pu être ajoutés.",
+  );
+  if (!resultat.succes) return { succes: false as const, message: resultat.message };
+  revalidatePath("/listes");
+  revalidatePath(`/listes/${listeId}`);
+  revalidatePath("/comptes");
+  return { succes: true as const, bilan: resultat.donnees };
+}

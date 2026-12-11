@@ -43,7 +43,7 @@ import { exigerDroitSurFiche, fichesModifiables, perimetreDe } from "@/lib/servi
 import type { Liste, Prisma } from "@/generated/prisma/client";
 
 /** Champs nécessaires au contrôle des droits : qui a créé la liste. */
-const CHAMPS_DROITS = { id: true, creeParId: true } as const;
+export const CHAMPS_DROITS = { id: true, creeParId: true } as const;
 
 // -----------------------------------------------------------------------------
 //  Lectures

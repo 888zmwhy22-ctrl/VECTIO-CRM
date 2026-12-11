@@ -207,6 +207,12 @@ export default async function DetailListe({
             {/* Lot 10h : la page de modification n'avait aucun lien — le test
                 des points d'accès l'a trouvée orpheline. */}
             <BoutonLien href={`/listes/${liste.id}/modifier`}>Modifier</BoutonLien>
+            {/* « Ajouter depuis la base » (11/12/2026) : les filtres de Comptes
+                & contacts remplissent CETTE liste, sans Excel. Absent pour qui
+                ne peut pas la modifier, donc en « voir comme ». */}
+            {peutModifierLaListe ? (
+              <BoutonLien href={`/comptes?onglet=contacts&ajouterA=${liste.id}`}>Ajouter depuis la base</BoutonLien>
+            ) : null}
             <ActionPrincipale href="/import">
               Alimenter par import
             </ActionPrincipale>

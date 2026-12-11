@@ -10,7 +10,12 @@ import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { FILTRES_PAR_DEFAUT, versRequete, type FiltresBase } from "@/lib/filtres-prospection";
 import { selectionnerProspects } from "@/lib/services/prospection";
-import { creerListeDepuisContacts, creerListeDepuisSelection, LISTE_DEPUIS_SELECTION_MAX } from "@/lib/services/listes-selection";
+import {
+  ajouterALaListeDepuisContacts,
+  creerListeDepuisContacts,
+  creerListeDepuisSelection,
+  LISTE_DEPUIS_SELECTION_MAX,
+} from "@/lib/services/listes-selection";
 import { listerContacts } from "@/lib/services/contacts";
 import { attendreReussite, contexteDUn, creerCompte, creerContact, creerUtilisateur } from "../outils";
 
@@ -188,5 +193,75 @@ describe("une liste naît des filtres de l'onglet Contacts de Comptes & contacts
     );
     expect(vu.succes).toBe(false);
     expect(await db.liste.count()).toBe(avant);
+  });
+});
+
+describe("« Ajouter depuis la base » remplit une liste EXISTANTE avec les filtres de l'onglet Contacts", () => {
+  /** Le panel, un métier à nous seuls (le poste porte le mot), et une liste à moi qui contient déjà Alpha. */
+  async function unPanelMetier() {
+    const p = await unPanel();
+    const metier = `Data ${unique()}`;
+    for (const contact of [p.a, p.b, p.reserve, p.chezClient, p.oppose, p.horsPerimetre]) {
+      await db.contact.update({ where: { id: contact.id }, data: { intitulePoste: `Head of ${metier}` } });
+    }
+    const archive = await creerContact({ nom: `Archivé ${unique()}`, intitulePoste: `Head of ${metier}`, compteId: p.a.compteId, proprietaireId: p.moi.id });
+    await db.contact.update({ where: { id: archive.id }, data: { archiveLe: new Date() } });
+    const liste = await db.liste.create({ data: { nom: `Existante ${unique()}`, creeParId: p.moi.id }, select: { id: true, nom: true } });
+    await db.contactDansListe.create({ data: { listeId: liste.id, contactId: p.a.id } });
+    return { ...p, metier, archive, liste };
+  }
+
+  it("ajoute EXACTEMENT la sélection ; opposés et archivés nommés, déjà présents comptés à part", async () => {
+    const p = await unPanelMetier();
+    const contexte = contexteDUn(p.moi);
+    const requete = new URLSearchParams({ onglet: "contacts", q: p.metier, archives: "tous", ajouterA: p.liste.id }).toString();
+
+    const bilan = attendreReussite(await ajouterALaListeDepuisContacts({ listeId: p.liste.id, requete }, contexte));
+
+    expect(bilan.liste).toEqual(p.liste);
+    // Le métier filtre : le comptable n'entre pas ; client et suivi par un collègue entrent.
+    expect(await membres(p.liste.id)).toEqual([p.a.id, p.b.id, p.reserve.id, p.chezClient.id].sort());
+    expect(await membres(p.liste.id)).not.toContain(p.horsMetier.id);
+    expect(await membres(p.liste.id)).not.toContain(p.horsPerimetre.id);
+    // Alpha y était : ni dupliqué, ni compté comme ajouté.
+    expect(bilan.dejaPresents).toBe(1);
+    expect(bilan.ajoutes).toBe(3);
+    expect(await db.contactDansListe.count({ where: { listeId: p.liste.id, contactId: p.a.id } })).toBe(1);
+    // Opposé et archivé : écartés et NOMMÉS.
+    expect(bilan.ecartes.map((e) => e.contactId).sort()).toEqual([p.oppose.id, p.archive.id].sort());
+    expect(bilan.ecartes.find((e) => e.contactId === p.oppose.id)?.raison).toMatch(/opposé/i);
+    expect(bilan.ecartes.find((e) => e.contactId === p.archive.id)?.raison).toMatch(/archivé/i);
+    // Chaque ajout est journalisé (champ « Listes »), pas le déjà présent.
+    for (const id of [p.b.id, p.reserve.id, p.chezClient.id]) {
+      expect(await db.journalModification.count({ where: { objet: "CONTACT", objetId: id, champ: "listes", auteurId: p.moi.id } })).toBe(1);
+    }
+    expect(await db.journalModification.count({ where: { objet: "CONTACT", objetId: p.a.id, champ: "listes" } })).toBe(0);
+  });
+
+  it("rejouer n'ajoute rien : tout est déjà présent", async () => {
+    const p = await unPanelMetier();
+    const requete = new URLSearchParams({ q: p.metier }).toString();
+    attendreReussite(await ajouterALaListeDepuisContacts({ listeId: p.liste.id, requete }, contexteDUn(p.moi)));
+    const avant = await membres(p.liste.id);
+    const bis = attendreReussite(await ajouterALaListeDepuisContacts({ listeId: p.liste.id, requete }, contexteDUn(p.moi)));
+    expect(bis.ajoutes).toBe(0);
+    expect(bis.dejaPresents).toBe(avant.length);
+    expect(await membres(p.liste.id)).toEqual(avant);
+  });
+
+  it("refuse en « voir comme », sur la liste d'un autre et sans correspondance, sans rien écrire", async () => {
+    const p = await unPanelMetier();
+    const requete = `q=${encodeURIComponent(p.metier)}`;
+    const observateur = await creerUtilisateur("COSMIC_FOUNDER");
+    const vu = await ajouterALaListeDepuisContacts(
+      { listeId: p.liste.id, requete },
+      contexteDUn(p.moi, { observateur: { utilisateurId: observateur.id, prenom: "O", nom: "B", depuisLe: new Date() } }),
+    );
+    expect(vu.succes).toBe(false);
+    const autre = await ajouterALaListeDepuisContacts({ listeId: p.liste.id, requete }, contexteDUn(p.collegue));
+    expect(autre.succes).toBe(false);
+    expect((await ajouterALaListeDepuisContacts({ listeId: p.liste.id, requete: `q=introuvable-${unique()}` }, contexteDUn(p.moi))).succes).toBe(false);
+    expect((await ajouterALaListeDepuisContacts({ listeId: "inconnue", requete }, contexteDUn(p.moi))).succes).toBe(false);
+    expect(await membres(p.liste.id)).toEqual([p.a.id]);
   });
 });

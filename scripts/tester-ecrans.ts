@@ -5889,4 +5889,41 @@ async function laListeDepuisLaSelection(utilisateurs: Personne[]) {
     vuContacts.status === 200 && htmlContacts.includes("Comptes &amp; contacts") && !offertContacts(htmlContacts),
     `Statut ${vuContacts.status}, bouton présent : ${offertContacts(htmlContacts)}.`,
   );
+
+  // « Ajouter depuis la base » (11/12/2026) : sur une liste qu'on peut
+  // modifier, le bouton mène à l'onglet Contacts, qui offre « Ajouter ces N
+  // contacts à la liste » à la place de « Nouvelle liste ». En « voir comme »,
+  // ni l'un ni l'autre. Ce qui entre est tenu par le test du service.
+  const sienne =
+    (await db.liste.findFirst({ where: { creeParId: cosmic.id }, select: { id: true }, orderBy: { id: "asc" } })) ??
+    (await db.liste.create({ data: { nom: `Contrôle 77 · ${Date.now()}`, creeParId: cosmic.id }, select: { id: true } }));
+  const lien = `/comptes?onglet=contacts&amp;ajouterA=${sienne.id}`;
+  const fiche = await ouvrir(`/listes/${sienne.id}`, cosmic);
+  verifier(
+    "la page d'une liste à soi offre « Ajouter depuis la base », vers l'onglet Contacts",
+    fiche.statut === 200 && fiche.html.includes("Ajouter depuis la base") && fiche.html.includes(lien),
+    `Statut ${fiche.statut}.`,
+  );
+  const ajout = await ouvrir(`/comptes?onglet=contacts&ajouterA=${sienne.id}`, cosmic);
+  const offertAjout = (html: string) => html.includes(`data-ajout-depuis-la-base="${sienne.id}"`) && /Ajouter ces\s*[\d\s ]+\s*contacts à la liste/.test(html.replace(/<!-- -->/g, ""));
+  verifier(
+    "l'onglet Contacts ouvert depuis la liste offre « Ajouter ces N contacts à la liste », pas « Nouvelle liste »",
+    ajout.statut === 200 && offertAjout(ajout.html) && !offertContacts(ajout.html),
+    `Statut ${ajout.statut}.`,
+  );
+  const voirComme = { ...enTetes, cookie: `${enTetes.cookie}; vectio-voir-comme=${founder.id}.${Date.now()}` };
+  const ficheVue = await fetch(`${BASE}/listes/${sienne.id}`, { headers: voirComme, redirect: "manual" });
+  const htmlFicheVue = await ficheVue.text();
+  verifier(
+    "en « voir comme » : la page de la liste n'offre pas « Ajouter depuis la base »",
+    !htmlFicheVue.includes("Ajouter depuis la base"),
+    `Statut ${ficheVue.status}.`,
+  );
+  const ajoutVu = await fetch(`${BASE}/comptes?onglet=contacts&ajouterA=${sienne.id}`, { headers: voirComme, redirect: "manual" });
+  const htmlAjoutVu = await ajoutVu.text();
+  verifier(
+    "en « voir comme » : l'onglet Contacts ouvert depuis la liste n'offre pas l'ajout",
+    ajoutVu.status === 200 && !offertAjout(htmlAjoutVu),
+    `Statut ${ajoutVu.status}.`,
+  );
 }
