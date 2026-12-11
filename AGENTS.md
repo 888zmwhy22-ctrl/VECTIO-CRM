@@ -232,9 +232,11 @@ décision, pas paraphraser le *quoi* du code.
     `exigerBaseLocale` (règle 12) : il existe pour ouvrir la base en ligne le
     jour de la mise en service, et nomme la base visée avant d'écrire.
 
-11. **Multi-société** : un besoin, une mission, un compte, un contact et une
-    agence portent une `entite` — le CODE d'une société de la table
-    `societes` depuis le lot 9d (règle 32). `ENTITES` (`src/lib/entite.ts`) ne
+11. **Multi-société** : un besoin, une mission, un compte et une agence
+    portent une `entite` — le CODE d'une société de la table `societes`
+    depuis le lot 9d (règle 32). UN CONTACT, LUI, APPARTIENT À UNE OU
+    PLUSIEURS SOCIÉTÉS depuis le 11/12/2026 (liaison `contacts_societes`,
+    règle 81) : sa colonne `entite` est dépréciée et ne décide plus rien. `ENTITES` (`src/lib/entite.ts`) ne
     sert plus qu'aux deux thèmes graphiques. L'ENTITÉ ACTIVE est aussi la
     société qui donne ses couleurs, et elle suit la société de RATTACHEMENT
     (`entiteDAccent`, lot 11a) : le choix du logo ne compte que pour qui est
@@ -484,7 +486,9 @@ décision, pas paraphraser le *quoi* du code.
       LA SUIT, ce qui suffit à ne pas la démarcher en double (principe 6).
       Les CONTACTS, eux, suivent le périmètre ET la société
       (`listerContacts`, `lireFicheContact`, et les contacts de
-      `lireFicheCompte`, annoncés en nombre comme les besoins).
+      `lireFicheCompte`, annoncés en nombre comme les besoins) — leurs
+      sociétés à EUX, par la liaison `contacts_societes`, jamais celle de leur
+      compte (règle 81).
     - **LES COMPTES NON ATTRIBUÉS SONT À TOUS, CEUX D'UN COLLÈGUE À LUI**
       (décision de Louis du 08/12/2026). Un compte LIBRE — sans porteur, non
       archivé, pas client (`CLAUSE_COMPTE_LIBRE`, `src/lib/prospection.ts`) —
@@ -3647,6 +3651,59 @@ décision, pas paraphraser le *quoi* du code.
     n'est ni dupliqué ni journalisé, compté à part (`dejaPresents`).
     `tests/services/liste-depuis-selection.test.ts` ;
     `npm run test:ecrans` (contrôle 77).
+81. **Un contact appartient à une OU PLUSIEURS sociétés, et c'est par elles
+    qu'il se voit** (décisions de Louis du 11/12/2026, migration additive
+    `20261231270000_contacts_societes`). SEUL le contact : compte, besoin,
+    mission et agence gardent leur `entite` unique, et `societeVisible` /
+    `clauseSociete` restent les leurs.
+
+    - **LA LIAISON DÉCIDE** (`contacts_societes`, une ligne par contact et
+      société, clé (contact, société), index (société, contact), clés
+      étrangères `Restrict`, au moins une — reprise : une ligne par contact,
+      sa société d'alors). `Contact.entite` reste remplie pour son NOT NULL
+      (la première société à la création) et n'est JAMAIS relue pour le
+      cloisonnement.
+    - **LA RÈGLE S'ÉCRIT DEUX FOIS, ET UN TEST LES CONFRONTE** : en SQL,
+      `clauseSocieteContact` (`filtreContacts`, `src/lib/perimetre.ts` —
+      `societes: { some: { societeCode: { in } } }`, un ensemble à inclure) ;
+      en mémoire, `contactVisible` / `societesVisibles`, sur les sociétés
+      chargées par `SOCIETES_DU_CONTACT`. Un accès partagé au compte reste un
+      axe à part (règle 32).
+    - **FAIL-CLOSED, PAR TYPE** : `estDansSonPerimetre(perimetre, fiche,
+      objet)` aiguille sur l'OBJET — pour `CONTACT`, les sociétés sont
+      EXIGÉES, absentes c'est un refus, jamais un repli sur `entite` ; les
+      autres objets lisent toujours leur `entite`. Toute lecture d'un contact
+      qui nourrit un droit ou une visibilité étale `SOCIETES_DU_CONTACT`.
+    - **À LA NAISSANCE** (`societesDuNouveauContact`, `societes.ts`) : la
+      société du compte par défaut — même si l'on n'y est pas, l'accès
+      partagé permettant d'y travailler —, sinon celle de qui saisit ;
+      demandées (API, `societes`), seulement des sociétés que l'on porte ou
+      celle du compte. Les deux imports écrivent la liaison ; au réimport, un
+      contact SANS société en reçoit une, un jeu existant ne se touche jamais
+      (règle 5).
+    - **CHANGER LE COMPTE NE CHANGE PAS LES SOCIÉTÉS** : aucune écriture
+      cachée compte → société. Elles se changent explicitement,
+      `modifierSocietesContact` (`contacts.ts`), miroir de la règle 15 : on
+      n'ajoute ni ne retire QUE des sociétés que l'on porte
+      (`verifierSocietesDuContact` ; le Groupe les porte toutes), il en reste
+      une, jamais le Groupe, jamais en « voir comme » ni sur une fiche
+      archivée. Journalisé comme une liste triée (champ « Sociétés »,
+      `societesContact`), dans la transaction.
+    - **À L'ÉCRAN** : `SocietesContact` (`src/components/contacts/`), une
+      `ListeChoix` multiple, sur la fiche contact (Qualification), dans
+      Comptes & contacts (colonne « Sociétés »), sous le nom dans une liste
+      de prospection et sur la carte du Mode appel ; ouverte selon
+      `fichesModifiables`, badges neutres sinon. Le filtre « Société »
+      (`?societe=`, `societeDuFiltre`, `src/lib/filtres-contacts.ts`) vaut la
+      société ACTIVE par défaut, « Les deux » (`toutes`) d'un clic — sélecteur
+      segmenté dans l'onglet Contacts, « Plus de filtres » dans le Mode appel
+      (`FiltresBase.societe`). L'export des contacts porte une colonne
+      « Sociétés ».
+    - L'opposition (règle 4), l'anti-double-appel (règle 54) et le
+      dédoublonnage restent globaux : ils ne lisent pas les sociétés.
+    - `tests/services/contacts-societes.test.ts` (les deux sens, la
+      confrontation SQL / mémoire, le fail-closed, l'import) ;
+      `npm run test:ecrans` (contrôle 78).
 
 ## Avant de livrer
 

@@ -27,7 +27,26 @@ export type FiltresContactsAdresse = {
   compteId: string | undefined;
   optOutSeulement: boolean;
   sansTelephone: boolean;
+  /**
+   * 11/12/2026 : la SOCIÉTÉ du contact (`?societe=`) — un code, ou
+   * `TOUTES_LES_SOCIETES` (« Les deux »). Absente : la société active
+   * (`societeDuFiltre`), comme toute liste du CRM (règle 11).
+   */
+  societe: string | undefined;
 };
+
+/** « Les deux » : le filtre Société ne restreint rien (dans le périmètre). */
+export const TOUTES_LES_SOCIETES = "toutes";
+
+/**
+ * La société que filtre une liste de contacts : celle demandée, aucune pour
+ * « Les deux », la société ACTIVE à défaut (décision de Louis du 11/12/2026).
+ * Elle s'applique à la LIAISON `contacts_societes`, jamais au compte.
+ */
+export function societeDuFiltre(demandee: string | null | undefined, societeActive: string): string | null {
+  if (demandee === TOUTES_LES_SOCIETES) return null;
+  return demandee || societeActive;
+}
 
 export function filtresContactsDeLAdresse(brut: Brut): FiltresContactsAdresse {
   return {
@@ -39,6 +58,7 @@ export function filtresContactsDeLAdresse(brut: Brut): FiltresContactsAdresse {
     compteId: un(brut.compte),
     optOutSeulement: un(brut.optOut) === "1",
     sansTelephone: un(brut.telephone) === "sans",
+    societe: un(brut.societe),
   };
 }
 

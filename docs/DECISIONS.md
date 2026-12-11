@@ -491,6 +491,47 @@ Choix pris sans attendre :
 - [ ] Recette : en Founder, un contact réservé par un Business Manager porte
       le badge « Réservé · … » ; en Business Manager, il n'apparaît pas
 
+### Un contact, une ou plusieurs sociétés (11/12/2026)
+
+Règles 11, 17 et 81. Migration additive `20261231270000_contacts_societes`
+(reprise : une ligne par contact, sa société d'alors).
+`tests/services/contacts-societes.test.ts` ; `npm run test:ecrans`
+(contrôle 78).
+
+Décisions de Louis : (1) un contact créé sur le compte d'une autre société
+(accès partagé) prend la société du COMPTE ; (2) le Groupe porte toutes les
+sociétés, donc un Founder ajoute et retire n'importe laquelle ; (3) changer
+le compte d'un contact NE TOUCHE PAS à ses sociétés ; (4) un filtre
+« Société » sur les listes de contacts, la société active par défaut, « Les
+deux » d'un clic ; (5) fail-closed, aiguillé PAR TYPE d'objet : un contact
+relu sans ses sociétés est refusé, jamais rouvert par `entite`.
+
+Choix pris sans attendre :
+- `Contact.entite` reste en base (NOT NULL), remplie avec la première
+  société à la création ; on ne la retire pas (migration additive), on ne la
+  relit plus. Le jour où l'on voudra la supprimer : vérifier qu'aucun
+  `entite` de contact n'est lu (`grep`), puis une migration assumée ;
+- le filtre « Société » par défaut sur la société ACTIVE vaut aussi pour le
+  Mode appel, Ma journée (contacts à appeler), l'export des contacts et
+  « Nouvelle liste avec ces filtres » : ce qu'on voyait d'une autre société
+  par défaut se retrouve d'un clic (« Les deux ») ;
+- le filtre société des indicateurs (cold calls sans compte) lit désormais
+  les sociétés du contact : un échange avec un contact {Mistral, Consulting}
+  sans compte compte pour les deux ;
+- le formulaire de création n'a pas (encore) de choix de sociétés : la
+  société du compte est posée, et se change sur la fiche d'un clic. L'API
+  accepte `societes`.
+
+- [ ] Recette : Comptes & contacts, onglet Contacts — sélecteur « Société »
+      Mistral / Consulting / Les deux ; un contact {Mistral, Consulting} est
+      dans les deux, un contact {Mistral} pas dans Consulting
+- [ ] Recette : fiche contact, Qualification › Sociétés — ajouter Consulting
+      en Founder, il apparaît dans la liste Consulting ; en Business Manager
+      Mistral, Consulting est grisé ; en « voir comme », badges sans liste
+- [ ] Recette : Mode appel, « Plus de filtres » › Société — même effet ; la
+      carte du contact montre ses sociétés
+- [ ] Recette : changer le compte d'un contact — ses sociétés ne bougent pas
+
 ### Société des candidats et consultants ; Founders sous chaque société (11/12/2026)
 
 Règles 32 et 73. `tests/services/entite-candidat.test.ts`,

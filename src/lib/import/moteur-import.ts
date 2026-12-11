@@ -24,6 +24,7 @@
  */
 
 import { db } from "@/lib/db";
+import { SOCIETES_DU_CONTACT } from "@/lib/perimetre";
 import { comptesFermesAuDemarchage } from "@/lib/prospection";
 import { normaliser } from "@/lib/utils";
 import { cleEntreprise } from "@/lib/entreprises";
@@ -767,7 +768,12 @@ export async function executerImport({
         // --- Mise à jour non destructive ---
         const actuel = await db.contact.findUniqueOrThrow({
           where: { id: existant.id },
+          include: SOCIETES_DU_CONTACT,
         });
+        // LES SOCIÉTÉS SANS ÉCRASER (règle 5, 11/12/2026) : un jeu posé à la
+        // main ne se touche JAMAIS ; il ne se complète que s'il est vide.
+        const societesAPoser =
+          actuel.societes.length === 0 ? [await societes.duContact(actuel.compteId ?? donneesContact.compteId)] : [];
 
         const aCompleter: Record<string, unknown> = {};
         for (const [cle, valeur] of Object.entries(champsNonVides(donneesContact))) {
@@ -810,12 +816,26 @@ export async function executerImport({
           aCompleter.archiveParId = null;
         }
 
-        if (Object.keys(aCompleter).length > 0) {
+        if (Object.keys(aCompleter).length > 0 || societesAPoser.length > 0) {
           await db.$transaction(async (transaction) => {
             const complete = await transaction.contact.update({
               where: { id: actuel.id },
               data: aCompleter,
             });
+            if (societesAPoser.length > 0) {
+              await transaction.contactSociete.createMany({
+                data: societesAPoser.map((societeCode) => ({ contactId: actuel.id, societeCode })),
+                skipDuplicates: true,
+              });
+              await journaliserModification(
+                transaction,
+                "CONTACT",
+                actuel.id,
+                { societesContact: "" },
+                { societesContact: societesAPoser.join(", ") },
+                contexte,
+              );
+            }
             // Deux événements distincts au journal : la restauration, puis
             // les champs complétés (l'archivage n'est pas un champ suivi).
             if (restaure) {
@@ -859,8 +879,12 @@ export async function executerImport({
           const contact = await transaction.contact.create({
             data: {
               ...donneesContact,
-              // Un contact suit la société de son compte (règle 32).
-              entite: await societes.duContact(donneesContact.compteId),
+              // À sa naissance, la société de son compte (11/12/2026) : la
+              // liaison décide ; `entite`, dépréciée, ne sert qu'au NOT NULL.
+              ...(await (async () => {
+                const societe = await societes.duContact(donneesContact.compteId);
+                return { entite: societe, societes: { create: [{ societeCode: societe }] } };
+              })()),
               statut: effet?.statut ?? "A_CONTACTER",
               optOut: Boolean(effet?.opposition),
               optOutLe: effet?.opposition ? maintenant : null,

@@ -203,8 +203,13 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     statut: referentiel("Statut", STATUTS_CONTACT),
     scoreIcp: nombre("Score ICP"),
     proprietaireId: lien("Propriétaire", "utilisateur"),
-    // Lot 9d : la société décide de qui voit la fiche (règle 32).
+    // Lot 9d : la société décidait de qui voit la fiche (règle 32). Gardée
+    // pour relire les anciennes lignes ; depuis le 11/12/2026, la liaison
+    // `contacts_societes` décide, et elle se journalise ci-dessous.
     entite: lien("Société", "societe"),
+    // Pas une colonne : les sociétés du contact, codes triés, avant et après
+    // (`modifierSocietesContact`), comme les étiquettes et les listes.
+    societesContact: texte("Sociétés"),
     notes: texte("Notes"),
     source: referentiel("Source", SOURCES_CONTACT),
     dateCollecte: { libelle: "Date de collecte", genre: "dateHeure" },

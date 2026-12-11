@@ -39,6 +39,7 @@ describe("règle 5 — un import n'écrase jamais une saisie", () => {
         email: "lea@exemple.test",
         intitulePoste: "Chief Data Officer",
         notes: null,
+        societes: { create: [{ societeCode: "mistral" }] },
       },
     });
 
@@ -51,7 +52,7 @@ describe("règle 5 — un import n'écrase jamais une saisie", () => {
 
   it("ne change jamais le statut de prospection d'un contact existant", async () => {
     const contact = await db.contact.create({
-      data: { prenom: "Léa", nom: "Fontaine", email: "lea@exemple.test", statut: "EN_DISCUSSION" },
+      data: { prenom: "Léa", nom: "Fontaine", email: "lea@exemple.test", statut: "EN_DISCUSSION", societes: { create: [{ societeCode: "mistral" }] } },
     });
 
     await importer([["Léa", "Fontaine", "lea@exemple.test", "", ""]]);
@@ -65,7 +66,7 @@ describe("règle 4 — un contact opposé n'est jamais remis en campagne", () =>
   it("n'ajoute pas à la liste de l'import un contact opposé au démarchage", async () => {
     const liste = await db.liste.create({ data: { nom: "Salon Big Data" } });
     const oppose = await db.contact.create({
-      data: { prenom: "Paul", nom: "Roche", email: "paul@exemple.test", optOut: true, optOutLe: new Date() },
+      data: { prenom: "Paul", nom: "Roche", email: "paul@exemple.test", optOut: true, optOutLe: new Date(), societes: { create: [{ societeCode: "mistral" }] } },
     });
 
     await importer(
@@ -147,7 +148,7 @@ describe("lot 9b — un import ne remet pas un compte client en prospection", ()
       db.liste.create({ data: { nom: "Campagne" } }),
     ]);
     await db.contact.create({
-      data: { prenom: "Marc", nom: "Girard", email: "marc@recoupe.example", compteId: compte.id },
+      data: { prenom: "Marc", nom: "Girard", email: "marc@recoupe.example", compteId: compte.id, societes: { create: [{ societeCode: "mistral" }] } },
     });
 
     const resultat = await importer(

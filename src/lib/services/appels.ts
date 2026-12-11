@@ -28,6 +28,7 @@
 
 import { format } from "date-fns";
 import { db } from "@/lib/db";
+import { SOCIETES_DU_CONTACT } from "@/lib/perimetre";
 import { ISSUES_APPEL } from "@/lib/referentiels";
 import { signalerActivite } from "@/lib/signaux-activite";
 import { nomComplet } from "@/lib/utils";
@@ -76,7 +77,7 @@ export async function enregistrerResultatAppel(
 
   const contact = await db.contact.findUnique({
     where: { id: donnees.contactId },
-    select: { id: true, prenom: true, nom: true, compteId: true, archiveLe: true, optOut: true, proprietaireId: true, entite: true },
+    select: { id: true, prenom: true, nom: true, compteId: true, archiveLe: true, optOut: true, proprietaireId: true, ...SOCIETES_DU_CONTACT },
   });
   if (!contact || contact.archiveLe) return echecIntrouvable("Ce contact n'existe plus.");
   // Règle 4 : un opposé au démarchage ne s'appelle pas, même par erreur

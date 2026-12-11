@@ -1957,6 +1957,7 @@ async function laConservationDesContacts(admin: Personne, sansGestion: Personne)
         entite: compte.entite,
         proprietaireId: sansGestion.id,
         dateCollecte: ilYA(40),
+        societes: { create: [{ societeCode: compte.entite }] },
       },
       select: { id: true, prenom: true, nom: true },
     });
@@ -2027,6 +2028,7 @@ async function laConservationDesContacts(admin: Personne, sansGestion: Personne)
       compteId: compte.id,
       archiveLe: new Date(),
       anonymiseLe: new Date(),
+      societes: { create: [{ societeCode: "mistral" }] },
     },
     select: { id: true },
   });
@@ -2860,7 +2862,7 @@ async function pasDeDoubleAppel(utilisateurs: Personne[]) {
   const contact = await db.contact.create({
     // Lot E : un contact sans numéro sort de la file (« à enrichir »). Un numéro
     // UNIQUE : la réservation vaut sur toutes les fiches au même numéro (règle 54).
-    data: { prenom: "Octave", nom: marque, compteId: compte.id, proprietaireId: appelant.id, entite: societe, telephone: numeroDeControle() },
+    data: { prenom: "Octave", nom: marque, compteId: compte.id, proprietaireId: appelant.id, entite: societe, telephone: numeroDeControle(), societes: { create: [{ societeCode: societe }] } },
   });
   const criteres = `statut=TOUS&q=${marque}`;
   // La recherche ne retient que ce contact : la session en compte un, ou aucun.
@@ -3425,10 +3427,10 @@ async function lesComptesNonAttribues(utilisateurs: Personne[]) {
   const societe = societes.map((s) => s.societeCode).find((c) => c !== "groupe") ?? "mistral";
   const marque = `Libre${Date.now().toString(36)}`;
   const libre = await db.compte.create({ data: { nom: `Prospect libre ${marque}`, entite: societe } });
-  const contactLibre = await db.contact.create({ data: { prenom: "Ninon", nom: marque, compteId: libre.id, entite: societe, telephone: numeroDeControle() } });
+  const contactLibre = await db.contact.create({ data: { prenom: "Ninon", nom: marque, compteId: libre.id, entite: societe, telephone: numeroDeControle(), societes: { create: [{ societeCode: societe }] } } });
   const pris = await db.compte.create({ data: { nom: `Prospect suivi ${marque}`, entite: societe, proprietaireId: collegue.id } });
   const contactPris = await db.contact.create({
-    data: { prenom: "Ninon", nom: `${marque}suivi`, compteId: pris.id, entite: societe, proprietaireId: collegue.id, telephone: numeroDeControle() },
+    data: { prenom: "Ninon", nom: `${marque}suivi`, compteId: pris.id, entite: societe, proprietaireId: collegue.id, telephone: numeroDeControle(), societes: { create: [{ societeCode: societe }] } },
   });
   try {
     const liste = (await ouvrir(`/comptes?q=${marque}`, bm, societe)).texte;
@@ -4098,7 +4100,7 @@ async function leModeAppelSimple(utilisateurs: Personne[]) {
   const b = await db.compte.create({ data: { nom: `Bbb ${marque}`, entite: societe, proprietaireId: bm.id } });
   const contact = (prenom: string, compteId: string, extra: Record<string, unknown> = {}) =>
     db.contact.create({
-      data: { prenom, nom: marque, compteId, entite: societe, proprietaireId: bm.id, telephone: numeroDeControle(), ...extra },
+      data: { prenom, nom: marque, compteId, entite: societe, proprietaireId: bm.id, telephone: numeroDeControle(), ...extra, societes: { create: [{ societeCode: societe }] } },
     });
   const neuf = await contact("Nina", a.id);
   const relance = await contact("Rémi", b.id, { statut: "NRP" });
@@ -4174,7 +4176,7 @@ async function leModeAppelSuitEtDitCeQuIlCache(utilisateurs: Personne[]) {
   const libre = await db.compte.create({ data: { nom: `Libre ${marque}`, entite: societe } });
   const client = await db.compte.create({ data: { nom: `Client ${marque}`, entite: societe, proprietaireId: bm.id, dejaClientAvantCrm: true } });
   const contact = (prenom: string, compteId: string, extra: Record<string, unknown> = {}) =>
-    db.contact.create({ data: { prenom, nom: marque, compteId, entite: societe, telephone: numeroDeControle(), ...extra } });
+    db.contact.create({ data: { prenom, nom: marque, compteId, entite: societe, telephone: numeroDeControle(), ...extra, societes: { create: [{ societeCode: societe }] } } });
   const premier = await contact("Paula", libre.id);
   const second = await contact("Simon", libre.id);
   const troisieme = await contact("Tina", libre.id, { statut: "NRP" });
@@ -4498,12 +4500,12 @@ async function avantDAppeler(utilisateurs: Personne[]) {
   const jour = (n: number) => new Date(Date.now() - n * 86_400_000);
   const compte = await db.compte.create({ data: { nom: `Nova ${marque}`, entite: societe, proprietaireId: bm.id } });
   const appele = await db.contact.create({
-    data: { prenom: "Aude", nom: marque, compteId: compte.id, entite: societe, proprietaireId: bm.id, telephone: numeroDeControle() },
+    data: { prenom: "Aude", nom: marque, compteId: compte.id, entite: societe, proprietaireId: bm.id, telephone: numeroDeControle(), societes: { create: [{ societeCode: societe }] } },
   });
-  const autre = await db.contact.create({ data: { prenom: "Claire", nom: `${marque}autre`, compteId: compte.id, entite: societe, proprietaireId: bm.id } });
+  const autre = await db.contact.create({ data: { prenom: "Claire", nom: `${marque}autre`, compteId: compte.id, entite: societe, proprietaireId: bm.id, societes: { create: [{ societeCode: societe }] } } });
   const client = await db.compte.create({ data: { nom: `Client ${marque}`, entite: societe, proprietaireId: bm.id, dejaClientAvantCrm: true } });
   const chezLeClient = await db.contact.create({
-    data: { prenom: "Cyril", nom: `${marque}client`, compteId: client.id, entite: societe, proprietaireId: bm.id, telephone: numeroDeControle() },
+    data: { prenom: "Cyril", nom: `${marque}client`, compteId: client.id, entite: societe, proprietaireId: bm.id, telephone: numeroDeControle(), societes: { create: [{ societeCode: societe }] } },
   });
   const activites = await Promise.all([
     db.activite.create({ data: { type: "APPEL", sujet: "Appel", issueAppel: "NRP", contactId: appele.id, auteurId: bm.id, dateActivite: jour(40) } }),
@@ -4836,6 +4838,7 @@ async function main() {
     await laSocieteDuCandidat(utilisateurs);
     await lInterfaceInstantanee(utilisateurs);
     await laListeDepuisLaSelection(utilisateurs);
+    await lesSocietesDuContact(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
@@ -5146,7 +5149,7 @@ async function moinsDeClics(utilisateurs: Personne[]) {
   const marque = `Clics${Date.now().toString(36)}`;
   const compte = await db.compte.create({ data: { nom: `Prospect ${marque}`, entite: "mistral", proprietaireId: cosmic.id } });
   const prospect = await db.contact.create({
-    data: { prenom: "Lina", nom: marque, compteId: compte.id, entite: "mistral", proprietaireId: cosmic.id, telephone: numeroDeControle() },
+    data: { prenom: "Lina", nom: marque, compteId: compte.id, entite: "mistral", proprietaireId: cosmic.id, telephone: numeroDeControle(), societes: { create: [{ societeCode: "mistral" }] } },
   });
   try {
     const adresse = `/prospection/appel?statut=TOUS&q=${marque}&depuis=${encodeURIComponent(new Date(Date.now() + 1000).toISOString())}`;
@@ -5925,5 +5928,112 @@ async function laListeDepuisLaSelection(utilisateurs: Personne[]) {
     "en « voir comme » : l'onglet Contacts ouvert depuis la liste n'offre pas l'ajout",
     ajoutVu.status === 200 && !offertAjout(htmlAjoutVu),
     `Statut ${ajoutVu.status}.`,
+  );
+}
+
+/**
+ * 78. UN CONTACT, UNE OU PLUSIEURS SOCIÉTÉS (11/12/2026). Deux contacts sur un
+ * même compte Mistral : l'un {Mistral, Consulting}, l'autre {Mistral}. Le
+ * filtre Société de Comptes & contacts et du Mode appel lit la LIAISON du
+ * contact, jamais son compte — dans les deux sens : Consulting montre le
+ * premier et cache le second, Mistral montre les deux, et sans filtre c'est
+ * la société ACTIVE qui décide. Le sélecteur s'ouvre pour qui peut modifier
+ * la fiche, jamais en « voir comme ». Les règles elles-mêmes sont tenues par
+ * `tests/services/contacts-societes.test.ts`.
+ */
+async function lesSocietesDuContact(utilisateurs: Personne[]) {
+  titre("78. Sociétés d'un contact : filtre sur la liaison, sélecteur sur place, jamais en « voir comme »");
+  const cosmic = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  const founder = utilisateurs.find((u) => u.habilitation === "FOUNDER");
+  if (!cosmic || !founder) return verifier("un COSMIC FOUNDER et un Founder existent", false);
+
+  const marque = `Ctl78${Date.now()}`;
+  const compte = await db.compte.create({ data: { nom: `Compte ${marque}`, entite: "mistral", proprietaireId: cosmic.id } });
+  const creer = (prenom: string, societes: string[]) =>
+    db.contact.create({
+      data: {
+        prenom,
+        nom: marque,
+        compteId: compte.id,
+        proprietaireId: cosmic.id,
+        telephone: numeroDeControle(),
+        entite: "mistral",
+        societes: { create: societes.map((societeCode) => ({ societeCode })) },
+      },
+    });
+  const duo = await creer("Ambre", ["mistral", "consulting"]);
+  const seul = await creer("Basile", ["mistral"]);
+  const present = (html: string, id: string) => html.includes(`/contacts/${id}`);
+
+  // Comptes & contacts, onglet Contacts.
+  const liste = (societe: string | null, entite = "mistral") =>
+    ouvrir(`/comptes?onglet=contacts&q=${marque}${societe ? `&societe=${societe}` : ""}`, cosmic, entite);
+  const consulting = await liste("consulting");
+  verifier(
+    "Contacts, Société = Consulting : le contact {Mistral, Consulting} y est, le contact {Mistral} n'y est pas",
+    consulting.statut === 200 && present(consulting.html, duo.id) && !present(consulting.html, seul.id),
+    `Statut ${consulting.statut}.`,
+  );
+  const mistral = await liste("mistral");
+  verifier(
+    "Contacts, Société = Mistral : les deux y sont",
+    mistral.statut === 200 && present(mistral.html, duo.id) && present(mistral.html, seul.id),
+    `Statut ${mistral.statut}.`,
+  );
+  const parDefaut = await liste(null, "consulting");
+  verifier(
+    "Contacts sans filtre, société active Consulting : la société active décide",
+    parDefaut.statut === 200 && present(parDefaut.html, duo.id) && !present(parDefaut.html, seul.id),
+    `Statut ${parDefaut.statut}.`,
+  );
+  const lesDeux = await liste("toutes", "consulting");
+  verifier(
+    "Contacts, « Les deux » : les deux y sont, et le sélecteur de société est proposé",
+    lesDeux.statut === 200 &&
+      present(lesDeux.html, duo.id) &&
+      present(lesDeux.html, seul.id) &&
+      lesDeux.html.includes("data-filtre-societe-contacts") &&
+      lesDeux.html.includes("data-societes-modifiables"),
+    `Statut ${lesDeux.statut}.`,
+  );
+
+  // Le Mode appel lit le même filtre.
+  const appel = (societe: string) =>
+    ouvrir(`/prospection/appel?statut=TOUS&q=${marque}&societe=${societe}&depuis=${encodeURIComponent(new Date().toISOString())}`, cosmic);
+  const appelConsulting = await appel("consulting");
+  verifier(
+    "Mode appel, Société = Consulting : le contact {Mistral} n'est pas dans la liste",
+    appelConsulting.statut === 200 &&
+      appelConsulting.html.includes(`data-ligne-appel="${duo.id}"`) &&
+      !appelConsulting.html.includes(`data-ligne-appel="${seul.id}"`),
+    `Statut ${appelConsulting.statut}.`,
+  );
+  const appelToutes = await appel("toutes");
+  verifier(
+    "Mode appel, « Les deux » : les deux sont dans la liste",
+    appelToutes.statut === 200 &&
+      appelToutes.html.includes(`data-ligne-appel="${duo.id}"`) &&
+      appelToutes.html.includes(`data-ligne-appel="${seul.id}"`),
+    `Statut ${appelToutes.statut}.`,
+  );
+
+  // La fiche : le sélecteur s'ouvre pour qui peut la modifier…
+  const fiche = await ouvrir(`/contacts/${duo.id}`, cosmic);
+  verifier(
+    "la fiche montre ses deux sociétés, modifiables par qui peut la modifier",
+    fiche.statut === 200 && fiche.html.includes(`data-societes-contact="consulting,mistral"`) && fiche.html.includes("data-societes-modifiables"),
+    `Statut ${fiche.statut}.`,
+  );
+  // … et jamais en « voir comme », où elles restent lisibles.
+  const enTetes = enTetesDe(cosmic, "mistral");
+  const vu = await fetch(`${BASE}/contacts/${duo.id}`, {
+    headers: { ...enTetes, cookie: `${enTetes.cookie}; vectio-voir-comme=${founder.id}.${Date.now()}` },
+    redirect: "manual",
+  });
+  const htmlVu = await vu.text();
+  verifier(
+    "en « voir comme » un Founder : les sociétés se lisent, le sélecteur ne s'ouvre pas",
+    vu.status === 200 && htmlVu.includes(`data-societes-contact="consulting,mistral"`) && !htmlVu.includes("data-societes-modifiables"),
+    `Statut ${vu.status}.`,
   );
 }

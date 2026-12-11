@@ -20,8 +20,9 @@ import { db } from "@/lib/db";
 import { manque } from "@/lib/manques";
 import { resoudreManques } from "@/lib/services/manques";
 import { ACTIF, filtreArchives } from "@/lib/archivage";
-import { estConnecte, etiquetteBesoin, ficheVisible, filtreContactsProspection } from "@/lib/perimetre";
+import { contactVisible, estConnecte, etiquetteBesoin, filtreContactsProspection, SOCIETES_DU_CONTACT } from "@/lib/perimetre";
 import { comptesLibres } from "@/lib/prospection";
+import { societeDuFiltre } from "@/lib/filtres-contacts";
 import type { VueArchives } from "@/lib/referentiels";
 import { contientTexte, nomComplet } from "@/lib/utils";
 import { cleLinkedin, cleTelephone } from "@/lib/dedoublonnage";
@@ -31,6 +32,7 @@ import {
   schemaContactACreer,
   schemaInfluenceContact,
   schemaNotesContact,
+  schemaSocietesContact,
   schemaStatutContact,
 } from "@/lib/validations";
 import {
@@ -58,7 +60,7 @@ import {
 import { exigerDroit, refusChangementDePorteur } from "@/lib/services/droits";
 import { bornesPage, liste } from "@/lib/services/liste";
 import { exigerDroitSurFiche, perimetreDe } from "@/lib/services/perimetre";
-import { exigerAccesAuCompte, societeDuContact } from "@/lib/services/societes";
+import { exigerAccesAuCompte, societesDuNouveauContact, verifierSocietesDuContact } from "@/lib/services/societes";
 import { verifierOpposition } from "@/lib/services/oppositions";
 import type { Contact, Prisma } from "@/generated/prisma/client";
 
@@ -80,12 +82,18 @@ export type FiltresContacts = {
    * Les opposés au démarchage n'y sont pas : on ne les appellera pas.
    */
   sansTelephone?: boolean;
+  /** 11/12/2026 : un code, « toutes », ou absent (la société active, `societeDuFiltre`). */
+  societe?: string | null;
   page?: number | null;
   parPage?: number | null;
 };
 
-function clauseContacts(filtres: FiltresContacts): Prisma.ContactWhereInput {
+function clauseContacts(filtres: FiltresContacts, societeActive: string): Prisma.ContactWhereInput {
   const clause: Prisma.ContactWhereInput = { ...filtreArchives(filtres.vue ?? "actifs") };
+  // LA SOCIÉTÉ DU CONTACT (11/12/2026) : sa liaison, jamais son compte. Elle
+  // S'AJOUTE au périmètre, elle ne l'élargit jamais (règle 21).
+  const societe = societeDuFiltre(filtres.societe, societeActive);
+  if (societe) clause.societes = { some: { societeCode: societe } };
 
   if (filtres.recherche) {
     // `contientTexte` porte le `mode: "insensitive"` qu'exige PostgreSQL :
@@ -140,7 +148,9 @@ export async function listerContacts(filtres: FiltresContacts, contexte: Context
   // attribué à un autre, et les contacts libres de tout le groupe.
   // Deux clauses côte à côte, jamais étalées : le filtre de périmètre rend la
   // sienne sous `AND`, qui écrasait le `AND` du filtre « sans téléphone ».
-  const clause: Prisma.ContactWhereInput = { AND: [clauseContacts(filtres), filtreContactsProspection(perimetre)] };
+  const clause: Prisma.ContactWhereInput = {
+    AND: [clauseContacts(filtres, contexte.entite), filtreContactsProspection(perimetre)],
+  };
 
   const [total, contacts, compteFiltre] = await Promise.all([
     db.contact.count({ where: clause }),
@@ -151,7 +161,7 @@ export async function listerContacts(filtres: FiltresContacts, contexte: Context
       orderBy: [{ modifieLe: "desc" }],
       skip: bornes.skip,
       take: bornes.take,
-      include: { compte: { select: { id: true, nom: true } } },
+      include: { compte: { select: { id: true, nom: true } }, ...SOCIETES_DU_CONTACT },
     }),
     filtres.compteId
       ? db.compte.findUnique({ where: { id: filtres.compteId }, select: { id: true, nom: true } })
@@ -175,7 +185,9 @@ export async function idsDesContacts(
   max: number,
 ): Promise<{ ids: string[]; total: number }> {
   const perimetre = await perimetreDe(contexte);
-  const clause: Prisma.ContactWhereInput = { AND: [clauseContacts(filtres), filtreContactsProspection(perimetre)] };
+  const clause: Prisma.ContactWhereInput = {
+    AND: [clauseContacts(filtres, contexte.entite), filtreContactsProspection(perimetre)],
+  };
   const total = await db.contact.count({ where: clause });
   if (total > max) return { ids: [], total };
   const lignes = await db.contact.findMany({ where: clause, orderBy: [{ modifieLe: "desc" }, { id: "asc" }], select: { id: true } });
@@ -237,6 +249,7 @@ export async function lireFicheContact(
           orderBy: { nom: "asc" },
         },
         proprietaire: { select: { prenom: true, nom: true } },
+        ...SOCIETES_DU_CONTACT,
         importBatch: { select: { id: true, nomFichier: true, creeLe: true } },
         tags: { include: { tag: true } },
         listes: { include: { liste: { select: { id: true, nom: true, couleur: true } } } },
@@ -266,7 +279,7 @@ export async function lireFicheContact(
 
   if (!contact) return echecIntrouvable("Ce contact n'existe plus.");
   // Pyramide ET société, ou un accès partagé à son compte (règle 32).
-  if (!ficheVisible(perimetre, contact) && !(estConnecte(perimetre) && (await estContactLibre(contact)))) return refusContact();
+  if (!contactVisible(perimetre, contact) && !(estConnecte(perimetre) && (await estContactLibre(contact)))) return refusContact();
 
   return reussite({
     ...contact,
@@ -476,7 +489,7 @@ export async function preparerCreationContact(
   const refusDroit = exigerDroit(contexte, "creer", "CONTACT");
   if (refusDroit) return refusDroit;
 
-  const { optOut, homonymeMotif, ...reste } = analyse.data;
+  const { optOut, homonymeMotif, societes: societesDemandees, ...reste } = analyse.data;
 
   // Lot I6 (règle 4) : une personne opposée au démarchage dont la fiche a été
   // effacée ne se recrée pas — ni à la main, ni depuis une citation, ni par
@@ -511,8 +524,14 @@ export async function preparerCreationContact(
     const refusCompte = await exigerAccesAuCompte(reste.compteId, contexte, { ecriture: true });
     if (refusCompte) return refusCompte;
   }
-  const societe = await societeDuContact(reste.compteId, contexte);
-  if (!societe.succes) return societe;
+  // 11/12/2026 : UNE OU PLUSIEURS sociétés, celle du compte par défaut. Un
+  // compte créé dans la même transaction n'existe pas encore : c'est sa
+  // société, transmise à l'écriture, qui sert alors de défaut.
+  const societes =
+    options.compteEnCreation && !societesDemandees?.length
+      ? null
+      : await societesDuNouveauContact(reste.compteId, societesDemandees, contexte);
+  if (societes && !societes.succes) return societes;
 
   // Un contact créé reste au nom de qui l'apporte ; le confier à un autre est
   // une attribution, réservée aux Founders (08/12/2026).
@@ -527,15 +546,18 @@ export async function preparerCreationContact(
     if (options.compteEnCreation && !rattachement) {
       throw new Error("Le compte créé avec ce contact n'a pas été transmis à son écriture.");
     }
+    const codes = societes?.succes ? societes.donnees : [rattachement?.entite as string];
     // Toute création a un propriétaire : à défaut de choix explicite, c'est la
     // personne qui saisit. Une fiche orpheline n'apparaît dans aucun portefeuille.
     const cree = await transaction.contact.create({
       data: {
         ...reste,
         ...complement,
-        // RÈGLE 32 : un contact prend la société de son compte.
         ...(rattachement ? { compteId: rattachement.compteId } : {}),
-        entite: rattachement?.entite ?? societe.donnees,
+        // La liaison décide ; `entite` (dépréciée) ne reçoit que la première,
+        // pour son NOT NULL, et n'est plus jamais lue pour le cloisonnement.
+        entite: codes[0],
+        societes: { create: codes.map((societeCode) => ({ societeCode })) },
         proprietaireId: reste.proprietaireId ?? contexte.utilisateurId,
         optOut,
         optOutLe: optOut ? new Date() : null,
@@ -576,7 +598,7 @@ export async function modifierContact(
   }
 
   // La fiche complète est relue : le journal compare chaque champ avant/après.
-  const actuel = await db.contact.findUnique({ where: { id } });
+  const actuel = await db.contact.findUnique({ where: { id }, include: SOCIETES_DU_CONTACT });
   if (!actuel) return echecIntrouvable("Ce contact n'existe plus.");
   if (actuel.archiveLe) return echecFicheArchivee("Ce contact est archivé");
 
@@ -603,17 +625,14 @@ export async function modifierContact(
   );
   if (refus) return refus;
 
-  // Changer d'entreprise, c'est changer de société (règle 32) : vers un compte
-  // qu'on peut travailler seulement, et le contact en prend la société.
-  let entite = actuel.entite;
-  if (reste.compteId !== actuel.compteId) {
-    if (reste.compteId) {
-      const refusCompte = await exigerAccesAuCompte(reste.compteId, contexte, { ecriture: true });
-      if (refusCompte) return refusCompte;
-    }
-    const societe = await societeDuContact(reste.compteId, contexte);
-    if (!societe.succes) return societe;
-    entite = societe.donnees;
+  // Changer d'entreprise : vers un compte qu'on peut travailler seulement.
+  // Ses SOCIÉTÉS NE BOUGENT PAS (décision de Louis du 11/12/2026) : elles ne
+  // dépendent plus du compte, et une écriture cachée compte → société
+  // accumulerait des sociétés périmées. On les change explicitement
+  // (`modifierSocietesContact`).
+  if (reste.compteId !== actuel.compteId && reste.compteId) {
+    const refusCompte = await exigerAccesAuCompte(reste.compteId, contexte, { ecriture: true });
+    if (refusCompte) return refusCompte;
   }
 
   const contact = await db.$transaction(async (transaction) => {
@@ -621,7 +640,6 @@ export async function modifierContact(
       where: { id },
       data: {
         ...reste,
-        entite,
         optOut,
         optOutLe: calculerDateOptOut(optOut, actuel.optOut, actuel.optOutLe),
       },
@@ -661,7 +679,7 @@ export async function modifierChampContact(
     return echec(message, { [champ]: [message] });
   }
 
-  const actuel = await db.contact.findUnique({ where: { id } });
+  const actuel = await db.contact.findUnique({ where: { id }, include: SOCIETES_DU_CONTACT });
   if (!actuel) return echecIntrouvable("Ce contact n'existe plus.");
   if (actuel.archiveLe) return echecFicheArchivee("Ce contact est archivé");
 
@@ -688,6 +706,69 @@ export async function modifierChampContact(
   return reussite(contact);
 }
 
+/** La valeur journalisée des sociétés d'un contact : leurs codes, triés. */
+export function societesJournalisees(societes: readonly { societeCode: string }[]): string {
+  return societes
+    .map((s) => s.societeCode)
+    .sort()
+    .join(", ");
+}
+
+/**
+ * LES SOCIÉTÉS D'UN CONTACT, CHANGÉES D'UN GESTE (11/12/2026) — sur la fiche,
+ * dans Comptes & contacts, une liste ou le Mode appel. On n'ajoute ni ne
+ * retire QUE des sociétés que l'on porte, et il en reste une au moins
+ * (`verifierSocietesDuContact`). Même droit que la fiche (`exigerDroitSurFiche`,
+ * donc rien en « voir comme »), jamais sur une fiche archivée, journalisé
+ * comme une liste triée (champ « Sociétés »), dans la transaction (règle 9).
+ * `entite`, dépréciée, ne bouge pas : elle n'est plus lue.
+ */
+export async function modifierSocietesContact(
+  id: string,
+  entree: unknown,
+  contexte: Contexte,
+): Promise<ResultatService<{ societes: string[] }>> {
+  const analyse = schemaSocietesContact.safeParse(entree);
+  if (!analyse.success) return echecValidation(analyse.error);
+
+  const actuel = await db.contact.findUnique({ where: { id, supprimeLe: null }, include: SOCIETES_DU_CONTACT });
+  if (!actuel) return echecIntrouvable("Ce contact n'existe plus.");
+  if (actuel.archiveLe) return echecFicheArchivee("Ce contact est archivé");
+  const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "CONTACT", actuel);
+  if (refusDroit) return refusDroit;
+
+  const actuelles = actuel.societes.map((s) => s.societeCode).sort();
+  const voulues = await verifierSocietesDuContact(actuelles, analyse.data.societes, contexte);
+  if (!voulues.succes) return voulues;
+  if (voulues.donnees.join() === actuelles.join()) return reussite({ societes: actuelles });
+
+  await db.$transaction(async (transaction) => {
+    // Relues DANS la transaction : c'est elles que le journal compare.
+    const avant = await transaction.contactSociete.findMany({ where: { contactId: id }, select: { societeCode: true } });
+    const codesAvant = avant.map((s) => s.societeCode);
+    const retirees = codesAvant.filter((code) => !voulues.donnees.includes(code));
+    const ajoutees = voulues.donnees.filter((code) => !codesAvant.includes(code));
+    if (retirees.length > 0) {
+      await transaction.contactSociete.deleteMany({ where: { contactId: id, societeCode: { in: retirees } } });
+    }
+    if (ajoutees.length > 0) {
+      await transaction.contactSociete.createMany({
+        data: ajoutees.map((societeCode) => ({ contactId: id, societeCode })),
+        skipDuplicates: true,
+      });
+    }
+    await journaliserModification(
+      transaction,
+      "CONTACT",
+      id,
+      { societesContact: societesJournalisees(avant) },
+      { societesContact: voulues.donnees.join(", ") },
+      contexte,
+    );
+  });
+  return reussite({ societes: voulues.donnees });
+}
+
 /**
  * Change uniquement le statut. Utilisé par le menu rapide de la fiche contact :
  * envoyer tout le formulaire pour un simple changement de statut serait inutile
@@ -701,7 +782,7 @@ export async function changerStatutContact(
   const analyse = schemaStatutContact.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
 
-  const actuel = await db.contact.findUnique({ where: { id } });
+  const actuel = await db.contact.findUnique({ where: { id }, include: SOCIETES_DU_CONTACT });
   if (!actuel) return echecIntrouvable("Ce contact n'existe plus.");
   if (actuel.archiveLe) return echecFicheArchivee("Ce contact est archivé");
 
@@ -737,7 +818,7 @@ export async function changerNotesContact(
   const analyse = schemaNotesContact.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
 
-  const actuel = await db.contact.findUnique({ where: { id } });
+  const actuel = await db.contact.findUnique({ where: { id }, include: SOCIETES_DU_CONTACT });
   if (!actuel) return echecIntrouvable("Ce contact n'existe plus.");
   if (actuel.archiveLe) return echecFicheArchivee("Ce contact est archivé");
 
@@ -775,7 +856,7 @@ export async function changerInfluenceContact(
   const analyse = schemaInfluenceContact.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
 
-  const actuel = await db.contact.findUnique({ where: { id } });
+  const actuel = await db.contact.findUnique({ where: { id }, include: SOCIETES_DU_CONTACT });
   if (!actuel) return echecIntrouvable("Ce contact n'existe plus.");
   if (actuel.archiveLe) return echecFicheArchivee("Ce contact est archivé");
 
@@ -803,7 +884,7 @@ export async function archiverContact(
     "archiver",
     "CONTACT",
     {
-      lire: () => db.contact.findUnique({ where: { id } }),
+      lire: () => db.contact.findUnique({ where: { id }, include: SOCIETES_DU_CONTACT }),
       ecrire: (client, data) => client.contact.update({ where: { id }, data }),
     },
     contexte,
@@ -829,7 +910,7 @@ export async function restaurerContact(
     "restaurer",
     "CONTACT",
     {
-      lire: () => db.contact.findUnique({ where: { id } }),
+      lire: () => db.contact.findUnique({ where: { id }, include: SOCIETES_DU_CONTACT }),
       ecrire: (client, data) => client.contact.update({ where: { id }, data }),
     },
     contexte,

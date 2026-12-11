@@ -177,6 +177,7 @@ describe("ce que la fiche montre, et ce qu'elle tait", () => {
         compteId: compte.id,
         optOut: true,
         source: "SAISIE_MANUELLE",
+        societes: { create: [{ societeCode: "mistral" }] },
       },
     });
 

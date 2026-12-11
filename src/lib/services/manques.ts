@@ -21,6 +21,7 @@
  */
 
 import { db } from "@/lib/db";
+import { SOCIETES_DU_CONTACT } from "@/lib/perimetre";
 import { ACTIF } from "@/lib/archivage";
 import { NIVEAUX_ENTRETIEN } from "@/lib/referentiels";
 import { CATALOGUE_MANQUES, definitionDuManque, type CodeManque, type DefinitionManque, type Manque, type ManqueAffiche, type ResolutionManque } from "@/lib/manques";
@@ -61,7 +62,7 @@ async function lireFiche(objet: DefinitionManque & { nature: "MANQUE" }, ficheId
       return fiche ? { fiche, porteurId: fiche.proprietaireId } : null;
     }
     case "CONTACT": {
-      const fiche = await db.contact.findUnique({ where: { id: ficheId } });
+      const fiche = await db.contact.findUnique({ where: { id: ficheId }, include: SOCIETES_DU_CONTACT });
       return fiche ? { fiche, porteurId: fiche.proprietaireId } : null;
     }
     case "AUCUN":

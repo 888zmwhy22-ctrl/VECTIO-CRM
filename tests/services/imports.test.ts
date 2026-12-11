@@ -153,7 +153,7 @@ describe("annulation d'un import", () => {
     const lot = await db.importBatch.create({
       data: { nomFichier: "evaboot.csv", tailleOctets: 1, statut: "ECHOUE" },
     });
-    await db.contact.create({ data: { prenom: "Léa", nom: "Fontaine", importBatchId: lot.id } });
+    await db.contact.create({ data: { prenom: "Léa", nom: "Fontaine", importBatchId: lot.id, societes: { create: [{ societeCode: "mistral" }] } } });
 
     const echec = attendreEchec(await imports.annulerImport(lot.id, contexteImport(null)));
 

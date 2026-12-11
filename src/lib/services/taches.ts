@@ -17,7 +17,7 @@ import { nomComplet } from "@/lib/utils";
 import { exigerAccesAuCompte } from "@/lib/services/societes";
 import { filtreArchives } from "@/lib/archivage";
 import { filtreTachesParPortee, type Portee } from "@/lib/entite";
-import { etiquetteBesoin } from "@/lib/perimetre";
+import { etiquetteBesoin, SOCIETES_DU_CONTACT } from "@/lib/perimetre";
 import type { VueArchives } from "@/lib/referentiels";
 import {
   schemaBasculeTache,
@@ -439,7 +439,7 @@ export async function relancerContact(
   contexte: Contexte,
   maintenant: Date = new Date(),
 ): Promise<ResultatService<{ tache: Tache; dejaPrevue: boolean }>> {
-  const contact = await db.contact.findUnique({ where: { id: contactId } });
+  const contact = await db.contact.findUnique({ where: { id: contactId }, include: SOCIETES_DU_CONTACT });
   if (!contact || contact.supprimeLe) return echecIntrouvable("Ce contact n'existe plus.");
   if (contact.archiveLe) return echecFicheArchivee("Ce contact est archivé");
   if (contact.optOut) {

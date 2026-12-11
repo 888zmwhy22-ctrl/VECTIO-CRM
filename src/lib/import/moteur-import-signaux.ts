@@ -34,6 +34,7 @@
  */
 
 import { db } from "@/lib/db";
+import { SOCIETES_DU_CONTACT } from "@/lib/perimetre";
 import { libelle, TYPES_SIGNAL, type TypeSignal } from "@/lib/referentiels";
 import { normaliser } from "@/lib/utils";
 import {
@@ -441,6 +442,14 @@ export async function executerImportSignaux({
  * rattaché à la tâche. Lui poser une relance serait exactement ce qu'il a
  * refusé, et le bilan le dit plutôt que de l'omettre.
  */
+
+/** La société d'un compte, sinon l'entité de qui importe : la société d'un contact qui naît. */
+async function societeDuCompte(compteId: string | null, contexte: Contexte): Promise<string> {
+  if (!compteId) return contexte.entite;
+  const compte = await db.compte.findUnique({ where: { id: compteId }, select: { entite: true } });
+  return compte?.entite ?? contexte.entite;
+}
+
 async function rattacherInterlocuteur({
   ligne,
   correspondance,
@@ -498,13 +507,14 @@ async function rattacherInterlocuteur({
   // Rapprochement par email, puis par nom DANS L'ENTREPRISE : deux homonymes
   // chez deux clients restent deux personnes (`moteur-import.ts`).
   const existant = email
-    ? await db.contact.findUnique({ where: { email } })
+    ? await db.contact.findUnique({ where: { email }, include: SOCIETES_DU_CONTACT })
     : await db.contact.findFirst({
         where: {
           compteId,
           prenom: prenom ?? "",
           nom: nom ?? "",
         },
+        include: SOCIETES_DU_CONTACT,
       });
 
   if (existant) {
@@ -514,12 +524,30 @@ async function rattacherInterlocuteur({
     }
 
     const aCompleter = champsACompleter(existant, donnees);
-    if (Object.keys(aCompleter).length > 0) {
+    // LES SOCIÉTÉS SANS ÉCRASER (règle 5, 11/12/2026) : complétées si vides,
+    // jamais remplacées.
+    const societesAPoser =
+      existant.societes.length === 0 ? [await societeDuCompte(existant.compteId ?? compteId, contexte)] : [];
+    if (Object.keys(aCompleter).length > 0 || societesAPoser.length > 0) {
       await db.$transaction(async (transaction) => {
         const complete = await transaction.contact.update({
           where: { id: existant.id },
           data: aCompleter,
         });
+        if (societesAPoser.length > 0) {
+          await transaction.contactSociete.createMany({
+            data: societesAPoser.map((societeCode) => ({ contactId: existant.id, societeCode })),
+            skipDuplicates: true,
+          });
+          await journaliserModification(
+            transaction,
+            "CONTACT",
+            existant.id,
+            { societesContact: "" },
+            { societesContact: societesAPoser.join(", ") },
+            contexte,
+          );
+        }
         await journaliserModification(
           transaction,
           "CONTACT",
@@ -539,10 +567,12 @@ async function rattacherInterlocuteur({
     const contact = await transaction.contact.create({
       data: {
         ...donnees,
-        // Un contact suit la société de son compte (règle 32).
-        entite:
-          (await transaction.compte.findUnique({ where: { id: compteId }, select: { entite: true } }))
-            ?.entite ?? contexte.entite,
+        // À sa naissance, la société de son compte (11/12/2026) : la liaison
+        // décide ; `entite`, dépréciée, ne sert qu'au NOT NULL.
+        ...(await (async () => {
+          const societe = await societeDuCompte(compteId, contexte);
+          return { entite: societe, societes: { create: [{ societeCode: societe }] } };
+        })()),
         statut: "A_CONTACTER",
         // RGPD (règle 4) : d'où vient la donnée, et quand elle a été
         // collectée. Un signal arrive par un fichier, comme le reste.

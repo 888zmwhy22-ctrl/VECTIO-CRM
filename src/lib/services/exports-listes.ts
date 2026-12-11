@@ -200,6 +200,9 @@ export async function exporterContacts(
       { libelle: "Email", largeur: 28 },
       { libelle: "Téléphone" },
       { libelle: "Archivé le", unite: "DATE" },
+      // 11/12/2026 : une ou plusieurs sociétés du groupe, codes triés. En
+      // DERNIER, pour ne décaler aucune colonne qu'un fichier existant lit.
+      { libelle: "Sociétés", largeur: 18 },
     ],
     lignes: contacts.map((contact) => [
       contact.optOut ? "OUI" : "non",
@@ -211,6 +214,10 @@ export async function exporterContacts(
       contact.optOut ? null : contact.email,
       contact.optOut ? null : (contact.mobile ?? contact.telephone),
       date(contact.archiveLe),
+      contact.societes
+        .map((societe) => societe.societeCode)
+        .sort()
+        .join(", "),
     ]),
   });
 }

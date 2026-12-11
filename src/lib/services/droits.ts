@@ -48,6 +48,7 @@ import {
   estDansPerimetre,
   PERIMETRE_VIDE,
   societeVisible,
+  societesVisibles,
   type Perimetre,
 } from "@/lib/perimetre";
 import {
@@ -118,6 +119,13 @@ export type FicheProtegee = {
    * pyramide compte.
    */
   entite?: string | null;
+  /**
+   * 11/12/2026 : les SOCIÉTÉS d'un CONTACT (`contacts_societes`). Pour un
+   * contact, ce sont elles qui décident, et elles seules : `entite` n'est
+   * jamais lue (`estDansSonPerimetre`). Un contact relu SANS ses sociétés est
+   * refusé — jamais rouvert par sa colonne `entite`, toujours remplie.
+   */
+  societes?: readonly { societeCode: string }[];
   /**
    * Le COMPTE de la fiche, par lequel un accès partagé l'ouvre. Pour un
    * compte, c'est son propre identifiant (`id`).
@@ -457,9 +465,18 @@ export function estSienne(contexte: Contexte, fiche: FicheProtegee | undefined):
  * société, si cette société est l'une des siennes (règle 32). Une fiche sans
  * aucun porteur n'y entre que pour une portée groupe (`orphelins`).
  */
-export function estDansSonPerimetre(perimetre: Perimetre, fiche: FicheProtegee | undefined): boolean {
+export function estDansSonPerimetre(
+  perimetre: Perimetre,
+  fiche: FicheProtegee | undefined,
+  objet: ObjetProtege | null,
+): boolean {
   if (perimetre.total) return true;
-  if (fiche?.entite !== undefined && !societeVisible(perimetre, fiche.entite)) return false;
+  // AIGUILLAGE PAR TYPE (11/12/2026) : un CONTACT se juge sur ses sociétés,
+  // EXIGÉES — absentes, c'est un refus, jamais un repli sur `entite`. Les
+  // autres objets (compte, besoin, mission…) gardent leur société unique.
+  if (objet === "CONTACT") {
+    if (!fiche?.societes || !societesVisibles(perimetre, fiche.societes)) return false;
+  } else if (fiche?.entite !== undefined && !societeVisible(perimetre, fiche.entite)) return false;
   const porteurs = porteursDe(fiche).filter(Boolean);
   if (porteurs.length === 0) return perimetre.orphelins === true;
   return porteurs.some((porteurId) => estDansPerimetre(perimetre, porteurId));
@@ -547,7 +564,7 @@ export function peut(
   // LOT 9d : la portée « groupe » ne suffit plus — elle ouvre toute la
   // pyramide, et la société de la fiche doit encore être l'une des siennes
   // (règle 32). Le périmètre calculé dit les deux.
-  if (contexte.habilitation.portee !== "SOI" && estDansSonPerimetre(perimetre, fiche)) return true;
+  if (contexte.habilitation.portee !== "SOI" && estDansSonPerimetre(perimetre, fiche, objet)) return true;
   return ouvertParPartage(perimetre, objet, fiche, true);
 }
 
@@ -703,7 +720,7 @@ export function exigerLecture(
   if (perimetre.total) return null;
   if (aPorteeGroupe(contexte) && contexte.societes.toutLeGroupe) return null;
   if (estSienne(contexte, fiche)) return null;
-  if (estDansSonPerimetre(perimetre, fiche)) return null;
+  if (estDansSonPerimetre(perimetre, fiche, objet)) return null;
   if (ouvertParPartage(perimetre, objet, fiche, false)) return null;
 
   return echecDroit(

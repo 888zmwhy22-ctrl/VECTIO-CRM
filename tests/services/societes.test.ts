@@ -56,7 +56,7 @@ async function deuxSocietes() {
     data: { nom: "Atlas Conseil", entite: "consulting", proprietaireId: sofia.id },
   });
   const contact = await db.contact.create({
-    data: { prenom: "Olivier", nom: "Danet", compteId: atlas.id, entite: "consulting", proprietaireId: sofia.id },
+    data: { prenom: "Olivier", nom: "Danet", compteId: atlas.id, entite: "consulting", proprietaireId: sofia.id, societes: { create: [{ societeCode: "consulting" }] } },
   });
   const besoin = await creerBesoinEnBase({ compteId: atlas.id, proprietaireId: sofia.id, entite: "consulting" });
   const consultant = await db.candidat.create({

@@ -39,6 +39,7 @@
  */
 
 import { db } from "@/lib/db";
+import { SOCIETES_DU_CONTACT } from "@/lib/perimetre";
 import { stockageDocuments } from "@/lib/documents/stockage";
 import { STATUTS_MISSION_ACTIFS } from "@/lib/missions";
 import { journaliserSuppressionDefinitive, type ClientTransaction } from "@/lib/services/journal";
@@ -235,6 +236,7 @@ async function planContact(id: string): Promise<Plan | null> {
   const contact = await db.contact.findUnique({
     where: { id, supprimeLe: null },
     include: {
+      ...SOCIETES_DU_CONTACT,
       besoinsDemandes: { where: NON_ARCHIVE, select: { id: true, titre: true } },
       missionsSuivies: {
         where: MISSION_ACTIVE,

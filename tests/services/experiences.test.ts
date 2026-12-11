@@ -124,7 +124,7 @@ describe("l'interlocuteur cité", () => {
 describe("la prise de référence", () => {
   async function experienceAvecInterlocuteur(accord: string) {
     const compte = await creerCompte(`Altaïr ${accord}`);
-    const contact = await db.contact.create({ data: { prenom: "Paul", nom: "Durand", compteId: compte.id } });
+    const contact = await db.contact.create({ data: { prenom: "Paul", nom: "Durand", compteId: compte.id, societes: { create: [{ societeCode: "mistral" }] } } });
     const candidat = await creerCandidatEnBase();
     const experience = attendreReussite(
       await experiences.creerExperience(candidat.id, { entreprise: compte.nom, accordReference: accord }, contexte),

@@ -136,13 +136,15 @@ export function clausesIndicateurs(perimetre: Perimetre, filtres: Omit<FiltresIn
   const auteurs = filtrePerimetreAuteur(perimetre);
   // LOT 10b — un échange n'a pas de société à lui : il prend celle de son
   // compte, à défaut celle de son contact. Sans cela, filtrer « Consulting »
-  // comptait les cold calls passés pour Mistral par la même personne.
+  // comptait les cold calls passés pour Mistral par la même personne. Un
+  // contact a UNE OU PLUSIEURS sociétés (règle 81) : l'échange sans compte
+  // compte pour chacune d'elles, jamais par `entite`, dépréciée.
   const activitesDeLaPortee =
     filtres.portee && filtres.portee !== PORTEE_GROUPE
       ? {
           OR: [
             { compte: { is: { entite: filtres.portee } } },
-            { compteId: null, contact: { is: { entite: filtres.portee } } },
+            { compteId: null, contact: { is: { societes: { some: { societeCode: filtres.portee } } } } },
           ],
         }
       : {};

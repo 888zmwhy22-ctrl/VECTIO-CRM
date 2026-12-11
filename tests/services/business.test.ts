@@ -159,7 +159,7 @@ describe("le service pose l'étape et exige ce qu'il faut", () => {
     const [moi, compte] = await Promise.all([creerUtilisateur(), creerCompte()]);
     await db.compte.update({ where: { id: compte.id }, data: { dejaClientAvantCrm: true } });
     const contact = await db.contact.create({
-      data: { prenom: "Camille", nom: "Rivière", compteId: compte.id },
+      data: { prenom: "Camille", nom: "Rivière", compteId: compte.id, societes: { create: [{ societeCode: "mistral" }] } },
     });
 
     const creee = attendreReussite(

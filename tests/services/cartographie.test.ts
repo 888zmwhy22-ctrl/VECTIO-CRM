@@ -149,7 +149,7 @@ describe("la carte d'un compte", () => {
 
   it("ne propose une référence qu'avec l'accord du candidat", async () => {
     const compte = await creerCompte("Cassiopée");
-    const contact = await db.contact.create({ data: { prenom: "Paul", nom: "Durand", compteId: compte.id } });
+    const contact = await db.contact.create({ data: { prenom: "Paul", nom: "Durand", compteId: compte.id, societes: { create: [{ societeCode: "mistral" }] } } });
     const sansAccord = await personne("SansAccord", null);
     const avecAccord = await personne("AvecAccord", null);
     await db.experienceCandidat.create({
@@ -174,7 +174,7 @@ describe("la carte d'un compte", () => {
   it("range les personnes par famille de direction et calcule leur niveau", async () => {
     const compte = await creerCompte("Lyra");
     const dsi = await db.contact.create({
-      data: { prenom: "Marie", nom: "Dsi", compteId: compte.id, familleDirection: "DSI", roleInfluence: "DECIDEUR" },
+      data: { prenom: "Marie", nom: "Dsi", compteId: compte.id, familleDirection: "DSI", roleInfluence: "DECIDEUR", societes: { create: [{ societeCode: "mistral" }] } },
     });
     await db.activite.create({
       data: { type: "RDV", sujet: "Découverte", contactId: dsi.id, dateActivite: new Date("2026-11-03T10:00:00"), etatRendezVous: "REALISE" },

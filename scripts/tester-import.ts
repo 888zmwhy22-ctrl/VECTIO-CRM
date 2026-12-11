@@ -297,6 +297,7 @@ async function main() {
     where: { objetId: { in: [...contactsTest, ...comptesTest].map((fiche) => fiche.id) } },
   });
   await db.liberationReservation.deleteMany({ where: { contact: filtreContactsTest } });
+  await db.contactSociete.deleteMany({ where: { contact: filtreContactsTest } });
   await db.contact.deleteMany({ where: filtreContactsTest });
   await db.importBatch.deleteMany({ where: { id: { in: [batch.id, batch2.id] } } });
   await db.compte.deleteMany({ where: filtreComptesTest });

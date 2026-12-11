@@ -37,7 +37,7 @@ import type { LecteurFlunter as Lecteur } from "@/lib/flunter/appels";
 import { lirePreferencesFlunter } from "@/lib/flunter/preferences";
 import { libelleStatutFlunter, statutDuLead, statutParDefaut } from "@/lib/flunter/statuts";
 import { refusFonctionEteinte } from "@/lib/interrupteurs";
-import { estConnecte, ficheVisible } from "@/lib/perimetre";
+import { contactVisible, estConnecte, SOCIETES_DU_CONTACT } from "@/lib/perimetre";
 import { estContactLibre } from "@/lib/services/contacts";
 import { ISSUES_APPEL } from "@/lib/referentiels";
 import type { Contexte } from "@/lib/services/contexte";
@@ -132,7 +132,7 @@ export async function refleterEtatFlunter(
     const voulu = parLeLead && parLeLead !== "CONTACTE" ? parLeLead : (parLIssue ?? parLeLead);
     if (!voulu) continue;
 
-    const actuel = await db.contact.findUnique({ where: { id: contactId } });
+    const actuel = await db.contact.findUnique({ where: { id: contactId }, include: SOCIETES_DU_CONTACT });
     if (!actuel || actuel.optOut || actuel.archiveLe || actuel.supprimeLe || actuel.statut === voulu) continue;
     const refus = await exigerDroitSurFiche(contexte, "modifier", "CONTACT", actuel);
     if (refus) {
@@ -174,12 +174,12 @@ export async function lireFlunterDuContact(
 ): Promise<VueFlunterContact | null> {
   if (refusFonctionEteinte("CONNEXION_FLUNTER")) return null;
   const [contact, perimetre, miroir] = await Promise.all([
-    db.contact.findUnique({ where: { id: contactId, supprimeLe: null }, select: { id: true, proprietaireId: true, entite: true, compteId: true } }),
+    db.contact.findUnique({ where: { id: contactId, supprimeLe: null }, select: { id: true, proprietaireId: true, compteId: true, ...SOCIETES_DU_CONTACT } }),
     perimetreDe(contexte),
     db.contactFlunter.findUnique({ where: { contactId } }),
   ]);
   if (!contact || !miroir) return null;
-  if (!ficheVisible(perimetre, contact) && !(estConnecte(perimetre) && (await estContactLibre(contact)))) return null;
+  if (!contactVisible(perimetre, contact) && !(estConnecte(perimetre) && (await estContactLibre(contact)))) return null;
   if (miroir.reluLe === null && miroir.appelsFlunter === 0 && miroir.statutFlunter === null) return null;
 
   // LE LIBELLÉ EXACT DE FLUNTER (10/12/2026) : le cache, relu d'abord s'il

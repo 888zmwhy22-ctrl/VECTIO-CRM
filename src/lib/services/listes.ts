@@ -21,7 +21,7 @@
 
 import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
-import { filtreContacts } from "@/lib/perimetre";
+import { filtreContacts, SOCIETES_DU_CONTACT } from "@/lib/perimetre";
 import { comptesFermesAuDemarchage, refusDeProspection } from "@/lib/prospection";
 import { blocagesDeDemarchage } from "@/lib/services/reservations";
 import { contientTexte } from "@/lib/utils";
@@ -234,6 +234,10 @@ export async function lireFicheListe(
             // lui qui décide (règle 15), mais un bouton qui ment est un défaut
             // à part entière.
             proprietaireId: true,
+            // Ses SOCIÉTÉS et son compte : c'est par eux que le droit de
+            // modifier se juge (`fichesModifiables`, 11/12/2026).
+            compteId: true,
+            ...SOCIETES_DU_CONTACT,
             compte: { select: { id: true, nom: true, ville: true, statut: true } },
             proprietaire: { select: { prenom: true, nom: true } },
           },
