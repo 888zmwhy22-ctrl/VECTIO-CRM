@@ -3340,3 +3340,20 @@ les décisions dont le *pourquoi* mérite de survivre.
 | 05/11/2026 | **npm est fixé en 11.21.2 sur les deux postes** (`packageManager` et `engines`) | Node 22 livre npm 10, qui ignore `allowScripts` et exécute les scripts d'installation de TOUTES les dépendances : la protection décrite au README n'existait sur aucun des deux postes. npm 11 bloque par défaut et n'exécute que les quatre autorisés. Il réécrit aussi le verrou au même format sur le PC et le Mac — npm 10 retirait les champs `libc` à chaque installation. `fsevents`, propre au Mac, est refusé explicitement : il est livré compilé. L'intégration continue et le déploiement installent la même, lue dans `packageManager` : un seul endroit à changer. |
 | 05/11/2026 | **L'export de secours passe par le conteneur Docker** | `docker exec vectio-postgres pg_dump`, identique sur Mac et sous Git Bash : plus de `pg_dump.exe` propre au PC. Même version 17 que la base Azure. L'export sort par la sortie standard, parce que Git Bash réécrirait un chemin de conteneur. Vérifié par un aller-retour export puis restauration sur la base locale. |
 | 05/11/2026 | **`minimatch` est forcé en 11 sous le SEUL `typescript-estree`** | L'alerte Dependabot (GHSA-g3hv-75wg-m249, modérée) vise `minimatch` >= 7 et < 11.0.1, tiré par `eslint-config-next@16.3.8` → `typescript-eslint@8.70.0` → `@typescript-eslint/typescript-estree`, qui déclare `^10.2.2`. **Nous n'étions pas exposés** : c'est une dépendance de DÉVELOPPEMENT — rien dans `dependencies`, donc rien de ce qui tourne sur Azure —, et son unique appel (`useProgramFromProjectService`) passe des motifs écrits par nous, jamais une entrée extérieure. L'amont n'a rien corrigé : la dernière `typescript-eslint` (8.72.1) déclare encore `^10.2.2`. Le correctif proposé par npm était de REVENIR à `eslint-config-next@15.5.29` — un changement majeur en arrière alors que le projet tourne sur `next@16.4.3`. L'`overrides` est **scopé** sous `@typescript-eslint/typescript-estree`, et non global comme celui d'`uuid` : `minimatch@3` sert ailleurs (ESLint lui-même, `glob@7`), et faire passer ces appelants-là de 3 à 11 casserait leur API. Même raison de le faire malgré tout que pour `uuid` : une alerte qui crie à chaque poussée et que personne ne traite finit par ne plus se lire — règle 20, appliquée à nous-mêmes. |
+
+### « Déjà rencontré » (11/12/2026)
+
+- **La liste est juste, l'envoi ne filtre rien** : l'envoi Flunter reste « en
+  entier » (décision du 10/12/2026). C'est le P+ qui sort le contact des
+  campagnes ; un filtre à l'envoi aurait empêché d'envoyer volontairement
+  « Déjà rencontré ».
+- **Toutes les listes, quel qu'en soit le propriétaire** : cohérent avec la
+  réservation globale (règle 54). Aucun droit sur les listes des autres n'est
+  demandé : c'est une conséquence du P+, comme l'attribution d'un compte au D+.
+- **Un opposé sort des listes et n'entre dans aucune** : la règle 4 l'interdit
+  dans toute liste ; il ne devrait déjà y figurer nulle part.
+- **Pas d'écriture par `basculerContactDansListe`** : cette porte exige le
+  droit sur chaque liste et refuse un contact réservé ou chez un client, ce
+  que le P+ doit ignorer, et elle ouvre sa propre transaction. La fonction vit
+  dans le même service (`services/listes.ts`) et journalise de la même façon.
+

@@ -25,9 +25,9 @@ import { filtreContacts } from "@/lib/perimetre";
 import { comptesFermesAuDemarchage, refusDeProspection } from "@/lib/prospection";
 import { blocagesDeDemarchage } from "@/lib/services/reservations";
 import { contientTexte } from "@/lib/utils";
-import { lireTriProspection, STATUTS_CONTACT, type TriProspection } from "@/lib/referentiels";
+import { lireTriProspection, ROLE_DEJA_RENCONTRE, ROLES_LISTE, STATUTS_CONTACT, type TriProspection } from "@/lib/referentiels";
 import { schemaAppartenanceListe, schemaDeplacementListeImport, schemaListe } from "@/lib/validations";
-import { journaliserModification } from "@/lib/services/journal";
+import { journaliserModification, type ClientTransaction } from "@/lib/services/journal";
 import {
   echec,
   echecIntrouvable,
@@ -689,4 +689,89 @@ export async function sortirContactsDeListe(
     bilan.traites += 1;
   }
   return reussite(bilan);
+}
+
+// -----------------------------------------------------------------------------
+//  « Déjà rencontré » : un P+ sort le contact de la prospection (11/12/2026)
+// -----------------------------------------------------------------------------
+
+/**
+ * UN RENDEZ-VOUS PRIS RANGE LE CONTACT DANS « DÉJÀ RENCONTRÉ ».
+ *
+ * But (décision de Louis du 11/12/2026) : une campagne Flunter froide ne
+ * rappelle jamais quelqu'un qu'on a déjà rencontré — l'envoi part « en
+ * entier » (règle 25), c'est donc la LISTE qui doit être juste. Le contact
+ * SORT de toutes ses listes, quel qu'en soit le propriétaire (la réservation
+ * est globale, règle 54), sauf des listes « Déjà rencontré » ; il ENTRE dans
+ * celle de l'AUTEUR du P+, créée à la volée. Une liste normale par ailleurs :
+ * on l'envoie à Flunter pour une relance voulue, on en retire ou on y remet un
+ * contact à la main.
+ *
+ * APPELÉE PAR LE SEUL `preparerCreationActivite`, DANS LA TRANSACTION DU P+
+ * (règle 9) : mode appel, fiche et confirmation d'un RDV Flunter passent tous
+ * par là. Le droit est celui de consigner l'échange (`exigerDroit`, donc rien
+ * en « voir comme ») : comme l'attribution au D+ (règle 29), c'est une
+ * conséquence, pas un geste de répartition — aucun droit sur les listes des
+ * autres n'est demandé.
+ *
+ * CE QUI NE L'EMPÊCHE PAS : la réservation que ce rendez-vous vient de créer
+ * (« sa propre réservation n'écarte rien », règle 54), ni un compte client —
+ * « Déjà rencontré » n'est pas une campagne de prospection. CE QUI L'EMPÊCHE :
+ * l'opposition au démarchage (règle 4) et l'archivage, exactement comme
+ * `refusDEntreeDansUneListe` — le contact sort quand même des listes de
+ * prospection, mais n'entre dans aucune.
+ *
+ * IDEMPOTENTE : déjà rangé, rien ne s'écrit, rien ne se journalise. Un P+
+ * annulé plus tard ne remet personne en prospection.
+ */
+export async function rangerDansDejaRencontre(
+  transaction: ClientTransaction,
+  contactId: string,
+  auteurId: string | null,
+  contexte: Contexte,
+): Promise<void> {
+  const contact = await transaction.contact.findUnique({
+    where: { id: contactId },
+    select: {
+      optOut: true,
+      archiveLe: true,
+      listes: { select: { liste: { select: { id: true, nom: true, role: true, creeParId: true } } } },
+    },
+  });
+  if (!contact) return;
+
+  const entre = Boolean(auteurId) && !contact.optOut && !contact.archiveLe;
+  let cible: { id: string; nom: string } | null = null;
+  if (entre && auteurId) {
+    // Créée à la volée ; l'index unique partiel garantit qu'il n'y en a
+    // qu'une, même si deux P+ arrivent ensemble (`skipDuplicates`).
+    await transaction.liste.createMany({
+      data: [{ nom: ROLES_LISTE[0].libelle, role: ROLE_DEJA_RENCONTRE, creeParId: auteurId }],
+      skipDuplicates: true,
+    });
+    cible = await transaction.liste.findFirst({
+      where: { creeParId: auteurId, role: ROLE_DEJA_RENCONTRE },
+      select: { id: true, nom: true },
+    });
+  }
+
+  const aRetirer = contact.listes.filter(({ liste }) => liste.role !== ROLE_DEJA_RENCONTRE).map(({ liste }) => liste.id);
+  const dejaDedans = cible ? contact.listes.some(({ liste }) => liste.id === cible.id) : true;
+  if (aRetirer.length === 0 && dejaDedans) return;
+
+  if (aRetirer.length > 0) {
+    await transaction.contactDansListe.deleteMany({ where: { contactId, listeId: { in: aRetirer } } });
+  }
+  if (cible && !dejaDedans) {
+    await transaction.contactDansListe.create({ data: { contactId, listeId: cible.id } });
+  }
+
+  // Journalisé comme tout changement de listes : la liste triée, avant / après.
+  const noms = (listes: string[]) => (listes.length > 0 ? [...listes].sort((a, b) => a.localeCompare(b, "fr")).join(", ") : null);
+  const avant = contact.listes.map(({ liste }) => liste.nom);
+  const apres = contact.listes
+    .filter(({ liste }) => liste.role === ROLE_DEJA_RENCONTRE)
+    .map(({ liste }) => liste.nom)
+    .concat(cible && !dejaDedans ? [cible.nom] : []);
+  await journaliserModification(transaction, "CONTACT", contactId, { listes: noms(avant) }, { listes: noms(apres) }, contexte);
 }
