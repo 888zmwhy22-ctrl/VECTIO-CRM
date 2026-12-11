@@ -3600,6 +3600,22 @@ décision, pas paraphraser le *quoi* du code.
     prospection. C'est une liste ordinaire par ailleurs : renommable,
     modifiable à la main, et l'envoi Flunter reste « en entier » (règle 25) —
     aucun filtre n'y a été ajouté. `tests/services/deja-rencontre.test.ts`.
+80. **Une liste se crée depuis la sélection du Mode appel, figée, sans
+    rien couper ni rien cacher** (décision de Louis du 11/12/2026,
+    `creerListeDepuisSelection`, `services/listes-selection.ts`). Les
+    contacts sont ceux de `selectionnerProspects` sur les critères de
+    l'adresse (règle 21), lus comme la page les lit — aucune seconde requête.
+    Ils passent la MÊME porte que toute entrée dans une liste,
+    `refusDEntreeEnMasse` (`services/listes.ts`, que
+    `refusDEntreeDansUneListe` appelle pour un seul contact) : opposition,
+    archive, compte client, réservation d'un collègue — chaque écarté NOMMÉ
+    avec sa raison. Un INSTANTANÉ : le « dynamique » reste le filtre
+    enregistré. Au-delà de `LIGNES_EXPORT_MAX` (20 000, règle 52), REFUS avec
+    le nombre. Liste (objet `LISTE`, création) et rattachements (champ
+    « Listes » de chaque contact, `journaliserModificationsEnMasse`) dans UNE
+    transaction ; jamais en « voir comme » (`exigerDroit`). L'envoi Flunter
+    et `creerListe` ne changent pas. `tests/services/liste-depuis-selection.test.ts` ;
+    `npm run test:ecrans` (contrôle 77).
 
 ## Avant de livrer
 

@@ -3395,3 +3395,26 @@ les décisions dont le *pourquoi* mérite de survivre.
 - `joursPrevusDuMois` (`finance.ts`), que plus rien n'appelle, garde les
   jours ouvrés : non touché.
 
+### Liste depuis la sélection du Mode appel (11/12/2026)
+
+- **Plafond : 20 000, celui de l'export** (demande de Louis), et non les 500
+  de l'ajout en masse ni ceux d'un envoi Flunter. Pour le tenir, la porte
+  d'entrée d'une liste est lue EN LOT (`refusDEntreeEnMasse` : trois lectures
+  par paquet de 2 000, au lieu de trois par contact), les rattachements et le
+  journal s'écrivent par paquets, dans une transaction de deux minutes au
+  plus. Une liste de plus de 500 contacts s'enverra à Flunter en plusieurs
+  fois (règle 25, inchangée).
+- **Les contacts « affichés » de la sélection sont proposés aussi** (clients,
+  réservés vus par un Founder), pour être NOMMÉS parmi les écartés plutôt que
+  disparaître en silence. Un opposé n'est pas dans la sélection, donc pas au
+  bilan. Un contact SANS TÉLÉPHONE, lui, y est et entre dans la liste (le
+  Mode appel le range dans « À enrichir », l'envoi Flunter le nommera) :
+  constaté à l'écran, voulu — la liste dit qui correspond, pas qui est
+  joignable aujourd'hui.
+- **Une liste devient un objet journalisé** (`LISTE`, création seulement) :
+  des centaines de contacts naissent d'un clic, qui l'a fait doit se lire.
+  Les listes créées autrement ne sont pas journalisées, comme avant.
+- **Un instantané, pas une requête vivante** : un contact qui correspond
+  après la création n'y entre pas ; pour une sélection vivante, « Enregistrer
+  ce filtre ».
+

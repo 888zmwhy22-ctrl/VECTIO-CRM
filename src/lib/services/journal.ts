@@ -455,6 +455,42 @@ export async function journaliserModification(
   apres: Record<string, unknown>,
   contexte: Contexte,
 ): Promise<number> {
+  const lignes = lignesDeModification(objet, objetId, avant, apres, contexte);
+  if (lignes.length > 0) {
+    await client.journalModification.createMany({ data: lignes });
+  }
+  return lignes.length;
+}
+
+/**
+ * La MÊME écriture que `journaliserModification`, pour des centaines de fiches
+ * d'un geste (une liste créée depuis une sélection, 11/12/2026) : un
+ * événement par fiche, les lignes écrites par paquets. Une ligne par fiche
+ * écrite une à une coûterait un aller-retour chacune.
+ */
+export async function journaliserModificationsEnMasse(
+  client: ClientTransaction,
+  objet: ObjetJournalise,
+  entrees: readonly { objetId: string; avant: Record<string, unknown>; apres: Record<string, unknown> }[],
+  contexte: Contexte,
+): Promise<number> {
+  const lignes = entrees.flatMap(({ objetId, avant, apres }) => lignesDeModification(objet, objetId, avant, apres, contexte));
+  for (let debut = 0; debut < lignes.length; debut += TAILLE_PAQUET_JOURNAL) {
+    await client.journalModification.createMany({ data: lignes.slice(debut, debut + TAILLE_PAQUET_JOURNAL) });
+  }
+  return lignes.length;
+}
+
+/** PostgreSQL plafonne les paramètres d'une requête : on écrit par paquets. */
+const TAILLE_PAQUET_JOURNAL = 1_000;
+
+function lignesDeModification(
+  objet: ObjetJournalise,
+  objetId: string,
+  avant: Record<string, unknown>,
+  apres: Record<string, unknown>,
+  contexte: Contexte,
+) {
   const evenementId = randomUUID();
   const lignes = [];
 
@@ -472,11 +508,7 @@ export async function journaliserModification(
       nouvelleValeur: tronquer(nouvelle),
     });
   }
-
-  if (lignes.length > 0) {
-    await client.journalModification.createMany({ data: lignes });
-  }
-  return lignes.length;
+  return lignes;
 }
 
 // -----------------------------------------------------------------------------

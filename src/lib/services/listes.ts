@@ -34,6 +34,7 @@ import {
   echecValidation,
   reussite,
   type Contexte,
+  type EchecService,
   type ResultatService,
 } from "@/lib/services/contexte";
 import { exigerDroit } from "@/lib/services/droits";
@@ -379,44 +380,87 @@ export async function basculerContactDansListe(
 
 /**
  * CE QUI EMPÊCHE UN CONTACT D'ENTRER DANS UNE LISTE, écrit une fois : la
- * case de la fiche, l'ajout en masse et le déplacement en masse passent ici.
+ * case de la fiche, l'ajout en masse, le déplacement en masse et la liste
+ * créée depuis une sélection passent ici.
  */
 async function refusDEntreeDansUneListe(contactId: string, contexte: Contexte, maintenant: Date) {
-  const contact = await db.contact.findUnique({
-    where: { id: contactId },
-    select: { optOut: true, archiveLe: true, compteId: true },
-  });
-  if (!contact) return echecIntrouvable("Ce contact n'existe plus.");
+  return (await refusDEntreeEnMasse([contactId], contexte, maintenant)).get(contactId) ?? null;
+}
 
-  // Garde-fou RGPD : une personne opposée au démarchage ne doit jamais
-  // pouvoir atterrir dans une liste de campagne, même manuellement.
-  if (contact.optOut) {
-    return echec(
-      "Ce contact s'est opposé au démarchage : il ne peut pas être ajouté à une liste.",
+/** Au-delà, les identifiants partent en plusieurs requêtes : PostgreSQL plafonne les paramètres. */
+const TAILLE_PAQUET_ENTREE = 2_000;
+
+/**
+ * La même règle, pour des centaines de contacts d'un coup (11/12/2026) : trois
+ * lectures par paquet au lieu de trois par contact. Rend le REFUS de chaque
+ * contact qui n'entre pas ; un contact absent de la carte peut entrer.
+ */
+export async function refusDEntreeEnMasse(
+  contactIds: readonly string[],
+  contexte: Contexte,
+  maintenant: Date,
+): Promise<Map<string, EchecService>> {
+  const refus = new Map<string, EchecService>();
+  const ids = [...new Set(contactIds)];
+  for (let debut = 0; debut < ids.length; debut += TAILLE_PAQUET_ENTREE) {
+    const paquet = ids.slice(debut, debut + TAILLE_PAQUET_ENTREE);
+    const contacts = await db.contact.findMany({
+      where: { id: { in: paquet } },
+      select: { id: true, optOut: true, archiveLe: true, compteId: true },
+    });
+    const parId = new Map(contacts.map((contact) => [contact.id, contact]));
+    const fermes = await comptesFermesAuDemarchage(
+      db,
+      contacts.flatMap((contact) => (contact.compteId ? [contact.compteId] : [])),
     );
-  }
+    const blocages = await blocagesDeDemarchage(
+      contacts.filter((contact) => !contact.optOut && !contact.archiveLe).map((contact) => contact.id),
+      contexte,
+      maintenant,
+    );
 
-  // Un contact archivé est hors du démarchage au même titre : on ne prospecte
-  // pas une fiche que plus personne ne suit.
-  if (contact.archiveLe) {
-    return echec("Ce contact est archivé : il ne peut pas être ajouté à une liste.");
-  }
+    for (const contactId of paquet) {
+      const contact = parId.get(contactId);
+      if (!contact) {
+        refus.set(contactId, echecIntrouvable("Ce contact n'existe plus."));
+        continue;
+      }
 
-  // UN COMPTE OUVERT NE RETOURNE PAS EN PROSPECTION (lot 9b). La règle est
-  // écrite dans `src/lib/prospection.ts`, parce que l'import la pose aussi.
-  if (contact.compteId) {
-    const fermes = await comptesFermesAuDemarchage(db, [contact.compteId]);
-    const nom = fermes.get(contact.compteId);
-    if (nom) return echec(refusDeProspection(nom));
-  }
+      // Garde-fou RGPD : une personne opposée au démarchage ne doit jamais
+      // pouvoir atterrir dans une liste de campagne, même manuellement.
+      if (contact.optOut) {
+        refus.set(contactId, echec("Ce contact s'est opposé au démarchage : il ne peut pas être ajouté à une liste."));
+        continue;
+      }
 
-  // LOT 14 : un contact suivi par un collègue n'entre pas dans SA campagne —
-  // le mode appel ne le lui proposerait pas, la liste mentirait sur sa taille.
-  const blocage = (await blocagesDeDemarchage([contactId], contexte, maintenant)).get(contactId);
-  if (blocage?.type === "RESERVE") {
-    return echec(`${blocage.libelle} : ce contact ne peut pas entrer dans une liste de prospection tant qu'il est suivi.`);
+      // Un contact archivé est hors du démarchage au même titre : on ne
+      // prospecte pas une fiche que plus personne ne suit.
+      if (contact.archiveLe) {
+        refus.set(contactId, echec("Ce contact est archivé : il ne peut pas être ajouté à une liste."));
+        continue;
+      }
+
+      // UN COMPTE OUVERT NE RETOURNE PAS EN PROSPECTION (lot 9b). La règle
+      // est écrite dans `src/lib/prospection.ts`, parce que l'import la pose aussi.
+      const nomFerme = contact.compteId ? fermes.get(contact.compteId) : undefined;
+      if (nomFerme) {
+        refus.set(contactId, echec(refusDeProspection(nomFerme)));
+        continue;
+      }
+
+      // LOT 14 : un contact suivi par un collègue n'entre pas dans SA
+      // campagne — le mode appel ne le lui proposerait pas, la liste mentirait
+      // sur sa taille.
+      const blocage = blocages.get(contactId);
+      if (blocage?.type === "RESERVE") {
+        refus.set(
+          contactId,
+          echec(`${blocage.libelle} : ce contact ne peut pas entrer dans une liste de prospection tant qu'il est suivi.`),
+        );
+      }
+    }
   }
-  return null;
+  return refus;
 }
 
 // -----------------------------------------------------------------------------

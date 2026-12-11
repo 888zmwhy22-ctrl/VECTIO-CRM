@@ -58,6 +58,7 @@ import { CelluleSurPlace } from "@/components/ui/cellule-sur-place";
 import { fichesModifiables } from "@/lib/services/perimetre";
 import { modifierChampContactSurPlace } from "@/app/contacts/actions";
 import { FiltresProspection } from "../filtres";
+import { ListeDepuisSelection } from "../liste-depuis-selection";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Mode appel" };
@@ -197,6 +198,13 @@ export default async function ModeAppelPage({ searchParams }: { searchParams: Pr
             perimetreTotal={session.perimetreTotal}
             adresseExport={exporter ? `/exports/prospection?${requete}` : null}
           />
+          {/* 11/12/2026 : les critères en cours deviennent une liste, d'un clic.
+              Rien en « voir comme » — le service le refuserait de toute façon. */}
+          {contexte.observateur || !contexte.utilisateurId ? null : (
+            <div className="mt-2">
+              <ListeDepuisSelection requete={requete} />
+            </div>
+          )}
         </section>
       ) : null}
 

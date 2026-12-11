@@ -1678,6 +1678,9 @@ export const OBJETS_JOURNALISES = [
   { valeur: "BESOIN", libelle: "Besoin", ton: "premium" },
   { valeur: "ACTIVITE", libelle: "Échange", ton: "neutre" },
   { valeur: "TACHE", libelle: "Tâche", ton: "neutre" },
+  // 11/12/2026 : une liste créée depuis une sélection du Mode appel naît avec
+  // des centaines de contacts d'un clic — qui l'a créée, et quand, se trace.
+  { valeur: "LISTE", libelle: "Liste de prospection", ton: "neutre" },
   // Depuis le lot 3a : une fiche utilisateur se crée toute seule à la
   // première connexion, et son rôle décide de ce qu'elle peut faire. Qui a
   // nommé qui administrateur, et quand, doit laisser une trace.
