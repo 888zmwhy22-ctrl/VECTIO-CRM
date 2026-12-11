@@ -1130,17 +1130,24 @@ export async function lireRelancesRh(contexte: Contexte, maintenant = new Date()
     ...candidats.map((c) => ({ genre: "CANDIDAT" as const, id: c.id })),
   ];
 
-  const alerteVisiteJours = await lireAlerteVisiteMedicaleJours();
+  // Les lectures de chaque personne sont INDÉPENDANTES : elles partent
+  // ensemble (11/12/2026, temps de rendu), puis la liste se compose dans
+  // l'ordre des personnes, comme avant.
+  const [alerteVisiteJours, resumes] = await Promise.all([
+    lireAlerteVisiteMedicaleJours(),
+    Promise.all(personnes.map((personne) => resumer(personne, delais, maintenant))),
+  ]);
+  const suivies = personnes.flatMap((personne, rang) => {
+    const resume = resumes[rang];
+    return resume && responsableAttendu(resume.fiche, pyramide) === moi ? [{ personne, resume }] : [];
+  });
+  const visites = await Promise.all(
+    suivies.map(({ personne }) => db.visiteMedicale.findMany({ where: cle(personne), select: { faiteLe: true, prochaineLe: true } })),
+  );
   const relances: RelanceRh[] = [];
-  for (const personne of personnes) {
-    const resume = await resumer(personne, delais, maintenant);
-    if (!resume || responsableAttendu(resume.fiche, pyramide) !== moi) continue;
+  for (const [rang, { personne, resume }] of suivies.entries()) {
     // 09/12/2026 : la visite médicale approche (ou est passée).
-    const visite = echeanceVisite(
-      await db.visiteMedicale.findMany({ where: cle(personne), select: { faiteLe: true, prochaineLe: true } }),
-      alerteVisiteJours,
-      maintenant,
-    );
+    const visite = echeanceVisite(visites[rang], alerteVisiteJours, maintenant);
     if (visite?.alerte) {
       relances.push({ personne, nom: resume.nom, quoi: "VISITE_MEDICALE", dueLe: visite.prochaineLe, enRetard: visite.enRetard });
     }

@@ -107,7 +107,7 @@ export default async function GabaritRacine({
   const contexte = await contexteLecture();
   const outilDIdentite = connexionLocale && porteToutesLesPermissions(contexte);
 
-  const [utilisateur, observateur, utilisateurs, profil, demandesEnAttente, base, challenges, nouveautes] = await Promise.all([
+  const [utilisateur, observateur, utilisateurs, profil, demandesEnAttente, base, challenges, nouveautes, animationsEtSons] = await Promise.all([
     utilisateurCourant(),
     // Mode « voir comme » : presque toujours `null`. Les deux appels partagent
     // la même résolution d'identité, mémorisée pour la requête — demander les
@@ -132,10 +132,13 @@ export default async function GabaritRacine({
     // Lot 3b : les nouveautés de la version EN LIGNE, si cette personne ne
     // les a pas encore fermées. Une lecture par page.
     lireNouveautesAAfficher(contexte, versionCrm()),
+    // Lot G : les animations choisies dans l'administration, sans leur
+    // contenu (une petite lecture), et seulement pour qui est connecté. Lues
+    // avec le reste (11/12/2026) : `contexte.utilisateurId` est l'identifiant
+    // de `utilisateurCourant()`, la même identité mémorisée pour la requête.
+    contexte.utilisateurId ? Promise.all([lireAnimationsActives(), lireSonsActifs()]) : Promise.resolve([{}, {}] as const),
   ]);
-  // Lot G : les animations choisies dans l'administration, sans leur contenu
-  // (une petite lecture), et seulement pour qui est connecté.
-  const [animations, sons] = utilisateur ? await Promise.all([lireAnimationsActives(), lireSonsActifs()]) : [{}, {}];
+  const [animations, sons] = animationsEtSons;
   const participeAUnChallengePublic = challenges.some((challenge) => challenge.visibilite === "PUBLIC");
 
   const moi = profil.succes ? profil.donnees : null;

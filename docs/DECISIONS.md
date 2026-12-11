@@ -3435,3 +3435,28 @@ les décisions dont le *pourquoi* mérite de survivre.
   (règle 25). Le cœur (transaction, journal) est commun aux deux portes ; le
   bouton du Mode appel reste, avec sa porte d'entrée complète.
 
+
+### Temps de rendu serveur (11/12/2026)
+
+Mesuré sur la version construite, avec une latence simulée de 10 ms par
+aller-retour vers la base (Supabase et Azure : deux nuages). Le NOMBRE de
+requêtes et leur ENCHAÎNEMENT font le temps d'une page.
+
+- **Le coût partagé était le pool de connexions** : trois connexions
+  (`CONNEXIONS_MAX`, réglé pour l'ancienne B1ms d'Azure) faisaient passer
+  trois par trois les dizaines de lectures qu'une page lance en parallèle.
+  Six depuis ce lot : le connecteur de Supabase en sert quinze par projet,
+  deux instances pendant un déploiement plus une migration tiennent. Ma
+  journée : 1 129 → 683 ms simulées ; Objectifs : 841 → 498 ms.
+- **La porte du proxy lit `habilitationId`** au lieu de la relation : la clé
+  étrangère garantit l'existence, un aller-retour de moins sur CHAQUE requête.
+  Le gabarit lit les animations avec le reste, plus après.
+- **Écarté : `relationJoins` de Prisma** (une requête par `include` au lieu
+  d'une par niveau). C'est le levier le plus large, mais il n'est qu'en
+  préversion dans Prisma 7.10 et changerait TOUTES les requêtes d'un coup.
+  À reconsidérer quand Prisma le livrera.
+- **À trancher par Louis : la relecture Flunter de Ma journée**
+  (`relireAvantAffichage`) fait attendre l'affichage jusqu'à 2,5 s, une fois
+  toutes les cinq minutes par personne, quand Flunter est appelé. C'est
+  probablement une part des ~2,5 s mesurées en production ; la raccourcir
+  changerait ce que la page montre (les appels du jour comptés tout de suite).
