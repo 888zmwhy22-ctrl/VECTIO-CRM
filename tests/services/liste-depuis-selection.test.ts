@@ -10,7 +10,8 @@ import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { FILTRES_PAR_DEFAUT, versRequete, type FiltresBase } from "@/lib/filtres-prospection";
 import { selectionnerProspects } from "@/lib/services/prospection";
-import { creerListeDepuisSelection, LISTE_DEPUIS_SELECTION_MAX } from "@/lib/services/listes-selection";
+import { creerListeDepuisContacts, creerListeDepuisSelection, LISTE_DEPUIS_SELECTION_MAX } from "@/lib/services/listes-selection";
+import { listerContacts } from "@/lib/services/contacts";
 import { attendreReussite, contexteDUn, creerCompte, creerContact, creerUtilisateur } from "../outils";
 
 const unique = () => Math.random().toString(36).slice(2, 10);
@@ -122,5 +123,70 @@ describe("une liste naît d'une sélection du Mode appel", () => {
     expect(LISTE_DEPUIS_SELECTION_MAX).toBe(20_000);
     const p = await unPanel();
     expect((await creerListeDepuisSelection({ nom: "  ", requete: versRequete(p.filtres) }, contexteDUn(p.moi))).succes).toBe(false);
+  });
+});
+
+describe("une liste naît des filtres de l'onglet Contacts de Comptes & contacts", () => {
+  /** Une recherche à nous seuls : le mot est dans le nom de chaque contact du panel. */
+  async function unPanelContacts() {
+    const p = await unPanel();
+    const mot = `zz${unique()}`;
+    for (const contact of [p.a, p.b, p.reserve, p.chezClient, p.oppose, p.horsMetier, p.horsPerimetre]) {
+      await db.contact.update({ where: { id: contact.id }, data: { prenom: mot } });
+    }
+    const archive = await creerContact({ prenom: mot, nom: `Archivé ${unique()}`, compteId: p.a.compteId, proprietaireId: p.moi.id });
+    await db.contact.update({ where: { id: archive.id }, data: { archiveLe: new Date() } });
+    return { ...p, mot, archive };
+  }
+
+  it("TOUS les contacts que la vue montre, clients et suivis par un collègue compris ; seul l'opposé est nommé", async () => {
+    const p = await unPanelContacts();
+    const contexte = contexteDUn(p.moi);
+    const requete = new URLSearchParams({ onglet: "contacts", q: p.mot }).toString();
+    const montres = (await listerContacts({ recherche: p.mot, page: 1, parPage: 100 }, contexte)).lignes.map((c) => c.id);
+
+    const bilan = attendreReussite(await creerListeDepuisContacts({ nom: `Contacts ${unique()}`, requete }, contexte));
+
+    // La liste = ce que l'écran montre, moins l'opposé : rien de plus, rien de moins.
+    expect(await membres(bilan.liste.id)).toEqual(montres.filter((id) => id !== p.oppose.id).sort());
+    // Le client et le contact suivi par un collègue (règle 54) ENTRENT : pas de
+    // blocage du Mode appel ici. Pas de filtre de métier : le comptable aussi.
+    expect(await membres(bilan.liste.id)).toEqual([p.a.id, p.b.id, p.horsMetier.id, p.reserve.id, p.chezClient.id].sort());
+    // Seul l'opposé (règle 4) est écarté, et nommé.
+    expect(bilan.ecartes.map((e) => e.contactId)).toEqual([p.oppose.id]);
+    expect(bilan.ecartes[0].raison).toMatch(/opposé/i);
+    // Hors périmètre et archivé : ni montrés, ni dans la liste.
+    for (const absent of [p.horsPerimetre, p.archive]) expect(await membres(bilan.liste.id)).not.toContain(absent.id);
+  });
+
+  it("une vue qui montre les archives : l'archivé est écarté et NOMMÉ", async () => {
+    const p = await unPanelContacts();
+    const requete = new URLSearchParams({ q: p.mot, archives: "tous" }).toString();
+    const bilan = attendreReussite(await creerListeDepuisContacts({ nom: `Tous ${unique()}`, requete }, contexteDUn(p.moi)));
+    expect(bilan.ecartes.map((e) => e.contactId).sort()).toEqual([p.oppose.id, p.archive.id].sort());
+    expect(bilan.ecartes.find((e) => e.contactId === p.archive.id)?.raison).toMatch(/archivé/i);
+    expect(await membres(bilan.liste.id)).not.toContain(p.archive.id);
+  });
+
+  it("suit chaque filtre de l'adresse (statut)", async () => {
+    const p = await unPanelContacts();
+    await db.contact.update({ where: { id: p.a.id }, data: { statut: "CONTACTE" } });
+    const requete = new URLSearchParams({ q: p.mot, statut: "CONTACTE" }).toString();
+    const bilan = attendreReussite(await creerListeDepuisContacts({ nom: `Statut ${unique()}`, requete }, contexteDUn(p.moi)));
+    expect(await membres(bilan.liste.id)).toEqual([p.a.id]);
+  });
+
+  it("refuse sans correspondance, et en « voir comme », sans rien créer", async () => {
+    const p = await unPanelContacts();
+    const avant = await db.liste.count();
+    expect((await creerListeDepuisContacts({ nom: "Vide", requete: `q=introuvable-${unique()}` }, contexteDUn(p.moi))).succes).toBe(false);
+
+    const observateur = await creerUtilisateur("COSMIC_FOUNDER");
+    const vu = await creerListeDepuisContacts(
+      { nom: "Vu", requete: `q=${p.mot}` },
+      contexteDUn(p.moi, { observateur: { utilisateurId: observateur.id, prenom: "O", nom: "B", depuisLe: new Date() } }),
+    );
+    expect(vu.succes).toBe(false);
+    expect(await db.liste.count()).toBe(avant);
   });
 });

@@ -3417,4 +3417,21 @@ les décisions dont le *pourquoi* mérite de survivre.
 - **Un instantané, pas une requête vivante** : un contact qui correspond
   après la création n'y entre pas ; pour une sélection vivante, « Enregistrer
   ce filtre ».
+- **Aussi depuis Comptes & contacts, onglet Contacts** (le jour même, demande
+  de Louis : « c'est là que je voulais »). « Nouvelle liste avec ces
+  filtres » prend TOUS les contacts que la vue MONTRE (`idsDesContacts`,
+  même clause, périmètre et sociétés que `listerContacts`, règles 17 et 32) —
+  recherche, statut, séniorité, source, entreprise, sans téléphone, archives
+  si on les affiche. Les filtres de l'adresse sont lus par UNE fonction
+  (`filtresContactsDeLAdresse`), que la page et l'export relisent aussi.
+- **Depuis Comptes & contacts, ni `selectionnerProspects` ni les blocages du
+  Mode appel** (décision de Louis) : un contact chez un CLIENT et un contact
+  SUIVI PAR UN COLLÈGUE (règle 54) entrent dans la liste. Seuls l'opposition
+  au démarchage (règle 4) et l'archive écartent, NOMMÉS
+  (`refusOpposesEtArchives`). C'est une exception voulue à la sortie des
+  listes d'un client (règle 29) et à la porte de `basculerContactDansListe` :
+  la liste dit qui l'on suit, pas qui l'on appelle — le Mode appel garde ses
+  blocages au moment d'appeler, et l'envoi Flunter reste « en entier »
+  (règle 25). Le cœur (transaction, journal) est commun aux deux portes ; le
+  bouton du Mode appel reste, avec sa porte d'entrée complète.
 

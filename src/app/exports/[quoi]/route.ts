@@ -16,6 +16,7 @@ import { classeurExcel, type TableauExport } from "@/lib/export-excel";
 import { nomFichierExport } from "@/lib/exports";
 import { lireFiltresBase, resoudreMoi } from "@/lib/filtres-prospection";
 import type { ResultatService } from "@/lib/services/contexte";
+import { filtresContactsDeLAdresse } from "@/lib/filtres-contacts";
 import { exporterComptes, exporterContacts, exporterIndicateursQualite, exporterProspection } from "@/lib/services/exports-listes";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 
@@ -57,20 +58,7 @@ export async function GET(requete: Request, { params }: { params: Promise<{ quoi
       break;
     case "contacts":
       base = "contacts";
-      resultat = await exporterContacts(
-        {
-          vue: lireVueArchives(un(brut.archives)),
-          recherche: un(brut.q),
-          statut: un(brut.statut),
-          seniorite: un(brut.seniorite),
-          source: un(brut.source),
-          compteId: un(brut.compte),
-          optOutSeulement: un(brut.optOut) === "1",
-          sansTelephone: un(brut.telephone) === "sans",
-        },
-        contexte,
-        maintenant,
-      );
+      resultat = await exporterContacts(filtresContactsDeLAdresse(brut), contexte, maintenant);
       break;
     case "indicateurs-qualite":
       base = "indicateurs-qualite";

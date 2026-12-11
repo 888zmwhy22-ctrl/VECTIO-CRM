@@ -73,15 +73,19 @@ export async function supprimerFiltre(id: string): Promise<ResultatAction> {
 
 /**
  * « Nouvelle liste depuis cette sélection » (11/12/2026) : les critères de
- * l'adresse deviennent une liste. Le bilan nomme chaque contact écarté.
+ * l'adresse — du Mode appel ou de l'onglet Contacts — deviennent une liste. Le bilan nomme chaque contact écarté.
  */
-export async function creerListeDepuisSelection(nom: string, requete: string) {
+export async function creerListeDepuisSelection(nom: string, requete: string, depuis: "appel" | "contacts" = "appel") {
+  // Deux portes, un seul cœur : le Mode appel lit `selectionnerProspects`,
+  // l'onglet Contacts de Comptes & contacts lit `listerContacts`.
+  const creer =
+    depuis === "contacts" ? serviceListesSelection.creerListeDepuisContacts : serviceListesSelection.creerListeDepuisSelection;
   const resultat = await appelerService(
-    async () => serviceListesSelection.creerListeDepuisSelection({ nom, requete }, await contexteCourant()),
+    async () => creer({ nom, requete }, await contexteCourant()),
     "La liste n'a pas pu être créée.",
   );
   if (!resultat.succes) return { succes: false as const, message: resultat.message };
   revalidatePath("/listes");
-  revalidatePath("/prospection/appel");
+  revalidatePath(depuis === "contacts" ? "/comptes" : "/prospection/appel");
   return { succes: true as const, bilan: resultat.donnees };
 }
