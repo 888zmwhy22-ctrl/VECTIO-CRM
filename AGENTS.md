@@ -2659,11 +2659,20 @@ décision, pas paraphraser le *quoi* du code.
       le réel de n'importe quelle période — `previsionSurPeriodes` et
       `previsionMensuelle` n'en sont que des lectures. Le réel est le CRA
       RÉEL, réparti au prorata des jours ouvrés de son mois, et ailleurs le
-      CRA THÉORIQUE (chaque jour ouvré, FÉRIÉS EXCLUS, au TJM vendu et au coût
-      journalier, astreintes planifiées comprises), jusqu'à AUJOURD'HUI
+      CRA THÉORIQUE (les jours FACTURABLES de la mission — ci-dessous —, au
+      TJM vendu et au coût journalier), jusqu'à AUJOURD'HUI
       seulement ; un CRA saisi remplace l'estimation de son mois. Une valeur
       estimée porte « ≈ », l'italique, `data-estime` et le survol « estimé
-      (CRA théorique) ». Les charges passent par `chargesAuProrata` : prorata
+      (CRA théorique) ». **JOURS FACTURABLES** (décision de Louis du
+      11/12/2026) : le prévu et le CRA théorique comptent, chaque mois, ses
+      jours ouvrés × « jours facturables par an » ÷ jours ouvrés de l'année,
+      version des Paramètres financiers en vigueur le premier du mois
+      (`parametresPourLeMois`), un seul arrondi — UNE fonction,
+      `joursFacturablesEntre`, que lisent `caPrevisionnel`, `productionSur`,
+      `previsionMensuelle` et `productionSurPeriodes` ; le service lui passe
+      les versions (`versionsJoursFacturables`, `pilotage.ts`). Le CRA réel ne
+      change pas ; l'occupation reste en jours ouvrés. Sans paramètre, repli
+      sur les jours ouvrés, signalé (`repliJoursOuvres`). Les charges passent par `chargesAuProrata` : prorata
       des jours ouvrés, un mois vide reprend le dernier saisi (« estimé »),
       aucun avant = inconnu. La marge réelle est celle des CRA. La
       carte « Aujourd'hui » (marge et EBITDA du jour, mois à date) est la

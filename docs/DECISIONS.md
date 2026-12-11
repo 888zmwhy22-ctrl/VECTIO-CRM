@@ -3364,6 +3364,7 @@ les décisions dont le *pourquoi* mérite de survivre.
   avertissement React « deux enfants avec la même clé » (un contact présent
   deux fois dans `ListeAppel`). Antérieur à ce lot, sans effet visible
   constaté ; à regarder.
+
 ### « Déjà rencontré » (11/12/2026)
 
 - **La liste est juste, l'envoi ne filtre rien** : l'envoi Flunter reste « en
@@ -3379,4 +3380,18 @@ les décisions dont le *pourquoi* mérite de survivre.
   droit sur chaque liste et refuse un contact réservé ou chez un client, ce
   que le P+ doit ignorer, et elle ouvre sa propre transaction. La fonction vit
   dans le même service (`services/listes.ts`) et journalise de la même façon.
+
+### Prévisionnel en jours facturables (11/12/2026)
+
+- **L'occupation reste en jours ouvrés** : seuls le CA et le coût du prévu et
+  du CRA théorique passent en jours facturables. L'occupation prévue rapporte
+  des jours à une capacité en jours ouvrés ; la calculer en jours facturables
+  ferait plafonner un consultant pleinement staffé à ~88 %.
+- **Un seul arrondi par appel** de `joursFacturablesEntre`, la fenêtre d'une
+  mission dans une période : les mois s'additionnent en valeur exacte.
+- **Avant la première version du paramètre, c'est elle qui vaut**
+  (`parametresPourLeMois`), comme pour la marge réelle et le variable. Le
+  repli sur les jours ouvrés ne joue donc que si AUCUNE version n'existe.
+- `joursPrevusDuMois` (`finance.ts`), que plus rien n'appelle, garde les
+  jours ouvrés : non touché.
 

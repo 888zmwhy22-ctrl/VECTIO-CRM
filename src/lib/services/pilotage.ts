@@ -54,7 +54,19 @@ import {
   type ChargesDuMois,
   type ProductionDePeriode,
   caDunJour,
+  type VersionJoursFacturables,
 } from "@/lib/finance";
+import { lireVersionsParametresFinanciers } from "@/lib/services/parametres-financiers";
+
+/**
+ * Les versions de « jours facturables par an » (11/12/2026) : le prévu et le
+ * CRA théorique se comptent en jours FACTURABLES (`joursFacturablesEntre`).
+ * Lues une fois par lecture et passées au calcul — le calcul pur ne lit pas
+ * la base.
+ */
+async function versionsJoursFacturables(): Promise<VersionJoursFacturables[]> {
+  return (await lireVersionsParametresFinanciers()).map(({ dateEffet, joursFacturablesParAn }) => ({ dateEffet, joursFacturablesParAn }));
+}
 import type { Prisma } from "@/generated/prisma/client";
 import type { Calendrier } from "@/lib/calendrier";
 import { calculerMarge, cumulerMarges, finQuiFaitFoi, joursEntre, PALIERS_ALERTE_FIN, tjmEnVigueur } from "@/lib/missions";
@@ -858,10 +870,11 @@ export async function lireChiffresFinanciers(
 
   // Le prévisionnel part de MAINTENANT : ce qui est déjà travaillé est du
   // réalisé, pas du prévisionnel, et les additionner compterait deux fois.
-  const previsionnel = caPrevisionnel(missions, {
-    du: maintenant > filtres.du ? maintenant : filtres.du,
-    au: filtres.au,
-  });
+  const previsionnel = caPrevisionnel(
+    missions,
+    { du: maintenant > filtres.du ? maintenant : filtres.du, au: filtres.au },
+    { joursFacturables: await versionsJoursFacturables() },
+  );
 
   const duree = dureeMoyenneMission(missions);
   const renouvellement = tauxRenouvellement(missions, { du: filtres.du, au: filtres.au });
@@ -1535,7 +1548,7 @@ export async function lirePrevisionnelFinancier(
     maintenant,
   );
   if (!missions) return null;
-  return { annee: filtres.annee, ...previsionMensuelle(missions, filtres.annee) };
+  return { annee: filtres.annee, ...previsionMensuelle(missions, filtres.annee, { joursFacturables: await versionsJoursFacturables() }) };
 }
 
 /**
@@ -1554,7 +1567,7 @@ export async function lirePrevisionSurPeriodes(
     maintenant,
   );
   if (!missions) return null;
-  return previsionSurPeriodes(missions, filtres.periodes);
+  return previsionSurPeriodes(missions, filtres.periodes, { joursFacturables: await versionsJoursFacturables() });
 }
 
 /** Les missions qui produisent entre `du` et `au`, avec leur coût calculé quand il est visible. */
@@ -1622,6 +1635,8 @@ export type CaEstime = {
   caCentimes: number;
   missions: number;
   missionsSansFin: number;
+  /** Faute de « jours facturables par an » saisis, des jours ouvrés (11/12/2026). */
+  repliJoursOuvres: boolean;
 };
 
 export async function lireCaEstime(
@@ -1636,13 +1651,14 @@ export async function lireCaEstime(
     { du: new Date(annee, 0, 1), au: new Date(annee, 11, 31, 23, 59, 59, 999), portee: PORTEE_GROUPE },
     contexte,
   );
-  const prevision = previsionMensuelle(missions, annee);
+  const prevision = previsionMensuelle(missions, annee, { joursFacturables: await versionsJoursFacturables() });
   return reussite({
     annee,
     mois: prevision.mois.map(({ mois, caCentimes }) => ({ mois, caCentimes })),
     caCentimes: prevision.caCentimes,
     missions: prevision.missions,
     missionsSansFin: prevision.missionsSansFin,
+    repliJoursOuvres: prevision.repliJoursOuvres,
   });
 }
 
@@ -1757,6 +1773,8 @@ export type EspaceFinance = {
   premierePeriodeReelle: number;
   dernierePeriodeReelle: number;
   missionsSansFin: number;
+  /** Le prévu ou l'estimé d'au moins une période compté en jours OUVRÉS, faute de paramètre (11/12/2026). */
+  repliJoursOuvres: boolean;
   voitLesCouts: boolean;
   /**
    * FINANCE ESTIMÉE (lot 0, 08/12/2026) : la saisie financière est supprimée.
@@ -1892,12 +1910,13 @@ async function productionDeLaSociete(
     maintenant,
   );
   if (!missions) return null;
+  const optionsDuPrevu = { ...options, joursFacturables: await versionsJoursFacturables() };
   // FINANCE ESTIMÉE (lot 0, 08/12/2026) : aucun CRA n'est lu ici — ni saisi,
   // ni remonté. « À date » est le CRA THÉORIQUE seul, tiré du CRM : la table
   // des CRA vide passée au calcul est ce qui marque chaque valeur « estimée ».
   return {
-    prevu: productionSurPeriodes(missions, periodes, options),
-    reel: productionSurPeriodes(missions, periodes, { ...options, cra: new Map(), jusqua: endOfDay(maintenant) }),
+    prevu: productionSurPeriodes(missions, periodes, optionsDuPrevu),
+    reel: productionSurPeriodes(missions, periodes, { ...optionsDuPrevu, cra: new Map(), jusqua: endOfDay(maintenant) }),
     saisies: await chargesSaisiesDe(societe, moisDe(au)),
   };
 }
@@ -1910,7 +1929,7 @@ async function briquesDeLaSociete(
   contexte: Contexte,
   maintenant: Date,
   options: { cal: Calendrier },
-): Promise<{ briques: BriquesDePeriode[]; missionsSansFin: number; aujourdhui: BriquesDuJour | null }> {
+): Promise<{ briques: BriquesDePeriode[]; missionsSansFin: number; repliJoursOuvres: boolean; aujourdhui: BriquesDuJour | null }> {
   const portee = societe as Portee;
   const debutMoisCourant = bornesDuMois(moisDe(maintenant)).debut;
   const finDuJour = endOfDay(maintenant);
@@ -1919,7 +1938,7 @@ async function briquesDeLaSociete(
   const fenetres = [...periodes, { du: debutDuJour, au: finDuJour }, { du: debutMoisCourant, au: finDuJour }];
   const production = await productionDeLaSociete(societe, fenetres, contexte, maintenant, options);
   const saisies = production?.saisies ?? new Map<Mois, ChargesDuMois>();
-  const vide: ProductionDePeriode = { caCentimes: 0, margeCentimes: 0, caSansCoutCentimes: 0, joursCentiemes: 0, caEstimeCentimes: 0, estime: false, reel: false };
+  const vide: ProductionDePeriode = { caCentimes: 0, margeCentimes: 0, caSansCoutCentimes: 0, joursCentiemes: 0, caEstimeCentimes: 0, estime: false, reel: false, repliJoursOuvres: false };
 
   const briques = await Promise.all(
     periodes.map(async (periode, i): Promise<BriquesDePeriode> => {
@@ -1977,7 +1996,12 @@ async function briquesDeLaSociete(
           chargesMois: chargesAuProrata(saisies, debutMoisCourant, finDuJour, options.cal),
         }
       : null;
-  return { briques, missionsSansFin: production?.prevu.missionsSansFin ?? 0, aujourdhui };
+  return {
+    briques,
+    missionsSansFin: production?.prevu.missionsSansFin ?? 0,
+    repliJoursOuvres: Boolean(production && [...production.prevu.periodes, ...production.reel.periodes].some((p) => p.repliJoursOuvres)),
+    aujourdhui,
+  };
 }
 
 type BriquesDuJour = {
@@ -2151,6 +2175,7 @@ export async function lireEspaceFinance(
     premierePeriodeReelle,
     dernierePeriodeReelle,
     missionsSansFin: parSociete.reduce((n, s) => n + s.missionsSansFin, 0),
+    repliJoursOuvres: parSociete.some((s) => s.repliJoursOuvres),
     voitLesCouts,
     indicative: true,
     aujourdhui: carteAujourdhui(jours, cal.estOuvre(cleJour(maintenant)), voitLesCouts),
@@ -2221,6 +2246,7 @@ export async function lireFinanceQualite(
     caParCompte: [],
   };
   const parCompte = new Map<string, number>();
+  const joursFacturables = await versionsJoursFacturables();
   for (const societe of societes) {
     const missions = await missionsDuPrevu(
       { du, au, portee: societe as Portee, agenceId: null, proprietaireId: null },
@@ -2228,7 +2254,7 @@ export async function lireFinanceQualite(
       maintenant,
     );
     if (!missions) return null;
-    const production = productionSurPeriodes(missions, [{ du, au }], { cal, cra: new Map(), jusqua }).periodes[0];
+    const production = productionSurPeriodes(missions, [{ du, au }], { cal, cra: new Map(), jusqua, joursFacturables }).periodes[0];
     resultat.caCentimes += production.caCentimes;
     resultat.margeCentimes += production.margeCentimes;
     resultat.caSansCoutCentimes += production.caSansCoutCentimes;
@@ -2237,7 +2263,7 @@ export async function lireFinanceQualite(
     const comptes = new Map<string, typeof missions>();
     for (const mission of missions) comptes.set(mission.compteId, [...(comptes.get(mission.compteId) ?? []), mission]);
     for (const [compteId, siennes] of comptes) {
-      const ca = productionSurPeriodes(siennes, [{ du, au }], { cal, cra: new Map(), jusqua }).periodes[0].caCentimes;
+      const ca = productionSurPeriodes(siennes, [{ du, au }], { cal, cra: new Map(), jusqua, joursFacturables }).periodes[0].caCentimes;
       parCompte.set(compteId, (parCompte.get(compteId) ?? 0) + ca);
     }
     const chiffres = await lireChiffresFinanciers(
