@@ -223,6 +223,11 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     conservationJusquau: { libelle: "Conservation prolongée jusqu'au", genre: "date" },
     conservationMotif: texte("Motif de la prolongation"),
   },
+  // Une liste n'est journalisée qu'à sa CRÉATION (11/12/2026, liste depuis
+  // une sélection) ; ses membres le sont sur chaque contact (champ « Listes »).
+  LISTE: {
+    nom: texte("Nom"),
+  },
   BESOIN: {
     // Lot 10d : attribué par la base, il ne change jamais — suivi quand même,
     // pour que rien ne le change sans trace si un jour quelqu'un l'essayait.

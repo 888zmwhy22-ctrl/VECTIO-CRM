@@ -14,6 +14,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import * as serviceAppels from "@/lib/services/appels";
 import * as serviceFiltres from "@/lib/services/filtres-prospection";
+import * as serviceListesSelection from "@/lib/services/listes-selection";
 import { contexteCourant } from "@/lib/utilisateur-courant";
 import { appelerService, echecFormulaire, lireFormulaire } from "@/lib/actions-serveur";
 import type { ResultatAction } from "@/lib/validations";
@@ -68,4 +69,19 @@ export async function supprimerFiltre(id: string): Promise<ResultatAction> {
   if (!resultat.succes) return resultat;
   revalidatePath("/prospection");
   return { succes: true };
+}
+
+/**
+ * « Nouvelle liste depuis cette sélection » (11/12/2026) : les critères de
+ * l'adresse deviennent une liste. Le bilan nomme chaque contact écarté.
+ */
+export async function creerListeDepuisSelection(nom: string, requete: string) {
+  const resultat = await appelerService(
+    async () => serviceListesSelection.creerListeDepuisSelection({ nom, requete }, await contexteCourant()),
+    "La liste n'a pas pu être créée.",
+  );
+  if (!resultat.succes) return { succes: false as const, message: resultat.message };
+  revalidatePath("/listes");
+  revalidatePath("/prospection/appel");
+  return { succes: true as const, bilan: resultat.donnees };
 }

@@ -4835,6 +4835,7 @@ async function main() {
     await laJourneeRefondue(utilisateurs);
     await laSocieteDuCandidat(utilisateurs);
     await lInterfaceInstantanee(utilisateurs);
+    await laListeDepuisLaSelection(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
@@ -5827,4 +5828,42 @@ async function lInterfaceInstantanee(utilisateurs: Personne[]) {
       !/data-carte-appel="[^"]*"[^>]*data-envoi=/.test(appel.html) && !/aria-busy="true"[^>]*data-carte-appel/.test(appel.html),
     );
   }
+}
+
+/**
+ * 77. « Nouvelle liste depuis cette sélection » (11/12/2026). Le Mode appel
+ * offre le bouton à qui crée des listes — un Founder, un Business Manager —
+ * et JAMAIS en « voir comme », où le service refuserait de toute façon. Ce
+ * que la liste contient (la sélection, moins les écartés nommés) est tenu par
+ * `tests/services/liste-depuis-selection.test.ts`.
+ */
+async function laListeDepuisLaSelection(utilisateurs: Personne[]) {
+  titre("77. Nouvelle liste depuis la sélection : offerte dans le Mode appel, jamais en « voir comme »");
+  const cosmic = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  const founder = utilisateurs.find((u) => u.habilitation === "FOUNDER");
+  const bm = utilisateurs.find((u) => u.habilitation === "MANAGER");
+  if (!cosmic || !founder || !bm) return verifier("un COSMIC FOUNDER, un Founder et un Business Manager existent", false);
+  const adresse = `/prospection/appel?statut=TOUS&depuis=${encodeURIComponent(new Date().toISOString())}`;
+  const offert = (html: string) => html.includes("data-liste-depuis-selection=") && html.includes("Nouvelle liste depuis cette sélection");
+
+  for (const personne of [cosmic, bm]) {
+    const page = await ouvrir(adresse, personne);
+    verifier(
+      `${personne.prenom} : le Mode appel offre « Nouvelle liste depuis cette sélection »`,
+      page.statut === 200 && offert(page.html),
+      `Statut ${page.statut}.`,
+    );
+  }
+
+  const enTetes = enTetesDe(cosmic, "mistral");
+  const vu = await fetch(`${BASE}${adresse}`, {
+    headers: { ...enTetes, cookie: `${enTetes.cookie}; vectio-voir-comme=${founder.id}.${Date.now()}` },
+    redirect: "manual",
+  });
+  const html = await vu.text();
+  verifier(
+    "en « voir comme » un Founder : le Mode appel s'ouvre, sans le bouton",
+    vu.status === 200 && html.includes("data-mode-appel-deux-parties") && !offert(html),
+    `Statut ${vu.status}, bouton présent : ${offert(html)}.`,
+  );
 }
