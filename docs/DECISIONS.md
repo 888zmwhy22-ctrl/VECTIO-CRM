@@ -3455,8 +3455,14 @@ requêtes et leur ENCHAÎNEMENT font le temps d'une page.
   d'une par niveau). C'est le levier le plus large, mais il n'est qu'en
   préversion dans Prisma 7.10 et changerait TOUTES les requêtes d'un coup.
   À reconsidérer quand Prisma le livrera.
-- **À trancher par Louis : la relecture Flunter de Ma journée**
-  (`relireAvantAffichage`) fait attendre l'affichage jusqu'à 2,5 s, une fois
-  toutes les cinq minutes par personne, quand Flunter est appelé. C'est
-  probablement une part des ~2,5 s mesurées en production ; la raccourcir
-  changerait ce que la page montre (les appels du jour comptés tout de suite).
+- **La relecture Flunter ne bloque plus l'affichage** (décision de Louis du
+  11/12/2026) : Ma journée et le Mode appel s'affichent avec ce qui est déjà
+  importé ; un composant client lance la relecture au montage (action
+  serveur attendue jusqu'au bout) et rafraîchit la page si des appels ont été
+  lus. Contenu inchangé, seul le moment change. L'attente allait jusqu'à
+  2,5 s : probablement l'essentiel des ~2,5 s mesurées en production.
+- **Les doublons d'une page se lisent une fois** (`unParRendu`, `cache` de
+  React, portée d'un rendu) : Ma journée 255 → 219 requêtes, Objectifs
+  191 → 120, Alertes 169 → 125. Restent 48 requêtes `IN (NULL)` sur Ma
+  journée, émises par Prisma pour des relations vides : les supprimer
+  demanderait de toucher le pilote ou `relationJoins`, écartés.

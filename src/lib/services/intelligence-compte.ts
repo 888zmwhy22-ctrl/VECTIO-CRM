@@ -28,6 +28,7 @@
 
 import { blocagesDeDemarchage } from "@/lib/services/reservations";
 import { db } from "@/lib/db";
+import { lireLigneParametresPilotage } from "@/lib/services/reglages-pilotage";
 import { ACTIF } from "@/lib/archivage";
 import { compteVisible, ficheVisible, filtreComptes, filtreContacts } from "@/lib/perimetre";
 import { FAMILLES_DIRECTION, ROLES_INFLUENCE, libelle, type NiveauRelation } from "@/lib/referentiels";
@@ -472,7 +473,8 @@ const ID_PARAMETRES = "GENERAL";
 
 /** Les six poids réglés (Réglages du pilotage), ou ceux validés par défaut. */
 export async function lirePoidsScore(): Promise<PoidsScore> {
-  const parametres = await db.parametresPilotage.findUnique({ where: { id: ID_PARAMETRES } });
+  // La même ligne que les autres réglages du pilotage, lue une fois par rendu.
+  const parametres = await lireLigneParametresPilotage();
   if (!parametres) return POIDS_PAR_DEFAUT;
   return {
     signaux: parametres.poidsSignaux,

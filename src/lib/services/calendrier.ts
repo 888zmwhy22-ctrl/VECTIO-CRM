@@ -19,6 +19,7 @@
  */
 
 import { db } from "@/lib/db";
+import { cleDeLecture, unParRendu } from "@/lib/lecture-par-rendu";
 import { calendrier, decalerJours, dimancheDePaques, type Calendrier } from "@/lib/calendrier";
 import { cleJour } from "@/lib/periodes";
 import { schemaPentecote } from "@/lib/validations";
@@ -28,7 +29,10 @@ import { journaliserModification } from "@/lib/services/journal";
 
 /** Le calendrier tel que réglé : une lecture, sans droit — tout le monde a des objectifs. */
 export async function lireCalendrier(): Promise<Calendrier> {
-  const annees = await db.calendrierAnnee.findMany({ select: { annee: true, lundiPentecoteFerie: true } });
+  // Lu une fois par rendu (11/12/2026) : plusieurs blocs d'une page le relisaient.
+  const annees = await unParRendu(cleDeLecture("calendrier"), () =>
+    db.calendrierAnnee.findMany({ select: { annee: true, lundiPentecoteFerie: true } }),
+  );
   const parAnnee = new Map(annees.map((ligne) => [ligne.annee, ligne.lundiPentecoteFerie]));
   return calendrier({ lundiPentecoteFerie: (annee) => parAnnee.get(annee) ?? true });
 }

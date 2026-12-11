@@ -51,7 +51,8 @@ import { dollarsEnClair } from "@/lib/ia/tarifs";
 import { RELANCES_QUALITE, RELANCES_RH, RELANCES_SUIVI, lireReferentiel } from "@/lib/referentiels";
 import { adresseDossierRh } from "@/lib/entretiens-parcours";
 import { lireMaJournee, type MaJournee } from "@/lib/services/ma-journee";
-import { relireAvantAffichage } from "@/lib/services/flunter-envoi";
+import { relectureFlunterPossible } from "@/lib/services/flunter-envoi";
+import { RelectureFlunter } from "@/components/flunter/relecture-flunter";
 import { lireComptesATravailler } from "@/lib/services/intelligence-compte";
 import { ComptesATravailler } from "@/components/intelligence/comptes-a-travailler";
 import type { ComptesATravailler as DonneesComptesATravailler } from "@/lib/services/intelligence-compte";
@@ -116,10 +117,6 @@ export async function MaJournee({
   prospectsSeulement = false,
 }: { onglets?: ReactNode; prospectsSeulement?: boolean } = {}) {
   const contexte = await contexteLecture();
-  // Lot « Flunter » : les appels passés dans Flunter se relisent à
-  // l'ouverture (au plus une fois toutes les cinq minutes, jamais en « voir
-  // comme »), pour que les cold calls du jour soient comptés sans bouton.
-  await relireAvantAffichage(contexte, new Date());
   const [resultat, demandesEnAttente, aTravailler] = await Promise.all([
     lireMaJournee(contexte),
     // Lot 10h : les demandes d'accès n'ont plus d'entrée de menu. Celui qui
@@ -364,23 +361,31 @@ export async function MaJournee({
   // Ma journée (refondue le 10/12/2026) : le business d'abord, toujours
   // visible ; suivi et administration dans UNE section repliée. Les mêmes
   // blocs qu'avant : rien n'est lu ni montré à qui ne le voyait pas déjà.
+  // Lot « Flunter » : les appels passés dans Flunter se relisent à
+  // l'ouverture (au plus une fois toutes les cinq minutes, jamais en « voir
+  // comme »), pour que les cold calls du jour soient comptés sans bouton.
+  // DEPUIS LE 11/12/2026, APRÈS l'affichage : la page ne les attend plus,
+  // `RelectureFlunter` la rafraîchit quand ils sont lus.
   return (
-    <JourneeRefondue
-      journee={journee}
-      onglets={onglets}
-      aTravailler={aTravailler?.succes ? aTravailler.donnees : null}
-      demandesEnAttente={demandesEnAttente}
-      business={{ accords: alerteAccords, venteCroisee: alerteVenteCroisee }}
-      administration={{
-        rh: alerteRh,
-        documents: alerteDocuments,
-        qualite: alerteQualite,
-        suivi: alerteSuivi,
-        rgpd: alerteRgpd,
-        acces: alerteAcces,
-        ia: alerteIa,
-      }}
-    />
+    <>
+      {relectureFlunterPossible(contexte) ? <RelectureFlunter /> : null}
+      <JourneeRefondue
+        journee={journee}
+        onglets={onglets}
+        aTravailler={aTravailler?.succes ? aTravailler.donnees : null}
+        demandesEnAttente={demandesEnAttente}
+        business={{ accords: alerteAccords, venteCroisee: alerteVenteCroisee }}
+        administration={{
+          rh: alerteRh,
+          documents: alerteDocuments,
+          qualite: alerteQualite,
+          suivi: alerteSuivi,
+          rgpd: alerteRgpd,
+          acces: alerteAcces,
+          ia: alerteIa,
+        }}
+      />
+    </>
   );
 }
 

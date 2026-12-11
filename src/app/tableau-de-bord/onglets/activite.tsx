@@ -138,11 +138,6 @@ export async function OngletActivite({
   // pastille devant chaque nom de la grille. Le service ne rend que les
   // personnes dont je fais partie de la ligne.
   const semainePoint = semaineEcoulee(new Date());
-  const etatsPoints = await lireEtatsDesPoints(
-    contexte,
-    tableau.grille.personnes.map((personne) => personne.id),
-    semainePoint,
-  );
 
   // LES CHIFFRES DE L'ÉQUIPE (missions, intercontrat, besoins actifs) : pour
   // qui a une équipe et `PLACEMENT_VOIR`, par le service qui les calcule.
@@ -151,7 +146,16 @@ export async function OngletActivite({
   // trois habilitations livrées. Ses chiffres viennent du MÊME appel que les
   // jauges business — mêmes personnes, même période, même société.
   const voitRecrutement = aLaPermission(contexte, "RECRUTEMENT_VOIR");
-  const chiffresEquipe = voitEquipe ? await lireChiffres({ portee: tableau.portee }, contexte) : null;
+  // Les deux lectures ne dépendent que du tableau : elles partent ensemble
+  // (11/12/2026, temps de rendu).
+  const [etatsPoints, chiffresEquipe] = await Promise.all([
+    lireEtatsDesPoints(
+      contexte,
+      tableau.grille.personnes.map((personne) => personne.id),
+      semainePoint,
+    ),
+    voitEquipe ? lireChiffres({ portee: tableau.portee }, contexte) : Promise.resolve(null),
+  ]);
 
   // Les taux de transformation : les volumes des cartes, rien n'est
   // recompté ici, le calcul du taux est pur (`tauxEntreMarches`).

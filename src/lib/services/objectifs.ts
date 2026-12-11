@@ -40,6 +40,7 @@ import { estIndicateurQualite } from "@/lib/referentiels";
 import { mesurerQualite, valeurPourObjectif, type MesuresQualite } from "@/lib/services/indicateurs-qualite";
 import { signalerActivite } from "@/lib/signaux-activite";
 import { db } from "@/lib/db";
+import { cleDeLecture, unParRendu } from "@/lib/lecture-par-rendu";
 import { n1SansHorsPilotage } from "@/lib/hors-pilotage";
 import { lireCentiemes, lireMontantCentimes } from "@/lib/finance/valeurs";
 import {
@@ -250,7 +251,13 @@ async function chargerObjectifs(
   utilisateurIds: readonly string[],
   annees: readonly number[],
 ): Promise<Map<string, ObjectifCharge[]>> {
-  const lignes = await db.objectifAnnuel.findMany({
+  // Une fois par rendu pour les mêmes personnes et années (11/12/2026).
+  const lignes = await unParRendu(cleDeLecture("objectifsAnnuels", [...utilisateurIds], [...annees]), () => lireObjectifsAnnuels(utilisateurIds, annees));
+  return rangerObjectifs(lignes);
+}
+
+function lireObjectifsAnnuels(utilisateurIds: readonly string[], annees: readonly number[]) {
+  return db.objectifAnnuel.findMany({
     where: { utilisateurId: { in: [...utilisateurIds] }, annee: { in: [...annees] } },
     include: {
       rythmes: {
@@ -262,6 +269,9 @@ async function chargerObjectifs(
     },
     orderBy: { id: "asc" },
   });
+}
+
+function rangerObjectifs(lignes: Awaited<ReturnType<typeof lireObjectifsAnnuels>>): Map<string, ObjectifCharge[]> {
   const parCle = new Map<string, ObjectifCharge[]>();
   for (const ligne of lignes) {
     const cle = `${ligne.utilisateurId}|${ligne.indicateur}`;
@@ -471,10 +481,12 @@ type ArbreCascade = {
 };
 
 async function chargerArbreCascade(): Promise<ArbreCascade> {
-  const personnes = await db.utilisateur.findMany({
-    where: { actif: true, anonymiseLe: null },
-    select: { id: true, responsableId: true, societes: { select: { societeCode: true } } },
-  });
+  const personnes = await unParRendu(cleDeLecture("arbreCascade"), () =>
+    db.utilisateur.findMany({
+      where: { actif: true, anonymiseLe: null },
+      select: { id: true, responsableId: true, societes: { select: { societeCode: true } } },
+    }),
+  );
   const n1 = new Map<string, string[]>();
   for (const personne of personnes) {
     if (!personne.responsableId) continue;

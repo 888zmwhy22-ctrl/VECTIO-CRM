@@ -25,6 +25,7 @@
 import { refusQualite } from "@/lib/services/droits";
 import { addDays, endOfDay, startOfDay, subDays } from "date-fns";
 import { db } from "@/lib/db";
+import { cleDeLecture, unParRendu } from "@/lib/lecture-par-rendu";
 import { ACTIF } from "@/lib/archivage";
 import { compteVisible } from "@/lib/perimetre";
 import {
@@ -61,9 +62,19 @@ const STATUTS_SUIVIS = ["EN_COURS", "TERMINEE"];
 
 export type ReglagesQualite = RythmesQualite & { seuilNoteReclamation: number };
 
+/**
+ * La ligne des réglages qualité, lue une fois par rendu (11/12/2026) : les
+ * rythmes de suivi et les délais d'entretien la relisaient chacun.
+ */
+export function lireLigneParametresQualite() {
+  return unParRendu(cleDeLecture("parametresQualite", ID_GENERAL), () =>
+    db.parametresQualite.findUnique({ where: { id: ID_GENERAL } }),
+  );
+}
+
 /** Les rythmes en vigueur. Une LECTURE sans droit : chacun voit ce qui lui est dû. */
 export async function lireParametresQualite(): Promise<ReglagesQualite> {
-  const ligne = await db.parametresQualite.findUnique({ where: { id: ID_GENERAL } });
+  const ligne = await lireLigneParametresQualite();
   return ligne
     ? {
         premierPointSuiviJours: ligne.premierPointSuiviJours,

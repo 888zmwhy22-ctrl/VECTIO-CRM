@@ -14,6 +14,7 @@
  */
 
 import { db } from "@/lib/db";
+import { cleDeLecture, unParRendu } from "@/lib/lecture-par-rendu";
 import { PORTEE_GROUPE, type Portee } from "@/lib/entite";
 import { PERIMETRE_TOTAL } from "@/lib/perimetre";
 import { retenirTaux, type TauxSociete } from "@/lib/objectifs-cascade";
@@ -27,7 +28,14 @@ export function fenetreDesTauxReels(maintenant: Date): { debut: Date; fin: Date 
 }
 
 /** Ce qu'une société a fait sur la fenêtre, étape par étape. */
-export async function compterEntonnoirSociete(societe: string, fenetre: { debut: Date; fin: Date }) {
+export function compterEntonnoirSociete(societe: string, fenetre: { debut: Date; fin: Date }) {
+  // Une fois par rendu pour la même société et la même fenêtre (11/12/2026).
+  return unParRendu(cleDeLecture("entonnoirSociete", societe, fenetre.debut, fenetre.fin), () =>
+    compterEntonnoirSocieteSansMemoire(societe, fenetre),
+  );
+}
+
+async function compterEntonnoirSocieteSansMemoire(societe: string, fenetre: { debut: Date; fin: Date }) {
   const clauses = clausesIndicateurs(PERIMETRE_TOTAL, { portee: societe === PORTEE_GROUPE ? null : (societe as Portee) });
   const periode = { gte: fenetre.debut, lte: fenetre.fin };
   const [COLD_CALL, P_PLUS, RDV, BESOIN, CV_ENVOYE, RT, R_PLUS] = await Promise.all([
@@ -53,10 +61,13 @@ export async function lireTauxDesSocietes(
   const uniques = [...new Set(societes)];
   if (uniques.length === 0) return new Map();
   const fenetre = fenetreDesTauxReels(options.maintenant ?? new Date());
-  const saisis = await db.tauxEntonnoir.findMany({
-    where: { societeCode: { in: uniques.filter((code) => code !== PORTEE_GROUPE) } },
-    select: { societeCode: true, transition: true, pourMille: true },
-  });
+  const codesSaisis = uniques.filter((code) => code !== PORTEE_GROUPE);
+  const saisis = await unParRendu(cleDeLecture("tauxSaisis", [...codesSaisis].sort()), () =>
+    db.tauxEntonnoir.findMany({
+      where: { societeCode: { in: codesSaisis } },
+      select: { societeCode: true, transition: true, pourMille: true },
+    }),
+  );
   const resultat = new Map<string, TauxSociete>();
   await Promise.all(
     uniques.map(async (code) => {
