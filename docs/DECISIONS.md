@@ -3340,3 +3340,18 @@ les décisions dont le *pourquoi* mérite de survivre.
 | 05/11/2026 | **npm est fixé en 11.21.2 sur les deux postes** (`packageManager` et `engines`) | Node 22 livre npm 10, qui ignore `allowScripts` et exécute les scripts d'installation de TOUTES les dépendances : la protection décrite au README n'existait sur aucun des deux postes. npm 11 bloque par défaut et n'exécute que les quatre autorisés. Il réécrit aussi le verrou au même format sur le PC et le Mac — npm 10 retirait les champs `libc` à chaque installation. `fsevents`, propre au Mac, est refusé explicitement : il est livré compilé. L'intégration continue et le déploiement installent la même, lue dans `packageManager` : un seul endroit à changer. |
 | 05/11/2026 | **L'export de secours passe par le conteneur Docker** | `docker exec vectio-postgres pg_dump`, identique sur Mac et sous Git Bash : plus de `pg_dump.exe` propre au PC. Même version 17 que la base Azure. L'export sort par la sortie standard, parce que Git Bash réécrirait un chemin de conteneur. Vérifié par un aller-retour export puis restauration sur la base locale. |
 | 05/11/2026 | **`minimatch` est forcé en 11 sous le SEUL `typescript-estree`** | L'alerte Dependabot (GHSA-g3hv-75wg-m249, modérée) vise `minimatch` >= 7 et < 11.0.1, tiré par `eslint-config-next@16.3.8` → `typescript-eslint@8.70.0` → `@typescript-eslint/typescript-estree`, qui déclare `^10.2.2`. **Nous n'étions pas exposés** : c'est une dépendance de DÉVELOPPEMENT — rien dans `dependencies`, donc rien de ce qui tourne sur Azure —, et son unique appel (`useProgramFromProjectService`) passe des motifs écrits par nous, jamais une entrée extérieure. L'amont n'a rien corrigé : la dernière `typescript-eslint` (8.72.1) déclare encore `^10.2.2`. Le correctif proposé par npm était de REVENIR à `eslint-config-next@15.5.29` — un changement majeur en arrière alors que le projet tourne sur `next@16.4.3`. L'`overrides` est **scopé** sous `@typescript-eslint/typescript-estree`, et non global comme celui d'`uuid` : `minimatch@3` sert ailleurs (ESLint lui-même, `glob@7`), et faire passer ces appelants-là de 3 à 11 casserait leur API. Même raison de le faire malgré tout que pour `uuid` : une alerte qui crie à chaque poussée et que personne ne traite finit par ne plus se lire — règle 20, appliquée à nous-mêmes. |
+
+### Prévisionnel en jours facturables (11/12/2026)
+
+- **L'occupation reste en jours ouvrés** : seuls le CA et le coût du prévu et
+  du CRA théorique passent en jours facturables. L'occupation prévue rapporte
+  des jours à une capacité en jours ouvrés ; la calculer en jours facturables
+  ferait plafonner un consultant pleinement staffé à ~88 %.
+- **Un seul arrondi par appel** de `joursFacturablesEntre`, la fenêtre d'une
+  mission dans une période : les mois s'additionnent en valeur exacte.
+- **Avant la première version du paramètre, c'est elle qui vaut**
+  (`parametresPourLeMois`), comme pour la marge réelle et le variable. Le
+  repli sur les jours ouvrés ne joue donc que si AUCUNE version n'existe.
+- `joursPrevusDuMois` (`finance.ts`), que plus rien n'appelle, garde les
+  jours ouvrés : non touché.
+

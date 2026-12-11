@@ -626,9 +626,16 @@ export default async function PageDirection({ searchParams }: { searchParams: Pr
             ) : null}
             {espace.periodes.some((l) => l.reelEstime) ? (
               <p data-note-estime>
-                <span className="italic">≈ en italique</span> : {ESTIME} — chaque jour ouvré des missions, fériés exclus, au
-                TJM vendu et au coût journalier, astreintes planifiées comprises. Les autres HNO n&apos;entrent qu&apos;avec le
+                <span className="italic">≈ en italique</span> : {ESTIME} — les jours facturables des missions (jours ouvrés,
+                fériés exclus, ramenés aux jours facturables par an des Paramètres financiers), au TJM vendu et au coût
+                journalier. Les autres HNO n&apos;entrent qu&apos;avec le
                 CRA réel, qui remplace l&apos;estimation pour son mois. Les charges se répartissent au prorata des jours ouvrés.
+              </p>
+            ) : null}
+            {espace.repliJoursOuvres ? (
+              <p data-repli-jours-ouvres>
+                « Jours facturables par an » non saisis dans les Paramètres financiers : le prévu et l&apos;estimé sont
+                comptés en jours ouvrés, sans retirer congés ni absences.
               </p>
             ) : null}
             {espace.missionsSansFin > 0 ? (

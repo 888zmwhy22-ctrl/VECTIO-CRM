@@ -3,7 +3,7 @@
  *  La Finance de chacun (lot C, décision de Louis du 08/12/2026)
  * =============================================================================
  *  OUVERTE À TOUS : le chiffre d'affaires ESTIMÉ de son périmètre — missions,
- *  TJM vendu, jours ouvrés, HNO facturées —, mois par mois et sur l'année,
+ *  TJM vendu, jours facturables, HNO facturées —, mois par mois et sur l'année,
  *  avec sa courbe. Ni marge, ni coût, ni EBITDA : ils sont à la Direction
  *  (`/direction`, Founders seulement).
  *
@@ -51,7 +51,7 @@ export default async function PageFinance({ searchParams }: { searchParams: Prom
     <>
       <EnTetePage
         titre="Finance"
-        sousTitre={`Le chiffre d'affaires estimé de votre périmètre en ${ca.annee} : missions, TJM vendu, jours ouvrés et HNO facturées.`}
+        sousTitre={`Le chiffre d'affaires estimé de votre périmètre en ${ca.annee} : missions, TJM vendu, jours facturables et HNO facturées.`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <BoutonLien href={`/finance?annee=${ca.annee - 1}`} taille="sm">
@@ -77,8 +77,13 @@ export default async function PageFinance({ searchParams }: { searchParams: Prom
             icone={Euro}
             ton="marque"
             valeur={<span data-export-chiffre="CA estimé">≈ {montant(ca.caCentimes)}</span>}
-            precision="Jours ouvrés × TJM vendu, plus les HNO facturées."
+            precision={
+              ca.repliJoursOuvres
+                ? "Jours ouvrés × TJM vendu, plus les HNO facturées — « jours facturables par an » non saisis (Paramètres financiers)."
+                : "Jours facturables × TJM vendu, plus les HNO facturées."
+            }
             data-carte-ca-estime
+            data-repli-jours-ouvres={ca.repliJoursOuvres ? "" : undefined}
           />
           <CarteChiffre
             libelle="Missions comptées"

@@ -40,6 +40,7 @@ import { STATUTS_FACTURE_COMPTES, type Remuneration } from "@/lib/referentiels";
 import { decalerMois, type Mois } from "@/lib/finance/valeurs";
 import { calendrier, type Calendrier } from "@/lib/calendrier";
 import { cleJour } from "@/lib/periodes";
+import { parametresPourLeMois } from "@/lib/cout-employeur";
 
 // -----------------------------------------------------------------------------
 //  Les mois et les jours ouvrés
@@ -589,15 +590,74 @@ export function calculerMarges(
 //  Le prévisionnel
 // -----------------------------------------------------------------------------
 
+/** Une version du paramètre « jours facturables par an » (`parametres_financiers`). */
+export type VersionJoursFacturables = { dateEffet: string; joursFacturablesParAn: number };
+
+/**
+ * LES JOURS FACTURABLES ENTRE DEUX DATES, en centièmes (11/12/2026, décision
+ * de Louis) — LE SEUL calcul des jours du prévu et du CRA théorique :
+ *
+ *     jours ouvrés du mois (dans la fenêtre)
+ *       × jours facturables par an ÷ jours ouvrés de l'année de ce mois
+ *
+ * avec, pour chaque mois, la version du paramètre en vigueur son premier jour
+ * (`parametresPourLeMois`, la règle de la marge réelle et du variable). C'est
+ * le paramètre de la moulinette : les deux estimations parlent du même
+ * nombre de jours. Les mois sont additionnés en valeur exacte, puis UN SEUL
+ * arrondi (règle 27).
+ *
+ * REPLI : sans aucune version (paramètres jamais saisis), ou une version
+ * incohérente (≤ 0), le mois est compté en jours ouvrés, comme avant, et
+ * `repli` le dit — l'écran le signale plutôt que de bloquer le prévisionnel.
+ */
+export function joursFacturablesEntre(
+  du: Date,
+  au: Date,
+  versions: readonly VersionJoursFacturables[] | undefined,
+  cal: Calendrier = calendrier(),
+): { centiemes: number; repli: boolean } {
+  if (au < du) return { centiemes: 0, repli: false };
+  let exact = 0;
+  let repli = false;
+  const ouvresDeLAnnee = new Map<number, number>();
+  for (const mois of moisEntre(du, au)) {
+    const { debut, fin } = bornesDuMois(mois);
+    const ouvres = joursOuvresEntre(debut > du ? debut : du, fin < au ? fin : au, cal);
+    if (ouvres === 0) continue;
+    const version = versions && versions.length > 0 ? parametresPourLeMois(versions, `${mois}-01`) : null;
+    const annee = debut.getFullYear();
+    if (!ouvresDeLAnnee.has(annee)) {
+      ouvresDeLAnnee.set(annee, joursOuvresEntre(new Date(annee, 0, 1), new Date(annee, 11, 31, 23, 59, 59, 999), cal));
+    }
+    const ouvresAnnee = ouvresDeLAnnee.get(annee) as number;
+    if (!version || version.joursFacturablesParAn <= 0 || ouvresAnnee <= 0) {
+      exact += ouvres * 100;
+      repli = true;
+      continue;
+    }
+    exact += (ouvres * 100 * version.joursFacturablesParAn) / ouvresAnnee;
+  }
+  return { centiemes: Math.round(exact), repli };
+}
+
+/** Ce que le prévu reçoit en plus des missions : le calendrier et les versions du paramètre. */
+export type OptionsPrevu = {
+  cal?: Calendrier;
+  /** Absentes = repli sur les jours ouvrés, signalé. */
+  joursFacturables?: readonly VersionJoursFacturables[];
+};
+
 /**
  * Le CA que les missions en cours et à démarrer produiront d'ici leur fin
  * prévue, sur la fenêtre demandée.
  *
- * MAJORANT ASSUMÉ : jours ouvrés × TJM, sans retirer les congés ni les jours
- * fériés (voir `joursOuvresEntre`). Le prévisionnel sert à dimensionner
- * l'effort commercial — « combien me manque-t-il ? » —, pas à promettre un
- * encaissement. Une estimation dont on connaît le biais vaut mieux qu'une
- * estimation fausse dont on ne sait rien.
+ * UNE ESTIMATION RÉALISTE, PLUS UN MAJORANT (11/12/2026) : jours FACTURABLES
+ * × TJM (`joursFacturablesEntre` — le paramètre réglé dans Paramètres
+ * financiers, celui de la moulinette), et non plus tous les jours ouvrés :
+ * congés et absences sont retirés au prorata. Sans paramètre saisi, le repli
+ * sur les jours ouvrés est signalé (`repliJoursOuvres`). Le prévisionnel sert
+ * à dimensionner l'effort commercial — « combien me manque-t-il ? » —, pas à
+ * promettre un encaissement.
  *
  * UNE MISSION SANS FIN CONNUE EST COMPTÉE JUSQU'À LA FIN DE LA FENÊTRE : elle
  * produit jusqu'à nouvel ordre, et l'écarter sous-estimerait le prévisionnel
@@ -606,19 +666,22 @@ export function calculerMarges(
 export function caPrevisionnel(
   missions: readonly MissionPourChiffres[],
   { du, au }: { du: Date; au: Date },
-): { centimes: number; joursOuvres: number } {
+  options: OptionsPrevu = {},
+): { centimes: number; joursOuvres: number; repliJoursOuvres: boolean } {
   let centimes = 0;
   let joursOuvres = 0;
+  let repliJoursOuvres = false;
 
   for (const mission of missions) {
     if (mission.statut !== "EN_COURS" && mission.statut !== "A_DEMARRER") continue;
-    const part = productionSur(mission, du, au);
+    const part = productionSur(mission, du, au, options);
     if (!part) continue;
     joursOuvres += part.joursOuvres;
-    centimes += caDunJour(part.tjmEuros, part.joursOuvres * 100);
+    repliJoursOuvres ||= part.repli;
+    centimes += caDunJour(part.tjmEuros, part.joursFacturablesCentiemes);
   }
 
-  return { centimes, joursOuvres };
+  return { centimes, joursOuvres, repliJoursOuvres };
 }
 
 /**
@@ -632,15 +695,23 @@ function productionSur(
   mission: MissionPourChiffres,
   du: Date,
   au: Date,
-  cal: Calendrier = calendrier(),
-): { joursOuvres: number; tjmEuros: number; sansFin: boolean } | null {
+  options: OptionsPrevu = {},
+): { joursOuvres: number; joursFacturablesCentiemes: number; repli: boolean; tjmEuros: number; sansFin: boolean } | null {
+  const cal = options.cal ?? calendrier();
   const debut = mission.demarrageReelLe ?? mission.demarragePrevuLe;
   const fin = mission.finReelleLe ?? finQuiFaitFoi(mission);
   const depuis = debut > du ? debut : du;
   const jusqua = fin !== null && fin < au ? fin : au;
   const ouvres = joursOuvresEntre(depuis, jusqua, cal);
   if (ouvres === 0) return null;
-  return { joursOuvres: ouvres, tjmEuros: tjmEnVigueur(mission, jusqua), sansFin: fin === null };
+  const facturables = joursFacturablesEntre(depuis, jusqua, options.joursFacturables, cal);
+  return {
+    joursOuvres: ouvres,
+    joursFacturablesCentiemes: facturables.centiemes,
+    repli: facturables.repli,
+    tjmEuros: tjmEnVigueur(mission, jusqua),
+    sansFin: fin === null,
+  };
 }
 
 /** Un mois du prévisionnel (lot 16). */
@@ -666,6 +737,8 @@ export type PrevisionAnnuelle = {
   /** Missions en cours ou à démarrer sans fin connue, comptées jusqu'au 31 décembre. */
   missionsSansFin: number;
   missions: number;
+  /** Au moins un mois compté en jours ouvrés, faute de « jours facturables par an » saisis. */
+  repliJoursOuvres: boolean;
 };
 
 /**
@@ -679,12 +752,16 @@ export type PrevisionAnnuelle = {
  * marge, son CA est compté à part (`caSansCoutCentimes`) et l'écran le dit.
  * Une marge partielle qui se présenterait comme entière mentirait.
  */
-export function previsionMensuelle(missions: readonly MissionPourChiffres[], annee: number): PrevisionAnnuelle {
+export function previsionMensuelle(
+  missions: readonly MissionPourChiffres[],
+  annee: number,
+  options: OptionsPrevu = {},
+): PrevisionAnnuelle {
   const periodes = Array.from({ length: 12 }, (_, i) => ({
     du: new Date(annee, i, 1),
     au: new Date(annee, i + 1, 0, 23, 59, 59, 999),
   }));
-  const parPeriode = previsionSurPeriodes(missions, periodes);
+  const parPeriode = previsionSurPeriodes(missions, periodes, options);
   const mois: PrevisionDuMois[] = parPeriode.periodes.map((ligne, i) => ({ mois: i + 1, ...ligne }));
   const somme = (cle: "caCentimes" | "margeCentimes" | "caSansCoutCentimes") =>
     mois.reduce((total, ligne) => total + ligne[cle], 0);
@@ -696,6 +773,7 @@ export function previsionMensuelle(missions: readonly MissionPourChiffres[], ann
     missionsSansCout: parPeriode.missionsSansCout,
     missionsSansFin: parPeriode.missionsSansFin,
     missions: parPeriode.missions,
+    repliJoursOuvres: parPeriode.repliJoursOuvres,
   };
 }
 
@@ -715,6 +793,7 @@ export function previsionSurPeriodes(
   missionsSansCout: number;
   missionsSansFin: number;
   missions: number;
+  repliJoursOuvres: boolean;
 } {
   const resultat = productionSurPeriodes(missions, periodes, options);
   return {
@@ -727,15 +806,14 @@ export function previsionSurPeriodes(
     missionsSansCout: resultat.missionsSansCout,
     missionsSansFin: resultat.missionsSansFin,
     missions: resultat.missions,
+    repliJoursOuvres: resultat.periodes.some((ligne) => ligne.repliJoursOuvres),
   };
 }
 
 /** Un CRA réel d'une mission pour un mois : ses jours et ses HNO, en centièmes. */
 export type CraDeMission = { joursCentiemes: number };
 
-export type OptionsProduction = {
-  /** Le calendrier des jours ouvrés (fériés). Par défaut : Pentecôte fériée. */
-  cal?: Calendrier;
+export type OptionsProduction = OptionsPrevu & {
   /**
    * Les CRA RÉELS, par « missionId:AAAA-MM ». Présents, ils REMPLACENT le CRA
    * théorique de leur mois ; absents, tout est théorique (le prévu).
@@ -758,6 +836,8 @@ export type ProductionDePeriode = {
   /** Au moins une mission-mois estimée / réelle sur la période. */
   estime: boolean;
   reel: boolean;
+  /** Le CRA théorique d'au moins un mois compté en jours OUVRÉS, faute de paramètre. */
+  repliJoursOuvres: boolean;
 };
 
 const STATUTS_QUI_PRODUISENT = new Set(["EN_COURS", "A_DEMARRER", "TERMINEE"]);
@@ -793,6 +873,7 @@ export function productionSurPeriodes(
     caEstimeCentimes: 0,
     estime: false,
     reel: false,
+    repliJoursOuvres: false,
   }));
   const sansCout = new Set<string>();
   const sansFin = new Set<string>();
@@ -844,13 +925,17 @@ export function productionSurPeriodes(
             finMission === null ? fin : plusTot(fin, finMission),
           );
           part = joursMoisMission > 0 ? joursFenetre / joursMoisMission : 0;
+          // Les jours OUVRÉS font l'occupation prévue (rapportée à des jours
+          // ouvrés) ; le CA et le coût se comptent en jours FACTURABLES.
           jours = joursFenetre * 100;
+          const facturables = joursFacturablesEntre(depuis, jusqua, options.joursFacturables, cal);
+          if (facturables.repli) ligne.repliJoursOuvres = true;
           // Les HNO du mois, au prorata des jours de la mission dans la fenêtre.
-          ca = caDunJour(tjm, jours) + Math.round(hno.vente * part);
+          ca = caDunJour(tjm, facturables.centiemes) + Math.round(hno.vente * part);
           cout =
             coutCentimes === null
               ? null
-              : caDunJour(mission.coutJournalier as number, jours) + Math.round(hno.achat * part);
+              : caDunJour(mission.coutJournalier as number, facturables.centiemes) + Math.round(hno.achat * part);
           // Les jours et le CA sont déjà ceux de la fenêtre : la part ne sert
           // qu'aux HNO, appliquée ci-dessus.
           part = 1;
