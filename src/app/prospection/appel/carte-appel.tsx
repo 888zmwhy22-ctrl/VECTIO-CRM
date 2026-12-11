@@ -14,17 +14,29 @@
  *
  *  RACCOURCIS (hors d'un champ de saisie) : 1 à 6 pour les résultats, S pour
  *  « suivant sans appeler », ↑ et ↓ pour remonter ou descendre la liste.
+ *
+ *  INSTANTANÉ, ET UNE SEULE ÉCRITURE (11/12/2026) : au clic, le résultat
+ *  choisi s'affiche aussitôt avec « passage au suivant… » et la carte se
+ *  fige. La GARDE D'ENVOI (`ouvrirEnvoi`, pure) refuse un second envoi tant
+ *  que le premier n'a pas répondu — double clic, touche répétée, Entrée dans
+ *  la note — et les raccourcis de navigation attendent la réponse : la
+ *  redirection du serveur ne doit pas rattraper une autre fiche. La carte
+ *  porte la clé du contact (`key`) : une réponse en retard ne s'applique
+ *  jamais à la fiche suivante. Le contact SUIVANT, lui, est choisi par le
+ *  serveur (l'ordre d'appel) : il n'est pas anticipé.
  * =============================================================================
  */
 
 import { useActionState, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useRouter } from "next/navigation";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Check } from "lucide-react";
 import { Bouton } from "@/components/ui/primitives";
 import { ISSUES_APPEL } from "@/lib/referentiels";
 import type { ResultatAction } from "@/lib/validations";
 import { cn } from "@/lib/utils";
+import { GARDE_LIBRE, fermerEnvoi, ouvrirEnvoi, type GardeEnvoi } from "@/lib/navigation-instantanee";
+import { signalerNavigation } from "@/components/layout/barre-navigation";
 
 const CHAMP =
   "h-10 rounded-lg border border-bordure bg-surface-basse px-3 text-sm text-texte placeholder:text-texte-faible focus:border-marque focus:outline-none";
@@ -60,7 +72,19 @@ export function CarteAppel({
 }) {
   const router = useRouter();
   const formulaire = useRef<HTMLFormElement>(null);
-  const [etat, soumettre, enCours] = useActionState(action, null);
+  // La garde d'envoi : une écriture à la fois pour cette fiche.
+  const garde = useRef<GardeEnvoi>(GARDE_LIBRE);
+  const numeroEnvoi = useRef(0);
+  const [etat, soumettre, enCours] = useActionState(async (precedent: ResultatAction | null, donnees: FormData) => {
+    const numero = numeroEnvoi.current;
+    try {
+      return await action(precedent, donnees);
+    } finally {
+      // Réponse reçue (refus compris) : la garde se rouvre. Une redirection
+      // démonte la carte, et la suivante naît avec sa propre garde.
+      garde.current = fermerEnvoi(garde.current, numero);
+    }
+  }, null);
   const [issue, setIssue] = useState<string>("");
   const [rappelLe, setRappelLe] = useState("");
   const erreur = etat && !etat.succes ? etat : null;
@@ -70,7 +94,7 @@ export function CarteAppel({
 
   /** Un résultat : enregistré tout de suite, sauf s'il demande des champs. */
   function choisir(valeur: string) {
-    if (enCours) return;
+    if (enCours || garde.current.enCours) return;
     // « Rappeler » sans date prend la proposition (demain 9 h 30) : un clic suffit.
     const date = valeur === "RAPPELER" && !rappelLe ? rappelPropose : rappelLe;
     flushSync(() => {
@@ -88,18 +112,26 @@ export function CarteAppel({
   useEffect(() => {
     function surTouche(evenement: KeyboardEvent) {
       if (evenement.metaKey || evenement.ctrlKey || evenement.altKey || dansUnChamp(evenement.target)) return;
+      // Un envoi en cours : on attend sa réponse avant d'aller ailleurs.
+      if (garde.current.enCours) {
+        evenement.preventDefault();
+        return;
+      }
       const rang = Number(evenement.key);
       if (Number.isInteger(rang) && rang >= 1 && rang <= ISSUES_APPEL.length) {
         evenement.preventDefault();
         choisirRef.current(ISSUES_APPEL[rang - 1].valeur);
       } else if ((evenement.key === "s" || evenement.key === "S") && adresseSuivant) {
         evenement.preventDefault();
+        signalerNavigation();
         router.push(adresseSuivant, { scroll: false });
       } else if (evenement.key === "ArrowDown" && adresseSuivantDansLaListe) {
         evenement.preventDefault();
+        signalerNavigation();
         router.push(adresseSuivantDansLaListe, { scroll: false });
       } else if (evenement.key === "ArrowUp" && adressePrecedent) {
         evenement.preventDefault();
+        signalerNavigation();
         router.push(adressePrecedent, { scroll: false });
       }
     }
@@ -108,7 +140,25 @@ export function CarteAppel({
   }, [router, adresseSuivant, adresseSuivantDansLaListe, adressePrecedent]);
 
   return (
-    <form ref={formulaire} action={soumettre} className="flex flex-col gap-3" data-carte-appel={contactId}>
+    <form
+      ref={formulaire}
+      action={soumettre}
+      onSubmit={(evenement) => {
+        // La garde, pour TOUTE soumission (bouton, Entrée, raccourci) : un
+        // second envoi avant la réponse du premier est simplement ignoré.
+        const ouvert = ouvrirEnvoi(garde.current, contactId);
+        if (!ouvert) {
+          evenement.preventDefault();
+          return;
+        }
+        garde.current = ouvert.garde;
+        numeroEnvoi.current = ouvert.numero;
+      }}
+      className={cn("flex flex-col gap-3 transition-opacity", enCours && "opacity-70")}
+      data-carte-appel={contactId}
+      data-envoi={enCours ? "en-cours" : undefined}
+      aria-busy={enCours || undefined}
+    >
       <input type="hidden" name="contactId" value={contactId} />
       <input type="hidden" name="issue" value={issue} />
 
@@ -233,8 +283,9 @@ export function CarteAppel({
           {erreur.erreurs ? ` ${Object.values(erreur.erreurs).flat().join(" ")}` : ""}
         </p>
       ) : enCours ? (
-        <p className="text-sm text-texte-doux" aria-live="polite">
-          Enregistrement…
+        <p className="flex items-center gap-2 text-sm font-semibold text-texte" aria-live="polite" data-resultat-envoye={issue}>
+          <Check aria-hidden className="size-4 text-succes" />
+          {ISSUES_APPEL.find((entree) => entree.valeur === issue)?.libelle ?? "Résultat"} — passage au suivant…
         </p>
       ) : null}
     </form>

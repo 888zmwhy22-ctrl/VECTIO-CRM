@@ -6,9 +6,14 @@
  * Chaque case à cocher déclenche un enregistrement immédiat, avec mise à jour
  * optimiste : l'interface réagit tout de suite, et revient en arrière si le
  * serveur refuse — ce qui arrive notamment pour un contact en opposition RGPD.
+ *
+ * 11/12/2026 : l'anticipation passe par `useOptimistic`, posé SUR les listes
+ * reçues du serveur. L'ancienne copie locale (`useState(listes)`) ne suivait
+ * plus le serveur après coup — le piège de `SelecteurRapide` ; désormais, la
+ * case cochée vit le temps de l'envoi, puis c'est la base qui parle.
  */
 
-import { useState, useTransition } from "react";
+import { useOptimistic, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, ShieldOff } from "lucide-react";
 import { basculerContactDansListe } from "@/app/listes/actions";
@@ -35,25 +40,21 @@ export function GestionListes({
   // Opposé ou archivé : dans les deux cas, plus aucun ajout à une liste.
   const bloque = optOut || archive;
   const router = useRouter();
-  const [etats, setEtats] = useState(listes);
   const [enCours, demarrerTransition] = useTransition();
+  const [etats, anticiper] = useOptimistic(listes, (actuelles, bascule: { listeId: string; present: boolean }) =>
+    actuelles.map((l) => (l.id === bascule.listeId ? { ...l, present: bascule.present } : l)),
+  );
   const [erreur, setErreur] = useState<string | null>(null);
 
   function basculer(listeId: string, present: boolean) {
+    if (enCours) return;
     setErreur(null);
-    setEtats((precedent) =>
-      precedent.map((l) => (l.id === listeId ? { ...l, present } : l)),
-    );
-
     demarrerTransition(async () => {
+      anticiper({ listeId, present });
       const resultat = await basculerContactDansListe(contactId, listeId, present);
-
       if (!resultat.succes) {
-        // Retour à l'état antérieur : l'interface ne doit jamais afficher
-        // quelque chose que la base ne contient pas.
-        setEtats((precedent) =>
-          precedent.map((l) => (l.id === listeId ? { ...l, present: !present } : l)),
-        );
+        // Retour à l'état antérieur (fin de la transition) : l'interface ne
+        // doit jamais afficher quelque chose que la base ne contient pas.
         setErreur(resultat.message);
         return;
       }
@@ -86,7 +87,7 @@ export function GestionListes({
 
       <ul className="space-y-1">
         {etats.map((liste) => (
-          <li key={liste.id}>
+          <li key={liste.id} data-liste-cochable={liste.id} data-present={liste.present ? "oui" : "non"}>
             <label
               className={
                 bloque

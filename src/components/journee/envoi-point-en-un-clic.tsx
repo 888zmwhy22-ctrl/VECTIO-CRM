@@ -7,7 +7,7 @@
  * ouverte, interrupteur, droits) : ce bouton n'est qu'un raccourci.
  */
 
-import { useState, useTransition } from "react";
+import { useOptimistic, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Send } from "lucide-react";
 import { envoyerMonPointTelQuel } from "@/app/pilotage/point-hebdo/actions";
@@ -16,14 +16,28 @@ export function EnvoiPointEnUnClic({ semaine }: { semaine: string }) {
   const router = useRouter();
   const [enCours, demarrer] = useTransition();
   const [erreur, setErreur] = useState<string | null>(null);
+  // 11/12/2026 : « Envoyé » s'affiche dès le clic ; un refus le retire (fin
+  // de la transition) et dit pourquoi.
+  const [fait, anticiper] = useOptimistic(false, () => true);
 
   function envoyer() {
+    if (enCours) return;
     setErreur(null);
     demarrer(async () => {
+      anticiper(null);
       const resultat = await envoyerMonPointTelQuel(semaine);
       if (!resultat.succes) setErreur(resultat.message);
       router.refresh();
     });
+  }
+
+  if (fait) {
+    return (
+      <span role="status" className="inline-flex items-center gap-1 text-xs font-semibold text-succes" data-anticipe="Envoyé">
+        <Loader2 aria-hidden className="size-3.5 animate-spin" />
+        Envoyé
+      </span>
+    );
   }
 
   return (

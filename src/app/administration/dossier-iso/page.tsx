@@ -10,6 +10,7 @@
  * =============================================================================
  */
 
+import { BoutonSoumettre } from "@/components/ui/bouton-soumettre";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -155,9 +156,9 @@ export default async function PageDossierIso({
                   <span className="text-xs text-texte-faible">{piece.revisionLe ? `révisée le ${formaterDate(piece.revisionLe)}` : "révision non datée"}</span>
                   <form action={archiverPiece}>
                     <input type="hidden" name="id" value={piece.id} />
-                    <Bouton type="submit" variante="fantome" taille="sm" aria-label={`Archiver ${piece.libelle}`}>
+                    <BoutonSoumettre variante="fantome" taille="sm" aria-label={`Archiver ${piece.libelle}`}>
                       <Archive className="size-4" />
-                    </Bouton>
+                    </BoutonSoumettre>
                   </form>
                 </li>
               ))}

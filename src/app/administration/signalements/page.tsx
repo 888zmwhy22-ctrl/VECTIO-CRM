@@ -10,13 +10,14 @@
  * =============================================================================
  */
 
+import { BoutonSoumettre } from "@/components/ui/bouton-soumettre";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Check, LifeBuoy } from "lucide-react";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { Badge } from "@/components/ui/badge";
-import { Bouton, Carte, EnTeteCarte, EtatVide } from "@/components/ui/primitives";
+import { Carte, EnTeteCarte, EtatVide } from "@/components/ui/primitives";
 import { CorpsTableau, EnTeteTableau, LigneTableau, Tableau, Td, Th } from "@/components/ui/tableau";
 import { listerSignalements } from "@/lib/services/signalements";
 import { contexteLecture } from "@/lib/utilisateur-courant";
@@ -108,10 +109,10 @@ export default async function PageSignalements({
                       ) : (
                         <form action={marquerTraite}>
                           <input type="hidden" name="id" value={signalement.id} />
-                          <Bouton type="submit" variante="secondaire" taille="sm">
+                          <BoutonSoumettre variante="secondaire" taille="sm">
                             <Check className="size-4" />
                             Marquer traité
-                          </Bouton>
+                          </BoutonSoumettre>
                         </form>
                       )}
                     </Td>

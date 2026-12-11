@@ -3555,6 +3555,28 @@ décision, pas paraphraser le *quoi* du code.
       `tests/services/objectifs-cascade.test.ts` ; `npm run test:ecrans`
       (contrôles 52, 56, 62 et 65), chacun éprouvé dans les deux sens.
 
+78. **Un clic répond tout de suite ; le serveur reste la vérité** (décision de
+    Louis du 11/12/2026). Tout contrôle qui écrit montre « en cours » dès le
+    clic et se désactive (`useTransition`, `useActionState`, ou
+    `BoutonSoumettre` — `useFormStatus` — dans un formulaire d'une page
+    serveur). Une valeur dont le résultat est PRÉVISIBLE s'affiche aussitôt
+    par `useOptimistic` (`ChampSurPlace`, `CelluleSurPlace`, `GestionListes`,
+    point hebdo en un clic) et tombe d'elle-même si le serveur refuse, avec
+    son message — jamais un état anticipé qui reste faux en silence. Ce que
+    le serveur calcule ou normalise (contact suivant du mode appel, statut
+    d'un besoin, SIRET, date mise en forme) n'est PAS anticipé
+    (`anticiper={false}`). La valeur anticipée sort de `valeurOptimiste`
+    (`src/lib/navigation-instantanee.ts`, pur). Le mode appel n'écrit qu'une
+    fois par carte (`ouvrirEnvoi` / `fermerEnvoi`) et ses raccourcis attendent
+    la réponse. La barre de navigation (`BarreNavigation`, montée dans
+    `layout.tsx`) s'allume au clic sur un lien interne (`estNavigationInterne`),
+    sur un formulaire en GET ou par `signalerNavigation()` avant un
+    `router.push` ; elle s'éteint quand l'adresse change, sans minuteur, et
+    reste fixe sous « Réduire les animations ». Aucun service, aucune
+    validation n'a changé. `tests/navigation-instantanee.test.ts` ;
+    `npm run test:ecrans` (contrôle 76) ; le reste se vérifie dans le
+    navigateur.
+
 ## Avant de livrer
 
 ```bash

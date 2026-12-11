@@ -641,6 +641,65 @@ html[data-animations="reduites"] .animation-media-anime {
 }
 
 /* =============================================================================
+   La barre de navigation (11/12/2026, `barre-navigation.tsx`)
+   =============================================================================
+   Fine, en haut de la fenêtre, au-dessus de tout : elle avance vite puis
+   ralentit, et s'efface d'elle-même au bout de quelques secondes si la
+   navigation n'arrive jamais (annulée) — l'animation fait office de délai,
+   aucun minuteur. Au repos, elle n'existe pas à l'écran.
+   ========================================================================== */
+
+.barre-navigation {
+  position: fixed;
+  inset: 0 auto auto 0;
+  z-index: 100;
+  height: 3px;
+  width: 0;
+  pointer-events: none;
+  background: var(--color-marque);
+  opacity: 0;
+}
+
+.barre-navigation[data-barre-navigation="en-cours"] {
+  opacity: 1;
+  animation: barre-navigation-avance 12s cubic-bezier(0.1, 0.7, 0.3, 1) forwards;
+}
+
+@keyframes barre-navigation-avance {
+  0% {
+    width: 0;
+    opacity: 1;
+  }
+  8% {
+    width: 55%;
+  }
+  60% {
+    width: 85%;
+    opacity: 1;
+  }
+  100% {
+    width: 92%;
+    opacity: 0;
+  }
+}
+
+/* MOINS D'ANIMATION : la barre reste FIXE, pleine largeur, tant que la page
+   charge — un retour visuel sans mouvement. La règle générale plus bas
+   réduirait l'animation à rien et ferait disparaître la barre aussitôt : on
+   la retire donc ici, nommément. */
+@media (prefers-reduced-motion: reduce) {
+  .barre-navigation[data-barre-navigation="en-cours"] {
+    animation-name: none !important;
+    width: 100%;
+  }
+}
+
+html[data-animations="reduites"] .barre-navigation[data-barre-navigation="en-cours"] {
+  animation-name: none !important;
+  width: 100%;
+}
+
+/* =============================================================================
    Moins d'animation, quand on le demande
    =============================================================================
    DEUX SOURCES, UNE SEULE RÈGLE : le réglage système du visiteur

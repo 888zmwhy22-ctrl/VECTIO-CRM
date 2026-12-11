@@ -4834,6 +4834,7 @@ async function main() {
     await lesRdvFlunterAConfirmer(utilisateurs);
     await laJourneeRefondue(utilisateurs);
     await laSocieteDuCandidat(utilisateurs);
+    await lInterfaceInstantanee(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
@@ -5794,3 +5795,36 @@ async function laSocieteDuCandidat(utilisateurs: Personne[]) {
   }
 }
 
+
+/**
+ * 76. Interface instantanée (11/12/2026). Le comportement au clic (barre qui
+ * s'allume, valeur anticipée puis retour arrière, garde d'envoi du mode appel)
+ * vit dans le navigateur et se vérifie là ; ce contrôle tient ce que le
+ * serveur rend : la barre de navigation est montée sur CHAQUE écran, au repos,
+ * et la carte d'appel n'arrive jamais « en cours ».
+ */
+async function lInterfaceInstantanee(utilisateurs: Personne[]) {
+  titre("76. Interface instantanée : la barre de navigation sur chaque écran, au repos");
+  const fondateur = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  if (!fondateur) return verifier("un COSMIC FOUNDER pour éprouver la barre de navigation", false);
+  const compte = await db.compte.findFirst({ where: { ...ACTIF }, orderBy: ORDRE_FIXE, select: { id: true } });
+  // Les adresses FINALES : `ouvrir` ne suit pas une redirection (307).
+  const appelAdresse = `/prospection/appel?comptes=CLIENTS&statut=TOUS&depuis=${encodeURIComponent(new Date().toISOString())}`;
+  const ecrans = ["/tableau-de-bord?onglet=activite", "/candidats", "/comptes", appelAdresse, ...(compte ? [`/comptes/${compte.id}`] : [])];
+  for (const chemin of ecrans) {
+    const page = await ouvrir(chemin, fondateur);
+    const barres = [...page.html.matchAll(/data-barre-navigation="([^"]*)"/g)].map((m) => m[1]);
+    verifier(
+      `${chemin} : une barre de navigation, au repos`,
+      page.statut === 200 && barres.length === 1 && barres[0] === "repos",
+      `Statut ${page.statut}, barres lues : ${barres.join(", ") || "aucune"}.`,
+    );
+  }
+  const appel = await ouvrir(appelAdresse, fondateur);
+  if (appel.html.includes("data-carte-appel")) {
+    verifier(
+      "Mode appel : la carte arrive prête, jamais « en cours »",
+      !/data-carte-appel="[^"]*"[^>]*data-envoi=/.test(appel.html) && !/aria-busy="true"[^>]*data-carte-appel/.test(appel.html),
+    );
+  }
+}
