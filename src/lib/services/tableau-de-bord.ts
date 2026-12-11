@@ -43,6 +43,7 @@ import {
 import { fr } from "date-fns/locale";
 import { db } from "@/lib/db";
 import { n1SansHorsPilotage } from "@/lib/hors-pilotage";
+import { estRattacheAuGroupe } from "@/lib/rattachement-groupe";
 import { ENTITES, PORTEE_GROUPE, type Portee } from "@/lib/entite";
 import { filtreBesoins, filtreVivier, intersection, type Perimetre } from "@/lib/perimetre";
 import {
@@ -174,7 +175,8 @@ type FichePyramide = {
   actif: boolean;
   intitulePoste: string | null;
   horsPilotageCommercial: boolean;
-  societes: { societeCode: string }[];
+  societes: { societeCode: string; societe: { couvreLeGroupe: boolean } }[];
+  habilitation: { verrouillee: boolean } | null;
 };
 
 /**
@@ -196,7 +198,8 @@ export async function lirePyramide() {
       actif: true,
       intitulePoste: true,
       horsPilotageCommercial: true,
-      societes: { select: { societeCode: true } },
+      societes: { select: { societeCode: true, societe: { select: { couvreLeGroupe: true } } } },
+      habilitation: { select: { verrouillee: true } },
     },
     orderBy: [{ nom: "asc" }, { prenom: "asc" }],
   });
@@ -414,10 +417,15 @@ async function resoudreVue(
   // LA SOCIÉTÉ CHOISIE (11/12/2026) restreint la LISTE des personnes, pas les
   // chiffres : avec Mistral ou Consulting, seules les personnes rattachées à
   // cette société ; le Groupe garde toute la pyramide. Un multi-société
-  // apparaît sous chacune. Un hors pilotage n'a jamais de ligne.
-  const dansLaSociete = (id: string) =>
-    portee === PORTEE_GROUPE ||
-    (pyramide.parId.get(id)?.societes ?? []).some((societe) => societe.societeCode === portee);
+  // apparaît sous chacune. Un hors pilotage n'a jamais de ligne. Une personne
+  // AU GROUPE (un Founder, le COSMIC FOUNDER d'office) COUVRE toutes les
+  // sociétés (règle 32, `estRattacheAuGroupe`) : elle apparaît sous chacune.
+  const dansLaSociete = (id: string) => {
+    const fiche = pyramide.parId.get(id);
+    if (portee === PORTEE_GROUPE) return true;
+    if (!fiche) return false;
+    return estRattacheAuGroupe(fiche) || fiche.societes.some((societe) => societe.societeCode === portee);
+  };
   const vus = new Set<string>();
   const personnesEquipe = (
     voitToutLeMonde ? racinesDuGroupe.flatMap((fiche) => pyramide.cascade(fiche.id)) : maCascade

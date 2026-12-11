@@ -1475,6 +1475,21 @@ décision, pas paraphraser le *quoi* du code.
     - **LE JOURNAL ET LES MENUS AUSSI** : `lireJournal` rend vide l'historique
       d'une fiche qu'on ne voit pas, et les listes d'options des formulaires
       prennent le périmètre en premier paramètre, obligatoire.
+    - **UN CANDIDAT ET UN CONSULTANT PORTENT UNE SOCIÉTÉ** (11/12/2026,
+      `Candidat.entite`, un code de `societes`, jamais le Groupe). Elle
+      n'ouvre ni ne ferme rien : le vivier reste ouvert à tous (règle 17).
+      À la naissance, `choisirSocieteDuCandidat` (`societes.ts`) : à l'ÉCRAN
+      (sourcing éclair), une société unique est posée d'office, plusieurs
+      demandent un choix ; l'import la fait choisir ; l'API prend la société
+      du contexte. Elle se modifie sur la fiche candidat et consultant
+      (`modifierChampCandidat`, champ `entite`, journalisée, jamais en « voir
+      comme »). Les listes Candidats et Consultants l'affichent et offrent un
+      filtre « Société » FACULTATIF. Les calculs par société (ETP, chiffres)
+      passent toujours par `Mission.entite`. La migration
+      `20261231250000_entite_candidat` l'a reprise : mission active, sinon la
+      plus récente, sinon une société du porteur, sinon « mistral », une ligne
+      `MIGRATION` au journal par fiche. `tests/services/entite-candidat.test.ts` ;
+      `npm run test:ecrans` (contrôle 75).
     - `tests/services/societes.test.ts` tient la frontière entre deux
       sociétés, et `npm run test:ecrans` (contrôle 10) l'éprouve à l'écran.
 
@@ -3330,8 +3345,10 @@ décision, pas paraphraser le *quoi* du code.
       pilotage (`n1SansHorsPilotage`, `src/lib/hors-pilotage.ts`), ses
       rattachés remontent à son responsable ; ses cartes « Moi » restent. La
       société choisie (Mistral, Consulting) restreint la LISTE de « Mon
-      équipe » à ses membres (`utilisateurs_societes`) ; le Groupe garde
-      toute la pyramide. Les chiffres et le cloisonnement ne changent pas.
+      équipe » à ses membres (`utilisateurs_societes`) — une personne
+      rattachée au GROUPE (`estRattacheAuGroupe`, un Founder) apparaît sous
+      CHAQUE société ; le Groupe garde toute la pyramide. Les chiffres et le
+      cloisonnement ne changent pas.
     - **« MON ÉQUIPE » : une bascule Business | Recrutement**
       (`src/app/tableau-de-bord/mon-equipe.tsx`), une ligne par personne,
       sept chiffres au plus (`COLONNES_EQUIPE_BUSINESS` : sans les ETP, qui

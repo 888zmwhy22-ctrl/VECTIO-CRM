@@ -4448,7 +4448,8 @@ async function horsPilotageEtSociete(utilisateurs: Personne[]) {
   );
   for (const societe of ["mistral", "consulting"]) {
     const filtree = await lignesDe(`${adresse}&portee=${societe}`);
-    const intrus = filtree.ids.filter((id) => !(societes.get(id) ?? []).includes(societe));
+    // Une personne au Groupe couvre toutes les sociétés (règle 32).
+    const intrus = filtree.ids.filter((id) => !(societes.get(id) ?? []).some((code) => code === societe || code === "groupe"));
     verifier(
       `société ${societe} : « Mon équipe » ne liste que ses membres (${filtree.ids.length} ligne(s)), total = somme`,
       intrus.length === 0 && (filtree.ids.length === 0 || filtree.juste),
@@ -4461,6 +4462,30 @@ async function horsPilotageEtSociete(utilisateurs: Personne[]) {
     horsMistral.length > 0,
     "Le jeu de démonstration n'a personne hors Mistral : le filtre ne s'éprouve pas dans l'autre sens.",
   );
+
+  // UNE PERSONNE AU GROUPE APPARAÎT SOUS CHAQUE SOCIÉTÉ (11/12/2026) : on
+  // rattache au seul Groupe une personne absente de Mistral, puis on rend
+  // ses sociétés telles qu'elles étaient.
+  const auGroupe = horsMistral[0];
+  if (auGroupe) {
+    const anciennes = societes.get(auGroupe) ?? [];
+    await db.utilisateurSociete.deleteMany({ where: { utilisateurId: auGroupe } });
+    await db.utilisateurSociete.create({ data: { utilisateurId: auGroupe, societeCode: "groupe" } });
+    try {
+      const mistral = await lignesDe(`${adresse}&portee=mistral`);
+      const consulting = await lignesDe(`${adresse}&portee=consulting`);
+      verifier(
+        "une personne au seul Groupe apparaît sous Mistral ET sous Consulting, total = somme",
+        mistral.ids.includes(auGroupe) && consulting.ids.includes(auGroupe) && mistral.juste && consulting.juste,
+        `Mistral : ${mistral.ids.includes(auGroupe)}, Consulting : ${consulting.ids.includes(auGroupe)}.`,
+      );
+    } finally {
+      await db.utilisateurSociete.deleteMany({ where: { utilisateurId: auGroupe } });
+      await db.utilisateurSociete.createMany({ data: anciennes.map((societeCode) => ({ utilisateurId: auGroupe, societeCode })) });
+    }
+    const retour = await lignesDe(`${adresse}&portee=mistral`);
+    verifier("rendue à ses sociétés, elle quitte de nouveau Mistral", !retour.ids.includes(auGroupe), "Elle reste sous Mistral.");
+  }
 }
 
 async function avantDAppeler(utilisateurs: Personne[]) {
@@ -4808,6 +4833,7 @@ async function main() {
     await laFicheMissionReorganisee(utilisateurs);
     await lesRdvFlunterAConfirmer(utilisateurs);
     await laJourneeRefondue(utilisateurs);
+    await laSocieteDuCandidat(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
@@ -5710,3 +5736,61 @@ main().catch((erreur) => {
   console.error(erreur);
   process.exit(1);
 });
+
+/**
+ * 75 (11/12/2026). La société d'un candidat ou d'un consultant : chaque ligne
+ * des listes la dit, le filtre ne garde que la société demandée (et sans
+ * filtre, les deux sociétés restent : le vivier est ouvert, règle 17), la
+ * fiche l'affiche. Une fiche est passée chez Consulting le temps du contrôle,
+ * pour que les deux sociétés soient présentes quel que soit le jeu de démo.
+ */
+async function laSocieteDuCandidat(utilisateurs: Personne[]) {
+  titre("75. Société d'un candidat ou d'un consultant : affichée, filtrée, jamais cloisonnée");
+  const fondateur = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  if (!fondateur) return verifier("un COSMIC FOUNDER pour éprouver la société des candidats", false);
+  const consultant = await db.candidat.findFirst({
+    where: { ...ACTIF, anonymiseLe: null, statut: "CONSULTANT", entite: "mistral" },
+    orderBy: ORDRE_FIXE,
+    select: { id: true },
+  });
+  if (!consultant) return verifier("un consultant actif chez Mistral existe", false);
+  await db.candidat.update({ where: { id: consultant.id }, data: { entite: "consulting" } });
+  try {
+    const societesDe = (html: string, attribut: string) =>
+      [...html.matchAll(new RegExp(`${attribut}="([^"]*)"`, "g"))].map((m) => m[1]);
+
+    const tous = await ouvrir("/consultants", fondateur);
+    const codesTous = societesDe(tous.html, "data-societe-consultant");
+    verifier(
+      "Consultants : chaque ligne dit sa société, et sans filtre les deux sociétés sont là",
+      codesTous.length > 0 && codesTous.every(Boolean) && codesTous.includes("consulting") && codesTous.includes("mistral"),
+      `Sociétés lues : ${[...new Set(codesTous)].join(", ") || "aucune"}.`,
+    );
+    const filtres = societesDe((await ouvrir("/consultants?societe=consulting", fondateur)).html, "data-societe-consultant");
+    verifier(
+      "Consultants filtrés « Consulting » : uniquement Consulting, et le consultant déplacé y est",
+      filtres.length > 0 && filtres.every((code) => code === "consulting") && filtres.length < codesTous.length,
+      `Lignes filtrées : ${filtres.join(", ") || "aucune"}.`,
+    );
+
+    const candidatsFiltres = societesDe(
+      (await ouvrir("/candidats?statut=TOUS&agence=TOUS&societe=consulting", fondateur)).html,
+      "data-societe-candidat",
+    );
+    verifier(
+      "Candidats filtrés « Consulting » : uniquement Consulting",
+      candidatsFiltres.length > 0 && candidatsFiltres.every((code) => code === "consulting"),
+      `Lignes : ${candidatsFiltres.join(", ") || "aucune"}.`,
+    );
+
+    const fiche = await ouvrir(`/consultants/${consultant.id}`, fondateur);
+    verifier(
+      "la fiche consultant affiche sa société, modifiable sur place pour qui le peut",
+      fiche.statut === 200 && fiche.html.includes('data-societe-candidat="consulting"') && fiche.html.includes("Modifier : Société de "),
+      `Statut ${fiche.statut}.`,
+    );
+  } finally {
+    await db.candidat.update({ where: { id: consultant.id }, data: { entite: "mistral" } });
+  }
+}
+

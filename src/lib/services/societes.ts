@@ -130,6 +130,27 @@ export async function choisirSocietePorteuse(
   return echecDroit(`Vous n'êtes pas rattaché à ${existante.nom}.`);
 }
 
+/**
+ * LA SOCIÉTÉ D'UN CANDIDAT QUI NAÎT (11/12/2026). Comme une affaire
+ * (`choisirSocietePorteuse`) : jamais le Groupe, jamais une société qui
+ * n'est pas la sienne. À l'ÉCRAN (`exigee`), qui a plusieurs sociétés — un
+ * Founder, un multi-société — doit CHOISIR ; qui n'en a qu'une la reçoit
+ * d'office. L'import et l'API ne l'exigent pas : société du contexte.
+ */
+export async function choisirSocieteDuCandidat(
+  demandee: string | null | undefined,
+  contexte: Contexte,
+  options: { exigee?: boolean } = {},
+): Promise<ResultatService<string>> {
+  if (!demandee && options.exigee) {
+    const permises = await societesPorteusesDe(contexte);
+    if (permises.length > 1) {
+      return echec("Choisissez la société qui porte ce candidat.", { entite: ["Quelle société ?"] });
+    }
+  }
+  return choisirSocietePorteuse(demandee, contexte);
+}
+
 // -----------------------------------------------------------------------------
 //  Un compte d'une autre société
 // -----------------------------------------------------------------------------

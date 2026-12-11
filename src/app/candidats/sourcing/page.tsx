@@ -26,6 +26,7 @@ import { Badge } from "@/components/ui/badge";
 import { SourcingEclair } from "@/app/candidats/sourcing/sourcing-eclair";
 import { listerOptionsConsultants, listerOptionsUtilisateurs } from "@/lib/options-formulaire";
 import { lireSourcesCandidat, optionsDeSources } from "@/lib/services/sources-candidat";
+import { societesPorteusesDe } from "@/lib/services/societes";
 import { perimetreDe } from "@/lib/services/perimetre";
 import { lireStatsSourcing } from "@/lib/services/indicateurs";
 import { listerSourcesRecemment } from "@/lib/services/sourcing";
@@ -65,6 +66,10 @@ export default async function PageSourcing({ searchParams }: { searchParams: Pro
     lireSourcesCandidat(),
     perimetreDe(contexte).then((perimetre) => listerOptionsConsultants(perimetre)),
   ]);
+  // 11/12/2026 : où ranger le candidat — ses sociétés, jamais le Groupe.
+  const societes = await societesPorteusesDe(contexte);
+  const societeParDefaut =
+    societes.find((societe) => societe.code === contexte.entite)?.code ?? (societes.length === 1 ? societes[0].code : "");
 
   return (
     <>
@@ -92,6 +97,8 @@ export default async function PageSourcing({ searchParams }: { searchParams: Pro
             moi={moi ? { id: moi.id, nom: nomComplet(moi.prenom, moi.nom) } : null}
             sources={optionsDeSources(sources)}
             consultants={consultants}
+            societes={societes.map((societe) => ({ valeur: societe.code, libelle: societe.nom }))}
+            societeParDefaut={societeParDefaut}
           />
         </div>
 

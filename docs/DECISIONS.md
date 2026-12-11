@@ -491,6 +491,38 @@ Choix pris sans attendre :
 - [ ] Recette : en Founder, un contact réservé par un Business Manager porte
       le badge « Réservé · … » ; en Business Manager, il n'apparaît pas
 
+### Société des candidats et consultants ; Founders sous chaque société (11/12/2026)
+
+Règles 32 et 73. `tests/services/entite-candidat.test.ts`,
+`tests/services/tableau-de-bord-hors-pilotage.test.ts` ; `npm run
+test:ecrans` (contrôles 54 bis et 75).
+
+Choix pris sans attendre :
+- la colonne a une valeur par défaut « mistral » en base, comme
+  `Mission.entite` : une création directe (seed, tests) reste valable ; les
+  services, eux, la choisissent toujours (`choisirSocieteDuCandidat`) ;
+- une fiche existante peut passer dans N'IMPORTE QUELLE société (pas
+  seulement les siennes) : le vivier est commun, la société n'est qu'un
+  rangement ; le droit est celui de la fiche ;
+- le formulaire complet de modification ne porte pas la société : absente,
+  elle reste inchangée ; elle se change sur place ;
+- l'import garde la société d'une fiche déjà connue (règle 5) ;
+- DÉFAUT CORRIGÉ EN PASSANT : dans `listerCandidats`, la clause du vivier
+  ÉCRASAIT les filtres de la liste (statut, étape, recherche, archives…)
+  pour qui n'a pas le périmètre total — deux objets `AND` étalés l'un sur
+  l'autre, depuis le lot 8. Les deux clauses s'additionnent désormais.
+
+- [ ] Recette : Consultants — chaque ligne dit sa société ; filtre « Société »
+      Consulting, seules les fiches Consulting restent ; sans filtre, toutes
+- [ ] Recette : fiche consultant ou candidat, « Société » — la changer d'un
+      clic, elle se garde ; en « voir comme », pas de crayon
+- [ ] Recette : Nouveau candidat (sourcing éclair) en Founder — choix de
+      société demandé ; en Business Manager d'une seule société, rien à choisir
+- [ ] Recette : tableau de bord, société Mistral puis Consulting — les
+      Founders apparaissent sous les deux, « Total équipe » = somme des lignes
+- [ ] Recette : Candidats en Business Manager — un filtre (statut, recherche)
+      restreint bien la liste (il était ignoré)
+
 ### Tableau de bord : hors pilotage commercial, « Mon équipe » par société (11/12/2026)
 
 Règles 63 et 73. `tests/services/tableau-de-bord-hors-pilotage.test.ts` ;
@@ -511,9 +543,9 @@ Choix pris sans attendre :
   `GERER_UTILISATEURS` (COSMIC FOUNDER, Admin CRM — pas le Founder), au
   journal ; dans l'organigramme, la case n'apparaît qu'à qui gère les
   utilisateurs, les autres voient un badge ;
-- le filtre société de « Mon équipe » lit `utilisateurs_societes` tel quel :
-  une personne rattachée au seul Groupe (un Founder) n'apparaît que sous
-  « Groupe ».
+- le filtre société de « Mon équipe » lit `utilisateurs_societes` ; une
+  personne rattachée au Groupe (un Founder) apparaît sous CHAQUE société
+  (correctif du même jour, lot « Société des candidats »).
 
 - [ ] Recette : Administration › Utilisateurs — cocher « Hors pilotage
       commercial » + « CFO » sur un collaborateur, OK ; il disparaît de

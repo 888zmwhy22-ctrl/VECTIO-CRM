@@ -146,7 +146,16 @@ export function SourcingEclair({
   besoin = null,
   sources,
   consultants,
+  societes = [],
+  societeParDefaut = "",
 }: {
+  /**
+   * 11/12/2026 : les sociétés où l'on peut ranger le candidat. Une seule :
+   * posée d'office, rien à choisir ; plusieurs : un choix obligatoire,
+   * pré-rempli de l'entité active. Le service revérifie.
+   */
+  societes?: { valeur: string; libelle: string }[];
+  societeParDefaut?: string;
   intervieweurs: OptionSimple[];
   /** 09/12/2026 : les sources ACTIVES, choisies d'un clic (Administration › Sources). */
   sources: OptionSource[];
@@ -166,6 +175,7 @@ export function SourcingEclair({
   // Le parcours lu dans le CV, à garder ou non — comme l'ancien formulaire.
   const [parcours, setParcours] = useState<LigneParcours[]>([]);
 
+  const [societe, setSociete] = useState(societeParDefaut);
   const [nouveau, setNouveau] = useState(false);
   const [fiche, setFiche] = useState<Fiche>(FICHE_VIDE);
   const [typeEchange, setTypeEchange] = useState<"APPEL" | "SMS">("APPEL");
@@ -302,7 +312,7 @@ export function SourcingEclair({
           issue,
           typeEchange,
           noteEchange,
-          candidat: { ...fiche, statut: "", optOut: "false" },
+          candidat: { ...fiche, statut: "", optOut: "false", entite: societe },
           entretien: issue === "ENTRETIEN" ? entretien : null,
           experiences: JSON.parse(parcoursAEnvoyer(parcours)),
         }),
@@ -511,6 +521,34 @@ export function SourcingEclair({
               );
             })}
           </div>
+
+          {/* 11/12/2026 : la société, à choisir seulement quand on en a plusieurs. */}
+          {societes.length > 1 ? (
+            <div role="group" aria-label="Société du candidat" className="space-y-1.5" data-champ="entite">
+              <span className="text-xs font-semibold text-texte-doux">Société (obligatoire)</span>
+              <div className="flex flex-wrap gap-2">
+                {societes.map((option) => {
+                  const choisie = societe === option.valeur;
+                  return (
+                    <button
+                      key={option.valeur}
+                      type="button"
+                      aria-pressed={choisie}
+                      data-societe-candidat={option.valeur}
+                      onClick={() => setSociete(option.valeur)}
+                      className={cn(
+                        "h-9 rounded-full border px-4 text-sm font-bold transition-colors",
+                        choisie ? "border-transparent bg-marque text-sur-marque" : "border-bordure-forte text-texte-doux hover:text-texte",
+                      )}
+                    >
+                      {option.libelle}
+                    </button>
+                  );
+                })}
+              </div>
+              {erreurDe("entite") ? <p className="text-xs text-danger">{erreurDe("entite")}</p> : null}
+            </div>
+          ) : null}
 
           {/* 09/12/2026 : la source en un clic — l'outil, pas « job board ». */}
           <div role="group" aria-label="D'où vient ce candidat ?" className="space-y-1.5">

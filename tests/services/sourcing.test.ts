@@ -44,6 +44,8 @@ const KEVIN = {
   titre: "Ingénieur DevOps",
   localisation: "Nantes",
   source: "LINKEDIN",
+  // 11/12/2026 : le contexte de test couvre plusieurs sociétés, l'écran exige le choix.
+  entite: "mistral",
 };
 
 /** Ce qu'exige l'entrée en EC1, en plus de l'identité. */
@@ -269,7 +271,7 @@ describe("un même candidat n'est jamais créé deux fois", () => {
 
     attendreReussite(
       await sourcing.sourcerCandidat(
-        { issue: "ECHANGE", candidat: { prenom: "Kevin", nom: "Weber", telephone: "06 98 76 54 32", email: "Kevin.Weber@Exemple.TEST", source: "LINKEDIN" } },
+        { issue: "ECHANGE", candidat: { entite: "mistral", prenom: "Kevin", nom: "Weber", telephone: "06 98 76 54 32", email: "Kevin.Weber@Exemple.TEST", source: "LINKEDIN" } },
         null,
         contexte,
       ),
@@ -280,7 +282,7 @@ describe("un même candidat n'est jamais créé deux fois", () => {
     expect(parEmail.candidats.map((candidat) => candidat.visible && candidat.prenom)).toEqual(["Kevin"]);
     const refusEmail = attendreEchec(
       await sourcing.sourcerCandidat(
-        { issue: "ECHANGE", candidat: { prenom: "K.", nom: "Weber", email: "kevin.weber@EXEMPLE.test", source: "INDEED" } },
+        { issue: "ECHANGE", candidat: { entite: "mistral", prenom: "K.", nom: "Weber", email: "kevin.weber@EXEMPLE.test", source: "INDEED" } },
         null,
         contexte,
       ),
@@ -292,7 +294,7 @@ describe("un même candidat n'est jamais créé deux fois", () => {
     expect(parTelephone.candidats).toHaveLength(1);
     attendreEchec(
       await sourcing.sourcerCandidat(
-        { issue: "ECHANGE", candidat: { prenom: "Kevin", nom: "W", telephone: "0033698765432", source: "RESEAU" } },
+        { issue: "ECHANGE", candidat: { entite: "mistral", prenom: "Kevin", nom: "W", telephone: "0033698765432", source: "RESEAU" } },
         null,
         contexte,
       ),

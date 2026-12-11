@@ -91,6 +91,12 @@ export type FiltresConsultants = {
   recherche?: string | null;
   /** `true` ne garde que ceux qui ne sont actuellement sur aucune mission. */
   intercontratSeulement?: boolean;
+  /**
+   * 11/12/2026 : ne garder que ceux d'une société (son CODE). FACULTATIF :
+   * la liste reste ouverte à tous (règle 17), le filtre ne fait que
+   * restreindre l'affichage à la demande.
+   */
+  societe?: string | null;
 };
 
 /**
@@ -106,6 +112,7 @@ export async function listerConsultants(filtres: FiltresConsultants, maintenant 
     // Un consultant reste consultant, même entre deux missions : c'est le
     // statut qui le dit, pas la présence d'une mission en cours.
     OR: [{ statut: "CONSULTANT" }, { missions: { some: ACTIF } }],
+    ...(filtres.societe ? { entite: filtres.societe } : {}),
   };
 
   if (filtres.recherche) {
@@ -134,6 +141,9 @@ export async function listerConsultants(filtres: FiltresConsultants, maintenant 
       propositionContrat: true,
       localisation: true,
       consultantDepuisLe: true,
+      // 11/12/2026 : la société qui le porte.
+      entite: true,
+      societe: { select: { nom: true } },
       // Pour décider, ligne par ligne, qui peut y DÉPOSER une pièce (audit
       // « moins de clics », ligne 15) : la décision même du service.
       proprietaireId: true,

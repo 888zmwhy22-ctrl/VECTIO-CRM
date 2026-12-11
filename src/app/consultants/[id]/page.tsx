@@ -21,6 +21,10 @@ import { LienDossierRh } from "@/components/rh/lien-dossier-rh";
 import { SupportsEntretien } from "@/components/rh/supports-entretien";
 import { lireJournalReserve } from "@/lib/services/journal";
 import { lireFicheConsultant, type FicheConsultant } from "@/lib/services/consultants";
+import { listerSocietes } from "@/lib/services/societes";
+import { fichesModifiables } from "@/lib/services/perimetre";
+import { ChampSurPlace } from "@/components/ui/champ-sur-place";
+import { modifierChampCandidatSurPlace } from "@/app/candidats/actions";
 import { FormulaireSalaire } from "@/app/consultants/[id]/formulaire-salaire";
 import { CoutsSaisis } from "@/app/consultants/[id]/couts-saisis";
 import {
@@ -76,6 +80,11 @@ export default async function FicheConsultantPage({
   const { consultant, salaireVisible, peutSaisirSalaire, coutsSaisis, occupe, intercontrats, missions, missionsHorsPerimetre } =
     resultat.donnees;
 
+  // 11/12/2026 : la société qui le porte, modifiable sur place par qui peut
+  // modifier sa fiche (le service revérifie, jamais en « voir comme »).
+  const societes = (await listerSocietes()).filter((societe) => !societe.couvreLeGroupe);
+  const societeSurPlace =
+    !consultant.archiveLe && (await fichesModifiables(contexte, "CANDIDAT", [consultant])).has(consultant.id);
   const seniorite = lireReferentiel(SENIORITES, consultant.seniorite);
   const contrat = lireReferentiel(TYPES_CONTRAT, consultant.typeContrat);
   const intercontratEnCours = intercontrats.find((periode) => periode.fin === null) ?? null;
@@ -141,6 +150,18 @@ export default async function FicheConsultantPage({
               </LigneInfo>
               <LigneInfo libelle="Type de contrat">
                 {consultant.typeContrat ? contrat.libelle : <Vide />}
+              </LigneInfo>
+              <LigneInfo libelle="Société">
+                <span data-societe-candidat={consultant.entite}>
+                  <ChampSurPlace
+                    libelle={`Société de ${nomComplet(consultant.prenom, consultant.nom)}`}
+                    valeur={consultant.entite}
+                    affichage={societes.find((societe) => societe.code === consultant.entite)?.nom ?? consultant.entite}
+                    options={societes.map((societe) => ({ valeur: societe.code, libelle: societe.nom, ton: "neutre" as const }))}
+                    enregistrer={modifierChampCandidatSurPlace.bind(null, consultant.id, "entite")}
+                    desactive={!societeSurPlace}
+                  />
+                </span>
               </LigneInfo>
               <LigneInfo libelle="Localisation">
                 {consultant.localisation ?? <Vide />}

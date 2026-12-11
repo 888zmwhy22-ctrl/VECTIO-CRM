@@ -6,6 +6,8 @@
 
 import { fichesModifiables } from "@/lib/services/perimetre";
 import { CelluleSurPlace } from "@/components/ui/cellule-sur-place";
+import { ChampSurPlace } from "@/components/ui/champ-sur-place";
+import { listerSocietes } from "@/lib/services/societes";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
@@ -120,6 +122,8 @@ export default async function FicheCandidat({
   // l'interrupteur (règle 40) — éteint, la carte n'existe pas.
   // 09/12/2026 : la liste des sources vit en base.
   const sources = await lireSourcesCandidat();
+  // 11/12/2026 : la société qui porte le candidat — toutes, sauf le Groupe.
+  const societes = (await listerSocietes()).filter((societe) => !societe.couvreLeGroupe);
   const experiences = await listerExperiences(id, contexte);
   // Lot 11b : les contrats du candidat (Propal, RH+, puis le consultant),
   // derrière leur interrupteur (règle 40).
@@ -593,6 +597,18 @@ export default async function FicheCandidat({
               {candidat.levierCommentaire ? (
                 <p className="py-2 text-xs leading-relaxed text-texte-doux">{candidat.levierCommentaire}</p>
               ) : null}
+              <LigneInfo libelle="Société">
+                <span data-societe-candidat={candidat.entite}>
+                  <ChampSurPlace
+                    libelle={`Société de ${nom}`}
+                    valeur={candidat.entite}
+                    affichage={societes.find((societe) => societe.code === candidat.entite)?.nom ?? candidat.entite}
+                    options={societes.map((societe) => ({ valeur: societe.code, libelle: societe.nom, ton: "neutre" as const }))}
+                    enregistrer={champSurPlace("entite")}
+                    desactive={!surPlace}
+                  />
+                </span>
+              </LigneInfo>
               <LigneInfo libelle="Localisation">
                 {surPlace ? (
                   <CelluleSurPlace valeur={candidat.localisation} libelle={`Localisation de ${nom}`} modifiable enregistrer={champSurPlace("localisation")} />

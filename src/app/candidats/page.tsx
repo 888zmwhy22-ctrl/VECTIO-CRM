@@ -11,6 +11,7 @@
 
 import { fichesModifiables } from "@/lib/services/perimetre";
 import { CelluleSurPlace } from "@/components/ui/cellule-sur-place";
+import { listerSocietes } from "@/lib/services/societes";
 import { SelecteurRapide } from "@/components/ui/selecteur-rapide";
 import { changerStatutCandidat, modifierChampCandidatSurPlace } from "@/app/candidats/actions";
 import { NoterEchange } from "@/app/candidats/noter-echange";
@@ -70,6 +71,7 @@ const CONSERVATION = [
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 type ParametresRecherche = {
+  societe?: string;
   affichage?: string;
   agence?: string;
   q?: string;
@@ -124,6 +126,10 @@ export default async function PageCandidats({
     { valeur: "IMPORT_EXCEL", libelle: "Import Excel", ton: "neutre" as const },
     { valeur: "SAISIE_MANUELLE", libelle: "Saisie manuelle", ton: "neutre" as const },
   ];
+  // 11/12/2026 : filtre société FACULTATIF (règle 17 : le vivier reste ouvert).
+  const societes = (await listerSocietes()).filter((societe) => !societe.couvreLeGroupe);
+  const societeFiltree = societes.some((societe) => societe.code === parametres.societe) ? parametres.societe : null;
+  const optionsSocietes = societes.map((societe) => ({ valeur: societe.code, libelle: societe.nom, ton: "neutre" as const }));
   const optionsSourcePar = personnes.map((personne) => ({ valeur: personne.id, libelle: personne.libelle, ton: "neutre" as const }));
   const monAgenceId = profil.succes ? (profil.donnees.agence?.id ?? null) : null;
   const statut = parametres.statut === TOUS ? null : (parametres.statut ?? "EN_PROCESS");
@@ -194,6 +200,7 @@ export default async function PageCandidats({
                 },
               ]),
           { parametre: "agence", libelle: "Agence", libelleVide: libelleMonAgence, options: optionsAgences },
+          { parametre: "societe", libelle: "Société", libelleVide: "Toutes", options: optionsSocietes },
           ...(colonnes
             ? []
             : [
@@ -211,7 +218,7 @@ export default async function PageCandidats({
   );
 
   if (colonnes) {
-    const enProcess = await listerPipelineCandidats(contexte, { agenceId, recherche: parametres.q });
+    const enProcess = await listerPipelineCandidats(contexte, { agenceId, recherche: parametres.q, societe: societeFiltree });
     return (
       <>
         {entete(`${enProcess.length} candidat(s) en process, de Sourcing / Préqual à RH+.`)}
@@ -231,6 +238,7 @@ export default async function PageCandidats({
     typeContrat: parametres.typeContrat,
     source: parametres.source,
     sourceParId: parametres.sourcePar,
+    societe: societeFiltree,
     disponibleSousJours: parametres.dispo === "30" || parametres.dispo === "90" ? Number(parametres.dispo) : null,
     conservation:
       parametres.conservation === "echue" || parametres.conservation === "bientot"
@@ -250,6 +258,7 @@ export default async function PageCandidats({
       typeContrat: parametres.typeContrat,
       source: parametres.source,
       sourceParId: parametres.sourcePar,
+      societe: societeFiltree,
       disponibleSousJours:
         parametres.dispo === "30" || parametres.dispo === "90" ? Number(parametres.dispo) : null,
       conservation:
@@ -421,6 +430,9 @@ export default async function PageCandidats({
                         </Td>
                         <Td libelle="Suivi par" className="text-texte-doux">
                           {candidat.suiviPar ?? "—"}
+                          <p className="text-xs text-texte-faible" data-societe-candidat={candidat.entite}>
+                            {candidat.societe.nom}
+                          </p>
                           {/* Le vivier est commun au groupe : il dit d'où vient
                               chacun (lot 9d, règle 32). */}
                           {candidat.placePar ? (

@@ -1606,6 +1606,12 @@ export const schemaCandidat = z
   .object({
     prenom: z.string().trim().min(1, "Le prénom est obligatoire.").max(100),
     nom: z.string().trim().min(1, "Le nom est obligatoire.").max(100),
+    /**
+     * 11/12/2026 : la société qui porte le candidat — un CODE, validé contre
+     * la table des sociétés par le service (`choisirSocieteDuCandidat`).
+     * Absente : la société du contexte, sauf à l'écran pour qui en a plusieurs.
+     */
+    entite: texteOptionnel,
 
     email: emailOptionnel,
     telephone: texteOptionnel,
@@ -1684,6 +1690,8 @@ export const CHAMPS_CANDIDAT_SUR_PLACE = [
   "localisation",
   "pretentionSalaire",
   "pretentionTjm",
+  // 11/12/2026 : la société qui porte le candidat (jamais le Groupe).
+  "entite",
 ] as const;
 
 export const schemaChampCandidatSurPlace = z.object({

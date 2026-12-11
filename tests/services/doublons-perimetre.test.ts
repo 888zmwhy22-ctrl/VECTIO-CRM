@@ -95,7 +95,7 @@ describe("I3 — un doublon hors périmètre dit qu'il existe, et qui le suit", 
 
     const refusSourcing = attendreEchec(
       await sourcerCandidat(
-        { issue: "ECHANGE", candidat: { prenom: "N.", nom: "C.", email: EMAIL, source: "LINKEDIN" } },
+        { issue: "ECHANGE", candidat: { prenom: "N.", nom: "C.", email: EMAIL, source: "LINKEDIN", entite: "mistral" } },
         null,
         contexteDUn(voisin),
       ),

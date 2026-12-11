@@ -50,6 +50,7 @@ async function importer(cles: string[], lignes: string[][], utilisateurId: strin
   const correspondance = Object.fromEntries(cles.map((cle, index) => [index, cle]));
   return executerImportCandidats({
     batchId: lot.id,
+    entite: "mistral",
     lignes,
     correspondance,
     contexte: contexteImport(utilisateurId),
