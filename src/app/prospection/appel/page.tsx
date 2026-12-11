@@ -35,7 +35,8 @@ import { PourAccrocher } from "@/components/prospection/pour-accrocher";
 import { lireAideAppel } from "@/lib/services/aide-appel";
 import { lireAvantAppel } from "@/lib/services/avant-appel";
 import { AvantAppelCarte } from "@/app/prospection/appel/avant-appel";
-import { relireAvantAffichage } from "@/lib/services/flunter-envoi";
+import { relectureFlunterPossible } from "@/lib/services/flunter-envoi";
+import { RelectureFlunter } from "@/components/flunter/relecture-flunter";
 import { listerAppelsInconnus } from "@/lib/services/flunter-inconnus";
 import { Badge } from "@/components/ui/badge";
 import { BoutonLien, Carte, EtatVide, ActionEtatVide } from "@/components/ui/primitives";
@@ -109,11 +110,6 @@ export default async function ModeAppelPage({ searchParams }: { searchParams: Pr
     redirect(`/prospection/appel?${p.toString()}`);
   }
 
-  // Lot « Flunter » : relire ses appels avant d'afficher la session, pour que
-  // ceux passés dans Flunter sortent de la file (au plus une fois toutes les
-  // cinq minutes, jamais en « voir comme »).
-  await relireAvantAffichage(contexte, new Date());
-
   const [session, options, enregistres, listes, inconnus] = await Promise.all([
     lireSessionAppel(filtres, { debut: depuis, contactId: contactDemande, passes }, contexte),
     lireOptionsFiltresProspection(contexte),
@@ -168,6 +164,11 @@ export default async function ModeAppelPage({ searchParams }: { searchParams: Pr
 
   return (
     <>
+      {/* Lot « Flunter » : relire ses appels pour que ceux passés dans Flunter
+          sortent de la file (au plus une fois toutes les cinq minutes, jamais
+          en « voir comme »). Depuis le 11/12/2026, APRÈS l'affichage : la
+          session ne les attend plus, `RelectureFlunter` la rafraîchit. */}
+      {relectureFlunterPossible(contexte) ? <RelectureFlunter /> : null}
       <header className="flex shrink-0 flex-wrap items-center gap-x-5 gap-y-2 border-b border-bordure bg-surface-basse px-6 py-3">
         <Link href="/tableau-de-bord?onglet=journee" className="inline-flex items-center gap-1 text-sm text-marque-texte hover:text-marque-texte-fort">
           <ChevronLeft aria-hidden className="size-4" />

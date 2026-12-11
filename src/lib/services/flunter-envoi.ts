@@ -425,10 +425,20 @@ export async function relireAppelsFlunterSiDu(contexte: Contexte, options: Optio
 }
 
 /**
- * Pour une page : la relecture a au plus `attenteMs` pour finir avant
- * l'affichage — au-delà, la page s'affiche et la lecture continue ; ses appels
- * apparaîtront au prochain affichage.
+ * Vrai quand une relecture PEUT avoir lieu — les mêmes vérifications, sans
+ * base, que le début de `relireAppelsFlunterSiDu`. Depuis le 11/12/2026, Ma
+ * journée et le Mode appel s'affichent SANS attendre Flunter : un composant
+ * client (`RelectureFlunter`) demande la relecture après l'affichage, par une
+ * action serveur, puis rafraîchit la page si des appels ont été lus. Ce test
+ * évite seulement d'envoyer l'action pour rien ; le service revérifie tout,
+ * et la base tient toujours le délai de cinq minutes.
  */
-export async function relireAvantAffichage(contexte: Contexte, maintenant: Date, attenteMs = 2500): Promise<void> {
-  await Promise.race([relireAppelsFlunterSiDu(contexte, { maintenant }), attendre(attenteMs)]);
+export function relectureFlunterPossible(contexte: Contexte): boolean {
+  return (
+    fonctionActive("FLUNTER_AUTO") &&
+    fonctionActive("CONNEXION_FLUNTER") &&
+    !!contexte.utilisateurId &&
+    !contexte.observateur &&
+    !!secretDeLEnvironnement("FLUNTER_CLE_API")
+  );
 }

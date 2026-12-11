@@ -987,7 +987,11 @@ décision, pas paraphraser le *quoi* du code.
       `FLUNTER_AUTO` relit les appels des deux derniers jours à l'ouverture
       de Ma journée et du Mode appel — cinq minutes au moins entre deux
       lectures, garanti par la base (`lectures_flunter`, mise à jour
-      conditionnelle), jamais en « voir comme », une panne se tait ;
+      conditionnelle), jamais en « voir comme », une panne se tait. DEPUIS
+      LE 11/12/2026, APRÈS L'AFFICHAGE : la page ne l'attend plus,
+      `RelectureFlunter` (`src/components/flunter/`) appelle l'action
+      `relireMesAppelsFlunter` au montage et rafraîchit la page si des
+      appels ont été lus — mêmes services, seul le moment change ;
       `ENVOI_FLUNTER` fait d'une liste la campagne d'appel de qui l'envoie
       (une liste s'envoie EN ENTIER, décision du 10/12/2026 : tout contact
       visible avec un numéro lisible et non opposé, prospect ou chez un
@@ -3732,6 +3736,13 @@ pas que l'écran dit la vérité.
   et l'alerte est posée un jour trop tôt. Le fuseau des tests est fixé à
   `Europe/Paris` (`vitest.config.mts`) : sans lui, ces régressions ne se
   voient pas sur une machine réglée en UTC.
+- **Une lecture partagée par les blocs d'une page passe par `unParRendu`**
+  (`src/lib/lecture-par-rendu.ts`, 11/12/2026) : réglages du pilotage et de
+  la qualité, calendrier, objectifs, taux de l'entonnoir, dossiers RH, demandes
+  d'accès. La CLÉ porte tout ce qui fait la requête ; seules des lectures
+  qu'un rendu n'écrit pas y passent. Hors d'un rendu (tests, actions), rien
+  n'est mémorisé. Un aller-retour traverse deux nuages : une page de deux
+  cents requêtes en paie le prix, même en parallèle (six connexions).
 - **L'heure se transmet, elle ne se relit pas** (17/11/2026) : un service
   qui a besoin de l'heure la reçoit (`maintenant = new Date()` en dernier
   paramètre, ou `options.maintenant ?? new Date()`) et la PASSE à ce qu'il

@@ -27,6 +27,7 @@ import {
   estRattacheAuGroupe,
 } from "@/lib/rattachement-groupe";
 import { db } from "@/lib/db";
+import { cleDeLecture, unParRendu } from "@/lib/lecture-par-rendu";
 import { compteVisible } from "@/lib/perimetre";
 import { schemaAccordAcces, schemaDemandeAcces } from "@/lib/validations";
 import { nomComplet } from "@/lib/utils";
@@ -368,12 +369,15 @@ export async function listerAccesComptes(contexte: Contexte, maintenant: Date = 
 export async function compterDemandesEnAttente(contexte: Contexte): Promise<number> {
   if (!contexte.utilisateurId || !aLaPermission(contexte, "ACCORDER_ACCES_COMPTES")) return 0;
   const perimetre = await perimetreDe(contexte, { partages: false });
+  // Lu une fois par rendu pour les mêmes sociétés (11/12/2026) : le gabarit
+  // et Ma journée le comptaient chacun.
   if (perimetre.total || perimetre.societes === "TOUTES") {
-    return db.accesCompte.count({ where: { statut: "DEMANDE" } });
+    return unParRendu(cleDeLecture("demandesAcces", "TOUTES"), () => db.accesCompte.count({ where: { statut: "DEMANDE" } }));
   }
-  return db.accesCompte.count({
-    where: { statut: "DEMANDE", compte: { is: { entite: { in: [...perimetre.societes] } } } },
-  });
+  const societes = [...perimetre.societes].sort();
+  return unParRendu(cleDeLecture("demandesAcces", societes), () =>
+    db.accesCompte.count({ where: { statut: "DEMANDE", compte: { is: { entite: { in: societes } } } } }),
+  );
 }
 
 /** Les accès en cours sur UN compte, pour sa fiche. */

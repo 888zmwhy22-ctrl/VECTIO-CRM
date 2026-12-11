@@ -3435,3 +3435,34 @@ les décisions dont le *pourquoi* mérite de survivre.
   (règle 25). Le cœur (transaction, journal) est commun aux deux portes ; le
   bouton du Mode appel reste, avec sa porte d'entrée complète.
 
+
+### Temps de rendu serveur (11/12/2026)
+
+Mesuré sur la version construite, avec une latence simulée de 10 ms par
+aller-retour vers la base (Supabase et Azure : deux nuages). Le NOMBRE de
+requêtes et leur ENCHAÎNEMENT font le temps d'une page.
+
+- **Le coût partagé était le pool de connexions** : trois connexions
+  (`CONNEXIONS_MAX`, réglé pour l'ancienne B1ms d'Azure) faisaient passer
+  trois par trois les dizaines de lectures qu'une page lance en parallèle.
+  Six depuis ce lot : le connecteur de Supabase en sert quinze par projet,
+  deux instances pendant un déploiement plus une migration tiennent. Ma
+  journée : 1 129 → 683 ms simulées ; Objectifs : 841 → 498 ms.
+- **La porte du proxy lit `habilitationId`** au lieu de la relation : la clé
+  étrangère garantit l'existence, un aller-retour de moins sur CHAQUE requête.
+  Le gabarit lit les animations avec le reste, plus après.
+- **Écarté : `relationJoins` de Prisma** (une requête par `include` au lieu
+  d'une par niveau). C'est le levier le plus large, mais il n'est qu'en
+  préversion dans Prisma 7.10 et changerait TOUTES les requêtes d'un coup.
+  À reconsidérer quand Prisma le livrera.
+- **La relecture Flunter ne bloque plus l'affichage** (décision de Louis du
+  11/12/2026) : Ma journée et le Mode appel s'affichent avec ce qui est déjà
+  importé ; un composant client lance la relecture au montage (action
+  serveur attendue jusqu'au bout) et rafraîchit la page si des appels ont été
+  lus. Contenu inchangé, seul le moment change. L'attente allait jusqu'à
+  2,5 s : probablement l'essentiel des ~2,5 s mesurées en production.
+- **Les doublons d'une page se lisent une fois** (`unParRendu`, `cache` de
+  React, portée d'un rendu) : Ma journée 255 → 219 requêtes, Objectifs
+  191 → 120, Alertes 169 → 125. Restent 48 requêtes `IN (NULL)` sur Ma
+  journée, émises par Prisma pour des relations vides : les supprimer
+  demanderait de toucher le pilote ou `relationJoins`, écartés.

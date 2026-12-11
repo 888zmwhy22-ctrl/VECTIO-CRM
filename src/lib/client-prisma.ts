@@ -21,12 +21,18 @@ import { PrismaClient } from "../generated/prisma/client";
 import { estBaseLocale, hoteDe } from "./garde-base-locale";
 
 /**
- * Connexions ouvertes au maximum par processus. La base de production est une
- * B1ms, qui n'en accepte qu'une cinquantaine EN TOUT (supervision d'Azure et
- * sauvegardes comprises) : rester bas évite qu'un pic de trafic ne se traduise
- * par un « too many connections » là où une courte attente suffisait.
+ * Connexions ouvertes au maximum par processus.
+ *
+ * SIX DEPUIS LE 11/12/2026 (temps de rendu). La base est chez Supabase et
+ * l'application chez Azure : chaque requête traverse deux nuages, et une page
+ * en lance des dizaines EN PARALLÈLE (`Promise.all`). À trois connexions,
+ * elles passaient trois par trois — Ma journée deux fois plus lente qu'à six.
+ * Le connecteur de Supabase en mode session sert QUINZE connexions par projet
+ * (`docs/EXPLOITATION.md`, section 3 bis) : six laissent la place à une
+ * seconde instance le temps d'un déploiement (2 × 6), à une migration et à un
+ * `psql`. Monter plus haut demande d'abord d'agrandir ce pool chez Supabase.
  */
-const CONNEXIONS_MAX = 3;
+const CONNEXIONS_MAX = 6;
 
 /** Au-delà, mieux vaut une erreur lisible qu'une page qui tourne sans fin. */
 const DELAI_CONNEXION_MS = 10_000;

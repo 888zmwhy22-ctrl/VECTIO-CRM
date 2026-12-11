@@ -22,6 +22,7 @@
  */
 
 import { db } from "@/lib/db";
+import { cleDeLecture, unParRendu } from "@/lib/lecture-par-rendu";
 import { PONDERATIONS_PIPELINE, ponderationsDe, type Ponderations } from "@/lib/business";
 import { nomComplet } from "@/lib/utils";
 import { schemaParametresPilotage, schemaSeuilsPersonnels } from "@/lib/validations";
@@ -44,6 +45,17 @@ const ID_GENERAL = "GENERAL";
  * main), on rend les valeurs par défaut du schéma plutôt que d'échouer —
  * sans rien écrire : une lecture n'écrit pas.
  */
+
+/**
+ * La ligne des réglages du pilotage, lue UNE fois par rendu (11/12/2026) :
+ * plusieurs blocs d'une page la relisaient à l'identique.
+ */
+export function lireLigneParametresPilotage() {
+  return unParRendu(cleDeLecture("parametresPilotage", ID_GENERAL), () =>
+    db.parametresPilotage.findUnique({ where: { id: ID_GENERAL } }),
+  );
+}
+
 export async function lireParametresPilotage(): Promise<
   Pick<
     ParametresPilotage,
@@ -65,7 +77,7 @@ export async function lireParametresPilotage(): Promise<
     | "claudeDocumentsActif"
   >
 > {
-  const parametres = await db.parametresPilotage.findUnique({ where: { id: ID_GENERAL } });
+  const parametres = await lireLigneParametresPilotage();
   return (
     parametres ?? {
       seuilBesoinsPause: 10,

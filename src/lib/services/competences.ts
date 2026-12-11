@@ -30,6 +30,8 @@
 import { endOfDay, startOfDay } from "date-fns";
 import { z } from "zod";
 import { db } from "@/lib/db";
+import { cleDeLecture, unParRendu } from "@/lib/lecture-par-rendu";
+import { lireLigneParametresQualite } from "@/lib/services/suivi-mission";
 import { ACTIF } from "@/lib/archivage";
 import {
   bilanAttendu,
@@ -179,7 +181,9 @@ const schemaModele = z.object({
 type Pyramide = Map<string, MaillonPyramide>;
 
 async function lirePyramideRh(): Promise<Pyramide> {
-  const maillons = await db.utilisateur.findMany({ select: { id: true, responsableId: true, actif: true } });
+  const maillons = await unParRendu(cleDeLecture("pyramideRh"), () =>
+    db.utilisateur.findMany({ select: { id: true, responsableId: true, actif: true } }),
+  );
   return new Map(maillons.map((maillon) => [maillon.id, maillon]));
 }
 
@@ -310,7 +314,7 @@ function cle(personne: PersonneRh) {
 // -----------------------------------------------------------------------------
 
 export async function lireDelaisEntretien(): Promise<DelaisEntretien> {
-  const ligne = await db.parametresQualite.findUnique({ where: { id: ID_GENERAL } });
+  const ligne = await lireLigneParametresQualite();
   return ligne
     ? {
         delaiPremierEntretienMois: ligne.delaiPremierEntretienMois,
@@ -1066,13 +1070,9 @@ async function personnesVisibles(contexte: Contexte, pyramide: Pyramide): Promis
 }
 
 async function resumer(personne: PersonneRh, delais: DelaisEntretien, maintenant: Date): Promise<(LigneDossier & { fiche: FichePersonne }) | null> {
-  const fiche = await chargerPersonne(personne);
-  if (!fiche || !fiche.concernee) return null;
-  const [entretiens, formations, bilans] = await Promise.all([
-    db.entretienParcours.findMany({ where: { ...cle(personne), ...ACTIF }, select: { type: true, tenuLe: true } }),
-    db.formation.findMany({ where: { ...cle(personne), ...ACTIF }, select: { debutLe: true, obligatoire: true } }),
-    db.bilanAnnuel.findMany({ where: cle(personne), select: { annee: true, statut: true } }),
-  ]);
+  const lu = await lireDossierDeLaPersonne(personne);
+  if (!lu) return null;
+  const { fiche, entretiens, formations, bilans } = lu;
   const attendu = bilanAttendu(fiche.entreeLe, bilans.map((b) => b.annee), maintenant);
   const campagne = maintenant.getMonth() === 11 ? maintenant.getFullYear() : maintenant.getFullYear() - 1;
   const enCours = bilans.find((b) => b.annee === campagne);
@@ -1084,6 +1084,24 @@ async function resumer(personne: PersonneRh, delais: DelaisEntretien, maintenant
     echeance: prochainEntretien(fiche.entreeLe, entretiens, formations, delais, maintenant),
     bilan: attendu ? { annee: attendu.annee, statut: null, enRetard: attendu.enRetard } : enCours ? { annee: campagne, statut: enCours.statut, enRetard: false } : null,
   };
+}
+
+/**
+ * Ce que `resumer` lit d'une personne, une fois par rendu (11/12/2026) :
+ * l'onglet Alertes lisait chaque dossier deux fois (liste et relances). Le
+ * jugement, qui dépend de l'heure, reste fait à chaque appel.
+ */
+function lireDossierDeLaPersonne(personne: PersonneRh) {
+  return unParRendu(cleDeLecture("dossierRh", personne.genre, personne.id), async () => {
+    const fiche = await chargerPersonne(personne);
+    if (!fiche || !fiche.concernee) return null;
+    const [entretiens, formations, bilans] = await Promise.all([
+      db.entretienParcours.findMany({ where: { ...cle(personne), ...ACTIF }, select: { type: true, tenuLe: true } }),
+      db.formation.findMany({ where: { ...cle(personne), ...ACTIF }, select: { debutLe: true, obligatoire: true } }),
+      db.bilanAnnuel.findMany({ where: cle(personne), select: { annee: true, statut: true } }),
+    ]);
+    return { fiche, entretiens, formations, bilans };
+  });
 }
 
 /** La liste « Bilans et entretiens » : qui, où en est son entretien, son bilan de la campagne. */
@@ -1130,17 +1148,24 @@ export async function lireRelancesRh(contexte: Contexte, maintenant = new Date()
     ...candidats.map((c) => ({ genre: "CANDIDAT" as const, id: c.id })),
   ];
 
-  const alerteVisiteJours = await lireAlerteVisiteMedicaleJours();
+  // Les lectures de chaque personne sont INDÉPENDANTES : elles partent
+  // ensemble (11/12/2026, temps de rendu), puis la liste se compose dans
+  // l'ordre des personnes, comme avant.
+  const [alerteVisiteJours, resumes] = await Promise.all([
+    lireAlerteVisiteMedicaleJours(),
+    Promise.all(personnes.map((personne) => resumer(personne, delais, maintenant))),
+  ]);
+  const suivies = personnes.flatMap((personne, rang) => {
+    const resume = resumes[rang];
+    return resume && responsableAttendu(resume.fiche, pyramide) === moi ? [{ personne, resume }] : [];
+  });
+  const visites = await Promise.all(
+    suivies.map(({ personne }) => db.visiteMedicale.findMany({ where: cle(personne), select: { faiteLe: true, prochaineLe: true } })),
+  );
   const relances: RelanceRh[] = [];
-  for (const personne of personnes) {
-    const resume = await resumer(personne, delais, maintenant);
-    if (!resume || responsableAttendu(resume.fiche, pyramide) !== moi) continue;
+  for (const [rang, { personne, resume }] of suivies.entries()) {
     // 09/12/2026 : la visite médicale approche (ou est passée).
-    const visite = echeanceVisite(
-      await db.visiteMedicale.findMany({ where: cle(personne), select: { faiteLe: true, prochaineLe: true } }),
-      alerteVisiteJours,
-      maintenant,
-    );
+    const visite = echeanceVisite(visites[rang], alerteVisiteJours, maintenant);
     if (visite?.alerte) {
       relances.push({ personne, nom: resume.nom, quoi: "VISITE_MEDICALE", dueLe: visite.prochaineLe, enRetard: visite.enRetard });
     }

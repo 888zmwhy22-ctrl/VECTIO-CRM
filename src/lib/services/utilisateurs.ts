@@ -354,12 +354,16 @@ export async function identiteAdmise(identite: unknown): Promise<boolean> {
   const analyse = schemaIdentiteConnectee.safeParse(identite);
   if (!analyse.success) return false;
   const { oid, email } = analyse.data;
+  // `habilitationId` plutôt que la relation (11/12/2026, temps de rendu) :
+  // la clé étrangère (`onDelete: Restrict`) garantit qu'un identifiant non
+  // vide désigne une habilitation qui existe — même décision, un aller-retour
+  // vers la base de moins sur CHAQUE requête.
   const fiche = await db.utilisateur.findFirst({
     where: clauseDeLIdentite(oid, email),
-    select: { actif: true, habilitation: { select: { id: true } } },
+    select: { actif: true, habilitationId: true },
     orderBy: { entraOid: { sort: "desc", nulls: "last" } },
   });
-  return ficheAdmise(fiche);
+  return ficheAdmise(fiche && { actif: fiche.actif, habilitation: fiche.habilitationId });
 }
 
 /**
