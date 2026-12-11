@@ -47,7 +47,7 @@ import {
 // Import circulaire assumé : `perimetre.ts` journalise ses réattributions.
 // Les deux ne s'appellent qu'à l'exécution, jamais au chargement du module.
 import { perimetreDe } from "@/lib/services/perimetre";
-import { compteVisible, ficheVisible } from "@/lib/perimetre";
+import { compteVisible, contactVisible, ficheVisible, SOCIETES_DU_CONTACT } from "@/lib/perimetre";
 import type { Prisma } from "@/generated/prisma/client";
 import { nomComplet } from "@/lib/utils";
 
@@ -804,7 +804,11 @@ async function ficheDuJournalVisible(
   const SELECTION = { id: true, proprietaireId: true, entite: true, compteId: true } as const;
   const lire = {
     COMPTE: () => db.compte.findUnique({ where: { id: objetId }, select: { id: true, proprietaireId: true, entite: true } }),
-    CONTACT: () => db.contact.findUnique({ where: { id: objetId }, select: SELECTION }),
+    CONTACT: () =>
+      db.contact.findUnique({
+        where: { id: objetId },
+        select: { id: true, proprietaireId: true, compteId: true, ...SOCIETES_DU_CONTACT },
+      }),
     BESOIN: () => db.besoin.findUnique({ where: { id: objetId }, select: SELECTION }),
     MISSION: () => db.mission.findUnique({ where: { id: objetId }, select: SELECTION }),
   } as const;
@@ -884,6 +888,12 @@ async function ficheDuJournalVisible(
   if (objet === "COMPTE") {
     const visible = compteVisible(perimetre, fiche as { id: string; entite: string; proprietaireId: string | null });
     return { visible, chiffresMasques: false };
+  }
+  if (objet === "CONTACT") {
+    // Un contact se juge sur SES SOCIÉTÉS (11/12/2026), jamais sur `entite`.
+    const contact = fiche as { proprietaireId: string | null; compteId: string | null; societes: { societeCode: string }[] };
+    // Un contact ne porte aucun chiffre : rien à démasquer.
+    return { visible: contactVisible(perimetre, contact), chiffresMasques: true, financeMasquee: true };
   }
   const affaire = fiche as { proprietaireId: string | null; entite: string; compteId: string | null };
   return {

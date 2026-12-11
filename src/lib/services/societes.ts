@@ -239,19 +239,100 @@ export async function exigerAccesAuCompte(
 }
 
 /**
- * La société d'un contact : celle de son compte — un contact suit toujours
- * son entreprise (règle 32) —, ou à défaut celle de qui le saisit.
+ * LES SOCIÉTÉS D'UN CONTACT QUI NAÎT (11/12/2026 ; avant, une seule, celle de
+ * son compte). Par défaut, celle de son compte — même si l'on n'y est pas : un
+ * accès partagé permet d'y travailler (décision de Louis) —, sinon la société
+ * de qui le saisit. Demandées, chacune doit être une société que l'on porte
+ * (ou celle du compte) ; jamais le Groupe, au moins une. Triées, sans doublon.
  */
-export async function societeDuContact(
+export async function societesDuNouveauContact(
   compteId: string | null | undefined,
+  demandees: readonly string[] | null | undefined,
   contexte: Contexte,
-): Promise<ResultatService<string>> {
+): Promise<ResultatService<string[]>> {
+  let duCompte: string | null = null;
   if (compteId) {
     const compte = await db.compte.findUnique({ where: { id: compteId }, select: { entite: true } });
     if (!compte) return echecIntrouvable("Cette entreprise n'existe plus.");
-    return reussite(compte.entite);
+    duCompte = compte.entite;
   }
-  return choisirSocietePorteuse(null, contexte);
+  if (!demandees || demandees.length === 0) {
+    if (duCompte) return reussite([duCompte]);
+    const choix = await choisirSocietePorteuse(null, contexte);
+    return choix.succes ? reussite([choix.donnees]) : choix;
+  }
+  const permises = new Set((await societesPorteusesDe(contexte)).map((societe) => societe.code));
+  if (duCompte) permises.add(duCompte);
+  const voulues = [...new Set(demandees)].sort();
+  const refusees = voulues.filter((code) => !permises.has(code));
+  if (refusees.length > 0) return refusSocietes(refusees);
+  return reussite(voulues);
+}
+
+/** Une société proposée sur un contact, et si l'on peut l'ajouter ou la retirer. */
+export type ChoixSocieteContact = { code: string; nom: string; modifiable: boolean };
+
+/**
+ * Les sociétés que l'écran propose pour un contact (11/12/2026) : toutes
+ * celles qui portent des affaires, jamais le Groupe ; `modifiable` dit celles
+ * que l'on porte soi-même — la même règle que `verifierSocietesDuContact`,
+ * qui revérifie à l'écriture (règle 15). Une lecture de noms, sans droit.
+ */
+export async function lireChoixSocietesContact(contexte: Contexte): Promise<ChoixSocieteContact[]> {
+  const [toutes, porteuses] = await Promise.all([
+    db.societe.findMany({
+      where: { couvreLeGroupe: false },
+      orderBy: [{ ordre: "asc" }, { nom: "asc" }],
+      select: { code: true, nom: true },
+    }),
+    societesPorteusesDe(contexte),
+  ]);
+  const miennes = new Set(porteuses.map((societe) => societe.code));
+  return toutes.map((societe) => ({ ...societe, modifiable: miennes.has(societe.code) }));
+}
+
+/**
+ * CHANGER LES SOCIÉTÉS D'UN CONTACT (11/12/2026, miroir de la règle 15) : on
+ * n'ajoute ni ne retire QUE des sociétés que l'on porte soi-même — retirer
+ * une société où l'on n'est pas couperait l'accès d'un collègue —, et il en
+ * reste au moins une. Un rattachement au Groupe porte toutes les sociétés
+ * (`societesPorteusesDe`). Rend la liste voulue, triée.
+ */
+export async function verifierSocietesDuContact(
+  actuelles: readonly string[],
+  demandees: readonly string[],
+  contexte: Contexte,
+): Promise<ResultatService<string[]>> {
+  const voulues = [...new Set(demandees)].sort();
+  if (voulues.length === 0) {
+    return echec("Un contact appartient à une société au moins.", { societes: ["Choisissez au moins une société."] });
+  }
+  const permises = new Set((await societesPorteusesDe(contexte)).map((societe) => societe.code));
+  const touchees = [
+    ...voulues.filter((code) => !actuelles.includes(code)),
+    ...actuelles.filter((code) => !voulues.includes(code)),
+  ];
+  const refusees = touchees.filter((code) => !permises.has(code));
+  if (refusees.length > 0) return refusSocietes(refusees);
+  return reussite(voulues);
+}
+
+async function refusSocietes(codes: readonly string[]): Promise<ResultatService<never>> {
+  const connues = await db.societe.findMany({
+    where: { code: { in: [...codes] } },
+    select: { code: true, nom: true, couvreLeGroupe: true },
+  });
+  const inconnues = codes.filter((code) => !connues.some((societe) => societe.code === code));
+  if (inconnues.length > 0) return echec("Cette société n'existe pas.", { societes: ["Société inconnue."] });
+  if (connues.some((societe) => societe.couvreLeGroupe)) {
+    return echec("Un contact appartient à une société, jamais au Groupe.", {
+      societes: ["Choisissez une société, pas le Groupe."],
+    });
+  }
+  const noms = connues.map((societe) => societe.nom).join(", ");
+  return echecDroit(
+    `Vous n'êtes pas rattaché à ${noms} : seul un collègue de cette société peut l'ajouter ou la retirer.`,
+  );
 }
 
 // -----------------------------------------------------------------------------

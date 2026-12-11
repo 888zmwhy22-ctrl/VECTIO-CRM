@@ -23,6 +23,7 @@
  * =============================================================================
  */
 
+import { TOUTES_LES_SOCIETES } from "@/lib/filtres-contacts";
 import { useActionState, useEffect, useState, useTransition } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Bookmark, Download, ListChecks, ListPlus, Loader2, Search, SlidersHorizontal, Trash2, X } from "lucide-react";
@@ -69,6 +70,9 @@ export function FiltresProspection({
     comptes: OptionSimple[];
     listes: OptionSimple[];
     porteurs: OptionSimple[];
+    /** 11/12/2026 : les sociétés du filtre « Société », et l'active (défaut). */
+    societes: OptionSimple[];
+    societeActive: string;
   };
   enregistres: FiltreEnregistre[];
   /** Vrai : on voit déjà toute la base, le choix de portée n'a pas d'objet. */
@@ -227,6 +231,21 @@ export function FiltresProspection({
             />
           </Champ>
         ) : null}
+        {/* 11/12/2026 : la société des CONTACTS (leur liaison, pas leur
+            compte) — l'active par défaut, « Les deux » d'un clic. */}
+        <Champ libelle="Société" actif={!!filtres.societe}>
+          <ListeChoix
+            aria-label="Société"
+            options={[
+              ...options.societes.map((societe) => ({ valeur: societe.id, libelle: societe.libelle })),
+              { valeur: TOUTES_LES_SOCIETES, libelle: options.societes.length === 2 ? "Les deux" : "Toutes" },
+            ]}
+            valeur={filtres.societe ?? options.societeActive}
+            valeurInitiale={options.societeActive}
+            surChangement={(societe) => appliquer({ societe: societe === options.societeActive ? null : societe })}
+            className="w-[11rem]"
+          />
+        </Champ>
         <Champ libelle="Métier du prospect" actif={filtres.metiers.length > 0}>
           <ListeChoix
             multiple

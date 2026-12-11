@@ -771,6 +771,13 @@ Direction (Louis…)            → voit tout, Mistral et Consulting
   contacts, besoins, positionnements, missions, CA, marges, tableaux de
   bord. Un Directeur a toute la pyramide, mais de ses seules sociétés : un
   Directeur Mistral ne voit pas Consulting.
+- **Un contact appartient à une ou plusieurs sociétés** (11/12/2026) : un
+  interlocuteur qui travaille avec Mistral ET Consulting se voit dans les
+  deux. Il naît dans la société de son compte ; ses sociétés se changent
+  depuis sa fiche ou les listes — on n'ajoute ou ne retire que les sociétés
+  dont on fait partie (les Founders : toutes), et il en garde au moins une.
+  Changer son compte ne change pas ses sociétés. Les listes de contacts
+  montrent la société active par défaut, « Les deux » d'un clic.
 - **Les comptes se voient dans toute leur société** : on voit qu'une
   entreprise existe et **qui la suit** (« suivi par X »), et c'est tout ce
   qu'il faut pour ne pas la démarcher en double. Ses **contacts** et ses
@@ -1098,6 +1105,7 @@ seule étape payante : on la déclenche quand l'outil est prêt.
 | Prévisionnel en jours facturables | Le CA et la marge prévisionnels, et le réel estimé (CRA théorique), se comptent en jours facturables — le paramètre « jours facturables par an » des Paramètres financiers, celui de la moulinette — et non plus sur tous les jours ouvrés. Le CRA réel ne change pas. Sans paramètre, repli signalé sur les jours ouvrés. Règle 57 | Local | **Livré** le 11/12/2026. Aucune migration |
 | Liste depuis la sélection | Dans le Mode appel, « Nouvelle liste depuis cette sélection » fait des critères en cours (métier, secteur, poste, séniorité, localisation, entreprise, recherche) une liste de prospection, d'un nom. Figée à l'instant ; les contacts qui ne peuvent pas y entrer (opposés, clients, suivis par un collègue) sont nommés avec leur raison ; au-delà de 20 000, refus. Aussi dans Comptes & contacts, onglet Contacts : « Nouvelle liste avec ces filtres » prend tous les contacts visibles, clients et suivis par un collègue compris ; seuls les opposés et les archivés sont écartés. Et depuis la page d'une liste, « Ajouter depuis la base » remplit cette liste EXISTANTE avec les mêmes filtres ; les déjà présents sont comptés à part. Règle 80 | Local | **Livré** le 11/12/2026. Aucune migration |
 | Résultat Flunter corrigé | Un résultat d'appel corrigé dans Flunter après l'import (« Ne répond pas » → « Rendez-vous pris ») se reporte sur la fiche du contact à la relecture suivante (deux derniers jours) : statut Flunter, statut du contact et alerte « RDV à confirmer ». L'appel n'est jamais recréé ; Mes connexions dit combien de résultats ont été mis à jour. Règle 25 | Local | **Livré** le 11/12/2026. Aucune migration, aucun interrupteur |
+| Contact multi-sociétés | Un contact appartient à une ou plusieurs sociétés (Mistral, Consulting) : il se voit dans chacune, ses sociétés se changent sur sa fiche, dans Comptes & contacts, dans une liste et dans le Mode appel (seulement celles dont on fait partie ; les Founders, toutes), et un filtre « Société » (la société active par défaut, « Les deux » d'un clic) range les listes. Changer le compte d'un contact ne change pas ses sociétés. Règle 81 | Local | **Livré** le 11/12/2026. Migration additive `20261231270000_contacts_societes` (reprise : une ligne par contact) |
 | Ma journée refondue | Le business d'abord et toujours visible (priorité du jour, RDV Flunter à confirmer, clients à rappeler, pipeline, comptes à travailler) ; suivi et administration dans UNE section repliée qui annonce ses compteurs, points hebdo à valider regroupés par personne | Local | **Livré** le 10/12/2026 ; validé en recette, il REMPLACE l'ancienne Ma journée (interrupteur retiré le 10/12/2026). Aucune migration |
 | 3b · Mise en ligne | Création des ressources Azure, vraie connexion Microsoft, déploiement automatique, sauvegardes ; la production démarre vide (décision du 25/11/2026) | Azure (payant) | Quand je le décide |
 

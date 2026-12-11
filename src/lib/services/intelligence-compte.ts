@@ -30,7 +30,7 @@ import { blocagesDeDemarchage } from "@/lib/services/reservations";
 import { db } from "@/lib/db";
 import { lireLigneParametresPilotage } from "@/lib/services/reglages-pilotage";
 import { ACTIF } from "@/lib/archivage";
-import { compteVisible, ficheVisible, filtreComptes, filtreContacts } from "@/lib/perimetre";
+import { compteVisible, contactVisible, ficheVisible, filtreComptes, filtreContacts, SOCIETES_DU_CONTACT } from "@/lib/perimetre";
 import { FAMILLES_DIRECTION, ROLES_INFLUENCE, libelle, type NiveauRelation } from "@/lib/referentiels";
 import {
   POIDS_PAR_DEFAUT,
@@ -284,7 +284,7 @@ export async function lireCartographie(compteId: string, contexte: Contexte, mai
         candidat: {
           select: { id: true, prenom: true, nom: true, statut: true, proprietaireId: true, anonymiseLe: true, missions: MISSIONS_QUI_OCCUPENT },
         },
-        interlocuteurContact: { select: { id: true, prenom: true, nom: true, optOut: true, entite: true, proprietaireId: true, compteId: true } },
+        interlocuteurContact: { select: { id: true, prenom: true, nom: true, optOut: true, proprietaireId: true, compteId: true, ...SOCIETES_DU_CONTACT } },
       },
     }),
   ]);
@@ -405,7 +405,7 @@ export async function lireCartographie(compteId: string, contexte: Contexte, mai
     });
     if (experience.interlocuteurNom || experience.interlocuteurContact) {
       const contact = experience.interlocuteurContact;
-      const contactVu = contact && ficheVisible(perimetre, contact) ? contact : null;
+      const contactVu = contact && contactVisible(perimetre, contact) ? contact : null;
       references.push({
         experienceId: experience.id,
         candidatId: candidat.id,

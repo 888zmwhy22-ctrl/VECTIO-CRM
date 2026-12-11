@@ -18,7 +18,8 @@ import { ACTIF, filtreArchives } from "@/lib/archivage";
 import {
   compteVisible,
   estConnecte,
-  ficheVisible,
+  contactVisible,
+  SOCIETES_DU_CONTACT,
   societeVisible,
   etiquetteBesoin,
   filtreBesoins,
@@ -1230,7 +1231,7 @@ export async function lireResumeCompte(id: string, contexte: Contexte, maintenan
       where: { ...ACTIF, ...surLeCompte, statut: "A_FAIRE" },
       orderBy: { echeanceLe: "asc" },
       include: {
-        contact: { select: { id: true, prenom: true, nom: true, proprietaireId: true, entite: true, compteId: true, optOut: true } },
+        contact: { select: { id: true, prenom: true, nom: true, proprietaireId: true, compteId: true, optOut: true, ...SOCIETES_DU_CONTACT } },
         compte: { select: { id: true, nom: true } },
         besoin: { select: { id: true, titre: true, proprietaireId: true, entite: true, compteId: true } },
         assigneA: { select: { prenom: true, nom: true } },
@@ -1285,7 +1286,7 @@ export async function lireResumeCompte(id: string, contexte: Contexte, maintenan
     // l'appeler — le mode appel ne l'ouvrirait pas, et passerait en silence
     // à quelqu'un d'autre (vu à l'écran, sur le jeu de démonstration).
     contactAppelable:
-      prochaine?.contact && !prochaine.contact.optOut && ficheVisible(perimetre, prochaine.contact)
+      prochaine?.contact && !prochaine.contact.optOut && contactVisible(perimetre, prochaine.contact)
         ? { id: prochaine.contact.id, nom: nomComplet(prochaine.contact.prenom, prochaine.contact.nom) }
         : null,
     missions: missions.map((mission) => {

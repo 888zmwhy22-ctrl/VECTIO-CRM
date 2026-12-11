@@ -161,6 +161,7 @@ async function main() {
   await db.besoin.deleteMany();
   await db.candidat.deleteMany();
   await db.contactDansListe.deleteMany();
+  await db.contactSociete.deleteMany();
   await db.tagSurContact.deleteMany();
   await db.tagSurCompte.deleteMany();
   await db.liberationReservation.deleteMany();

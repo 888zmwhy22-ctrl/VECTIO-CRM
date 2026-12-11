@@ -112,7 +112,7 @@ describe("ce que le journal consigne", () => {
   it("la levée d'une opposition RGPD, avec la date qu'elle efface", async () => {
     const dateOpposition = new Date("2026-03-01T09:00:00Z");
     const contact = await db.contact.create({
-      data: { prenom: "Léa", nom: "Fontaine", optOut: true, optOutLe: dateOpposition },
+      data: { prenom: "Léa", nom: "Fontaine", optOut: true, optOutLe: dateOpposition, societes: { create: [{ societeCode: "mistral" }] } },
     });
 
     attendreReussite(

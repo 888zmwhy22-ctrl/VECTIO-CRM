@@ -139,6 +139,24 @@ export function societeVisible(perimetre: Perimetre, societe: string | null | un
 }
 
 /**
+ * Vrai si AU MOINS UNE de ces sociétés est l'une de celles qu'on voit — le
+ * jugement d'un CONTACT (11/12/2026), qui en a une ou plusieurs. Aucune
+ * société : invisible, sauf pour qui voit toutes les sociétés.
+ */
+export function societesVisibles(perimetre: Perimetre, societes: readonly { societeCode: string }[]): boolean {
+  if (perimetre.total || perimetre.societes === "TOUTES") return true;
+  const miennes = perimetre.societes;
+  return societes.some((s) => miennes.includes(s.societeCode));
+}
+
+/**
+ * Ce qu'une lecture de contact doit charger pour qu'on le juge : ses
+ * sociétés. À étaler dans un `select` (ou un `include`) — un contact lu sans
+ * elles est refusé par `contactVisible` et par les droits.
+ */
+export const SOCIETES_DU_CONTACT = { societes: { select: { societeCode: true } } } as const;
+
+/**
  * Profondeur maximale explorée en descendant la pyramide.
  *
  * Ce n'est pas une limite fonctionnelle — trois niveaux suffisent au groupe,
@@ -185,6 +203,23 @@ export function ficheVisible(
 }
 
 /**
+ * Vrai si UN contact déjà lu est visible — le jumeau de `filtreContacts`,
+ * contact LIBRE excepté (il se juge à part, `estContactLibre`, qui doit lire
+ * le compte). Sa fiche, ou la pyramide ET au moins une de ses sociétés, ou un
+ * compte partagé. Les sociétés sont EXIGÉES (`SOCIETES_DU_CONTACT`) :
+ * `entite` n'est jamais lue.
+ */
+export function contactVisible(
+  perimetre: Perimetre,
+  contact: { proprietaireId: string | null; societes: readonly { societeCode: string }[]; compteId?: string | null },
+): boolean {
+  if (perimetre.total) return true;
+  if (perimetre.soi && contact.proprietaireId === perimetre.soi) return true;
+  if (estDansPerimetre(perimetre, contact.proprietaireId) && societesVisibles(perimetre, contact.societes)) return true;
+  return !!contact.compteId && comptesPartages(perimetre).includes(contact.compteId);
+}
+
+/**
  * Vrai si la fiche est visible par la pyramide et les sociétés SEULES, accès
  * partagés exclus. C'est la condition pour en voir les CHIFFRES (règle 32) :
  * un accès partagé ouvre les besoins et les missions d'un compte, jamais leur
@@ -219,6 +254,15 @@ function clauseSociete(perimetre: Exclude<Perimetre, { total: true }>) {
 }
 
 /**
+ * La clause société d'un CONTACT (11/12/2026) : au moins une de ses sociétés
+ * est l'une des miennes. `clauseSociete` reste celle des objets à société
+ * unique (compte, besoin, mission) ; un contact ne lit jamais `entite`.
+ */
+function clauseSocieteContact(perimetre: Exclude<Perimetre, { total: true }>) {
+  return perimetre.societes === "TOUTES" ? {} : { societes: { some: { societeCode: { in: [...perimetre.societes] } } } };
+}
+
+/**
  * La clause commune à tous les objets qui portent un porteur ET une société :
  * (sa fiche) OU (pyramide ET société) OU (un compte partagé).
  *
@@ -231,8 +275,18 @@ function clauseFiche(
   partage: (compteIds: string[]) => object,
   ...autres: object[]
 ): { AND?: object[] } {
+  return clauseFicheAvec(perimetre, clauseSociete, partage, ...autres);
+}
+
+/** `clauseFiche`, la clause société choisie par l'objet (un contact a la sienne). */
+function clauseFicheAvec(
+  perimetre: Perimetre,
+  societe: (perimetre: Exclude<Perimetre, { total: true }>) => object,
+  partage: (compteIds: string[]) => object,
+  ...autres: object[]
+): { AND?: object[] } {
   if (perimetre.total) return {};
-  const branches: object[] = [{ AND: [clausePyramide(perimetre), clauseSociete(perimetre)] }];
+  const branches: object[] = [{ AND: [clausePyramide(perimetre), societe(perimetre)] }];
   if (perimetre.soi) branches.push({ proprietaireId: perimetre.soi });
   const partages = comptesPartages(perimetre);
   if (partages.length > 0) branches.push(partage(partages));
@@ -257,10 +311,18 @@ export function filtreMissions(perimetre: Perimetre) {
  * Clause Prisma : les CONTACTS visibles. Depuis le 08/12/2026, s'y ajoutent les
  * contacts LIBRES — sans porteur, chez un compte libre (`CLAUSE_CONTACT_LIBRE`) —
  * de TOUT le groupe : chacun les appelle, personne ne les prend. Jumeau en
- * mémoire : `ficheVisible`, OU le contact libre (`contactsLibres`).
+ * mémoire : `contactVisible`, OU le contact libre (`contactsLibres`).
+ *
+ * DEPUIS LE 11/12/2026, LA SOCIÉTÉ EST CELLE DE LA LIAISON `contacts_societes`
+ * (une ou plusieurs), jamais `entite` (`clauseSocieteContact`).
  */
 export function filtreContacts(perimetre: Perimetre) {
-  return clauseFiche(perimetre, (ids) => ({ compteId: { in: ids } }), ...libresSiConnecte(perimetre, CLAUSE_CONTACT_LIBRE));
+  return clauseFicheAvec(
+    perimetre,
+    clauseSocieteContact,
+    (ids) => ({ compteId: { in: ids } }),
+    ...libresSiConnecte(perimetre, CLAUSE_CONTACT_LIBRE),
+  );
 }
 
 /**

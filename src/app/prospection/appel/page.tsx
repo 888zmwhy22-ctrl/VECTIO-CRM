@@ -21,6 +21,8 @@
  * =============================================================================
  */
 
+import { SocietesContact } from "@/components/contacts/societes-contact";
+import { lireChoixSocietesContact } from "@/lib/services/societes";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { Metadata } from "next";
@@ -110,13 +112,15 @@ export default async function ModeAppelPage({ searchParams }: { searchParams: Pr
     redirect(`/prospection/appel?${p.toString()}`);
   }
 
-  const [session, options, enregistres, listes, inconnus] = await Promise.all([
+  const [session, options, enregistres, listes, inconnus, choixSocietes] = await Promise.all([
     lireSessionAppel(filtres, { debut: depuis, contactId: contactDemande, passes }, contexte),
     lireOptionsFiltresProspection(contexte),
     listerFiltresProspection(contexte),
     db.liste.findMany({ orderBy: { nom: "asc" }, select: { id: true, nom: true, couleur: true } }),
     // Lot « Flunter » : les appels passés à des inconnus, à transformer en fiches.
     listerAppelsInconnus(contexte),
+    // 11/12/2026 : les sociétés du contact appelé se changent sur la carte.
+    lireChoixSocietesContact(contexte),
   ]);
 
   const adresseAvecPasses = (liste: readonly string[]) => {
@@ -320,6 +324,17 @@ export default async function ModeAppelPage({ searchParams }: { searchParams: Pr
                     ) : null}
                     {courant.localisation ?? courant.compte?.ville ? ` · ${courant.localisation ?? courant.compte?.ville}` : ""}
                   </span>
+                  {/* 11/12/2026 : ses sociétés, modifiables comme sur sa fiche. */}
+                  <div className="mt-1">
+                    <SocietesContact
+                      contactId={courant.id}
+                      societes={courant.societes.map((societe) => societe.societeCode)}
+                      choix={choixSocietes}
+                      modifiable={corrigeable}
+                      libelle={`Sociétés de ${nomCourant}`}
+                      compact
+                    />
+                  </div>
                 </div>
                 <div className="flex shrink-0 flex-col items-end gap-1">
                   <Badge ton={courant.client ? "succes" : "neutre"}>{courant.client ? "Client" : "Prospect"}</Badge>

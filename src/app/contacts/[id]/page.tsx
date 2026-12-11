@@ -45,6 +45,8 @@ import { restaurerContact } from "@/app/contacts/actions";
 import { JournalModifications } from "@/components/journal/journal-modifications";
 import { lireJournalReserve } from "@/lib/services/journal";
 import { lireFicheContact } from "@/lib/services/contacts";
+import { lireChoixSocietesContact } from "@/lib/services/societes";
+import { SocietesContact } from "@/components/contacts/societes-contact";
 import { lireReservationDuContact } from "@/lib/services/reservations";
 import { lireFlunterDuContact } from "@/lib/services/flunter-retour";
 import { BandeauReservation } from "@/app/contacts/[id]/bandeau-reservation";
@@ -100,7 +102,7 @@ export default async function FicheContact({
   const afficherArchives = archives === "tous";
 
   const contexte = await contexteLecture();
-  const [fiche, toutesLesListes, utilisateurs, journal, conservationLue, reservation, flunter] = await Promise.all([
+  const [fiche, toutesLesListes, utilisateurs, journal, conservationLue, reservation, flunter, choixSocietes] = await Promise.all([
     lireFicheContact(id, { archives: afficherArchives }, contexte),
     db.liste.findMany({
       orderBy: { nom: "asc" },
@@ -114,6 +116,8 @@ export default async function FicheContact({
     lireReservationDuContact(id, contexte),
     // 10/12/2026 : ce que Flunter dit de ce lead (statut, dernier résultat, appels).
     lireFlunterDuContact(id, contexte),
+    // 11/12/2026 : les sociétés proposables, et celles que l'on porte.
+    lireChoixSocietesContact(contexte),
   ]);
 
   // La barrière est dans le service ; `notFound()` n'est que la politesse due
@@ -492,6 +496,17 @@ export default async function FicheContact({
             <Carte>
               <EnTeteCarte titre="Qualification" />
               <div className="divide-y divide-bordure px-5 py-1">
+                {/* 11/12/2026 : UNE OU PLUSIEURS sociétés — c'est par elles
+                    que le contact se voit. Elles ne suivent pas le compte. */}
+                <LigneInfo libelle="Sociétés">
+                  <SocietesContact
+                    contactId={contact.id}
+                    societes={contact.societes.map((societe) => societe.societeCode)}
+                    choix={choixSocietes}
+                    modifiable={surPlace}
+                    libelle={`Sociétés de ${nomContact}`}
+                  />
+                </LigneInfo>
                 <LigneInfo libelle="Séniorité">
                   {surPlace ? (
                     <SelecteurRapide

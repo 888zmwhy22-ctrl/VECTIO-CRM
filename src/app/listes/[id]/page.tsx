@@ -66,6 +66,8 @@ import {
 import { Coordonnee } from "./coordonnee";
 import { Information } from "./information";
 import { CelluleSurPlace } from "@/components/ui/cellule-sur-place";
+import { SocietesContact } from "@/components/contacts/societes-contact";
+import { lireChoixSocietesContact } from "@/lib/services/societes";
 import { modifierChampContactSurPlace } from "@/app/contacts/actions";
 import { GestesLigne } from "./gestes-ligne";
 import { EnvoiFlunter } from "./envoi-flunter";
@@ -118,7 +120,7 @@ export default async function DetailListe({
   const page = Math.max(1, Number(parametres.page) || 1);
   const contexte = await contexteLecture();
 
-  const [resultat, envoiFlunter] = await Promise.all([
+  const [resultat, envoiFlunter, choixSocietes] = await Promise.all([
     lireFicheListe(
       id,
       {
@@ -134,6 +136,8 @@ export default async function DetailListe({
     // Lot « Flunter » : le bouton n'existe que si l'envoi est allumé, la clé
     // posée, et qu'on n'est pas en « voir comme ». Le service revérifie tout.
     lireEnvoiFlunter(id, contexte),
+    // 11/12/2026 : les sociétés d'un contact se changent aussi d'ici.
+    lireChoixSocietesContact(contexte),
   ]);
   if (!resultat.succes) notFound();
 
@@ -346,6 +350,18 @@ export default async function DetailListe({
                             </p>
                           </div>
                         </Link>
+                        {/* 11/12/2026 : ses sociétés, sous son nom — la
+                            huitième colonne reste la dernière. */}
+                        <div className="mt-1.5">
+                          <SocietesContact
+                            contactId={contact.id}
+                            societes={contact.societes.map((societe) => societe.societeCode)}
+                            choix={choixSocietes}
+                            modifiable={peutEcrire}
+                            libelle={`Sociétés de ${nom}`}
+                            compact
+                          />
+                        </div>
                       </Td>
 
                       <Td libelle="Poste" className="max-w-[200px]">

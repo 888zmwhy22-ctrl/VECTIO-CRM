@@ -13,7 +13,7 @@
  *    · en « Toute la base Vectio », s'y ajoutent les comptes de ses sociétés
  *      dont les prospects sont suivis par un collègue — leur NOMBRE et le nom
  *      de qui les suit, jamais un nom, un poste ni un téléphone. La
- *      visibilité se décide par `ficheVisible`, le jumeau en mémoire de
+ *      visibilité se décide par `contactVisible`, le jumeau en mémoire de
  *      `filtreContacts` : les deux disent la même chose ;
  *    · un compte d'une AUTRE société n'apparaît que sur une recherche, réduit
  *      à `decrireCompteAilleurs` — comme dans la liste des comptes. Le lister
@@ -42,10 +42,12 @@ import {
   type FiltresBase,
 } from "@/lib/filtres-prospection";
 import { finQuiFaitFoi, STATUTS_MISSION_ACTIFS } from "@/lib/missions";
+import { societeDuFiltre } from "@/lib/filtres-contacts";
 import {
   compteDeProspection,
+  contactVisible,
   estConnecte,
-  ficheVisible,
+  SOCIETES_DU_CONTACT,
   filtreComptes,
   filtreContacts,
   filtreContactsProspection,
@@ -126,7 +128,11 @@ const TYPES_PROSPECTABLES = TYPES_COMPTE.map((type) => type.valeur).filter((vale
  * part (`clauseStatut`) : la session d'appels a besoin de la même sélection
  * SANS lui, pour retrouver ceux qu'elle vient d'appeler.
  */
-function clauseCriteres(filtres: FiltresBase, { avecExclus = false }: { avecExclus?: boolean } = {}): Prisma.ContactWhereInput[] {
+function clauseCriteres(
+  filtres: FiltresBase,
+  societeActive: string,
+  { avecExclus = false }: { avecExclus?: boolean } = {},
+): Prisma.ContactWhereInput[] {
   const et: Prisma.ContactWhereInput[] = avecExclus
     ? // Pour COMPTER ce que le Mode appel écarte (opposés, ESN) : les mêmes
       // critères, sans ces deux exclusions (`compterExclusFixes`).
@@ -140,6 +146,12 @@ function clauseCriteres(filtres: FiltresBase, { avecExclus = false }: { avecExcl
         // ensemble À INCLURE (règle 17) ; un contact sans entreprise reste dedans.
         { OR: [{ compteId: null }, { compte: { is: { typeCompte: { in: TYPES_PROSPECTABLES } } } }] },
       ];
+
+  // LA SOCIÉTÉ DES CONTACTS (11/12/2026) : la société active par défaut, « Les
+  // deux » sur demande. La liaison du contact, jamais son compte ; elle
+  // S'AJOUTE au périmètre (règle 21).
+  const societe = societeDuFiltre(filtres.societe, societeActive);
+  if (societe) et.push({ societes: { some: { societeCode: societe } } });
 
   if (filtres.recherche) {
     const q = filtres.recherche;
@@ -262,7 +274,7 @@ const CHAMPS_LEGERS = {
   seniorite: true,
   dernierContactLe: true,
   proprietaireId: true,
-  entite: true,
+  ...SOCIETES_DU_CONTACT,
   compteId: true,
   compte: {
     select: {
@@ -416,7 +428,7 @@ export async function selectionnerProspects(
   const perimetre = await perimetreDe(contexte);
   const toutLaBase = filtres.portee === "BASE" && !perimetre.total;
 
-  const et = clauseCriteres(filtres);
+  const et = clauseCriteres(filtres, contexte.entite);
   const statut = sansStatut ? null : clauseStatut(filtres, maintenant);
   if (statut) et.push(statut);
 
@@ -456,7 +468,7 @@ export async function selectionnerProspects(
   const libres = await comptesLibres(db, retenues.map((ligne) => ligne.compteId));
   for (const ligne of retenues) {
     const libre = estConnecte(perimetre) && !!ligne.compteId && libres.has(ligne.compteId);
-    const contactVu = ficheVisible(perimetre, ligne) || (libre && !ligne.proprietaireId);
+    const contactVu = contactVisible(perimetre, ligne) || (libre && !ligne.proprietaireId);
     const compteVu = !ligne.compte || compteDeProspection(perimetre, ligne.compte, libre);
     if (contactVu && compteVu) visibles.push(ligne);
     else caches.push(ligne);
@@ -701,7 +713,7 @@ const CHAMPS_PROSPECT = {
   notes: true,
   dernierContactLe: true,
   proprietaireId: true,
-  entite: true,
+  ...SOCIETES_DU_CONTACT,
   compteId: true,
 } satisfies Prisma.ContactSelect;
 
@@ -1166,7 +1178,7 @@ async function compterExclusFixes(filtres: FiltresBase, contexte: Contexte): Pro
   const lignes = await db.contact.findMany({
     where: {
       AND: [
-        ...clauseCriteres(filtres, { avecExclus: true }),
+        ...clauseCriteres(filtres, contexte.entite, { avecExclus: true }),
         filtreContactsProspection(perimetre),
         { OR: [{ optOut: true }, { compte: { is: { typeCompte: "ESN_CONCURRENT" } } }] },
       ],
@@ -1202,6 +1214,13 @@ export async function lireOptionsFiltresProspection(contexte: Contexte) {
   const secteurs = [...new Set(comptes.map((c) => c.secteur?.trim()).filter((s): s is string => !!s))].sort(
     (a, b) => a.localeCompare(b, "fr"),
   );
+  // 11/12/2026 : le filtre « Société » des contacts (sociétés qui portent
+  // des affaires, jamais le Groupe).
+  const societes = await db.societe.findMany({
+    where: { couvreLeGroupe: false },
+    orderBy: [{ ordre: "asc" }, { nom: "asc" }],
+    select: { code: true, nom: true },
+  });
   const [listes, porteurs] = await Promise.all([
     db.liste.findMany({ orderBy: { nom: "asc" }, select: { id: true, nom: true } }),
     perimetre.total
@@ -1217,6 +1236,9 @@ export async function lireOptionsFiltresProspection(contexte: Contexte) {
     comptes: comptes.map((c) => ({ id: c.id, libelle: c.nom })),
     listes: listes.map((l) => ({ id: l.id, libelle: l.nom })),
     porteurs: porteurs.map((u) => ({ id: u.id, libelle: nomComplet(u.prenom, u.nom) })),
+    societes: societes.map((s) => ({ id: s.code, libelle: s.nom })),
+    /** La société que le filtre retient quand l'adresse n'en dit rien. */
+    societeActive: contexte.entite as string,
   };
 }
 

@@ -159,9 +159,9 @@ describe("menus déroulants face aux fiches archivées", () => {
   it("excluent le contact lui-même de ses managers possibles, et filtrent par entreprise", async () => {
     const compte = await creerCompte();
     const [moi, collegue, ailleurs] = await Promise.all([
-      db.contact.create({ data: { prenom: "Léa", nom: "Fontaine", compteId: compte.id } }),
-      db.contact.create({ data: { prenom: "Marc", nom: "Lefèvre", compteId: compte.id } }),
-      db.contact.create({ data: { prenom: "Hugo", nom: "Lemoine" } }),
+      db.contact.create({ data: { prenom: "Léa", nom: "Fontaine", compteId: compte.id, societes: { create: [{ societeCode: "mistral" }] } } }),
+      db.contact.create({ data: { prenom: "Marc", nom: "Lefèvre", compteId: compte.id, societes: { create: [{ societeCode: "mistral" }] } } }),
+      db.contact.create({ data: { prenom: "Hugo", nom: "Lemoine", societes: { create: [{ societeCode: "mistral" }] } } }),
     ]);
 
     const managers = await listerOptionsManagers(PERIMETRE_TOTAL, moi.id);

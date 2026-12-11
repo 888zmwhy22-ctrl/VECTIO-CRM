@@ -82,6 +82,7 @@ describe("archiver et restaurer", () => {
         optOut: true,
         optOutLe: dateOpposition,
         archiveLe: new Date(),
+        societes: { create: [{ societeCode: "mistral" }] },
       },
     });
 
@@ -166,7 +167,7 @@ describe("rien de nouveau ne se rattache à une fiche archivée", () => {
   it("laisse corriger un contact dont l'entreprise a été archivée après coup", async () => {
     const compte = await creerCompte();
     const contact = await db.contact.create({
-      data: { prenom: "Léa", nom: "Fontaine", compteId: compte.id },
+      data: { prenom: "Léa", nom: "Fontaine", compteId: compte.id, societes: { create: [{ societeCode: "mistral" }] } },
     });
     await archiver("compte", compte.id);
 
@@ -200,7 +201,7 @@ describe("rien de nouveau ne se rattache à une fiche archivée", () => {
   it("accepte un échange avec un contact actif dont l'entreprise est archivée", async () => {
     const compte = await creerCompte();
     const contact = await db.contact.create({
-      data: { prenom: "Léa", nom: "Fontaine", compteId: compte.id },
+      data: { prenom: "Léa", nom: "Fontaine", compteId: compte.id, societes: { create: [{ societeCode: "mistral" }] } },
     });
     await archiver("compte", compte.id);
 

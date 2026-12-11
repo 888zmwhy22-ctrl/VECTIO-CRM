@@ -22,7 +22,7 @@
 import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
 import { compterTentatives, resumerEchange, type EchangeResume } from "@/lib/avant-appel";
-import { estConnecte, ficheVisible } from "@/lib/perimetre";
+import { contactVisible, estConnecte, SOCIETES_DU_CONTACT } from "@/lib/perimetre";
 import { echecIntrouvable, reussite, type Contexte, type ResultatService } from "@/lib/services/contexte";
 import { estContactLibre } from "@/lib/services/contacts";
 import { perimetreDe } from "@/lib/services/perimetre";
@@ -68,7 +68,7 @@ export async function lireAvantAppel(
       select: {
         id: true,
         proprietaireId: true,
-        entite: true,
+        ...SOCIETES_DU_CONTACT,
         compteId: true,
         compte: { select: { id: true, nom: true } },
       },
@@ -77,7 +77,7 @@ export async function lireAvantAppel(
   ]);
   if (!contact) return echecIntrouvable("Ce contact n'existe plus.");
   // Même règle que la fiche du contact (règle 17) ; un refus est un « introuvable » (règle 10).
-  if (!ficheVisible(perimetre, contact) && !(estConnecte(perimetre) && (await estContactLibre(contact)))) {
+  if (!contactVisible(perimetre, contact) && !(estConnecte(perimetre) && (await estContactLibre(contact)))) {
     return echecIntrouvable("Ce contact n'existe plus.");
   }
 
@@ -99,7 +99,7 @@ export async function lireAvantAppel(
           orderBy: [{ dateActivite: "desc" }, { id: "desc" }],
           select: {
             ...CHAMPS_ECHANGE,
-            contact: { select: { id: true, prenom: true, nom: true, proprietaireId: true, entite: true, compteId: true } },
+            contact: { select: { id: true, prenom: true, nom: true, proprietaireId: true, compteId: true, ...SOCIETES_DU_CONTACT } },
           },
         })
       : Promise.resolve(null),
@@ -109,7 +109,7 @@ export async function lireAvantAppel(
   if (surLeCompte && contact.compte) {
     const autre = surLeCompte.contact;
     const lisible =
-      !!autre && (ficheVisible(perimetre, autre) || (estConnecte(perimetre) && (await estContactLibre(autre))));
+      !!autre && (contactVisible(perimetre, autre) || (estConnecte(perimetre) && (await estContactLibre(autre))));
     compte = {
       nom: contact.compte.nom,
       interlocuteur: autre && lisible ? nomComplet(autre.prenom, autre.nom) : null,

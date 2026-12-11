@@ -260,7 +260,13 @@ export async function creerContact(
   } = {},
 ) {
   return db.contact.create({
-    data: { prenom: "Camille", nom: "Rivière", ...donnees },
+    data: {
+      prenom: "Camille",
+      nom: "Rivière",
+      ...donnees,
+      // 11/12/2026 : la liaison décide ; un contact de test naît dans sa société.
+      societes: { create: [{ societeCode: "mistral" }] },
+    },
   });
 }
 

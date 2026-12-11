@@ -46,6 +46,7 @@ beforeEach(async () => {
     db.appelFlunterInconnu.deleteMany(),
     db.issueFlunter.deleteMany(),
     db.contactDansListe.deleteMany(),
+    db.contactSociete.deleteMany(),
     db.tagSurContact.deleteMany(),
     db.tagSurCompte.deleteMany(),
     db.tache.deleteMany(),

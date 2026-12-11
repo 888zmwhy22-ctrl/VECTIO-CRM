@@ -23,7 +23,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { refusFonctionEteinte, fonctionActive } from "@/lib/interrupteurs";
 import { libelleDitRendezVous, libelleResultatFlunter, resultatDitRendezVous } from "@/lib/flunter/issues";
-import { estConnecte, ficheVisible } from "@/lib/perimetre";
+import { contactVisible, estConnecte, SOCIETES_DU_CONTACT } from "@/lib/perimetre";
 import { nomComplet } from "@/lib/utils";
 import { creerActivite } from "@/lib/services/activites";
 import { estContactLibre } from "@/lib/services/contacts";
@@ -84,7 +84,7 @@ async function candidatsDe(contexte: Contexte, maintenant: Date): Promise<RdvFlu
           nom: true,
           intitulePoste: true,
           proprietaireId: true,
-          entite: true,
+          ...SOCIETES_DU_CONTACT,
           compteId: true,
           compte: { select: { id: true, nom: true } },
         },
@@ -137,7 +137,7 @@ async function candidatsDe(contexte: Contexte, maintenant: Date): Promise<RdvFlu
     if (dejaConsigne) continue;
     // Règle 17 : le contact se lit comme sa fiche.
     const contact = miroir.contact;
-    if (!ficheVisible(perimetre, contact) && !(estConnecte(perimetre) && (await estContactLibre(contact)))) continue;
+    if (!contactVisible(perimetre, contact) && !(estConnecte(perimetre) && (await estContactLibre(contact)))) continue;
     lignes.push({
       contactId: contact.id,
       nom: nomComplet(contact.prenom, contact.nom),

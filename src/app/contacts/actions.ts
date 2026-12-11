@@ -213,6 +213,25 @@ export async function modifierChampContactSurPlace(id: string, champ: string, va
 }
 
 /**
+ * Les SOCIÉTÉS d'un contact, changées d'un geste (11/12/2026) : sur la fiche,
+ * dans Comptes & contacts, une liste ou le Mode appel. Le service décide
+ * (sociétés que l'on porte, une au moins, rien en « voir comme »).
+ */
+export async function modifierSocietesContactSurPlace(id: string, societes: string[]): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => serviceContacts.modifierSocietesContact(id, { societes }, await contexteCourant()),
+    "Les sociétés n'ont pas pu être enregistrées.",
+  );
+  if (!resultat.succes) return resultat;
+
+  revalidatePath("/comptes");
+  revalidatePath("/listes/[id]", "page");
+  revalidatePath("/prospection/appel");
+  revalidatePath(`/contacts/${id}`);
+  return { succes: true, id };
+}
+
+/**
  * « Relancer » en un clic (10/12/2026) : J+7 ouvrés à 9 h, sans formulaire.
  * Rend la date pour que le bouton la dise ; une relance déjà ouverte n'est
  * pas doublée (le service le décide).

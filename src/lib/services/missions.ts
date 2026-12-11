@@ -37,7 +37,7 @@ import {
   reculerDe,
   STATUTS_MISSION_ACTIFS,
 } from "@/lib/missions";
-import { estConnecte, ficheVisible, filtreMissions, type Perimetre } from "@/lib/perimetre";
+import { contactVisible, estConnecte, filtreMissions, SOCIETES_DU_CONTACT, type Perimetre } from "@/lib/perimetre";
 import { estContactLibre } from "@/lib/services/contacts";
 import { remunerationDe, type VueArchives } from "@/lib/referentiels";
 import { moisDe } from "@/lib/finance/valeurs";
@@ -260,8 +260,8 @@ const CHAMPS_INTERLOCUTEUR = {
   nom: true,
   intitulePoste: true,
   proprietaireId: true,
-  entite: true,
   compteId: true,
+  ...SOCIETES_DU_CONTACT,
 } as const;
 
 /** La fiche complète d'une mission : conditions, avenants, ordre de mission. */
@@ -325,7 +325,7 @@ export async function lireFicheMission(id: string, contexte: Contexte) {
   // sans nommer la personne.
   const ficheVisibleOuLibre = new Set<string>();
   for (const contact of [mission.besoin.contact, mission.contact]) {
-    if (contact && (ficheVisible(perimetre, contact) || (estConnecte(perimetre) && (await estContactLibre(contact))))) {
+    if (contact && (contactVisible(perimetre, contact) || (estConnecte(perimetre) && (await estContactLibre(contact))))) {
       ficheVisibleOuLibre.add(contact.id);
     }
   }

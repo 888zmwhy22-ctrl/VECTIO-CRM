@@ -42,6 +42,12 @@ export type FiltresBase = {
   listeId: string | null;
   /** « Suivis par » : un identifiant d'utilisateur. Vide = tout le périmètre. */
   porteurId: string | null;
+  /**
+   * 11/12/2026 : la SOCIÉTÉ des contacts — un code, `TOUTES_LES_SOCIETES`
+   * (« Les deux »), ou `null` : la société active (`societeDuFiltre`). Lue sur
+   * la liaison du contact, jamais sur son compte.
+   */
+  societe: string | null;
 };
 
 export const FILTRES_PAR_DEFAUT: FiltresBase = {
@@ -60,6 +66,7 @@ export const FILTRES_PAR_DEFAUT: FiltresBase = {
   comptes: "CLIENTS_DABORD",
   listeId: null,
   porteurId: null,
+  societe: null,
 };
 
 /** Les noms des paramètres, écrits une fois. */
@@ -75,6 +82,7 @@ export const PARAMETRES_FILTRES = {
   comptes: "comptes",
   listeId: "liste",
   porteurId: "porteur",
+  societe: "societe",
 } as const satisfies Record<keyof FiltresBase, string>;
 
 type Brut = Record<string, string | string[] | undefined>;
@@ -137,6 +145,7 @@ export function lireFiltresBase(brut: Brut): FiltresBase {
     comptes: parmi(une(brut, p.comptes), ORDRES_COMPTES_PROSPECTION, FILTRES_PAR_DEFAUT.comptes),
     listeId: une(brut, p.listeId),
     porteurId: une(brut, p.porteurId),
+    societe: une(brut, p.societe),
   };
 }
 
@@ -160,6 +169,7 @@ export function versParametres(filtres: FiltresBase): URLSearchParams {
   if (filtres.comptes !== d.comptes) sortie.set(p.comptes, filtres.comptes);
   if (filtres.listeId) sortie.set(p.listeId, filtres.listeId);
   if (filtres.porteurId) sortie.set(p.porteurId, filtres.porteurId);
+  if (filtres.societe) sortie.set(p.societe, filtres.societe);
   return sortie;
 }
 
@@ -184,6 +194,7 @@ export function filtresCachesActifs(filtres: FiltresBase): number {
     filtres.seniorites.length > 0,
     filtres.comptes !== d.comptes,
     !!filtres.porteurId,
+    !!filtres.societe,
   ].filter(Boolean).length;
 }
 

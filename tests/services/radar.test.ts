@@ -218,6 +218,7 @@ describe("un import ne décide rien à la place de personne", () => {
         compteId: compte.id,
         optOut: true,
         source: "SAISIE_MANUELLE",
+        societes: { create: [{ societeCode: "mistral" }] },
       },
     });
 

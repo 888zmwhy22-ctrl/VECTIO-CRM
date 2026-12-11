@@ -203,6 +203,7 @@ describe("les contacts suivent le périmètre, le compte reste partagé", () => 
         compteId: compte.id,
         proprietaireId: autre.id,
         source: "SAISIE_MANUELLE",
+        societes: { create: [{ societeCode: "mistral" }] },
       },
     });
 
@@ -235,13 +236,22 @@ describe("les contacts suivent le périmètre, le compte reste partagé", () => 
     // périmètre » : sans le compte, on croit l'entreprise vierge.
     const { moi, autre } = await deuxEquipes();
     const compte = await creerCompte();
-    await db.contact.createMany({
-      data: [
-        { prenom: "A", nom: "Un", compteId: compte.id, proprietaireId: autre.id, source: "SAISIE_MANUELLE" },
-        { prenom: "B", nom: "Deux", compteId: compte.id, proprietaireId: autre.id, source: "SAISIE_MANUELLE" },
-        { prenom: "C", nom: "Trois", compteId: compte.id, proprietaireId: moi.id, source: "SAISIE_MANUELLE" },
-      ],
-    });
+    for (const [prenom, nom, proprietaireId] of [
+      ["A", "Un", autre.id],
+      ["B", "Deux", autre.id],
+      ["C", "Trois", moi.id],
+    ]) {
+      await db.contact.create({
+        data: {
+          prenom,
+          nom,
+          compteId: compte.id,
+          proprietaireId,
+          source: "SAISIE_MANUELLE",
+          societes: { create: [{ societeCode: "mistral" }] },
+        },
+      });
+    }
 
     const fiche = attendreReussite(await lireFicheCompte(compte.id, {}, contexteDUn(moi)));
     expect(fiche.contacts).toHaveLength(1);
@@ -268,6 +278,7 @@ describe("les contacts suivent le périmètre, le compte reste partagé", () => 
         proprietaireId: autre.id,
         optOut: true,
         source: "SAISIE_MANUELLE",
+        societes: { create: [{ societeCode: "mistral" }] },
       },
     });
 
@@ -353,6 +364,7 @@ describe("le dédoublonnage cherche dans toute la base", () => {
         compteId: compte.id,
         proprietaireId: autre.id,
         source: "SAISIE_MANUELLE",
+        societes: { create: [{ societeCode: "mistral" }] },
       },
     });
 

@@ -35,7 +35,10 @@ import {
   lireReferentiel,
 } from "@/lib/referentiels";
 import { cn, initiales, nomComplet } from "@/lib/utils";
-import { filtresContactsDeLAdresse } from "@/lib/filtres-contacts";
+import { filtresContactsDeLAdresse, societeDuFiltre, TOUTES_LES_SOCIETES } from "@/lib/filtres-contacts";
+import { lireChoixSocietesContact } from "@/lib/services/societes";
+import { SocietesContact } from "@/components/contacts/societes-contact";
+import { SelecteurSegmente } from "@/components/ui/carte-chiffre";
 import { LienVoirArchives } from "@/components/archivage/lien-voir-archives";
 import { listerContacts } from "@/lib/services/contacts";
 import { contexteLecture } from "@/lib/utilisateur-courant";
@@ -70,6 +73,8 @@ type ParametresRecherche = {
   page?: string;
   /** « Ajouter depuis la base » : la liste existante à remplir (11/12/2026). */
   ajouterA?: string;
+  /** La société des contacts (11/12/2026) : un code, « toutes », sinon l'active. */
+  societe?: string;
 };
 
 export async function ListeContacts({
@@ -96,6 +101,31 @@ export async function ListeContacts({
   } = await listerContacts({ vue, ...filtresContacts, page, parPage: PAR_PAGE }, contexte);
 
   const nombrePages = Math.max(1, Math.ceil(total / PAR_PAGE));
+
+  // LA SOCIÉTÉ DES CONTACTS (11/12/2026) : la société active par défaut,
+  // « Les deux » d'un clic. Lue sur la LIAISON du contact, pas sur son compte.
+  const choixSocietes = await lireChoixSocietesContact(contexte);
+  const societeFiltree = societeDuFiltre(parametres.societe, contexte.entite) ?? TOUTES_LES_SOCIETES;
+  const adresseSociete = (code: string) => {
+    const requete = new URLSearchParams(requeteSansPage(parametres));
+    requete.set("onglet", "contacts");
+    requete.set("societe", code);
+    return `/comptes?${requete.toString()}`;
+  };
+  const segmentsSociete = [
+    ...choixSocietes.map((societe) => ({
+      cle: societe.code,
+      libelle: societe.nom,
+      href: adresseSociete(societe.code),
+      actif: societeFiltree === societe.code,
+    })),
+    {
+      cle: TOUTES_LES_SOCIETES,
+      libelle: choixSocietes.length === 2 ? "Les deux" : "Toutes",
+      href: adresseSociete(TOUTES_LES_SOCIETES),
+      actif: societeFiltree === TOUTES_LES_SOCIETES,
+    },
+  ];
 
   // Édition sur place (10/12/2026) : une case ne s'ouvre que pour qui peut
   // modifier la fiche, jamais en « voir comme » ni sur une fiche archivée.
@@ -154,7 +184,10 @@ export async function ListeContacts({
           ]}
         />
         <div className="mt-3 flex flex-wrap items-start justify-between gap-3">
-          <LienVoirArchives nombre={archives} />
+          <div className="flex flex-wrap items-center gap-3">
+            <SelecteurSegmente libelle="Société des contacts" options={segmentsSociete} data-filtre-societe-contacts="" />
+            <LienVoirArchives nombre={archives} />
+          </div>
           {/* « Nouvelle liste avec ces filtres » (11/12/2026) : les filtres de
               l'onglet deviennent une liste figée. Ni en « voir comme », ni
               sans identité : le service refuse de toute façon (règle 15). */}
@@ -195,6 +228,7 @@ export async function ListeContacts({
                     ) : null}
                     <Th>Contact</Th>
                     <Th>Entreprise</Th>
+                    <Th>Sociétés</Th>
                     <Th>Poste</Th>
                     <Th>Téléphone</Th>
                     <Th>Email</Th>
@@ -262,6 +296,19 @@ export async function ListeContacts({
                           ) : (
                             <span className="text-texte-faible">Non rattaché</span>
                           )}
+                        </Td>
+
+                        {/* --- Sociétés (11/12/2026) : une ou plusieurs,
+                            modifiables sur place comme la fiche. --- */}
+                        <Td libelle="Sociétés">
+                          <SocietesContact
+                            contactId={contact.id}
+                            societes={contact.societes.map((societe) => societe.societeCode)}
+                            choix={choixSocietes}
+                            modifiable={peutEcrire}
+                            libelle={`Sociétés de ${nom}`}
+                            compact
+                          />
                         </Td>
 
                         {/* --- Poste --- */}

@@ -133,6 +133,7 @@ async function situation(adresseDuContact = "sarah.benali@client.test") {
       compteId: compte.id,
       statut: "CONTACTE",
       source: "SAISIE_MANUELLE",
+      societes: { create: [{ societeCode: "mistral" }] },
     },
   });
   await db.connexionMicrosoft.create({

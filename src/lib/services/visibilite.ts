@@ -80,7 +80,7 @@ export function visibiliteFinanciere(
 
   function pour(fiche: FicheFinanciere | undefined): boolean {
     if (!permise) return false;
-    const voitLePorteur = (porteur: FicheProtegee) => estSienne(contexte, porteur) || estDansSonPerimetre(perimetre, porteur);
+    const voitLePorteur = (porteur: FicheProtegee) => estSienne(contexte, porteur) || estDansSonPerimetre(perimetre, porteur, null);
     const parSesMissions = (fiche?.porteursDeMissions ?? []).some(
       (porteur) => porteur !== null && voitLePorteur({ proprietaireId: porteur }),
     );
@@ -260,7 +260,7 @@ export function personneVisible(
   // Son dossier est suivi par quelqu'un de la pyramide : il ne porte pas de
   // société, la pyramide seule compte (comme dans `filtreVivier`).
   const fiche: FicheProtegee = { proprietaireId: personne.proprietaireId ?? null };
-  if (estSienne(contexte, fiche) || estDansSonPerimetre(perimetre, fiche)) return true;
+  if (estSienne(contexte, fiche) || estDansSonPerimetre(perimetre, fiche, null)) return true;
 
   // En mission : visible de qui voit la MISSION — pyramide et société, ou un
   // accès partagé à son compte (règle 32).

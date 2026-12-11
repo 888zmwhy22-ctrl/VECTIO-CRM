@@ -56,6 +56,7 @@ async function main() {
   await db.coutSaisi.deleteMany();
   await db.synchroFinanciere.deleteMany();
   await db.contactDansListe.deleteMany();
+  await db.contactSociete.deleteMany();
   await db.tagSurContact.deleteMany();
   await db.tagSurCompte.deleteMany();
   await db.tache.deleteMany();
@@ -551,6 +552,7 @@ async function main() {
       proprietaireId: louis.id,
       notes: "Sponsor du référencement. Sensible aux sujets de souveraineté des données.",
       tags: { create: [{ tagId: tagGrandCompte.id }] },
+      societes: { create: [{ societeCode: "mistral" }] },
     },
   });
 
@@ -573,6 +575,7 @@ async function main() {
       notes:
         "Recherche un Data Engineer senior pour un chantier de migration vers un lakehouse.",
       tags: { create: [{ tagId: tagDataIa.id }, { tagId: tagPrioriteQ4.id }] },
+      societes: { create: [{ societeCode: "mistral" }] },
     },
   });
 
@@ -592,6 +595,7 @@ async function main() {
       source: "IMPORT_EXCEL",
       proprietaireId: louis.id,
       notes: "Prescripteur technique. C'est lui qui valide les profils en entretien.",
+      societes: { create: [{ societeCode: "mistral" }] },
     },
   });
 
@@ -610,6 +614,7 @@ async function main() {
       source: "LINKEDIN",
       proprietaireId: commercial.id,
       notes: "Point d'entrée achat/RH. Utile pour le référencement fournisseur.",
+      societes: { create: [{ societeCode: "mistral" }] },
     },
   });
 
@@ -627,6 +632,7 @@ async function main() {
       source: "IMPORT_EXCEL",
       proprietaireId: commercial.id,
       tags: { create: [{ tagId: tagPrioriteQ4.id }] },
+      societes: { create: [{ societeCode: "mistral" }] },
     },
   });
 
@@ -646,6 +652,7 @@ async function main() {
       proprietaireId: commercial.id,
       notes: "Rencontrée au Big Data Paris. Budget 2027 en cours d'arbitrage.",
       tags: { create: [{ tagId: tagDataIa.id }] },
+      societes: { create: [{ societeCode: "mistral" }] },
     },
   });
 
@@ -663,6 +670,7 @@ async function main() {
       scoreIcp: 74,
       source: "IMPORT_EXCEL",
       proprietaireId: commercial.id,
+      societes: { create: [{ societeCode: "mistral" }] },
     },
   });
 
@@ -680,6 +688,7 @@ async function main() {
       source: "IMPORT_EXCEL",
       proprietaireId: commercial.id,
       notes: "3 relances sans retour. À retenter en janvier.",
+      societes: { create: [{ societeCode: "mistral" }] },
     },
   });
 
@@ -698,6 +707,7 @@ async function main() {
       scoreIcp: 68,
       source: "LINKEDIN",
       proprietaireId: directionLyon.id,
+      societes: { create: [{ societeCode: "consulting" }] },
     },
   });
 
@@ -718,6 +728,7 @@ async function main() {
       optOut: true,
       optOutLe: new Date(),
       notes: "A demandé par email à ne plus être contactée. Opposition enregistrée.",
+      societes: { create: [{ societeCode: "mistral" }] },
     },
   });
 

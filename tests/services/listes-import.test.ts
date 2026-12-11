@@ -16,7 +16,7 @@ async function preparer() {
   const esn = await db.compte.create({ data: { nom: "Capgemini", typeCompte: "ESN_CONCURRENT" } });
   const contact = (email: string, donnees: Record<string, unknown>) =>
     db.contact.create({
-      data: { prenom: "Léa", nom: email, email, listes: { create: { listeId: mistral.id } }, ...donnees },
+      data: { prenom: "Léa", nom: email, email, listes: { create: { listeId: mistral.id } }, ...donnees, societes: { create: [{ societeCode: "mistral" }] } },
     });
   const crees = await Promise.all([
     contact("a@x.test", { importBatchId: lot.id }),

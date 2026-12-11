@@ -37,7 +37,7 @@ import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
 import { compteEstClient } from "@/lib/business";
 import { STATUTS_MISSION_ACTIFS } from "@/lib/missions";
-import { compteVisible, ficheVisible, filtreContacts, filtreMissions } from "@/lib/perimetre";
+import { compteVisible, contactVisible, filtreContacts, filtreMissions, SOCIETES_DU_CONTACT } from "@/lib/perimetre";
 import {
   choisirReference,
   cleNaf,
@@ -142,10 +142,10 @@ export async function lireAideAppel(contactId: string, contexte: Contexte, maint
   const opposes = idsGroupe.length
     ? await db.contact.findMany({
         where: { compteId: { in: idsGroupe }, optOut: true, ...ACTIF, id: { not: contact.id } },
-        select: { id: true, prenom: true, nom: true, compteId: true, entite: true, proprietaireId: true },
+        select: { id: true, prenom: true, nom: true, compteId: true, proprietaireId: true, ...SOCIETES_DU_CONTACT },
       })
     : [];
-  const opposesVus = opposes.filter((c) => ficheVisible(perimetre, c));
+  const opposesVus = opposes.filter((c) => contactVisible(perimetre, c));
   const opposition =
     contact.optOut || opposes.length > 0
       ? {

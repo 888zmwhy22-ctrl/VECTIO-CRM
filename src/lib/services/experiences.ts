@@ -33,7 +33,7 @@
 import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
 import { comptesRessemblants, motifCertain, rattachementCertain } from "@/lib/entreprises";
-import { compteVisible, ficheVisible, filtreContacts } from "@/lib/perimetre";
+import { compteVisible, contactVisible, filtreContacts, SOCIETES_DU_CONTACT } from "@/lib/perimetre";
 import { nomComplet } from "@/lib/utils";
 import {
   schemaAccordReference,
@@ -387,9 +387,9 @@ export async function rattacherInterlocuteur(
   if (analyse.data.contactId) {
     const contact = await db.contact.findUnique({
       where: { id: analyse.data.contactId },
-      select: { id: true, compteId: true, entite: true, proprietaireId: true, archiveLe: true },
+      select: { id: true, compteId: true, proprietaireId: true, archiveLe: true, ...SOCIETES_DU_CONTACT },
     });
-    if (!contact || !ficheVisible(await perimetreDe(contexte), contact)) {
+    if (!contact || !contactVisible(await perimetreDe(contexte), contact)) {
       return echecIntrouvable("Ce contact n'existe pas, ou vous ne le voyez pas.");
     }
     if (contact.archiveLe) return echecFicheArchivee("Ce contact est archivé");
@@ -602,7 +602,7 @@ export async function listerExperiences(candidatId: string, contexte: Contexte) 
       include: {
         compte: { select: { id: true, nom: true, entite: true, proprietaireId: true } },
         interlocuteurContact: {
-          select: { id: true, prenom: true, nom: true, optOut: true, entite: true, proprietaireId: true, compteId: true },
+          select: { id: true, prenom: true, nom: true, optOut: true, proprietaireId: true, compteId: true, ...SOCIETES_DU_CONTACT },
         },
       },
     }),
@@ -625,7 +625,7 @@ export async function listerExperiences(candidatId: string, contexte: Contexte) 
       const { compte, interlocuteurContact, ...champs } = experience;
       const compteVu = compte && compteVisible(perimetre, compte) ? { id: compte.id, nom: compte.nom } : null;
       const contactVu =
-        interlocuteurContact && ficheVisible(perimetre, interlocuteurContact)
+        interlocuteurContact && contactVisible(perimetre, interlocuteurContact)
           ? {
               id: interlocuteurContact.id,
               nom: nomComplet(interlocuteurContact.prenom, interlocuteurContact.nom),

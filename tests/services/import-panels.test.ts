@@ -117,9 +117,9 @@ describe("le suivi du panel dans les fiches", () => {
 
   it("règle 5 : ne remplace pas un statut déjà travaillé, mais complète un « À contacter »", async () => {
     const travaille = await db.contact.create({
-      data: { prenom: "Léa", nom: "Fontaine", email: "lea@nova.test", statut: "NRP" },
+      data: { prenom: "Léa", nom: "Fontaine", email: "lea@nova.test", statut: "NRP", societes: { create: [{ societeCode: "mistral" }] } },
     });
-    const neuf = await db.contact.create({ data: { prenom: "Hugo", nom: "Lemoine", email: "hugo@nova.test" } });
+    const neuf = await db.contact.create({ data: { prenom: "Hugo", nom: "Lemoine", email: "hugo@nova.test", societes: { create: [{ societeCode: "mistral" }] } } });
     await importer([ligne("X", { email: "lea@nova.test" }), ligne("X", { email: "hugo@nova.test" })]);
     expect((await db.contact.findUniqueOrThrow({ where: { id: travaille.id } })).statut).toBe("NRP");
     expect((await db.contact.findUniqueOrThrow({ where: { id: neuf.id } })).statut).toBe("PAS_INTERESSE");
@@ -128,7 +128,7 @@ describe("le suivi du panel dans les fiches", () => {
   it("DANGER pose l'opposition, même sur une fiche travaillée, et tient le contact hors de la liste", async () => {
     const liste = await db.liste.create({ data: { nom: "Panel" } });
     const existant = await db.contact.create({
-      data: { prenom: "Léa", nom: "Fontaine", email: "lea@nova.test", statut: "EN_DISCUSSION" },
+      data: { prenom: "Léa", nom: "Fontaine", email: "lea@nova.test", statut: "EN_DISCUSSION", societes: { create: [{ societeCode: "mistral" }] } },
     });
     const bilan = await importer(
       [ligne("DANGER", { email: "lea@nova.test" }), ligne("DANGER", { prenom: "Hugo", email: "hugo@nova.test" })],
@@ -388,11 +388,11 @@ describe("le réimport donne un porteur aux fiches qui n'en ont pas (recette du 
     const autre = await creerUtilisateur("MANAGER", { prenom: "Claire" });
     const moi = await creerUtilisateur("MANAGER", { prenom: "Moi" });
     await db.correspondanceResponsableImport.create({ data: { code: "ldb", libelle: "LDB", utilisateurId: louis.id } });
-    const orpheline = await db.contact.create({ data: { prenom: "A", nom: "Orpheline", email: "a@nova.test" } });
+    const orpheline = await db.contact.create({ data: { prenom: "A", nom: "Orpheline", email: "a@nova.test", societes: { create: [{ societeCode: "mistral" }] } } });
     const portee = await db.contact.create({
-      data: { prenom: "B", nom: "Portee", email: "b@nova.test", proprietaireId: autre.id },
+      data: { prenom: "B", nom: "Portee", email: "b@nova.test", proprietaireId: autre.id, societes: { create: [{ societeCode: "mistral" }] } },
     });
-    const sansBm = await db.contact.create({ data: { prenom: "C", nom: "SansBm", email: "c@nova.test" } });
+    const sansBm = await db.contact.create({ data: { prenom: "C", nom: "SansBm", email: "c@nova.test", societes: { create: [{ societeCode: "mistral" }] } } });
 
     const bilan = await importer(
       [
@@ -421,7 +421,7 @@ describe("le réimport donne un porteur aux fiches qui n'en ont pas (recette du 
 
   it("l'option « Attribuer à » de l'écran désigne aussi le porteur d'une fiche sans porteur", async () => {
     const choisie = await creerUtilisateur("MANAGER", { prenom: "Sophie" });
-    const orpheline = await db.contact.create({ data: { prenom: "A", nom: "Orpheline", email: "a@nova.test" } });
+    const orpheline = await db.contact.create({ data: { prenom: "A", nom: "Orpheline", email: "a@nova.test", societes: { create: [{ societeCode: "mistral" }] } } });
     const lot = await db.importBatch.create({ data: { nomFichier: "panel.xlsx", tailleOctets: 1 } });
     await executerImport({
       batchId: lot.id,

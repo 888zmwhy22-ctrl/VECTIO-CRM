@@ -776,6 +776,17 @@ export const schemaContactACreer = schemaContact.extend({
    * stocké sur la fiche mais au journal.
    */
   homonymeMotif: z.string().trim().max(500).optional().nullable(),
+  /**
+   * 11/12/2026 : les SOCIÉTÉS du contact (codes de `societes`). Absentes ou
+   * vides, celle de son compte (`societesDuNouveauContact`). Pas une colonne :
+   * la liaison `contacts_societes`.
+   */
+  societes: z.array(z.string().trim().min(1).max(50)).max(20).optional(),
+});
+
+/** Les sociétés d'un contact, changées d'un geste (fiche, listes, Mode appel). */
+export const schemaSocietesContact = z.object({
+  societes: z.array(z.string().trim().min(1).max(50)).max(20),
 });
 
 /** Un besoin neuf est ouvert, en priorité normale. */

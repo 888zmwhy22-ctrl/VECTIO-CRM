@@ -214,7 +214,7 @@ describe("le classement des comptes à travailler", () => {
     const moi = await creerUtilisateur("MANAGER");
     const fort = await db.compte.create({ data: { nom: "Fort", proprietaireId: moi.id } });
     await db.contact.create({
-      data: { prenom: "Dana", nom: "Dsi", compteId: fort.id, intitulePoste: "DSI", roleInfluence: "DECIDEUR", proprietaireId: moi.id },
+      data: { prenom: "Dana", nom: "Dsi", compteId: fort.id, intitulePoste: "DSI", roleInfluence: "DECIDEUR", proprietaireId: moi.id, societes: { create: [{ societeCode: "mistral" }] } },
     });
     await db.compte.create({ data: { nom: "Faible", proprietaireId: moi.id } });
 
@@ -233,7 +233,7 @@ describe("le classement des comptes à travailler", () => {
     const autre = await creerUtilisateur("MANAGER", { prenom: "Autre" });
     const compte = await db.compte.create({ data: { nom: "Commun", proprietaireId: porteur.id } });
     await db.contact.create({
-      data: { prenom: "Yves", nom: "Cache", compteId: compte.id, roleInfluence: "DECIDEUR", proprietaireId: porteur.id },
+      data: { prenom: "Yves", nom: "Cache", compteId: compte.id, roleInfluence: "DECIDEUR", proprietaireId: porteur.id, societes: { create: [{ societeCode: "mistral" }] } },
     });
     const vuParLePorteur = attendreReussite(await lireScoreCompte(compte.id, contexteDUn(porteur), MAINTENANT));
     const vuParLAutre = attendreReussite(await lireScoreCompte(compte.id, contexteDUn(autre), MAINTENANT));
