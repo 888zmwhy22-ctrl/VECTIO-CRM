@@ -91,41 +91,43 @@ export const INTERRUPTEURS = {
     production: false,
   },
   // Même lot : les appels passés dans Flunter importés en cold calls, d'un
-  // bouton, sans doublon.
+  // bouton, sans doublon. Allumé en PRODUCTION le 11/12/2026 (demande de
+  // Louis, clé `FLUNTER_CLE_API` posée au coffre de production), avec les
+  // trois interrupteurs Flunter qui suivent.
   CONNEXION_FLUNTER: {
     libelle: "Importer ses appels Flunter en cold calls",
     chantier: "Lot « Connexions API »",
     recette: true,
-    production: false,
+    production: true,
   },
   // Décisions de Louis du 08/12/2026 : les appels Flunter se relisent tout
   // seuls à l'ouverture de Ma journée et du Mode appel (cinq minutes au moins
   // entre deux lectures). Allumé en RECETTE le 10/12/2026 (demande de Louis),
-  // éteint en production tant que la recette n'est pas vue avec la clé.
+  // en production le 11/12/2026.
   FLUNTER_AUTO: {
     libelle: "Relire ses appels Flunter à l'ouverture de Ma journée et du Mode appel",
     chantier: "Lot « Flunter »",
     recette: true,
-    production: false,
+    production: true,
   },
   // Même décision : une liste de prospection devient une campagne d'appel
   // Flunter, et un contact opposé y reçoit « ne pas appeler ». Allumé en
-  // RECETTE le 10/12/2026 (demande de Louis), éteint en production.
+  // RECETTE le 10/12/2026 (demande de Louis), en production le 11/12/2026.
   ENVOI_FLUNTER: {
     libelle: "Envoyer une liste à Flunter et y poser « ne pas appeler »",
     chantier: "Lot « Flunter »",
     recette: true,
-    production: false,
+    production: true,
   },
   // 10/12/2026 : un RDV pris dans Flunter (dernier résultat « Rendez-vous
   // pris ») attend sa confirmation dans Ma journée — un clic ouvre le P+
   // prérempli. Calculé à l'affichage (règle 20). Allumé en RECETTE, comme le
-  // reste de Flunter ; éteint en production.
+  // reste de Flunter ; en production le 11/12/2026.
   RDV_FLUNTER_A_CONFIRMER: {
     libelle: "Confirmer en P+ les rendez-vous pris via Flunter",
     chantier: "Lot « Flunter »",
     recette: true,
-    production: false,
+    production: true,
   },
   // Décision du 02/12/2026 : le coût employeur par le journal comptable de
   // Payfit (`accounting-v2`), en lecture seule. Éteint tant que Louis n'a pas

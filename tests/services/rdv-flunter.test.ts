@@ -7,6 +7,7 @@
  * libellé. La confirmation passe par le service ordinaire des échanges.
  */
 
+import { INTERRUPTEURS } from "@/lib/interrupteurs";
 import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { confirmerRdvFlunter, lireRdvFlunterAConfirmer } from "@/lib/services/rdv-flunter";
@@ -102,8 +103,17 @@ describe("RDV pris via Flunter : qui le voit", () => {
   it("fonction éteinte : rien", async () => {
     const auteur = await creerUtilisateur("MANAGER");
     await appelFlunter(auteur.id);
-    const lignes = await enProduction(() => lire(auteur));
-    expect(lignes).toEqual([]);
+    // Allumée en production depuis le 11/12/2026 : on l'éteint le temps du
+    // geste, pour éprouver qu'éteinte, elle ne rend rien.
+    const interrupteur = INTERRUPTEURS.RDV_FLUNTER_A_CONFIRMER as { production: boolean };
+    const avant = interrupteur.production;
+    interrupteur.production = false;
+    try {
+      const lignes = await enProduction(() => lire(auteur));
+      expect(lignes).toEqual([]);
+    } finally {
+      interrupteur.production = avant;
+    }
   });
 });
 
