@@ -325,6 +325,8 @@ export async function modifierChampCandidatSurPlace(id: string, champ: string, v
   if (!resultat.succes) return resultat;
   revalidatePath("/candidats");
   revalidatePath(`/candidats/${id}`);
+  revalidatePath("/consultants");
+  revalidatePath(`/consultants/${id}`);
   return { succes: true, id };
 }
 

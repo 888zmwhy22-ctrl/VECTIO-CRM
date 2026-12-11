@@ -51,7 +51,7 @@ import {
   type ResultatService,
 } from "@/lib/services/contexte";
 import { exigerDroit } from "@/lib/services/droits";
-import { choisirSocietePorteuse } from "@/lib/services/societes";
+import { choisirSocieteDuCandidat, choisirSocietePorteuse } from "@/lib/services/societes";
 import type { LigneRapport } from "@/lib/import/moteur-import";
 import { correspondAuxInitiales } from "@/lib/import/suivi-prospection";
 import { normaliser } from "@/lib/utils";
@@ -435,6 +435,14 @@ export async function confirmerImport(
     }
   }
 
+  // 11/12/2026 : les CANDIDATS d'un fichier naissent dans la société choisie
+  // à l'import (l'écran l'exige) ; sans choix (API), celle du contexte.
+  if (objet === "CANDIDAT") {
+    const choix = await choisirSocieteDuCandidat(entite, contexte);
+    if (!choix.succes) return choix;
+    societeChoisie = choix.donnees;
+  }
+
   try {
     const chemin = cheminFichierImport(batchId, batch.nomFichier);
     const feuille = await lireFichier(chemin);
@@ -463,6 +471,7 @@ export async function confirmerImport(
             lignes: feuille.lignes,
             correspondance,
             proprietaireId,
+            entite: societeChoisie as string,
             contexte,
           }).then((bilan) => ({
             ...bilan,

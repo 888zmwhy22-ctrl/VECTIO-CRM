@@ -291,6 +291,8 @@ export async function creerCandidatEnBase(
     pretentionSalaireCentimes?: number;
     pretentionTjm?: number;
     localisation?: string;
+    /** 11/12/2026 : la société du candidat (« mistral » par défaut, comme la base). */
+    entite?: string;
   } = {},
 ) {
   const prenom = donnees.prenom ?? "Hugo";

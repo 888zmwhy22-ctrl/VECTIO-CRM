@@ -227,6 +227,7 @@ export async function executerImportCandidats({
   lignes,
   correspondance,
   proprietaireId,
+  entite,
   contexte,
   maintenant = new Date(),
 }: {
@@ -235,6 +236,8 @@ export async function executerImportCandidats({
   correspondance: Correspondance;
   /** Recruteur à qui attribuer les fiches créées, sauf colonne du fichier. */
   proprietaireId?: string | null;
+  /** 11/12/2026 : la société des fiches CRÉÉES ; une fiche connue garde la sienne. */
+  entite: string;
   /** Qui lance l'import : chaque écriture est journalisée en son nom. */
   contexte: Contexte;
   maintenant?: Date;
@@ -513,6 +516,7 @@ export async function executerImportCandidats({
             etape: "SOURCING",
             statut,
             source,
+            entite,
             proprietaireId: responsable,
             // 09/12/2026 : qui importe a sourcé (le porteur peut être un autre).
             sourceParId: contexte.utilisateurId,

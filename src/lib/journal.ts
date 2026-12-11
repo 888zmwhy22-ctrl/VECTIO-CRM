@@ -370,6 +370,8 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     // Lot S4 (parcours express) : pas une colonne, mais la DÉCISION de sauter
     // des étapes (action DECISION, `changerEtapeCandidat`). Son libellé vit ici.
     etapesSautees: texte("Étapes sautées"),
+    // 11/12/2026 : la société qui porte le candidat ou le consultant.
+    entite: lien("Société", "societe"),
     prenom: texte("Prénom"),
     nom: texte("Nom"),
     email: texte("Email"),

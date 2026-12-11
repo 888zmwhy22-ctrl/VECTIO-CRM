@@ -140,7 +140,7 @@ export function AssistantImport({
       const resultat = await confirmerImport(analyse.batchId, correspondance, {
         proprietaireId: proprietaireId || null,
         listeId: listeId || null,
-        entite: objet === "CONTACT" ? entite || null : null,
+        entite: objet === "CONTACT" || objet === "CANDIDAT" ? entite || null : null,
         // Seules les valeurs de la colonne BM réellement choisies partent :
         // ce sont elles que le service mémorise pour les imports suivants.
         correspondancesResponsables: valeursResponsables(analyse)
@@ -253,7 +253,7 @@ export function AssistantImport({
   if (analyse?.succes && !abandonne) {
     const champsAffectes = new Set(Object.values(correspondance).filter(Boolean));
     const identiteOk = champsAffectes.has("prenom") || champsAffectes.has("nom");
-    const societeOk = objet !== "CONTACT" || entite !== "";
+    const societeOk = (objet !== "CONTACT" && objet !== "CANDIDAT") || entite !== "";
     const valeursBm = objet === "CONTACT" ? valeursResponsables(analyse) : [];
     // Une initiale sans choix bloque l'import : laissée vide, elle faisait
     // naître ses fiches sans porteur sans que personne s'en aperçoive.
@@ -434,7 +434,7 @@ export function AssistantImport({
             sousTitre="Appliquées à toutes les fiches créées par cet import"
           />
           <div className="grid gap-5 p-5 sm:grid-cols-2">
-            {objet === "CONTACT" ? (
+            {objet === "CONTACT" || objet === "CANDIDAT" ? (
               <div className="sm:col-span-2">
                 <label htmlFor="societe" className="mb-1.5 block text-xs font-medium text-texte-doux">
                   Société *
@@ -448,9 +448,9 @@ export function AssistantImport({
                   messageVide="Vous n'êtes rattaché à aucune société."
                 />
                 <p className="mt-1.5 text-xs leading-relaxed text-texte-faible">
-                  Les entreprises créées naissent dans cette société. Un contact d&apos;une
-                  entreprise déjà suivie par une autre société la rejoint, et le compte rendu
-                  la nomme.
+                  {objet === "CANDIDAT"
+                    ? "Les candidats créés sont rattachés à cette société. Une fiche déjà connue garde la sienne."
+                    : "Les entreprises créées naissent dans cette société. Un contact d'une entreprise déjà suivie par une autre société la rejoint, et le compte rendu la nomme."}
                 </p>
               </div>
             ) : null}

@@ -32,6 +32,7 @@
  */
 
 import { preparerSourceEtSourcePar } from "@/lib/services/sources-candidat";
+import { choisirSocieteDuCandidat } from "@/lib/services/societes";
 import { randomUUID } from "node:crypto";
 import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
@@ -515,6 +516,7 @@ export async function sourcerCandidat(
     coopteParUtilisateurId,
     coopteParCandidatId,
     coopteParNom,
+    entite: entiteDemandee,
     ...fiche
   } = analyseCandidat.data;
 
@@ -536,6 +538,11 @@ export async function sourcerCandidat(
     contexte,
   );
   if (!sourcing.succes) return sourcing;
+
+  // 11/12/2026 : la société qui porte le candidat. Le sourcing éclair est un
+  // ÉCRAN : qui a plusieurs sociétés la choisit, qui n'en a qu'une la reçoit.
+  const societe = await choisirSocieteDuCandidat(entiteDemandee, contexte, { exigee: true });
+  if (!societe.succes) return societe;
 
   // L'entretien est validé AVANT toute écriture, avec ses propres règles.
   const entretien =
@@ -617,6 +624,7 @@ export async function sourcerCandidat(
           ...fiche,
           ...clesDeDedoublonnage(fiche),
           id: candidatId,
+          entite: societe.donnees,
           ...(numero ? { numero } : {}),
           leviers: { create: leviers.map((levier) => ({ levier })) },
           ...sourcing.donnees,

@@ -51,7 +51,7 @@ async function equipe() {
 }
 
 function sourcer(candidat: Record<string, unknown>, contexte: ReturnType<typeof contexteDUn>) {
-  return sourcing.sourcerCandidat({ issue: "FICHE", candidat }, null, contexte, MAINTENANT);
+  return sourcing.sourcerCandidat({ issue: "FICHE", candidat: { entite: "mistral", ...candidat } }, null, contexte, MAINTENANT);
 }
 
 describe("« Sourcé par » : posé par qui crée, changé par un Founder seul", () => {
@@ -105,6 +105,7 @@ describe("« Sourcé par » : posé par qui crée, changé par un Founder seul",
       succes: true,
       donnees: await executerImportCandidats({
         batchId: lot.id,
+        entite: "mistral",
         lignes: [
           ["Paul", "Durand", "paul.durand@exemple.test", "Malt", bm.email],
           ["Lina", "Roux", "lina.roux@exemple.test", "Welcome to the jungle", bm.email],

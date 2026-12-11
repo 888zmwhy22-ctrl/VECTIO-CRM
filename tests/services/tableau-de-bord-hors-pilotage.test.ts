@@ -181,6 +181,14 @@ describe("« Mon équipe » filtrée par la société choisie", () => {
       expect(consulting).toEqual(expect.arrayContaining([bm.id, consultant.id]));
     }
 
+    // Une personne AU GROUPE (le Founder) couvre toutes les sociétés : vue
+    // par un COSMIC FOUNDER, elle apparaît sous Mistral ET sous Consulting.
+    const cosmic = await creerUtilisateur("COSMIC_FOUNDER", { prenom: "Louis" });
+    for (const portee of ["mistral", "consulting", "groupe"]) {
+      const lignes = (await lire(cosmic, { periodicite: "MOIS", portee })).equipeTableau!.lignes.map((l) => l.id);
+      expect(lignes).toContain(founder.id);
+    }
+
     // Le total suit le filtre : la somme des lignes affichées.
     const equipe = (await lire(manager, { periodicite: "MOIS", portee: "mistral" })).equipeTableau!;
     const somme = equipe.lignes.reduce((total, ligne) => total + ligne.recrutement.SOURCE.realise, 0);

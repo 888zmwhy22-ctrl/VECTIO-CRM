@@ -29,6 +29,7 @@ import {
   Th,
 } from "@/components/ui/tableau";
 import { compteEnIntercontrat, listerConsultants } from "@/lib/services/consultants";
+import { listerSocietes } from "@/lib/services/societes";
 import { fichesModifiables } from "@/lib/services/perimetre";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 import { DeposerPiece } from "@/app/consultants/deposer-piece";
@@ -46,13 +47,17 @@ const DISPONIBILITE = [
 export default async function PageConsultants({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; disponibilite?: string }>;
+  searchParams: Promise<{ q?: string; disponibilite?: string; societe?: string }>;
 }) {
   const parametres = await searchParams;
 
+  // 11/12/2026 : le filtre société est FACULTATIF (règle 17 : le vivier
+  // reste ouvert à tous) — il ne fait que restreindre l'affichage.
+  const societes = (await listerSocietes()).filter((societe) => !societe.couvreLeGroupe);
   const consultants = await listerConsultants({
     recherche: parametres.q,
     intercontratSeulement: parametres.disponibilite === "intercontrat",
+    societe: societes.some((societe) => societe.code === parametres.societe) ? parametres.societe : null,
   });
 
   // DÉPOSER UNE PIÈCE DEPUIS LA LIGNE (audit « moins de clics », ligne 15) :
@@ -80,6 +85,12 @@ export default async function PageConsultants({
               libelle: "Disponibilité",
               libelleVide: "Tous",
               options: DISPONIBILITE,
+            },
+            {
+              parametre: "societe",
+              libelle: "Société",
+              libelleVide: "Toutes",
+              options: societes.map((societe) => ({ valeur: societe.code, libelle: societe.nom, ton: "neutre" as const })),
             },
           ]}
         />
@@ -160,6 +171,9 @@ export default async function PageConsultants({
                         <p className="text-xs text-texte-doux">
                           {consultant.titre ?? "Poste non renseigné"}
                           {consultant.seniorite ? ` · ${seniorite.libelle}` : ""}
+                        </p>
+                        <p className="text-xs text-texte-faible" data-societe-consultant={consultant.entite}>
+                          {consultant.societe.nom}
                         </p>
                       </Td>
                       <Td libelle="Contrat" className="text-texte-doux">

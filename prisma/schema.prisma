@@ -1145,6 +1145,15 @@ model Candidat {
   /// la même opération (`reserverNumeroCandidat`) —, jamais saisie.
   numero Int    @unique @default(autoincrement())
 
+  /// 11/12/2026 : la SOCIÉTÉ qui porte ce candidat ou consultant — le CODE
+  /// d'une société de la table `societes` (règle 32), jamais le Groupe. Le
+  /// vivier reste ouvert à tous (règle 17) : elle n'en cloisonne rien, elle
+  /// s'affiche et se filtre. Choisie à la création (`choisirSocietePorteuse`),
+  /// modifiable sur la fiche, journalisée. Les calculs par société passent
+  /// toujours par `Mission.entite`.
+  entite  String  @default("mistral")
+  societe Societe @relation("SocieteCandidat", fields: [entite], references: [code], onDelete: Restrict)
+
   // --- Identité et coordonnées ---
   prenom      String
   nom         String
@@ -1386,6 +1395,7 @@ model Candidat {
   @@index([proprietaireId])
   @@index([sourceParId])
   @@index([source])
+  @@index([entite])
   @@index([dernierContactLe])
   @@index([titreSejourJusquau])
   @@index([archiveLe])
@@ -3054,6 +3064,7 @@ model Societe {
   contacts           Contact[]                 @relation("SocieteContact")
   besoins            Besoin[]                  @relation("SocieteBesoin")
   missions           Mission[]                 @relation("SocieteMission")
+  candidats          Candidat[]                @relation("SocieteCandidat")
   modelesDocuments   ModeleDocument[]          @relation("SocieteModeleDocument")
   enquetesInternes   EnqueteInterne[]          @relation("SocieteEnqueteInterne")
   saisiesIndicateurs SaisieIndicateurQualite[] @relation("SocieteSaisieIndicateur")

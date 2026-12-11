@@ -81,6 +81,7 @@ import { bornesPage, liste } from "@/lib/services/liste";
 import { exigerDroitSurFiche, perimetreDe } from "@/lib/services/perimetre";
 import { lireMontantCentimes } from "@/lib/finance/valeurs";
 import { preparerSourceEtSourcePar } from "@/lib/services/sources-candidat";
+import { choisirSocieteDuCandidat } from "@/lib/services/societes";
 import { journaliserCreation, journaliserModification, tracerConsultationSalaire, voitLeJournal } from "@/lib/services/journal";
 import {
   ecrireDocument,
@@ -117,6 +118,8 @@ export type FiltresCandidats = {
    * pas d'agence à lui : il en hérite par son porteur (règle 21).
    */
   agenceId?: string | null;
+  /** 11/12/2026 : la société qui porte le candidat (son code) ; restreint l'affichage seulement. */
+  societe?: string | null;
   page?: number | null;
   parPage?: number | null;
 };
@@ -145,6 +148,8 @@ function clauseCandidats(
   if (filtres.source) conditions.push({ source: filtres.source });
   if (filtres.sourceParId) conditions.push({ sourceParId: filtres.sourceParId });
   if (filtres.agenceId) conditions.push({ proprietaire: { is: { agenceId: filtres.agenceId } } });
+  // 11/12/2026 : la société, FACULTATIVE — le vivier reste ouvert (règle 17).
+  if (filtres.societe) conditions.push({ entite: filtres.societe });
   if (filtres.disponibleSousJours) {
     // Un candidat opposé au démarchage n'est pas une piste : il n'a pas à
     // remonter dans une recherche de disponibilités (règle 4).
@@ -182,7 +187,10 @@ export async function listerCandidats(
 ) {
   const bornes = bornesPage(filtres);
   const perimetre = await perimetreDe(contexte);
-  const clause = { ...clauseCandidats(filtres, maintenant), ...filtreVivier(perimetre) };
+  // LES DEUX CLAUSES PORTENT UN `AND` : étalées l'une sur l'autre, celle du
+  // vivier ÉCRASAIT les filtres (statut, recherche, archives…) de qui n'a pas
+  // le périmètre total — défaut trouvé le 11/12/2026. On les additionne.
+  const clause: Prisma.CandidatWhereInput = { AND: [clauseCandidats(filtres, maintenant), filtreVivier(perimetre)] };
   // LE PÉRIMÈTRE COMPTE AUTANT QUE LA PERMISSION (lot 8) : dans une LISTE, on
   // ne connaît pas encore chaque porteur — le masque se décide donc ligne par
   // ligne, plus bas, et ce drapeau ne dit que la permission.
@@ -199,6 +207,7 @@ export async function listerCandidats(
       include: {
         proprietaire: { select: { prenom: true, nom: true } },
         sourcePar: { select: { prenom: true, nom: true } },
+        societe: { select: { nom: true } },
         // Ses missions en cours, réduites à QUI les porte et dans quelle
         // société : le vivier dit d'où vient chacun (règle 32).
         missions: { where: { statut: { in: [...STATUTS_MISSION_ACTIFS] } }, select: QUI_PORTE },
@@ -424,7 +433,7 @@ export type FicheCandidat = Extract<
  */
 export async function listerPipelineCandidats(
   _contexte: Contexte,
-  filtres: { agenceId?: string | null; recherche?: string | null } = {},
+  filtres: { agenceId?: string | null; recherche?: string | null; societe?: string | null } = {},
 ) {
   return db.candidat.findMany({
     where: {
@@ -433,6 +442,7 @@ export async function listerPipelineCandidats(
       statut: "EN_PROCESS",
       // Lot 10h : les colonnes suivent les filtres de la page Candidats.
       ...(filtres.agenceId ? { proprietaire: { is: { agenceId: filtres.agenceId } } } : {}),
+      ...(filtres.societe ? { entite: filtres.societe } : {}),
       ...(filtres.recherche
         ? {
             OR: [
@@ -724,6 +734,7 @@ export async function creerCandidat(
   contexte: Contexte,
   cv: FichierRecu | null = null,
   experiences: readonly unknown[] = [],
+  options: { societeExigee?: boolean } = {},
 ): Promise<ResultatService<Candidat>> {
   const analyse = schemaCandidat.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
@@ -734,9 +745,23 @@ export async function creerCandidat(
   const verifie = cv ? verifierFichierDocument(cv) : null;
   if (verifie && !verifie.succes) return echec(`CV refusé : ${verifie.message}`);
 
-  const { optOut, statut, source, leviers, sourceParId, coopteParUtilisateurId, coopteParCandidatId, coopteParNom, ...reste } =
-    analyse.data;
+  const {
+    optOut,
+    statut,
+    source,
+    leviers,
+    sourceParId,
+    coopteParUtilisateurId,
+    coopteParCandidatId,
+    coopteParNom,
+    entite: entiteDemandee,
+    ...reste
+  } = analyse.data;
   const cles = clesDeDedoublonnage(reste);
+
+  // 11/12/2026 : la société qui porte le candidat (jamais le Groupe).
+  const societe = await choisirSocieteDuCandidat(entiteDemandee, contexte, { exigee: options.societeExigee });
+  if (!societe.succes) return societe;
 
   const doublon = await verifierAbsenceDeDoublon(
     { email: reste.email, cleTelephone: cles.cleTelephone, cleLinkedin: cles.cleLinkedin },
@@ -782,6 +807,7 @@ export async function creerCandidat(
           ...reste,
           ...cles,
           id: candidatId,
+          entite: societe.donnees,
           ...(numero ? { numero } : {}),
           leviers: { create: leviers.map((levier) => ({ levier })) },
           ...(statut ? { statut } : {}),
@@ -811,6 +837,22 @@ export async function creerCandidat(
   }
 }
 
+/**
+ * Une société où ranger un candidat EXISTANT (11/12/2026) : une société de la
+ * table, jamais le Groupe. Le droit est celui de la fiche (règle 15) ; le
+ * vivier reste ouvert à tous (règle 17), la société n'en cloisonne rien.
+ */
+async function refusSocieteDuCandidat(code: string): Promise<EchecService | null> {
+  const societe = await db.societe.findUnique({ where: { code }, select: { couvreLeGroupe: true } });
+  if (!societe) return echec("Cette société n'existe pas.", { entite: ["Société inconnue."] });
+  if (societe.couvreLeGroupe) {
+    return echec("Le Groupe ne porte aucun candidat : choisissez une société.", {
+      entite: ["Choisissez une société, pas le Groupe."],
+    });
+  }
+  return null;
+}
+
 /** Remplace la fiche complète, comme le fait le formulaire de modification. */
 export async function modifierCandidat(
   id: string,
@@ -833,8 +875,24 @@ export async function modifierCandidat(
   const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "CANDIDAT", actuel);
   if (refusDroit) return refusDroit;
 
-  const { optOut, statut, source, leviers, sourceParId, coopteParUtilisateurId, coopteParCandidatId, coopteParNom, ...reste } =
-    analyse.data;
+  const {
+    optOut,
+    statut,
+    source,
+    leviers,
+    sourceParId,
+    coopteParUtilisateurId,
+    coopteParCandidatId,
+    coopteParNom,
+    entite: entiteDemandee,
+    ...reste
+  } = analyse.data;
+  // Absente (le formulaire ne la porte pas), la société reste celle de la fiche.
+  const entite = entiteDemandee ?? actuel.entite;
+  if (entite !== actuel.entite) {
+    const refusSociete = await refusSocieteDuCandidat(entite);
+    if (refusSociete) return refusSociete;
+  }
   const sourcing = await preparerSourceEtSourcePar(
     { source, sourceParId, coopteParUtilisateurId, coopteParCandidatId, coopteParNom },
     actuel,
@@ -872,6 +930,7 @@ export async function modifierCandidat(
         data: {
           ...reste,
           ...cles,
+          entite,
           // Absents (appel d'API partiel), statut et source restent inchangés.
           statut: statut ?? actuel.statut,
           ...sourcing.donnees,
@@ -1115,9 +1174,16 @@ export async function modifierChampCandidat(
   if (!analyse.success) return echecValidation(analyse.error);
   const { champ, valeur: brute } = analyse.data;
 
-  let colonne: "titre" | "disponibleLe" | "localisation" | "pretentionSalaireCentimes" | "pretentionTjm";
+  let colonne: "titre" | "disponibleLe" | "localisation" | "pretentionSalaireCentimes" | "pretentionTjm" | "entite";
   let valeur: string | Date | number | null;
-  if (champ === "pretentionSalaire") {
+  if (champ === "entite") {
+    // Une société de la table, jamais le Groupe ; jamais vide.
+    colonne = "entite";
+    valeur = brute.trim();
+    if (!valeur) return echec("Choisissez une société.", { entite: ["Quelle société ?"] });
+    const refusSociete = await refusSocieteDuCandidat(valeur);
+    if (refusSociete) return refusSociete;
+  } else if (champ === "pretentionSalaire") {
     colonne = "pretentionSalaireCentimes";
     const montant = brute.trim() === "" ? null : lireMontantCentimes(brute);
     valeur = montant;
