@@ -35,7 +35,7 @@ import {
   lireReferentiel,
 } from "@/lib/referentiels";
 import { cn, initiales, nomComplet } from "@/lib/utils";
-import { lireVueArchives } from "@/lib/archivage";
+import { filtresContactsDeLAdresse } from "@/lib/filtres-contacts";
 import { LienVoirArchives } from "@/components/archivage/lien-voir-archives";
 import { listerContacts } from "@/lib/services/contacts";
 import { contexteLecture } from "@/lib/utilisateur-courant";
@@ -52,6 +52,7 @@ import { CelluleSurPlace } from "@/components/ui/cellule-sur-place";
 import { Coordonnee } from "@/app/listes/[id]/coordonnee";
 import { Information } from "@/app/listes/[id]/information";
 import { modifierChampContactSurPlace } from "@/app/contacts/actions";
+import { ListeDepuisSelection } from "@/app/prospection/liste-depuis-selection";
 
 const PAR_PAGE = 25;
 
@@ -77,42 +78,19 @@ export async function ListeContacts({
 }) {
   const page = Math.max(1, Number(parametres.page) || 1);
 
-  // Sans filtre explicite, seules les fiches actives sont listées.
-  const vue = lireVueArchives(parametres.archives);
-
-  // La liste vient du SERVICE, avec ses filtres et son plafond de pagination :
-  // au lot 6, l'API et l'assistant IA demandent exactement la même.
+  // Les filtres de l'adresse, lus comme l'export et « Nouvelle liste avec ces
+  // filtres » les lisent (`filtresContactsDeLAdresse`). Sans filtre explicite,
+  // seules les fiches actives sont listées.
   const contexte = await contexteLecture();
-  const filtresContacts = {
-    recherche: parametres.q,
-    statut: parametres.statut,
-    seniorite: parametres.seniorite,
-    source: parametres.source,
-    compteId: parametres.compte,
-    optOutSeulement: parametres.optOut === "1",
-    sansTelephone: parametres.telephone === "sans",
-  };
+  const { vue, ...filtresContacts } = filtresContactsDeLAdresse(parametres);
   // Lot J : le nombre d'archivés, pour « Voir les archivés (n) ».
   const { total: archives } = await listerContacts({ vue: "archives", ...filtresContacts, page: 1, parPage: 1 }, contexte);
+  // La liste vient du SERVICE, avec ses filtres et son plafond de pagination.
   const {
     lignes: contacts,
     total,
     compteFiltre,
-  } = await listerContacts(
-    {
-      vue,
-      recherche: parametres.q,
-      statut: parametres.statut,
-      seniorite: parametres.seniorite,
-      source: parametres.source,
-      compteId: parametres.compte,
-      optOutSeulement: parametres.optOut === "1",
-      sansTelephone: parametres.telephone === "sans",
-      page,
-      parPage: PAR_PAGE,
-    },
-    contexte,
-  );
+  } = await listerContacts({ vue, ...filtresContacts, page, parPage: PAR_PAGE }, contexte);
 
   const nombrePages = Math.max(1, Math.ceil(total / PAR_PAGE));
 
@@ -166,8 +144,14 @@ export async function ListeContacts({
             { parametre: "source", libelle: "Source", options: SOURCES_CONTACT },
           ]}
         />
-        <div className="mt-3">
+        <div className="mt-3 flex flex-wrap items-start justify-between gap-3">
           <LienVoirArchives nombre={archives} />
+          {/* « Nouvelle liste avec ces filtres » (11/12/2026) : les filtres de
+              l'onglet deviennent une liste figée. Ni en « voir comme », ni
+              sans identité : le service refuse de toute façon (règle 15). */}
+          {contexte.observateur || !contexte.utilisateurId ? null : (
+            <ListeDepuisSelection requete={requeteSansPage(parametres)} depuis="contacts" />
+          )}
         </div>
       </EnTetePage>
 

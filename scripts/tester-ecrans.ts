@@ -5838,7 +5838,7 @@ async function lInterfaceInstantanee(utilisateurs: Personne[]) {
  * `tests/services/liste-depuis-selection.test.ts`.
  */
 async function laListeDepuisLaSelection(utilisateurs: Personne[]) {
-  titre("77. Nouvelle liste depuis la sélection : offerte dans le Mode appel, jamais en « voir comme »");
+  titre("77. Nouvelle liste depuis la sélection : Mode appel et onglet Contacts, jamais en « voir comme »");
   const cosmic = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
   const founder = utilisateurs.find((u) => u.habilitation === "FOUNDER");
   const bm = utilisateurs.find((u) => u.habilitation === "MANAGER");
@@ -5865,5 +5865,28 @@ async function laListeDepuisLaSelection(utilisateurs: Personne[]) {
     "en « voir comme » un Founder : le Mode appel s'ouvre, sans le bouton",
     vu.status === 200 && html.includes("data-mode-appel-deux-parties") && !offert(html),
     `Statut ${vu.status}, bouton présent : ${offert(html)}.`,
+  );
+
+  // Comptes & contacts, onglet Contacts : les filtres de l'onglet deviennent
+  // une liste (même composant, même refus en « voir comme »).
+  const adresseContacts = "/comptes?onglet=contacts";
+  const offertContacts = (html: string) => html.includes("data-liste-depuis-selection=") && html.includes("Nouvelle liste avec ces filtres");
+  for (const personne of [cosmic, bm]) {
+    const page = await ouvrir(adresseContacts, personne);
+    verifier(
+      `${personne.prenom} : l'onglet Contacts offre « Nouvelle liste avec ces filtres »`,
+      page.statut === 200 && offertContacts(page.html),
+      `Statut ${page.statut}.`,
+    );
+  }
+  const vuContacts = await fetch(`${BASE}${adresseContacts}`, {
+    headers: { ...enTetes, cookie: `${enTetes.cookie}; vectio-voir-comme=${founder.id}.${Date.now()}` },
+    redirect: "manual",
+  });
+  const htmlContacts = await vuContacts.text();
+  verifier(
+    "en « voir comme » un Founder : l'onglet Contacts s'ouvre, sans le bouton",
+    vuContacts.status === 200 && htmlContacts.includes("Comptes &amp; contacts") && !offertContacts(htmlContacts),
+    `Statut ${vuContacts.status}, bouton présent : ${offertContacts(htmlContacts)}.`,
   );
 }

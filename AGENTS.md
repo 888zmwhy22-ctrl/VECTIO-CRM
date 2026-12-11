@@ -3614,7 +3614,16 @@ décision, pas paraphraser le *quoi* du code.
     le nombre. Liste (objet `LISTE`, création) et rattachements (champ
     « Listes » de chaque contact, `journaliserModificationsEnMasse`) dans UNE
     transaction ; jamais en « voir comme » (`exigerDroit`). L'envoi Flunter
-    et `creerListe` ne changent pas. `tests/services/liste-depuis-selection.test.ts` ;
+    et `creerListe` ne changent pas. **AUSSI DEPUIS L'ONGLET CONTACTS** de
+    Comptes & contacts (« Nouvelle liste avec ces filtres »,
+    `creerListeDepuisContacts`, décision de Louis) : TOUS les contacts que la
+    vue montre (`idsDesContacts`, clause, périmètre et sociétés de
+    `listerContacts`), filtres lus par `filtresContactsDeLAdresse`
+    (`src/lib/filtres-contacts.ts`) comme la page et l'export. PAS les
+    blocages du Mode appel : clients et contacts suivis par un collègue
+    ENTRENT ; seuls les opposés (règle 4) et les archivés sont écartés et
+    nommés (`refusOpposesEtArchives`) — exception voulue à la règle 29. Même
+    cœur, même journal. `tests/services/liste-depuis-selection.test.ts` ;
     `npm run test:ecrans` (contrôle 77).
 
 ## Avant de livrer

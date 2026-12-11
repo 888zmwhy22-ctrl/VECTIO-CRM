@@ -164,6 +164,25 @@ export async function listerContacts(filtres: FiltresContacts, contexte: Context
 export type ContactListe = Awaited<ReturnType<typeof listerContacts>>["lignes"][number];
 
 /**
+ * TOUS les identifiants que la liste montre, avec ses filtres et son
+ * périmètre — la même clause que `listerContacts`, sans pagination ni ordre
+ * d'affichage (11/12/2026, « Nouvelle liste avec ces filtres »). `max` borne
+ * la lecture : au-delà, `total` le dit et l'appelant refuse.
+ */
+export async function idsDesContacts(
+  filtres: Omit<FiltresContacts, "page" | "parPage">,
+  contexte: Contexte,
+  max: number,
+): Promise<{ ids: string[]; total: number }> {
+  const perimetre = await perimetreDe(contexte);
+  const clause: Prisma.ContactWhereInput = { AND: [clauseContacts(filtres), filtreContactsProspection(perimetre)] };
+  const total = await db.contact.count({ where: clause });
+  if (total > max) return { ids: [], total };
+  const lignes = await db.contact.findMany({ where: clause, orderBy: [{ modifieLe: "desc" }, { id: "asc" }], select: { id: true } });
+  return { ids: lignes.map((ligne) => ligne.id), total };
+}
+
+/**
  * La fiche complète d'un contact : son entreprise, sa ligne hiérarchique, ses
  * listes de prospection, ses échanges et ses tâches.
  *

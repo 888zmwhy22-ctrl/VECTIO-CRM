@@ -16,7 +16,14 @@ import { creerListeDepuisSelection } from "./actions";
 
 type Resultat = Awaited<ReturnType<typeof creerListeDepuisSelection>>;
 
-export function ListeDepuisSelection({ requete }: { requete: string }) {
+export function ListeDepuisSelection({
+  requete,
+  depuis = "appel",
+}: {
+  requete: string;
+  /** Le Mode appel (sa sélection) ou l'onglet Contacts de Comptes & contacts (ses filtres). */
+  depuis?: "appel" | "contacts";
+}) {
   const [ouvert, setOuvert] = useState(false);
   const [nom, setNom] = useState("");
   const [enCours, demarrer] = useTransition();
@@ -24,7 +31,7 @@ export function ListeDepuisSelection({ requete }: { requete: string }) {
 
   const creer = () =>
     demarrer(async () => {
-      const reponse = await creerListeDepuisSelection(nom, requete);
+      const reponse = await creerListeDepuisSelection(nom, requete, depuis);
       setResultat(reponse);
       if (reponse.succes) {
         setOuvert(false);
@@ -73,7 +80,7 @@ export function ListeDepuisSelection({ requete }: { requete: string }) {
           }}
         >
           <ListPlus aria-hidden className="size-4" />
-          Nouvelle liste depuis cette sélection
+          {depuis === "contacts" ? "Nouvelle liste avec ces filtres" : "Nouvelle liste depuis cette sélection"}
         </Bouton>
       )}
 

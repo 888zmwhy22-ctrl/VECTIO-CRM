@@ -9,7 +9,7 @@
  *    que la session d'appels et que l'export (règle 21) — donc déjà dans le
  *    périmètre, la portée et les sociétés de qui demande (règles 17, 32).
  *    Aucune seconde requête.
- *  - LA PORTE D'ENTRÉE D'UNE LISTE NE CHANGE PAS : `refusDEntreeEnMasse`
+ *  - DEPUIS LE MODE APPEL, LA PORTE D'ENTRÉE D'UNE LISTE NE CHANGE PAS : `refusDEntreeEnMasse`
  *    (`listes.ts`), la règle de `basculerContactDansListe` et
  *    d'`ajouterContactsAListe` — opposition (règle 4), archive, compte client
  *    (lot 9b), réservation d'un collègue (règle 54) —, lue en lot. Chaque
@@ -40,6 +40,8 @@ import { exigerDroit } from "@/lib/services/droits";
 import { journaliserCreation, journaliserModificationsEnMasse } from "@/lib/services/journal";
 import { refusDEntreeEnMasse, type BilanAjoutEnMasse } from "@/lib/services/listes";
 import { selectionnerProspects } from "@/lib/services/prospection";
+import { idsDesContacts } from "@/lib/services/contacts";
+import { brutDeLaRequete, filtresContactsDeLAdresse } from "@/lib/filtres-contacts";
 import { LIGNES_EXPORT_MAX } from "@/lib/services/exports-listes";
 
 /** Le plafond de l'export (règle 52) : au-delà, on resserre les critères. */
@@ -89,14 +91,84 @@ export async function creerListeDepuisSelection(
   const affiches = selection.comptes.flatMap((compte) => compte.prospects.map((prospect) => prospect.id));
   const ids = [...new Set([...selection.ordre, ...affiches])];
   if (ids.length === 0) return echec("Aucun contact ne correspond à cette sélection : la liste n'a pas été créée.");
-  if (ids.length > LISTE_DEPUIS_SELECTION_MAX) {
-    return echec(
-      `${ids.length.toLocaleString("fr-FR")} contacts correspondent : c'est plus que les ${LISTE_DEPUIS_SELECTION_MAX.toLocaleString("fr-FR")} ` +
-        "qu'une liste peut recevoir d'un coup. Resserrez les critères — la liste n'est jamais coupée en silence.",
-    );
-  }
-
+  if (ids.length > LISTE_DEPUIS_SELECTION_MAX) return tropDeContacts(ids.length);
   const refus = await refusDEntreeEnMasse(ids, contexte, maintenant);
+  return creerListeAvecLesContacts(donneesListe, ids, refus, contexte);
+}
+
+/**
+ * Comptes & contacts (11/12/2026, demande de Louis) : les filtres de l'onglet
+ * Contacts — recherche, statut, séniorité, source, entreprise — deviennent
+ * une liste. Les contacts sont TOUS ceux que la vue MONTRE (`idsDesContacts`,
+ * même clause, périmètre et sociétés que `listerContacts`), lus par le même
+ * lecteur d'adresse que la page et l'export. Ni `selectionnerProspects` ni
+ * les blocages du Mode appel : seuls les opposés et les archivés sont écartés
+ * et nommés (`refusOpposesEtArchives`).
+ */
+export async function creerListeDepuisContacts(
+  entree: unknown,
+  contexte: Contexte,
+): Promise<ResultatService<BilanListeDepuisSelection>> {
+  const analyse = schemaListeDepuisSelection.safeParse(entree);
+  if (!analyse.success) return echecValidation(analyse.error);
+  const { requete, ...donneesListe } = analyse.data;
+
+  const refusDroit = exigerDroit(contexte, "creer", "LISTE");
+  if (refusDroit) return refusDroit;
+
+  // La vue elle-même : ses filtres, son périmètre et ses sociétés (règles
+  // 17, 32), archives comprises si on les affiche — pour les NOMMER.
+  const filtres = filtresContactsDeLAdresse(brutDeLaRequete(requete));
+  const { ids, total } = await idsDesContacts(filtres, contexte, LISTE_DEPUIS_SELECTION_MAX);
+  if (total > LISTE_DEPUIS_SELECTION_MAX) return tropDeContacts(total);
+  if (ids.length === 0) return echec("Aucun contact ne correspond à ces filtres : la liste n'a pas été créée.");
+  return creerListeAvecLesContacts(donneesListe, ids, await refusOpposesEtArchives(ids), contexte);
+}
+
+/**
+ * La porte de Comptes & contacts (décision de Louis du 11/12/2026) : SEULS
+ * l'opposition au démarchage (règle 4) et l'archive écartent. Un client, un
+ * contact suivi par un collègue entrent — la liste dit qui l'on suit, pas qui
+ * l'on appelle ; le Mode appel garde ses blocages (règle 54) au moment
+ * d'appeler.
+ */
+async function refusOpposesEtArchives(ids: string[]): Promise<Map<string, { message: string }>> {
+  const refus = new Map<string, { message: string }>();
+  for (let debut = 0; debut < ids.length; debut += 2_000) {
+    const contacts = await db.contact.findMany({
+      where: { id: { in: ids.slice(debut, debut + 2_000) }, OR: [{ optOut: true }, { archiveLe: { not: null } }] },
+      select: { id: true, optOut: true },
+    });
+    for (const contact of contacts) {
+      refus.set(
+        contact.id,
+        contact.optOut
+          ? { message: "Ce contact s'est opposé au démarchage : il ne peut pas être ajouté à une liste." }
+          : { message: "Ce contact est archivé : il ne peut pas être ajouté à une liste." },
+      );
+    }
+  }
+  return refus;
+}
+
+function tropDeContacts(nombre: number): ResultatService<never> {
+  return echec(
+    `${nombre.toLocaleString("fr-FR")} contacts correspondent : c'est plus que les ${LISTE_DEPUIS_SELECTION_MAX.toLocaleString("fr-FR")} ` +
+      "qu'une liste peut recevoir d'un coup. Resserrez les critères — la liste n'est jamais coupée en silence.",
+  );
+}
+
+/**
+ * LE CŒUR COMMUN, écrit une fois : chaque écarté nommé, puis la liste et ses rattachements journalisés dans UNE
+ * transaction. Le droit et la porte d'entrée sont ceux de l'appelant.
+ */
+async function creerListeAvecLesContacts(
+  donneesListe: Omit<z.infer<typeof schemaListeDepuisSelection>, "requete">,
+  ids: string[],
+  /** Les écartés de la porte de l'appelant, avec leur raison. */
+  refus: Map<string, { message: string }>,
+  contexte: Contexte,
+): Promise<ResultatService<BilanListeDepuisSelection>> {
   const contacts = await db.contact.findMany({
     where: { id: { in: ids } },
     select: { id: true, prenom: true, nom: true, listes: { select: { liste: { select: { nom: true } } } } },
