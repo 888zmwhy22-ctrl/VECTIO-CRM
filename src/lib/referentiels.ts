@@ -139,6 +139,18 @@ export const TYPE_COMPTE_PAR_DEFAUT = "CLIENT_FINAL" satisfies TypeCompte;
 //  Contacts (personnes)
 // -----------------------------------------------------------------------------
 
+/**
+ * Les rôles d'une liste que le CRM tient lui-même (11/12/2026). La VALEUR est
+ * stockée (`Liste.role`) et ne change jamais (règle 14) ; le libellé est le
+ * nom donné à la liste à sa création — l'utilisateur peut la renommer, le rôle
+ * reste.
+ */
+export const ROLES_LISTE = [
+  { valeur: "DEJA_RENCONTRE", libelle: "Déjà rencontré", ton: "neutre" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export const ROLE_DEJA_RENCONTRE = "DEJA_RENCONTRE" as const;
+
 export const STATUTS_CONTACT = [
   {
     valeur: "A_CONTACTER",

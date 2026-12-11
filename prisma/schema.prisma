@@ -896,6 +896,13 @@ model Liste {
   creeParId String?
   creePar   Utilisateur? @relation(fields: [creeParId], references: [id], onDelete: SetNull)
 
+  /// 11/12/2026 — LE RÔLE D'UNE LISTE QUE LE CRM TIENT LUI-MÊME, jamais lu
+  /// dans son nom (règle 14) : `DEJA_RENCONTRE` (`ROLES_LISTE`,
+  /// `referentiels.ts`) est la liste où le P+ range le contact. Vide pour une
+  /// liste ordinaire. Au plus une par personne et par rôle : index unique
+  /// PARTIEL écrit dans la migration `20261231260000_liste_deja_rencontre`.
+  role String?
+
   creeLe    DateTime @default(now())
   modifieLe DateTime @updatedAt
 

@@ -54,6 +54,7 @@ import {
   type ClientTransaction,
 } from "@/lib/services/journal";
 import { exigerDroit } from "@/lib/services/droits";
+import { rangerDansDejaRencontre } from "@/lib/services/listes";
 import { bornesPage, liste } from "@/lib/services/liste";
 import { exigerDroitSurFiche, perimetreDe } from "@/lib/services/perimetre";
 import type { Activite, Prisma } from "@/generated/prisma/client";
@@ -360,6 +361,12 @@ export async function preparerCreationActivite(
       },
     });
     await journaliserCreation(transaction, "ACTIVITE", creee.id, contexte);
+
+    // 11/12/2026 : un rendez-vous pris sort le contact de la prospection et le
+    // range dans « Déjà rencontré » de son auteur — dans CETTE transaction.
+    if (estRendezVous && champs.contactId) {
+      await rangerDansDejaRencontre(transaction, champs.contactId, champs.auteurId ?? contexte.utilisateurId, contexte);
+    }
 
     // LA PROCHAINE ACTION EST CRÉÉE ICI, dans la MÊME transaction que
     // l'échange. Jusqu'au lot 5, l'écran la créait après coup, par un second

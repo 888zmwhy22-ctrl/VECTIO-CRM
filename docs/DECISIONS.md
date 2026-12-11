@@ -3364,3 +3364,19 @@ les décisions dont le *pourquoi* mérite de survivre.
   avertissement React « deux enfants avec la même clé » (un contact présent
   deux fois dans `ListeAppel`). Antérieur à ce lot, sans effet visible
   constaté ; à regarder.
+### « Déjà rencontré » (11/12/2026)
+
+- **La liste est juste, l'envoi ne filtre rien** : l'envoi Flunter reste « en
+  entier » (décision du 10/12/2026). C'est le P+ qui sort le contact des
+  campagnes ; un filtre à l'envoi aurait empêché d'envoyer volontairement
+  « Déjà rencontré ».
+- **Toutes les listes, quel qu'en soit le propriétaire** : cohérent avec la
+  réservation globale (règle 54). Aucun droit sur les listes des autres n'est
+  demandé : c'est une conséquence du P+, comme l'attribution d'un compte au D+.
+- **Un opposé sort des listes et n'entre dans aucune** : la règle 4 l'interdit
+  dans toute liste ; il ne devrait déjà y figurer nulle part.
+- **Pas d'écriture par `basculerContactDansListe`** : cette porte exige le
+  droit sur chaque liste et refuse un contact réservé ou chez un client, ce
+  que le P+ doit ignorer, et elle ouvre sa propre transaction. La fonction vit
+  dans le même service (`services/listes.ts`) et journalise de la même façon.
+

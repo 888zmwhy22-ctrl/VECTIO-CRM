@@ -3576,6 +3576,21 @@ décision, pas paraphraser le *quoi* du code.
     validation n'a changé. `tests/navigation-instantanee.test.ts` ;
     `npm run test:ecrans` (contrôle 76) ; le reste se vérifie dans le
     navigateur.
+79. **Un rendez-vous pris range le contact dans « Déjà rencontré »**
+    (décision de Louis du 11/12/2026). Tout P+ sur un contact
+    (`preparerCreationActivite`, donc mode appel, fiche et confirmation d'un
+    RDV Flunter) appelle `rangerDansDejaRencontre` (`services/listes.ts`) DANS
+    SA TRANSACTION : le contact sort de TOUTES ses listes, quel qu'en soit le
+    propriétaire, sauf des listes « Déjà rencontré », et entre dans celle de
+    l'AUTEUR du P+, créée à la volée. La liste se reconnaît par
+    `Liste.role = "DEJA_RENCONTRE"` (`ROLES_LISTE`), jamais par son nom
+    (règle 14) ; une par personne (index unique PARTIEL). Ni la réservation
+    (règle 54) ni un compte client n'empêchent l'entrée ; l'opposition et
+    l'archivage, si — le contact sort quand même des autres listes. Journalisé
+    (champ « Listes »), idempotent, et un P+ annulé ne remet personne en
+    prospection. C'est une liste ordinaire par ailleurs : renommable,
+    modifiable à la main, et l'envoi Flunter reste « en entier » (règle 25) —
+    aucun filtre n'y a été ajouté. `tests/services/deja-rencontre.test.ts`.
 
 ## Avant de livrer
 
