@@ -1026,6 +1026,17 @@ décision, pas paraphraser le *quoi* du code.
       (`confirmerRdvFlunter`, jamais en « voir comme »). Jamais un contact
       opposé ou marqué « ne pas appeler », ni un contact hors de vue
       (règle 17). `npm run test:ecrans` (contrôle 73).
+      **UN RÉSULTAT CORRIGÉ DANS FLUNTER SUIT** (11/12/2026,
+      `resultatsChanges`, `services/flunter.ts`) : un appel DÉJÀ importé,
+      actif, à son auteur, DERNIER appel Flunter d'un contact ni opposé ni
+      archivé, dont le résultat diffère du miroir (ou donne une autre issue
+      déductible) n'est pas recréé : il rejoint `refleterEtatFlunter` avec
+      son résultat frais — miroir, statut du contact, donc l'alerte « RDV à
+      confirmer ». L'issue de l'APPEL ne suit que vers une issue déductible
+      (journalisée, droit de modifier l'échange) ; « RDV pris » n'en pose
+      aucune, la date ne bouge jamais. Inchangé, il reste « déjà connu » et
+      rien n'est réécrit. Le bilan compte `resultatsMisAJour`.
+      `tests/services/flunter-resultat-change.test.ts`.
       **LE CONTEXTE PART, LE STATUT REVIENT** (10/12/2026) : à l'envoi,
       cinq champs personnalisés (`CHAMPS_CRM`, `src/lib/flunter/preferences.ts` ;
       le cinquième, « LinkedIn (CRM) », porte l'adresse du profil ENTIÈRE ou

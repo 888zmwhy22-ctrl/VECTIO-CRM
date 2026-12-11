@@ -3466,3 +3466,19 @@ requêtes et leur ENCHAÎNEMENT font le temps d'une page.
   191 → 120, Alertes 169 → 125. Restent 48 requêtes `IN (NULL)` sur Ma
   journée, émises par Prisma pour des relations vides : les supprimer
   demanderait de toucher le pilote ou `relationJoins`, écartés.
+
+### Résultat Flunter corrigé après l'import (11/12/2026)
+
+- **Pourquoi** : un appel déjà importé était sauté en entier ; une correction
+  faite dans Flunter ensuite (« Ne répond pas » → « Rendez-vous pris ») ne
+  remontait jamais, et l'alerte « RDV à confirmer » restait muette.
+- **Choix** : on ne réécrit pas l'appel, on le repasse au reflet du miroir
+  (`refleterEtatFlunter`), seul endroit qui décide du statut. Le « changé » se
+  juge contre le miroir (le résultat brut de Flunter) et contre l'issue de la
+  ligne ; seul le DERNIER appel du contact compte, un plus ancien ne dit plus
+  rien de son état.
+- **Limite assumée** : passé de « Ne répond pas » à « Rendez-vous pris », la
+  ligne de l'appel garde « NRP » (règle 25 : « RDV pris » ne pose aucune
+  issue). Elle ne réserve donc le contact que 14 jours au lieu de 90
+  (règle 54) jusqu'à la confirmation du P+, qui, elle, réserve.
+
