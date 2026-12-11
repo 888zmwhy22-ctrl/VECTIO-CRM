@@ -44,12 +44,14 @@ import {
   type ContactLuFlunter,
   type LecteurFlunter,
 } from "@/lib/flunter/appels";
-import { issueDeLAppel } from "@/lib/flunter/issues";
+import { estIssueDeductible, issueDeLAppel } from "@/lib/flunter/issues";
 import { creerActivite } from "@/lib/services/activites";
 import { refleterEtatFlunter, type BilanRetourFlunter } from "@/lib/services/flunter-retour";
 import { enregistrerReferentielsFlunter } from "@/lib/services/flunter-referentiels";
 import { echec, echecDroit, echecValidation, reussite, type Contexte, type ResultatService } from "@/lib/services/contexte";
 import { exigerDroit } from "@/lib/services/droits";
+import { journaliserModification } from "@/lib/services/journal";
+import { exigerDroitSurFiche } from "@/lib/services/perimetre";
 
 /** Ce qu'une personne voit avant d'importer : configuré ou non, et où elle en est. */
 export type EtatFlunter = { configure: boolean; dernierAppelImporteLe: Date | null };
@@ -57,6 +59,12 @@ export type EtatFlunter = { configure: boolean; dernierAppelImporteLe: Date | nu
 export type BilanFlunter = {
   consignes: number;
   dejaConnus: number;
+  /**
+   * 11/12/2026 : les appels DÉJÀ importés dont le résultat a été corrigé dans
+   * Flunter depuis (« Ne répond pas » → « Rendez-vous pris »), reportés sur la
+   * fiche. Comptés à part : ils ne sont pas dans `dejaConnus`.
+   */
+  resultatsMisAJour: number;
   /** Les appels non consignés, chacun avec sa raison. */
   ecartes: { repere: string; motif: string }[];
   /**
@@ -175,6 +183,110 @@ async function garderAppelInconnu(
   });
 }
 
+/** Ce qu'il faut savoir d'un appel déjà importé pour juger si son résultat a changé. */
+const CHAMPS_APPEL_CONNU = {
+  id: true,
+  sourceExterneId: true,
+  contactId: true,
+  auteurId: true,
+  issueAppel: true,
+  dateActivite: true,
+  archiveLe: true,
+  supprimeLe: true,
+} as const;
+type AppelConnu = {
+  id: string;
+  sourceExterneId: string | null;
+  contactId: string | null;
+  auteurId: string | null;
+  issueAppel: string | null;
+  dateActivite: Date;
+  archiveLe: Date | null;
+  supprimeLe: Date | null;
+};
+
+/**
+ * Les appels DÉJÀ importés dont le résultat a CHANGÉ dans Flunter (décision
+ * de Louis du 11/12/2026) — sinon une correction faite dans Flunter après
+ * l'import (« Ne répond pas » → « Rendez-vous pris ») se perdait, et l'alerte
+ * « RDV pris via Flunter à confirmer » ne se déclenchait jamais.
+ *
+ * Seulement : une ligne ACTIVE, à MON nom (l'import ne touche que mes appels),
+ * sur un contact ni opposé (règle 4) ni archivé, et le DERNIER appel Flunter
+ * de ce contact — en base comme dans ce qui s'importe à l'instant. Le résultat
+ * a changé quand il diffère du miroir (`contacts_flunter.issueFlunter`) ou
+ * quand il donne une issue déductible autre que celle de la ligne. Un appel
+ * inchangé n'est ni relu ni réécrit (règle 26) : il reste « déjà connu ».
+ */
+async function resultatsChanges(
+  dejaImportes: readonly { appel: AppelFlunter; activite: AppelConnu }[],
+  aConsigner: readonly { appel: AppelFlunter; contact: ContactAppele }[],
+  issueDe: (appel: AppelFlunter) => string | null,
+  contexte: Contexte,
+): Promise<{ appel: AppelFlunter; activite: AppelConnu }[]> {
+  const candidats = dejaImportes.filter(
+    ({ activite }) =>
+      activite.contactId !== null &&
+      activite.archiveLe === null &&
+      activite.supprimeLe === null &&
+      activite.auteurId === contexte.utilisateurId,
+  );
+  if (candidats.length === 0) return [];
+  const ids = [...new Set(candidats.map(({ activite }) => activite.contactId as string))];
+  const [contacts, appels, miroirs] = await Promise.all([
+    db.contact.findMany({
+      where: { id: { in: ids }, optOut: false, archiveLe: null, supprimeLe: null },
+      select: { id: true },
+    }),
+    db.activite.findMany({
+      where: { contactId: { in: ids }, sourceExterne: SOURCE_FLUNTER, archiveLe: null, supprimeLe: null },
+      orderBy: [{ dateActivite: "desc" }, { id: "desc" }],
+      select: { id: true, contactId: true },
+    }),
+    db.contactFlunter.findMany({
+      where: { contactId: { in: ids } },
+      select: { contactId: true, issueFlunter: true, dernierAppelFlunterLe: true },
+    }),
+  ]);
+  const travailles = new Set(contacts.map((c) => c.id));
+  const dernierEnBase = new Map<string, string>();
+  for (const a of appels) if (a.contactId && !dernierEnBase.has(a.contactId)) dernierEnBase.set(a.contactId, a.id);
+  const miroirParContact = new Map(miroirs.map((m) => [m.contactId, m]));
+
+  return candidats.filter(({ appel, activite }) => {
+    const contactId = activite.contactId as string;
+    if (!travailles.has(contactId) || dernierEnBase.get(contactId) !== activite.id) return false;
+    // Un appel plus récent s'importe à l'instant sur ce contact : c'est lui le dernier.
+    if (aConsigner.some((a) => a.contact.id === contactId && a.appel.le > appel.le)) return false;
+    const miroir = miroirParContact.get(contactId);
+    // Le miroir connaît un appel plus récent (d'un collègue) : ce n'est plus le dernier.
+    if (miroir?.dernierAppelFlunterLe && miroir.dernierAppelFlunterLe > appel.le) return false;
+    const nouvelle = issueDe(appel);
+    return (miroir !== undefined && miroir.issueFlunter !== appel.issue) || (nouvelle !== null && nouvelle !== activite.issueAppel);
+  });
+}
+
+/**
+ * L'issue de l'APPEL lui-même ne suit que si le nouveau résultat en donne
+ * une DÉDUCTIBLE (répondeur, NRP, pas intéressé, rappeler) et qu'elle a
+ * changé. « Rendez-vous pris » n'en fabrique aucune (règle 25) : la ligne
+ * garde la sienne, et c'est le miroir qui porte le rendez-vous. Droit de
+ * modifier l'échange (règle 15), journalisé dans la même transaction (règle
+ * 9) ; la date de l'appel ne bouge jamais.
+ */
+async function reporterIssueChangee(activite: AppelConnu, nouvelle: string | null, contexte: Contexte): Promise<void> {
+  if (!estIssueDeductible(nouvelle) || nouvelle === activite.issueAppel) return;
+  const fiche = await db.activite.findUnique({ where: { id: activite.id } });
+  if (!fiche) return;
+  if (await exigerDroitSurFiche(contexte, "modifier", "ACTIVITE", fiche)) return;
+  await db.$transaction(async (transaction) => {
+    const avant = await transaction.activite.findUniqueOrThrow({ where: { id: activite.id } });
+    if (avant.issueAppel === nouvelle || avant.archiveLe || avant.supprimeLe) return;
+    const apres = await transaction.activite.update({ where: { id: activite.id }, data: { issueAppel: nouvelle } });
+    await journaliserModification(transaction, "ACTIVITE", activite.id, avant, apres, contexte);
+  });
+}
+
 export async function importerAppelsFlunter(
   entree: unknown,
   contexte: Contexte,
@@ -206,20 +318,23 @@ export async function importerAppelsFlunter(
   if (!lus.succes) return echec(lus.message);
 
   const bilan: BilanFlunter = {
-    consignes: 0, dejaConnus: 0, ecartes: [], signales: [],
+    consignes: 0, dejaConnus: 0, resultatsMisAJour: 0, ecartes: [], signales: [],
     retour: { contactsRelus: 0, statutsMisAJour: 0, statutsRefuses: 0 },
   };
   if (lus.donnees.illisibles > 0) {
     bilan.ecartes.push({ repere: `${lus.donnees.illisibles} appel(s)`, motif: "Réponse de Flunter incomplète (identifiant ou date absents)." });
   }
   const sortants = lus.donnees.appels.filter((appel) => !appel.entrant);
-  const connus = new Set(
+  // Toutes les lignes, archivées comprises : c'est l'idempotence (une ligne
+  // archivée n'est jamais recréée). La mise à jour d'un résultat, elle, ne
+  // regarde que les lignes actives (`resultatsChanges`).
+  const connus = new Map(
     (
       await db.activite.findMany({
         where: { sourceExterneId: { in: sortants.map((a) => cleAppel(a.uuid)) } },
-        select: { sourceExterneId: true },
+        select: CHAMPS_APPEL_CONNU,
       })
-    ).map((a) => a.sourceExterneId),
+    ).map((a) => [a.sourceExterneId, a]),
   );
   const { parEmail, parNumero } = await annuaire();
   const issues = await correspondancesIssues(sortants, lire, cle, maintenant);
@@ -234,11 +349,13 @@ export async function importerAppelsFlunter(
     ).map((a) => a.appelUuid),
   );
   const aConsigner: { appel: AppelFlunter; repere: string; contact: ContactAppele }[] = [];
+  const dejaImportes: { appel: AppelFlunter; activite: AppelConnu }[] = [];
 
   for (const appel of sortants) {
     const repere = `${appel.contactNom ?? appel.numero ?? "Appel"} — ${appel.le.toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}`;
-    if (connus.has(cleAppel(appel.uuid))) {
-      bilan.dejaConnus += 1;
+    const connu = connus.get(cleAppel(appel.uuid));
+    if (connu) {
+      dejaImportes.push({ appel, activite: connu });
       continue;
     }
     if (EN_COURS.has(appel.statut)) {
@@ -287,6 +404,18 @@ export async function importerAppelsFlunter(
   );
 
   const appelsParContact = new Map<string, AppelFlunter[]>();
+
+  // 11/12/2026 : un appel déjà importé dont le résultat a CHANGÉ dans Flunter.
+  // Il ne se recrée pas (la clé reste unique) ; il rejoint le reflet du
+  // miroir, comme un appel neuf, avec son résultat frais.
+  const changes = await resultatsChanges(dejaImportes, aConsigner, issueDe, contexte);
+  bilan.dejaConnus = dejaImportes.length - changes.length;
+  for (const { appel, activite } of changes) {
+    await reporterIssueChangee(activite, issueDe(appel), contexte);
+    bilan.resultatsMisAJour += 1;
+    appelsParContact.set(activite.contactId!, [...(appelsParContact.get(activite.contactId!) ?? []), appel]);
+  }
+
   for (const { appel, repere, contact } of aConsigner) {
     const resultat = await creerActivite(
       {
@@ -310,7 +439,8 @@ export async function importerAppelsFlunter(
   }
 
   // Le retour sur les fiches : seulement les contacts qui viennent de
-  // recevoir un appel, pour rester sous les limites de Flunter.
+  // recevoir un appel, ou dont le dernier résultat a changé, pour rester
+  // sous les limites de Flunter.
   bilan.retour = await refleterEtatFlunter(appelsParContact, issues, contexte, {
     lire,
     cle,

@@ -43,6 +43,11 @@ export function ImportFlunter() {
             <p>
               <strong className="text-texte">{resultat.bilan.consignes}</strong> appel(s) consigné(s) en cold call ·{" "}
               {resultat.bilan.dejaConnus} déjà importé(s)
+              {resultat.bilan.resultatsMisAJour > 0 ? (
+                <span data-flunter-resultats-mis-a-jour>
+                  {" "}· {resultat.bilan.resultatsMisAJour} résultat(s) mis à jour depuis Flunter
+                </span>
+              ) : null}
               {resultat.bilan.ecartes.length > 0 ? ` · ${resultat.bilan.ecartes.length} non consigné(s) :` : "."}
             </p>
             {resultat.bilan.retour.statutsMisAJour > 0 || resultat.bilan.retour.statutsRefuses > 0 ? (
