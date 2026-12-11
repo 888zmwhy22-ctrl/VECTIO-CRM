@@ -31,14 +31,16 @@ import { schemaListe } from "@/lib/validations";
 import { nomComplet } from "@/lib/utils";
 import {
   echec,
+  echecIntrouvable,
   echecValidation,
   reussite,
   type Contexte,
   type ResultatService,
 } from "@/lib/services/contexte";
 import { exigerDroit } from "@/lib/services/droits";
+import { exigerDroitSurFiche } from "@/lib/services/perimetre";
 import { journaliserCreation, journaliserModificationsEnMasse } from "@/lib/services/journal";
-import { refusDEntreeEnMasse, type BilanAjoutEnMasse } from "@/lib/services/listes";
+import { CHAMPS_DROITS, refusDEntreeEnMasse, type BilanAjoutEnMasse } from "@/lib/services/listes";
 import { selectionnerProspects } from "@/lib/services/prospection";
 import { idsDesContacts } from "@/lib/services/contacts";
 import { brutDeLaRequete, filtresContactsDeLAdresse } from "@/lib/filtres-contacts";
@@ -57,6 +59,8 @@ const schemaListeDepuisSelection = schemaListe.extend({
 
 export type BilanListeDepuisSelection = BilanAjoutEnMasse & {
   liste: { id: string; nom: string };
+  /** Déjà dans la liste : ni dupliqués ni journalisés, comptés à part (toujours 0 à la création). */
+  dejaPresents: number;
 };
 
 /** Les critères d'une adresse, lus comme la page du Mode appel les lit. */
@@ -93,7 +97,7 @@ export async function creerListeDepuisSelection(
   if (ids.length === 0) return echec("Aucun contact ne correspond à cette sélection : la liste n'a pas été créée.");
   if (ids.length > LISTE_DEPUIS_SELECTION_MAX) return tropDeContacts(ids.length);
   const refus = await refusDEntreeEnMasse(ids, contexte, maintenant);
-  return creerListeAvecLesContacts(donneesListe, ids, refus, contexte);
+  return ecrireDansLaListe({ creer: donneesListe }, ids, refus, contexte);
 }
 
 /**
@@ -122,7 +126,42 @@ export async function creerListeDepuisContacts(
   const { ids, total } = await idsDesContacts(filtres, contexte, LISTE_DEPUIS_SELECTION_MAX);
   if (total > LISTE_DEPUIS_SELECTION_MAX) return tropDeContacts(total);
   if (ids.length === 0) return echec("Aucun contact ne correspond à ces filtres : la liste n'a pas été créée.");
-  return creerListeAvecLesContacts(donneesListe, ids, await refusOpposesEtArchives(ids), contexte);
+  return ecrireDansLaListe({ creer: donneesListe }, ids, await refusOpposesEtArchives(ids), contexte);
+}
+
+const schemaAjoutDepuisContacts = z.object({
+  listeId: z.string().min(1),
+  requete: z.string().max(4_000).default(""),
+});
+
+/**
+ * « Ajouter depuis la base » (décision de Louis du 11/12/2026) : le pendant de
+ * `creerListeDepuisContacts` vers une liste EXISTANTE. Même sélection (les
+ * filtres de l'onglet Contacts, `idsDesContacts`), même porte (opposés et
+ * archivés seuls écartés, nommés), même plafond, même journal. Le droit est
+ * celui de MODIFIER la liste visée (`exigerDroitSurFiche`, donc rien en « voir
+ * comme ») ; un contact déjà présent n'est ni dupliqué ni journalisé, il est
+ * compté à part.
+ */
+export async function ajouterALaListeDepuisContacts(
+  entree: unknown,
+  contexte: Contexte,
+): Promise<ResultatService<BilanListeDepuisSelection>> {
+  const analyse = schemaAjoutDepuisContacts.safeParse(entree);
+  if (!analyse.success) return echecValidation(analyse.error);
+  const { listeId, requete } = analyse.data;
+
+  // La liste d'abord : sans le droit de l'écrire, on ne lit aucun contact.
+  const liste = await db.liste.findUnique({ where: { id: listeId }, select: { nom: true, ...CHAMPS_DROITS } });
+  if (!liste) return echecIntrouvable("Cette liste n'existe plus.");
+  const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "LISTE", liste);
+  if (refusDroit) return refusDroit;
+
+  const filtres = filtresContactsDeLAdresse(brutDeLaRequete(requete));
+  const { ids, total } = await idsDesContacts(filtres, contexte, LISTE_DEPUIS_SELECTION_MAX);
+  if (total > LISTE_DEPUIS_SELECTION_MAX) return tropDeContacts(total);
+  if (ids.length === 0) return echec("Aucun contact ne correspond à ces filtres : rien n'a été ajouté.");
+  return ecrireDansLaListe({ liste: { id: liste.id, nom: liste.nom } }, ids, await refusOpposesEtArchives(ids), contexte);
 }
 
 /**
@@ -162,8 +201,9 @@ function tropDeContacts(nombre: number): ResultatService<never> {
  * LE CŒUR COMMUN, écrit une fois : chaque écarté nommé, puis la liste et ses rattachements journalisés dans UNE
  * transaction. Le droit et la porte d'entrée sont ceux de l'appelant.
  */
-async function creerListeAvecLesContacts(
-  donneesListe: Omit<z.infer<typeof schemaListeDepuisSelection>, "requete">,
+async function ecrireDansLaListe(
+  /** Une liste à créer, ou une liste existante (droit déjà vérifié par l'appelant). */
+  cible: { creer: Omit<z.infer<typeof schemaListeDepuisSelection>, "requete"> } | { liste: { id: string; nom: string } },
   ids: string[],
   /** Les écartés de la porte de l'appelant, avec leur raison. */
   refus: Map<string, { message: string }>,
@@ -171,11 +211,16 @@ async function creerListeAvecLesContacts(
 ): Promise<ResultatService<BilanListeDepuisSelection>> {
   const contacts = await db.contact.findMany({
     where: { id: { in: ids } },
-    select: { id: true, prenom: true, nom: true, listes: { select: { liste: { select: { nom: true } } } } },
+    select: { id: true, prenom: true, nom: true, listes: { select: { liste: { select: { id: true, nom: true } } } } },
   });
   const parId = new Map(contacts.map((contact) => [contact.id, contact]));
 
-  const entrants = ids.filter((id) => !refus.has(id) && parId.has(id));
+  // Une liste existante : qui y est déjà n'entre pas une seconde fois.
+  const visee = "liste" in cible ? cible.liste.id : null;
+  const dejaLa = (id: string) => !!visee && (parId.get(id)?.listes ?? []).some(({ liste: l }) => l.id === visee);
+  const candidats = ids.filter((id) => !refus.has(id) && parId.has(id));
+  const entrants = candidats.filter((id) => !dejaLa(id));
+  const dejaPresents = candidats.length - entrants.length;
   const ecartes = ids
     .filter((id) => refus.has(id) || !parId.has(id))
     .map((id) => {
@@ -191,11 +236,16 @@ async function creerListeAvecLesContacts(
 
   const liste = await db.$transaction(
     async (transaction) => {
-      const creee = await transaction.liste.create({
-        data: { ...donneesListe, creeParId: contexte.utilisateurId },
-        select: { id: true, nom: true },
-      });
-      await journaliserCreation(transaction, "LISTE", creee.id, contexte);
+      let creee: { id: string; nom: string };
+      if ("creer" in cible) {
+        creee = await transaction.liste.create({
+          data: { ...cible.creer, creeParId: contexte.utilisateurId },
+          select: { id: true, nom: true },
+        });
+        await journaliserCreation(transaction, "LISTE", creee.id, contexte);
+      } else {
+        creee = cible.liste;
+      }
       for (let debut = 0; debut < entrants.length; debut += TAILLE_PAQUET) {
         await transaction.contactDansListe.createMany({
           data: entrants.slice(debut, debut + TAILLE_PAQUET).map((contactId) => ({ contactId, listeId: creee.id })),
@@ -217,5 +267,5 @@ async function creerListeAvecLesContacts(
     { timeout: 120_000, maxWait: 10_000 },
   );
 
-  return reussite({ liste, ajoutes: entrants.length, ecartes });
+  return reussite({ liste, ajoutes: entrants.length, ecartes, dejaPresents });
 }

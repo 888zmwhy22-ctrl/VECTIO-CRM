@@ -53,6 +53,7 @@ import { Coordonnee } from "@/app/listes/[id]/coordonnee";
 import { Information } from "@/app/listes/[id]/information";
 import { modifierChampContactSurPlace } from "@/app/contacts/actions";
 import { ListeDepuisSelection } from "@/app/prospection/liste-depuis-selection";
+import { AjoutDepuisLaBase } from "@/app/prospection/ajout-depuis-la-base";
 
 const PAR_PAGE = 25;
 
@@ -67,6 +68,8 @@ type ParametresRecherche = {
   telephone?: string;
   archives?: string;
   page?: string;
+  /** « Ajouter depuis la base » : la liste existante à remplir (11/12/2026). */
+  ajouterA?: string;
 };
 
 export async function ListeContacts({
@@ -104,6 +107,10 @@ export async function ListeContacts({
   // aucune en « voir comme », et les cases ne s'affichent pas.
   const listesModifiables = await listerListesModifiables(contexte);
   const selectionPossible = listesModifiables.length > 0;
+  // « Ajouter depuis la base » : seulement vers une liste qu'on peut modifier
+  // (jamais en « voir comme », où `listerListesModifiables` est vide). Une
+  // liste inconnue ou interdite est ignorée : la page reste la page.
+  const listeCible = parametres.ajouterA ? (listesModifiables.find((liste) => liste.id === parametres.ajouterA) ?? null) : null;
 
   return (
     <>
@@ -111,7 +118,9 @@ export async function ListeContacts({
         onglets={onglets}
         titre="Comptes & contacts"
         sousTitre={
-          parametres.telephone === "sans"
+          listeCible
+            ? `Filtrez les contacts à ajouter à la liste « ${listeCible.nom} », puis ajoutez-les d'un clic.`
+            : parametres.telephone === "sans"
             ? "Contacts sans téléphone : ajoutez un numéro pour pouvoir les appeler depuis le Mode appel."
             : compteFiltre
               ? `Contacts rattachés à ${compteFiltre.nom}.`
@@ -149,7 +158,9 @@ export async function ListeContacts({
           {/* « Nouvelle liste avec ces filtres » (11/12/2026) : les filtres de
               l'onglet deviennent une liste figée. Ni en « voir comme », ni
               sans identité : le service refuse de toute façon (règle 15). */}
-          {contexte.observateur || !contexte.utilisateurId ? null : (
+          {contexte.observateur || !contexte.utilisateurId ? null : listeCible ? (
+            <AjoutDepuisLaBase liste={listeCible} requete={requeteSansPage(parametres)} nombre={total} />
+          ) : (
             <ListeDepuisSelection requete={requeteSansPage(parametres)} depuis="contacts" />
           )}
         </div>

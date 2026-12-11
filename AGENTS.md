@@ -3627,7 +3627,14 @@ décision, pas paraphraser le *quoi* du code.
     blocages du Mode appel : clients et contacts suivis par un collègue
     ENTRENT ; seuls les opposés (règle 4) et les archivés sont écartés et
     nommés (`refusOpposesEtArchives`) — exception voulue à la règle 29. Même
-    cœur, même journal. `tests/services/liste-depuis-selection.test.ts` ;
+    cœur, même journal. **ET VERS UNE LISTE EXISTANTE** (« Ajouter depuis la
+    base », décision de Louis du 11/12/2026) : la page d'une liste mène à
+    l'onglet Contacts avec `?ajouterA=<id>`, qui offre « Ajouter ces N
+    contacts à la liste » (`ajouterALaListeDepuisContacts`) — même sélection,
+    même porte, même plafond, même journal ; le droit est celui de MODIFIER la
+    liste (`exigerDroitSurFiche`, rien en « voir comme ») ; un déjà présent
+    n'est ni dupliqué ni journalisé, compté à part (`dejaPresents`).
+    `tests/services/liste-depuis-selection.test.ts` ;
     `npm run test:ecrans` (contrôle 77).
 
 ## Avant de livrer
