@@ -7,7 +7,7 @@
  * (ligne hiérarchique, statut « envoyé ») : ce bouton n'est qu'un raccourci.
  */
 
-import { useState, useTransition } from "react";
+import { useOptimistic, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Loader2 } from "lucide-react";
 import { validerPointTelQuel } from "@/app/pilotage/point-hebdo/actions";
@@ -16,14 +16,28 @@ export function ValiderPointEnUnClic({ personneId, semaine }: { personneId: stri
   const router = useRouter();
   const [enCours, demarrer] = useTransition();
   const [erreur, setErreur] = useState<string | null>(null);
+  // 11/12/2026 : « Validé » s'affiche dès le clic ; un refus le retire (fin
+  // de la transition) et dit pourquoi.
+  const [fait, anticiper] = useOptimistic(false, () => true);
 
   function valider() {
+    if (enCours) return;
     setErreur(null);
     demarrer(async () => {
+      anticiper(null);
       const resultat = await validerPointTelQuel({ personneId, semaine });
       if (!resultat.succes) setErreur(resultat.message);
       router.refresh();
     });
+  }
+
+  if (fait) {
+    return (
+      <span role="status" className="inline-flex items-center gap-1 text-xs font-semibold text-succes" data-anticipe="Validé">
+        <Loader2 aria-hidden className="size-3.5 animate-spin" />
+        Validé
+      </span>
+    );
   }
 
   return (

@@ -441,7 +441,7 @@ export default async function FicheCompte({
               <ChampSurPlace libelle="Statut" valeur={compte.statut} affichage={statut.libelle} options={STATUTS_COMPTE} enregistrer={modifierChampCompte.bind(null, compte.id, "statut")} desactive={surPlaceFerme} />
               <ChampSurPlace libelle="Type" valeur={compte.typeCompte} affichage={type.libelle} options={TYPES_COMPTE} enregistrer={modifierChampCompte.bind(null, compte.id, "typeCompte")} desactive={surPlaceFerme} />
               <ChampSurPlace libelle="Secteur" valeur={compte.secteur} enregistrer={modifierChampCompte.bind(null, compte.id, "secteur")} desactive={surPlaceFerme} />
-              <ChampSurPlace libelle="Code NAF" valeur={compte.codeNaf} enregistrer={modifierChampCompte.bind(null, compte.id, "codeNaf")} desactive={surPlaceFerme} />
+              <ChampSurPlace libelle="Code NAF" valeur={compte.codeNaf} enregistrer={modifierChampCompte.bind(null, compte.id, "codeNaf")} desactive={surPlaceFerme} anticiper={false} />
               <ChampSurPlace
                 libelle="Site web"
                 valeur={compte.siteWeb}
@@ -455,6 +455,7 @@ export default async function FicheCompte({
                 }
                 enregistrer={modifierChampCompte.bind(null, compte.id, "siteWeb")}
                 desactive={surPlaceFerme}
+              anticiper={false}
               />
               <ChampSurPlace
                 libelle="LinkedIn"
@@ -469,10 +470,11 @@ export default async function FicheCompte({
                 }
                 enregistrer={modifierChampCompte.bind(null, compte.id, "linkedinUrl")}
                 desactive={surPlaceFerme}
+              anticiper={false}
               />
               {/* Un client sans SIRET refuse toute modification : il se
                   saisit donc ici aussi, et remplit le SIREN (règle 45). */}
-              <ChampSurPlace libelle="SIRET" valeur={compte.siret} enregistrer={modifierChampCompte.bind(null, compte.id, "siret")} desactive={surPlaceFerme} />
+              <ChampSurPlace libelle="SIRET" valeur={compte.siret} enregistrer={modifierChampCompte.bind(null, compte.id, "siret")} desactive={surPlaceFerme} anticiper={false} />
               <LigneInfo libelle="SIREN">{compte.siren ?? <Vide />}</LigneInfo>
               <ChampSurPlace libelle="Effectif" valeur={compte.effectif} affichage={compte.effectif ? `${compte.effectif} salariés` : undefined} enregistrer={modifierChampCompte.bind(null, compte.id, "effectif")} desactive={surPlaceFerme} />
               <ChampSurPlace libelle="Chiffre d'affaires" valeur={compte.chiffreAffaires} enregistrer={modifierChampCompte.bind(null, compte.id, "chiffreAffaires")} desactive={surPlaceFerme} />

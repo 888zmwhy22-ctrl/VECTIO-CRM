@@ -13,6 +13,8 @@ import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import { Celebrations } from "@/components/layout/celebrations";
 import { FluxAnnonces } from "@/components/layout/flux-annonces";
+import { Suspense } from "react";
+import { BarreNavigation } from "@/components/layout/barre-navigation";
 import { lireAnimationsActives, lireSonsActifs } from "@/lib/services/animations";
 import { BandeauVoirComme } from "@/components/layout/bandeau-voir-comme";
 import { BanniereNouveautes } from "@/components/layout/banniere-nouveautes";
@@ -239,6 +241,11 @@ export default async function GabaritRacine({
         {/* Lot K : UN flux par écran, relayé à UNE file de célébrations, qui
             restent jusqu'au clic ; le son ne joue que chez qui l'a allumé
             dans Mon profil (coupé par défaut). */}
+        {/* 11/12/2026 : un clic sur un lien réagit tout de suite. `Suspense` :
+            la barre lit les paramètres de l'adresse. */}
+        <Suspense fallback={null}>
+          <BarreNavigation />
+        </Suspense>
         <FluxAnnonces actif={Boolean(utilisateur)} />
         <Celebrations
           actif={Boolean(utilisateur)}

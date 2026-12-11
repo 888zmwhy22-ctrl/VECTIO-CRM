@@ -79,7 +79,9 @@ export function CelluleSurPlace({
   }, [ouvert, genre]);
 
   function ouvrir() {
-    if (!modifiable) return;
+    // Pendant un envoi, la case ne se rouvre pas : un second envoi partirait
+    // avant la réponse du premier.
+    if (!modifiable || enCours) return;
     setBrouillon(valeur);
     setErreur(null);
     setOuvert(true);
@@ -159,7 +161,11 @@ export function CelluleSurPlace({
 
   const vide = valeur.trim() === "";
   return (
-    <div className={cn("group/cellule flex min-w-0 flex-col gap-0.5", className)} data-cellule-sur-place={libelle}>
+    <div
+      className={cn("group/cellule flex min-w-0 flex-col gap-0.5", className)}
+      data-cellule-sur-place={libelle}
+      data-envoi={enCours ? "en-cours" : undefined}
+    >
       <div className="flex min-w-0 items-center gap-1">
         {vide ? (
           <button

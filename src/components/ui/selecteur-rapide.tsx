@@ -92,7 +92,7 @@ export function SelecteurRapide({
   const versLaFin = aligne === "fin";
 
   return (
-    <div className={cn("flex flex-col gap-1", versLaFin ? "items-end" : "items-start")}>
+    <div className={cn("flex flex-col gap-1", versLaFin ? "items-end" : "items-start")} data-envoi={enCours ? "en-cours" : undefined}>
       <div className="relative">
         <ListeChoix
           aria-label={libelle}

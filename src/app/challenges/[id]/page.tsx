@@ -7,11 +7,12 @@
  * =============================================================================
  */
 
+import { BoutonSoumettre } from "@/components/ui/bouton-soumettre";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Trophy, Lock, Globe, Archive } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { Carte, Bouton, BoutonLien } from "@/components/ui/primitives";
+import { Carte, BoutonLien } from "@/components/ui/primitives";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { formaterDate, formaterNombre, initiales } from "@/lib/utils";
 import { INDICATEURS_CHALLENGE, VISIBILITES_CHALLENGE } from "@/lib/referentiels";
@@ -87,15 +88,15 @@ export default async function PageChallenge({ params }: { params: Promise<{ id: 
                   challenge.id,
                   challenge.visibilite === "PUBLIC" ? "PRIVE" : "PUBLIC",
                 )}>
-                  <Bouton type="submit" taille="sm">
+                  <BoutonSoumettre taille="sm">
                     {challenge.visibilite === "PUBLIC" ? "Rendre privé" : "Rendre public"}
-                  </Bouton>
+                  </BoutonSoumettre>
                 </form>
               ) : null}
               <form action={archiverChallengeAction.bind(null, challenge.id)}>
-                <Bouton type="submit" taille="sm" variante="fantome">
+                <BoutonSoumettre taille="sm" variante="fantome">
                   <Archive className="h-4 w-4" aria-hidden /> Archiver
-                </Bouton>
+                </BoutonSoumettre>
               </form>
             </div>
           ) : undefined
