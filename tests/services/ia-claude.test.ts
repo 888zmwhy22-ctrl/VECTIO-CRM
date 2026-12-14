@@ -375,9 +375,19 @@ describe("Claude rédige le dossier de compétences", () => {
   });
 });
 
+/**
+ * Une marque aléatoire en LETTRES seulement. Tirée en base 36, elle pouvait
+ * finir par des chiffres suivis d'un « k » (« zorgmcn14k », CI du 14/12/2026) :
+ * le CV la voyait comme un montant (14 k€) et le masquait, comme il le doit —
+ * le test échouait alors au hasard, une fois sur quelques centaines.
+ */
+function marqueEnLettres(longueur = 6): string {
+  return Array.from({ length: longueur }, () => String.fromCharCode(97 + Math.floor(Math.random() * 26))).join("");
+}
+
 describe("Claude reclasse les profils d'un besoin", () => {
   async function besoinAvecProfils() {
-    const marque = Math.random().toString(36).slice(2, 8);
+    const marque = marqueEnLettres();
     const competence = `zorg${marque}`;
     const compte = await creerCompte("Orion Industrie");
     const besoin = await db.besoin.create({
@@ -411,7 +421,7 @@ describe("Claude reclasse les profils d'un besoin", () => {
   });
 
   it("lot Recherche de profils : envoie le CV nettoyé, JAMAIS les commentaires, garde l'intercontrat en tête, rend le coût", async () => {
-    const marque = Math.random().toString(36).slice(2, 8);
+    const marque = marqueEnLettres();
     const competence = `zorg${marque}`;
     const compte = await creerCompte(`Nébula ${marque}`);
     const besoin = await db.besoin.create({
@@ -454,7 +464,7 @@ describe("Claude reclasse les profils d'un besoin", () => {
   });
 
   it("toute la base est lue (en veille comprise) ; Claude lit les vingt premiers, dit ce qui manque, les suivants restent à la suite", async () => {
-    const marque = Math.random().toString(36).slice(2, 8);
+    const marque = marqueEnLettres();
     const competence = `zorg${marque}`;
     const compte = await creerCompte(`Vega ${marque}`);
     const besoin = await db.besoin.create({ data: { titre: "Data Engineer", compteId: compte.id, competences: competence, entite: "mistral" } });
@@ -523,7 +533,7 @@ describe("Claude reclasse les profils d'un besoin", () => {
   it("lot I : zéro profil par les règles, Claude lit quand même les candidats de la base", async () => {
     const compte = await creerCompte("Orion Industrie");
     const besoin = await db.besoin.create({
-      data: { titre: "Introuvable", compteId: compte.id, competences: `rien${Math.random().toString(36).slice(2, 8)}`, entite: "mistral" },
+      data: { titre: "Introuvable", compteId: compte.id, competences: `rien${marqueEnLettres()}`, entite: "mistral" },
     });
     const fondateur = await creerUtilisateur("COSMIC_FOUNDER");
     const { service, recus } = fauxClaude();
