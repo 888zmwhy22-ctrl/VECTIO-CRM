@@ -491,6 +491,18 @@ Choix pris sans attendre :
 - [ ] Recette : en Founder, un contact réservé par un Business Manager porte
       le badge « Réservé · … » ; en Business Manager, il n'apparaît pas
 
+### Bulle d'actions déplaçable (14/12/2026)
+
+Règle 84. La place est gardée par navigateur (`localStorage`), comme Louis
+l'a proposé par défaut : elle ne suit pas d'un appareil à l'autre. Le
+passer sur la fiche Utilisateur reste possible si l'équipe le demande.
+
+- [ ] Recette : glisser la bulle vers le haut de l'écran — le menu ne
+      s'ouvre pas ; recharger, elle est restée ; un clic l'ouvre, ancré sous
+      la bulle ; double-clic, elle revient en bas à droite
+- [ ] Recette : sur un téléphone, la glisser au doigt ; elle ne sort jamais
+      de l'écran
+
 ### Pas de double appel par Flunter ; vues partagées des contacts (14/12/2026)
 
 Règles 25, 54, 80 et 83. Choix confirmés par Louis avec le feu vert :
