@@ -81,6 +81,7 @@ import {
   schemaReconductionMois,
   schemaPentecote,
   schemaIssueRendezVous,
+  schemaCorrectionActivite,
   schemaObjectif,
   schemaParametresPilotage,
   schemaPeriodeObjectifs,
@@ -756,6 +757,17 @@ export const OPERATIONS: readonly Operation[] = [
     ecrit: true,
     entree: schemaIssueRendezVous,
     appeler: ({ id, entree }, contexte) => activites.conclureRendezVous(id, entree, contexte),
+  },
+  {
+    nom: "corriger_activite",
+    methode: "PATCH",
+    chemin: "/activites/{id}",
+    resume:
+      "Corrige un échange SAISI À LA MAIN : objet, compte rendu, date, lieu, et type, sens ou résultat d'appel sans changer ce qu'il compte dans l'entonnoir. Un champ absent garde sa valeur. Un échange remonté (Flunter, Outlook) est refusé : il se corrige dans l'outil d'origine.",
+    objet: "ACTIVITE",
+    ecrit: true,
+    entree: schemaCorrectionActivite,
+    appeler: ({ id, entree }, contexte) => activites.modifierActivite(id, entree, contexte),
   },
   {
     nom: "lister_rendez_vous_a_conclure",

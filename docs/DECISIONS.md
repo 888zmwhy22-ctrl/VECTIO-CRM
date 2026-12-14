@@ -491,6 +491,18 @@ Choix pris sans attendre :
 - [ ] Recette : en Founder, un contact réservé par un Business Manager porte
       le badge « Réservé · … » ; en Business Manager, il n'apparaît pas
 
+### Corriger un échange saisi à la main (14/12/2026)
+
+Règle 82. « Même registre » a été lu ainsi : la marche de l'entonnoir ne
+change pas (un appel ne devient pas un rendez-vous, un cold call reste un
+cold call), et « RDV pris » / « Besoin détecté » ne se posent ni ne se
+défont. Le statut du contact posé par l'appel d'origine ne suit pas la
+correction : il se corrige sur la fiche.
+
+- [ ] Recette : sur une fiche contact, « Modifier » sur un appel saisi,
+      corriger le compte rendu et la date, l'historique se met à jour ; aucun
+      « Modifier » sur un appel Flunter
+
 ### Ma journée : seulement l'actionnable (14/12/2026)
 
 Règle 63. Retirés de l'écran : « Ta priorité aujourd'hui » (état de charge,

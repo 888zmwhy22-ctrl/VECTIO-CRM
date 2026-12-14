@@ -26,6 +26,7 @@ import {
 } from "@/components/ui/primitives";
 import { Badge } from "@/components/ui/badge";
 import { JournalActivite } from "@/components/activite/journal-activite";
+import { echangesCorrigeables } from "@/lib/services/activites";
 import { ListeTaches } from "@/components/activite/liste-taches";
 import { listerOptionsUtilisateurs } from "@/lib/options-formulaire";
 import { BandeauArchive } from "@/components/archivage/bandeau-archive";
@@ -393,6 +394,7 @@ export default async function FicheBesoin({
 
             <JournalActivite
               activites={besoin.activites}
+            modifiables={await echangesCorrigeables(contexte, besoin.activites)}
               rattachements={{ besoinId: besoin.id, compteId: besoin.compte.id }}
               utilisateurs={utilisateurs}
               nombreArchives={besoin._count.activites}

@@ -36,6 +36,7 @@ import { IconeLinkedin } from "@/components/ui/icone-linkedin";
 import { SelecteurStatut } from "@/app/contacts/[id]/selecteur-statut";
 import { GestionListes } from "@/app/contacts/[id]/gestion-listes";
 import { JournalActivite } from "@/components/activite/journal-activite";
+import { echangesCorrigeables } from "@/lib/services/activites";
 import { ListeTaches } from "@/components/activite/liste-taches";
 import { listerOptionsUtilisateurs } from "@/lib/options-formulaire";
 import { BandeauArchive } from "@/components/archivage/bandeau-archive";
@@ -404,6 +405,7 @@ export default async function FicheContact({
             {/* --- Journal des échanges --- */}
             <JournalActivite
               activites={contact.activites}
+            modifiables={await echangesCorrigeables(contexte, contact.activites)}
               rattachements={{
                 contactId: contact.id,
                 compteId: contact.compte?.id,
