@@ -12,16 +12,19 @@
  *                                 journée » ce jour-là ;
  *    · RDV pris                 → un rendez-vous à venir : le service des
  *                                 échanges le compte en P+ maintenant, puis en
- *                                 RDV une fois réalisé (règle 33) ;
- *    · Besoin détecté           → un besoin ouvert, en trois champs.
+ *                                 RDV une fois réalisé (règle 33) ; le
+ *                                 contact passe en « Rencontré ».
+ *
+ *  « BESOIN DÉTECTÉ » N'EST PLUS PROPOSÉ (14/12/2026, décision de Louis) : un
+ *  besoin se crée depuis un rendez-vous ou sur la fiche du compte. Le schéma
+ *  refuse l'issue ; les appels passés qui la portent restent lisibles.
  *
  *  Tout part dans UNE transaction : à la première panne, un appel « RDV pris »
  *  sans rendez-vous serait le pire défaut possible — l'écran aurait dit oui.
  *
  *  CE SERVICE NE RECOPIE AUCUNE RÈGLE. L'appel et le rendez-vous passent par
  *  `preparerCreationActivite` (la marche de l'entonnoir, la nature prospect ou
- *  client, les droits sur le compte), le besoin par `preparerCreationBesoin`
- *  (la société porteuse), la relance par `preparerCreationTache`. Toutes les
+ *  client, les droits sur le compte), la relance par `preparerCreationTache`. Toutes les
  *  vérifications sont faites AVANT la première écriture.
  * =============================================================================
  */
@@ -34,7 +37,6 @@ import { signalerActivite } from "@/lib/signaux-activite";
 import { nomComplet } from "@/lib/utils";
 import { schemaResultatAppel } from "@/lib/validations";
 import { preparerCreationActivite } from "@/lib/services/activites";
-import { preparerCreationBesoin } from "@/lib/services/besoins";
 import {
   echec,
   echecIntrouvable,
@@ -62,7 +64,6 @@ export type ResultatAppelEnregistre = {
   appelId: string;
   issue: string;
   rendezVousId: string | null;
-  besoinId: string | null;
   relanceId: string | null;
 };
 
@@ -141,25 +142,6 @@ export async function enregistrerResultatAppel(
     if (!rendezVous.succes) return rendezVous;
   }
 
-  let besoin: Awaited<ReturnType<typeof preparerCreationBesoin>> | null = null;
-  if (donnees.issue === "BESOIN") {
-    if (!contact.compteId) {
-      return echec("Ce contact n'est rattaché à aucune entreprise : rattachez-le d'abord, un besoin appartient à un compte.");
-    }
-    besoin = await preparerCreationBesoin(
-      {
-        titre: donnees.besoinTitre,
-        compteId: contact.compteId,
-        contactId: contact.id,
-        // Le TJM CIBLE est le budget annoncé par le client : un plafond.
-        tjmMax: donnees.besoinTjm ?? "",
-        dateDebut: donnees.besoinDebut ? format(donnees.besoinDebut, "yyyy-MM-dd") : "",
-      },
-      contexte,
-    );
-    if (!besoin.succes) return besoin;
-  }
-
   let relance: Awaited<ReturnType<typeof preparerCreationTache>> | null = null;
   // 09/12/2026 : une date de relance vaut pour tout résultat, sauf « Pas
   // intéressé » — on ne relance pas qui a dit non.
@@ -184,7 +166,6 @@ export async function enregistrerResultatAppel(
   const resultat = await db.$transaction(async (transaction: ClientTransaction) => {
     const appelCree = await appel.donnees(transaction);
     const rdvCree = rendezVous?.succes ? await rendezVous.donnees(transaction) : null;
-    const besoinCree = besoin?.succes ? await besoin.donnees(transaction) : null;
     const relanceCreee = relance?.succes ? await relance.donnees(transaction) : null;
 
     // Le statut que pose l'issue, et l'information modifiée pendant l'appel.
@@ -205,13 +186,12 @@ export async function enregistrerResultatAppel(
       appelId: appelCree.id,
       issue: issue.valeur,
       rendezVousId: rdvCree?.id ?? null,
-      besoinId: besoinCree?.id ?? null,
       relanceId: relanceCreee?.id ?? null,
     };
   });
 
-  // Après le commit, jamais dedans (règle 30) : un cold call, un P+ ou un
-  // besoin changent les indicateurs du tableau de bord.
+  // Après le commit, jamais dedans (règle 30) : un cold call ou un P+
+  // changent les indicateurs du tableau de bord.
   signalerActivite();
   return reussite(resultat);
 }

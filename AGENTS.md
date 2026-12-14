@@ -342,6 +342,16 @@ décision, pas paraphraser le *quoi* du code.
     celle-ci est stockée en base, recopiée dans le journal des modifications et
     reconnue par le moteur d'import. La changer imposerait une migration de
     données et fausserait l'historique.
+    **UNE VALEUR QU'ON NE PROPOSE PLUS RESTE RECONNUE** : elle se retire des
+    CHOIX, jamais du référentiel. Ainsi le 14/12/2026 (décision de Louis) :
+    `EN_DISCUSSION` se lit « À relancer », `INTERESSE` « Rencontré » ; le
+    résultat d'appel « Besoin détecté » (`BESOIN`, `retiree`) n'est plus
+    proposé ni accepté à la saisie (`ISSUES_APPEL_PROPOSEES`, schémas du
+    résultat d'appel et de la création d'un échange), mais `ISSUES_APPEL` le
+    garde : un ancien appel s'affiche, se relit et se corrige. Un besoin se
+    crée depuis un rendez-vous ou sur le compte. Aucune migration.
+    `tests/services/statuts-contact-nettoyes.test.ts` ; `npm run test:ecrans`
+    (contrôle 82).
 
 15. **Les droits se vérifient dans les services, pas dans l'interface.** Toute
     fonction de service qui écrit appelle `exigerDroitSurFiche`
@@ -3481,8 +3491,8 @@ décision, pas paraphraser le *quoi* du code.
       carte. Les appelés DU JOUR (depuis minuit, pas depuis le début de la
       session) restent en fin de liste, grisés avec leur résultat.
     - **UN CLIC ENREGISTRE ET PASSE AU SUIVANT** (`CarteAppel`) : répondeur,
-      ne répond pas, pas intéressé, rappeler (date proposée si vide) ; RDV et
-      besoin demandent leurs champs. Touches 1 à 6, S (suivant sans appeler),
+      ne répond pas, pas intéressé, rappeler (date proposée si vide) ; RDV
+      demande ses champs. Touches 1 à 5, S (suivant sans appeler),
       ↑ ↓ (ligne précédente / suivante), jamais dans un champ. La NOTE
       RAPIDE est le compte rendu de l'appel ; la date de relance vaut pour
       tout résultat sauf « Pas intéressé ».
@@ -3763,8 +3773,8 @@ décision, pas paraphraser le *quoi* du code.
     lieu, et la nature — type, sens, résultat d'appel — DANS LE MÊME
     REGISTRE : la marche de l'entonnoir ne change pas (un appel ne devient
     pas un rendez-vous ni l'inverse, un cold call reste un cold call), et un
-    résultat « RDV pris » ou « Besoin détecté », qui a créé autre chose, ne se
-    pose ni ne se défait. Un rendez-vous se prend par `creerActivite` et se
+    résultat « RDV pris » ou « Besoin détecté » (ce dernier n'est plus
+    proposé, règle 14), qui a créé autre chose, ne se pose ni ne se défait. Un rendez-vous se prend par `creerActivite` et se
     conclut par `conclureRendezVous` : ici, jamais son état ni sa date de
     prise ; réalisé, sa date ne passe pas dans le futur. Ni auteur, ni
     rattachements. Un champ ABSENT garde sa valeur (`schemaCorrectionActivite`).

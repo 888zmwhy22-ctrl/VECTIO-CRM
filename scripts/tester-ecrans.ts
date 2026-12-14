@@ -4840,6 +4840,7 @@ async function main() {
     await laCorrectionDUnEchange(utilisateurs);
     await lesVuesPartageesDesContacts(utilisateurs);
     await laBulleDeplacable(utilisateurs);
+    await lesStatutsNettoyes(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
@@ -6204,4 +6205,66 @@ async function laBulleDeplacable(utilisateurs: Personne[]) {
     bouton.includes('type="button"') && bouton.includes('aria-label="Actions rapides et recherche"') && bouton.includes('aria-describedby="bulle-actions-aide"'),
   );
   verifier("l'aide dit comment la déplacer et la remettre", /id="bulle-actions-aide"[^>]*>[^<]*glissant[^<]*double-clic/.test(page.html));
+}
+
+/**
+ * 82. STATUTS ET RÉSULTATS D'APPEL NETTOYÉS (14/12/2026, règle 14 : des
+ * libellés, jamais des valeurs). Le Mode appel ne PROPOSE plus « Besoin
+ * détecté » ; un ancien appel qui le porte s'affiche encore sur la fiche ; les
+ * statuts EN_DISCUSSION et INTERESSE se lisent « À relancer » et « Rencontré ».
+ */
+async function lesStatutsNettoyes(utilisateurs: Personne[]) {
+  titre("82. Statuts nettoyés : « Rencontré », « À relancer », « Besoin détecté » relu mais plus proposé");
+  const bm = await unBusinessManagerSansEquipe(utilisateurs);
+  if (!bm) return verifier("un Business Manager existe", false);
+  const marque = `Ecrans82x${Date.now()}`;
+  const nouveau = (nom: string, statut: string, telephone: string) =>
+    db.contact.create({
+      data: { prenom: "Statut", nom: `${marque} ${nom}`, statut, telephone, proprietaireId: bm.id, entite: "mistral", societes: { create: [{ societeCode: "mistral" }] } },
+      select: { id: true },
+    });
+  const rencontre = await nouveau("Rencontre", "INTERESSE", "01 45 82 00 01");
+  const aRelancer = await nouveau("Relance", "EN_DISCUSSION", "01 45 82 00 02");
+  const ancien = await db.activite.create({
+    data: {
+      type: "APPEL",
+      sens: "SORTANT",
+      sujet: `Appel ancien (${marque})`,
+      dateActivite: new Date(Date.now() - 30 * 86_400_000),
+      etapeBusiness: "COLD_CALL",
+      issueAppel: "BESOIN",
+      contactId: rencontre.id,
+      auteurId: bm.id,
+    },
+    select: { id: true },
+  });
+  try {
+    const depuis = encodeURIComponent(new Date().toISOString());
+    const appel = await ouvrir(`/prospection/appel?q=${marque}&statut=TOUS&depuis=${depuis}`, bm, "mistral");
+    const issues = [...appel.html.matchAll(/data-issue="([A-Z_]+)"/g)].map((m) => m[1]);
+    verifier(
+      "le Mode appel propose cinq résultats, sans « Besoin détecté »",
+      appel.statut === 200 && issues.join(",") === "REPONDEUR,NRP,PAS_INTERESSE,RAPPELER,RDV_PRIS",
+      `Statut ${appel.statut}, résultats lus : ${issues.join(", ") || "aucun"}.`,
+    );
+
+    const fiche = await ouvrir(`/contacts/${rencontre.id}`, bm, "mistral");
+    verifier(
+      "un ancien appel « Besoin détecté » s'affiche encore sur la fiche",
+      fiche.statut === 200 && fiche.html.includes(marque) && fiche.texte.includes("Besoin détecté"),
+      `Statut ${fiche.statut}.`,
+    );
+    verifier("INTERESSE se lit « Rencontré », jamais « Intéressé »", fiche.texte.includes("Rencontré") && !fiche.texte.includes("Intéressé"));
+
+    const autre = await ouvrir(`/contacts/${aRelancer.id}`, bm, "mistral");
+    verifier(
+      "EN_DISCUSSION se lit « À relancer », jamais « En discussion »",
+      autre.statut === 200 && autre.texte.includes("À relancer") && !autre.texte.includes("En discussion"),
+      `Statut ${autre.statut}.`,
+    );
+  } finally {
+    await db.activite.deleteMany({ where: { id: ancien.id } });
+    await db.contactSociete.deleteMany({ where: { contactId: { in: [rencontre.id, aRelancer.id] } } });
+    await db.contact.deleteMany({ where: { id: { in: [rencontre.id, aRelancer.id] } } });
+  }
 }
