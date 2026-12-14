@@ -1030,6 +1030,25 @@ décision, pas paraphraser le *quoi* du code.
       rattrapage lit l'ÉTAT (`optOut` et `nePasAppelerLe` vide), pas les
       portes qui posent une opposition : il tourne avant chaque envoi et à
       chaque relecture. Rien d'autre ne s'écrit chez Flunter.
+      **PAS DE DOUBLE APPEL PAR FLUNTER** (décision de Louis du 14/12/2026,
+      qui remplace « un contact suivi par un collègue entre ») : à l'ENVOI,
+      un contact réservé par un COLLÈGUE (règle 54, `blocagesDeDemarchage`
+      avec `clientsAppelables` — un client part toujours) ne part pas et est
+      NOMMÉ « Réservé par <nom> jusqu'au <JJ/MM> »
+      (`motifReserveParUnCollegue`) ; réservé par soi, il part. C'est l'envoi
+      qui juge, quelle que soit la composition de la liste. Le contact garde
+      son RANG (sauté, pas retiré) pour que la reprise par lots ne se décale
+      pas ; déjà dans la campagne, il en sort au dernier lot. Puis la SYNCHRO
+      VIVANTE (`retirerLesReservesDesCampagnes`, appelée par le rattrapage
+      des opposés, donc avant chaque envoi et à chaque relecture, sans
+      minuteur) : un contact réservé par quelqu'un d'autre que le
+      PROPRIÉTAIRE d'une campagne sort de CETTE campagne
+      (`DELETE /campaigns/{campagne}/contacts/{contact}`), jamais d'un
+      « ne pas appeler » global, et RESTE dans celle de qui l'a réservé. Un
+      lot (`CONTACTS_PAR_LOT`) par passage, une PROTECTION sans droit à
+      vérifier. Rien ne revient tout seul : une réservation tombée, le
+      contact rentre au prochain envoi de la liste.
+      `tests/services/flunter-reservation.test.ts`.
       **L'ISSUE D'UN APPEL** (08/12/2026, `src/lib/flunter/issues.ts`, pur) :
       messagerie → répondeur, sans réponse → NRP, sinon la correspondance
       réglée dans Administration › Aide à l'appel (`issues_flunter`,
@@ -2491,7 +2510,8 @@ décision, pas paraphraser le *quoi* du code.
       réserve plus rien. Les codes RDV / ECHANGE d'un panel ne réservent rien.
     - **UNE SEULE PORTE, `blocagesDeDemarchage`** : la sélection
       (`selectionnerProspects`, donc base, mode appel, « Ma journée », export),
-      les listes (`basculerContactDansListe`), le bilan Flunter, le refus de
+      les listes (`basculerContactDansListe`), le bilan Flunter, l'ENVOI
+      Flunter et sa synchro par campagne (règle 25, 14/12/2026), le refus de
       doublon d'un contact et la prochaine personne de l'intelligence de
       compte l'appellent. Un contact bloqué reste AFFICHÉ avec son motif
       (`blocage`), jamais dans `ordre`. Sa propre réservation n'écarte rien.
@@ -3670,7 +3690,11 @@ décision, pas paraphraser le *quoi* du code.
     (`src/lib/filtres-contacts.ts`) comme la page et l'export. PAS les
     blocages du Mode appel : clients et contacts suivis par un collègue
     ENTRENT ; seuls les opposés (règle 4) et les archivés sont écartés et
-    nommés (`refusOpposesEtArchives`) — exception voulue à la règle 29. Même
+    nommés (`refusOpposesEtArchives`) — exception voulue à la règle 29.
+    Depuis le 14/12/2026, un contact suivi par un collègue ENTRE toujours dans
+    la liste, mais c'est l'ENVOI à Flunter qui l'écarte et le nomme
+    (règle 25) : la liste se compose librement, la campagne ne double
+    jamais un appel. Même
     cœur, même journal. **ET VERS UNE LISTE EXISTANTE** (« Ajouter depuis la
     base », décision de Louis du 11/12/2026) : la page d'une liste mène à
     l'onglet Contacts avec `?ajouterA=<id>`, qui offre « Ajouter ces N
@@ -3759,6 +3783,24 @@ décision, pas paraphraser le *quoi* du code.
       (`corriger_activite`).
     - `tests/services/correction-echange.test.ts` ; `npm run test:ecrans`
       (contrôle 79).
+
+83. **Une vue partagée des contacts partage des critères, jamais des
+    contacts** (décision de Louis du 14/12/2026, `services/vues-contacts.ts`).
+    Une vue = un nom et des filtres de l'onglet Contacts (recherche, statut,
+    séniorité, source, société — `parametresDeVue`, `filtres-contacts.ts`,
+    réécrits dans un ordre fixe), que TOUT LE MONDE voit et ouvre d'un clic
+    (`VuesContacts`, `src/app/comptes/vues-contacts.tsx`). L'ouvrir ne fait
+    que remplir l'adresse : la liste reste celle de `listerContacts`, dans le
+    périmètre et les sociétés de qui regarde (règles 17, 32, 81). Elle vit
+    dans `filtres_prospection` (`ecran: "CONTACTS"`, migration additive
+    `20261231280000_vues_contacts_partagees`) ; les filtres du Mode appel
+    restent `ecran: "PROSPECTION"`, privés à leur auteur, et leur porte de
+    suppression refuse une vue. Créer, renommer, archiver, restaurer :
+    `GERER_VUES_CONTACTS` (COSMIC FOUNDER, Founder, Admin CRM), par
+    `exigerPermission` — donc rien en « voir comme » —, journalisés (objet
+    `VUE_CONTACTS`), rien ne se supprime (règle 8). « Nouvelle liste avec ces
+    filtres » ne change pas. `tests/services/vues-contacts.test.ts` ;
+    `npm run test:ecrans` (contrôle 80).
 
 ## Avant de livrer
 

@@ -43,7 +43,9 @@ export async function listerFiltresProspection(contexte: Contexte) {
         auteur: { is: { societes: { some: { societeCode: { in: [...contexte.societes.codes] } } } } },
       };
   const filtres = await db.filtreProspection.findMany({
-    where: { OR: [{ auteurId: contexte.utilisateurId }, partages] },
+    // Les VUES PARTAGÉES de l'onglet Contacts vivent dans la même table
+    // (`ecran: "CONTACTS"`, `services/vues-contacts.ts`) : jamais ici.
+    where: { ecran: "PROSPECTION", OR: [{ auteurId: contexte.utilisateurId }, partages] },
     orderBy: [{ nom: "asc" }],
     select: {
       id: true,
@@ -105,8 +107,9 @@ export async function supprimerFiltreProspection(
   const refus = exigerPermission(contexte, "PROSPECTION_VOIR");
   if (refus) return refus;
 
-  const filtre = await db.filtreProspection.findUnique({ where: { id }, select: { auteurId: true } });
-  if (!filtre) return echecIntrouvable("Ce filtre n'existe plus.");
+  const filtre = await db.filtreProspection.findUnique({ where: { id }, select: { auteurId: true, ecran: true } });
+  // Une vue partagée des contacts ne se supprime jamais : elle s'archive.
+  if (!filtre || filtre.ecran !== "PROSPECTION") return echecIntrouvable("Ce filtre n'existe plus.");
   if (filtre.auteurId !== contexte.utilisateurId) {
     return echecDroit("Seule la personne qui a enregistré ce filtre peut le supprimer.");
   }

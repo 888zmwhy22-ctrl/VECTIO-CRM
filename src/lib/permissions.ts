@@ -382,6 +382,12 @@ export const PERMISSIONS = [
     aide: "Dans le Mode appel, garder les contacts réservés à un collègue (un échange récent), avec son nom en badge. Sans cette case, ils sortent du Mode appel de chacun sauf de celui qui les suit. Les contacts des clients restent derrière le filtre « Comptes : clients seulement ». Posée sur COSMIC FOUNDER et Founder (09/12/2026).",
   },
   {
+    valeur: "GERER_VUES_CONTACTS",
+    domaine: "PROSPECTION",
+    libelle: "Gérer les vues partagées des contacts",
+    aide: "Créer, renommer et archiver les vues de l'onglet Contacts (un nom et des filtres) que tout le monde ouvre d'un clic. Une vue partage des critères, jamais des contacts : chacun la voit dans son propre périmètre et ses sociétés. Posée sur COSMIC FOUNDER et Founder (14/12/2026).",
+  },
+  {
     valeur: "LIBERER_RESERVATIONS",
     domaine: "ADMINISTRATION",
     libelle: "Libérer la réservation de n'importe quel contact",

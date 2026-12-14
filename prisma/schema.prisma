@@ -949,6 +949,12 @@ model FiltreProspection {
   /// PRIVE | SOCIETES (`PARTAGES_FILTRE`) : pour soi, ou pour toutes les
   /// personnes de ses sociétés.
   partage    String @default("PRIVE")
+  /// 14/12/2026 : PROSPECTION (un filtre du Mode appel, une préférence de
+  /// son auteur) ou CONTACTS (une VUE PARTAGÉE de l'onglet Contacts, gérée
+  /// par `GERER_VUES_CONTACTS`, journalisée, archivée — jamais supprimée).
+  ecran      String @default("PROSPECTION")
+  /// Une vue partagée archivée ne se propose plus ; rien ne se supprime.
+  archiveLe  DateTime?
 
   auteurId String
   auteur   Utilisateur @relation(fields: [auteurId], references: [id], onDelete: Restrict)
@@ -957,6 +963,7 @@ model FiltreProspection {
   modifieLe DateTime @updatedAt
 
   @@index([auteurId])
+  @@index([ecran])
   @@map("filtres_prospection")
 }
 

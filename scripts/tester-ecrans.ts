@@ -4838,6 +4838,7 @@ async function main() {
     await laListeDepuisLaSelection(utilisateurs);
     await lesSocietesDuContact(utilisateurs);
     await laCorrectionDUnEchange(utilisateurs);
+    await lesVuesPartageesDesContacts(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
@@ -6122,3 +6123,64 @@ async function laCorrectionDUnEchange(utilisateurs: Personne[]) {
   }
 }
 
+
+async function lesVuesPartageesDesContacts(utilisateurs: Personne[]) {
+  titre("80. Vues partagées des contacts : vues de tous, dans le périmètre de chacun, gérées par les Founders");
+  const cosmic = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  const bm = await unBusinessManagerSansEquipe(utilisateurs);
+  const collegue = utilisateurs.find((u) => u.habilitation === "MANAGER" && u.id !== bm?.id);
+  if (!cosmic || !bm || !collegue) return verifier("un COSMIC FOUNDER et deux Business Managers existent", false);
+
+  const marque = `Ecrans80x${Date.now()}`;
+  const nouveau = (nom: string, proprietaireId: string) =>
+    db.contact.create({
+      data: { prenom: "Vue", nom, proprietaireId, entite: "mistral", societes: { create: [{ societeCode: "mistral" }] } },
+      select: { id: true },
+    });
+  const aLui = await nouveau(`${marque} A`, bm.id);
+  const auCollegue = await nouveau(`${marque} B`, collegue.id);
+  const vue = await db.filtreProspection.create({
+    data: { nom: `Vue ${marque}`, parametres: `q=${marque}&societe=toutes`, partage: "SOCIETES", ecran: "CONTACTS", auteurId: cosmic.id },
+    select: { id: true, parametres: true },
+  });
+  const adresse = `/comptes?onglet=contacts&${vue.parametres}`;
+  try {
+    const parBm = await ouvrir(adresse, bm);
+    verifier("un Business Manager voit la vue partagée", parBm.statut === 200 && parBm.html.includes(`data-vue-contacts="${vue.id}"`), `Statut ${parBm.statut}.`);
+    verifier(
+      "ouverte par lui, elle montre son contact et JAMAIS celui d'un collègue",
+      parBm.html.includes(`/contacts/${aLui.id}`) && !parBm.html.includes(`/contacts/${auCollegue.id}`),
+    );
+    verifier("aucun bouton pour créer une vue sans la permission", !parBm.html.includes("data-creer-vue-contacts"));
+
+    const parCosmic = await ouvrir(adresse, cosmic);
+    verifier(
+      "ouverte par un Founder, elle montre les deux contacts, et le bouton de création",
+      parCosmic.statut === 200 &&
+        parCosmic.html.includes(`/contacts/${aLui.id}`) &&
+        parCosmic.html.includes(`/contacts/${auCollegue.id}`) &&
+        parCosmic.html.includes("data-creer-vue-contacts"),
+      `Statut ${parCosmic.statut}.`,
+    );
+
+    const enTetes = enTetesDe(cosmic, "mistral");
+    const vu = await fetch(`${BASE}${adresse}`, {
+      headers: { ...enTetes, cookie: `${enTetes.cookie}; vectio-voir-comme=${bm.id}.${Date.now()}` },
+      redirect: "manual",
+    });
+    const htmlVu = await vu.text();
+    verifier(
+      "en « voir comme » ce Business Manager : la vue, sans le contact du collègue ni la gestion",
+      vu.status === 200 && htmlVu.includes(`data-vue-contacts="${vue.id}"`) && !htmlVu.includes(`/contacts/${auCollegue.id}`) && !htmlVu.includes("data-creer-vue-contacts"),
+      `Statut ${vu.status}.`,
+    );
+
+    await db.filtreProspection.update({ where: { id: vue.id }, data: { archiveLe: new Date() } });
+    const apres = await ouvrir("/comptes?onglet=contacts", bm);
+    verifier("archivée, la vue ne se propose plus", apres.statut === 200 && !apres.html.includes(`data-vue-contacts="${vue.id}"`));
+  } finally {
+    await db.filtreProspection.deleteMany({ where: { id: vue.id } });
+    await db.contactSociete.deleteMany({ where: { contactId: { in: [aLui.id, auCollegue.id] } } });
+    await db.contact.deleteMany({ where: { id: { in: [aLui.id, auCollegue.id] } } });
+  }
+}

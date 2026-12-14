@@ -20,6 +20,7 @@ import { revalidatePath } from "next/cache";
 import * as serviceComptes from "@/lib/services/comptes";
 import * as serviceContacts from "@/lib/services/contacts";
 import * as serviceAnnuaire from "@/lib/services/annuaire";
+import * as serviceVues from "@/lib/services/vues-contacts";
 import { contexteCourant } from "@/lib/utilisateur-courant";
 import { appelerService, echecFormulaire, lireFormulaire } from "@/lib/actions-serveur";
 import type { ResultatAction } from "@/lib/validations";
@@ -237,4 +238,50 @@ export async function appliquerAnnuaire(compteId: string, valeurs: Record<string
   if (!resultat.succes) return resultat;
   rafraichirCompte(compteId);
   return { succes: true, id: compteId };
+}
+
+// -----------------------------------------------------------------------------
+//  Vues partagées de l'onglet Contacts (14/12/2026)
+// -----------------------------------------------------------------------------
+//  Le service décide tout (`GERER_VUES_CONTACTS`, rien en « voir comme »,
+//  journal) : ces actions ne font que transmettre et rafraîchir.
+
+export async function creerVueContacts(nom: string, parametres: string) {
+  const resultat = await appelerService(
+    async () => serviceVues.creerVueContacts({ nom, parametres }, await contexteCourant()),
+    "La vue n'a pas pu être créée.",
+  );
+  if (!resultat.succes) return { succes: false as const, message: resultat.message };
+  revalidatePath("/comptes");
+  return { succes: true as const, id: resultat.donnees.id };
+}
+
+export async function renommerVueContacts(id: string, nom: string) {
+  const resultat = await appelerService(
+    async () => serviceVues.renommerVueContacts(id, { nom }, await contexteCourant()),
+    "La vue n'a pas pu être renommée.",
+  );
+  if (!resultat.succes) return { succes: false as const, message: resultat.message };
+  revalidatePath("/comptes");
+  return { succes: true as const };
+}
+
+export async function archiverVueContacts(id: string) {
+  const resultat = await appelerService(
+    async () => serviceVues.archiverVueContacts(id, await contexteCourant()),
+    "La vue n'a pas pu être archivée.",
+  );
+  if (!resultat.succes) return { succes: false as const, message: resultat.message };
+  revalidatePath("/comptes");
+  return { succes: true as const };
+}
+
+export async function restaurerVueContacts(id: string) {
+  const resultat = await appelerService(
+    async () => serviceVues.restaurerVueContacts(id, await contexteCourant()),
+    "La vue n'a pas pu être restaurée.",
+  );
+  if (!resultat.succes) return { succes: false as const, message: resultat.message };
+  revalidatePath("/comptes");
+  return { succes: true as const };
 }

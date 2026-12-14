@@ -85,6 +85,8 @@ export const HABILITATIONS_INITIALES: readonly HabilitationInitiale[] = [
       "VOIR_INDICATEURS_QUALITE",
       // 09/12/2026 : le Mode appel des Founders garde les contacts réservés aux autres.
       "VOIR_CONTACTS_RESERVES",
+      // 14/12/2026 : les vues partagées de l'onglet Contacts, gérées par les Founders.
+      "GERER_VUES_CONTACTS",
       "VOIR_REMUNERATIONS_RECRUTEMENT",
       "VOIR_REMUNERATIONS_MISSIONS",
       "VOIR_VARIABLES_DE_TOUS",
@@ -185,6 +187,8 @@ export const HABILITATIONS_INITIALES: readonly HabilitationInitiale[] = [
       "VOIR_INDICATEURS_QUALITE",
       // 09/12/2026 : le Mode appel des Founders garde les contacts réservés aux autres.
       "VOIR_CONTACTS_RESERVES",
+      // 14/12/2026 : les vues partagées de l'onglet Contacts, gérées par les Founders.
+      "GERER_VUES_CONTACTS",
       "VOIR_REMUNERATIONS_RECRUTEMENT",
       "VOIR_REMUNERATIONS_MISSIONS",
       "VOIR_VARIABLES_DE_TOUS",
