@@ -491,6 +491,18 @@ Choix pris sans attendre :
 - [ ] Recette : en Founder, un contact réservé par un Business Manager porte
       le badge « Réservé · … » ; en Business Manager, il n'apparaît pas
 
+### Ma journée : seulement l'actionnable (14/12/2026)
+
+Règle 63. Retirés de l'écran : « Ta priorité aujourd'hui » (état de charge,
+conseil d'appels, « Démarrer mes appels »), la carte « Objectifs · mois »,
+les comptes à travailler — et le composant `ComptesATravailler`, qui
+n'avait plus d'écran. Les lectures restent (`lireMaJournee`, API
+`lireComptesATravailler`) ; le paramètre `travailler=prospects` de
+l'adresse n'a plus d'effet.
+
+- [ ] Recette : Ma journée en Business Manager — les trois cartes et le
+      suivi replié, rien au-dessus ; le Mode appel reste dans le menu
+
 ### Flunter par lots, numéros français ; numéros illisibles corrigés à l'import (14/12/2026)
 
 Incident de production WJ4N3DHG (14/12, liste « Panel Consulting », 1 430

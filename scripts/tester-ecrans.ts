@@ -933,8 +933,9 @@ async function laSocieteBorneLesComptes() {
  *
  * TROIS INVARIANTS, vérifiés pour chacun des actifs qui a une journée :
  *
- *   · la bannière de « Ma journée » dit UN état parmi trois, et la
- *     prospection n'est « en pause » que sous la bannière « Focus besoins » ;
+ *   · « Ma journée » ne montre QUE l'actionnable (décision de Louis du
+ *     14/12/2026) : ni état de charge, ni « Prospection en pause », ni
+ *     conseil d'appels, ni « Démarrer mes appels » ;
  *   · le tableau de bord ne montre AUCUNE personne hors de la cascade de qui
  *     regarde — ses ancêtres peuvent apparaître (« fixé par »), jamais ses
  *     collègues ni leurs équipes ; un BM sans équipe ne voit que lui ;
@@ -1000,17 +1001,14 @@ async function laJourneeEtLeTableauDeBord(utilisateurs: Personne[]) {
       `Statut ${journee.statut}.`,
     );
     if (journee.statut === 200 && journee.texte.includes(MARQUE_MA_JOURNEE)) {
-      // La bannière est la PREMIÈRE ligne d'état : on lit ce qui suit le sous-titre.
+      // Le conseil calculé a quitté l'écran (14/12/2026) : aucun état de
+      // charge (une ligne à lui seul), aucun conseil ni bouton d'appels.
       const etats = BANNIERES.filter((b) => new RegExp(`\\n${b}\\n`).test(journee.texte));
+      const conseils = ["Prospection en pause", "Démarrer mes appels", "Ta priorité aujourd"].filter((t) => journee.texte.includes(t));
       verifier(
-        `${lecteur.prenom} (${lecteur.habilitation}) : un seul état de charge`,
-        etats.length === 1,
-        `États lus : ${etats.join(", ") || "aucun"}.`,
-      );
-      verifier(
-        `${lecteur.prenom} : prospection en pause seulement en focus besoins`,
-        journee.texte.includes("Prospection en pause") === (etats[0] === "Focus besoins"),
-        "La prospection s'affiche en pause hors du focus besoins, ou l'inverse.",
+        `${lecteur.prenom} (${lecteur.habilitation}) : ni état de charge ni conseil d'appels`,
+        etats.length === 0 && conseils.length === 0,
+        `Lus : ${[...etats, ...conseils].join(", ")}.`,
       );
     }
 
@@ -5632,9 +5630,10 @@ async function lesRdvFlunterAConfirmer(utilisateurs: Personne[]) {
 }
 
 /**
- * 74. MA JOURNÉE (refondue le 10/12/2026) : le
- * business d'abord, toujours visible. La priorité du jour et les trois cartes
- * business (RDV Flunter à confirmer, clients à rappeler, pipeline) se lisent
+ * 74. MA JOURNÉE (refondue le 10/12/2026 ; seulement l'actionnable depuis le
+ * 14/12/2026) : le business d'abord, toujours visible. La priorité du jour,
+ * la carte des objectifs du mois et les comptes à travailler ont QUITTÉ
+ * l'écran — leur absence est vérifiée. Les trois cartes business (RDV Flunter à confirmer, clients à rappeler, pipeline) se lisent
  * SANS RIEN DÉPLIER — avant le premier <details> de la page —, un RDV Flunter
  * y est nommé avec son bouton, et « Suivi & administration » est UNE section
  * repliée, fermée, qui montre ses compteurs dans son <summary>, APRÈS le
@@ -5683,7 +5682,6 @@ async function laJourneeRefondue(utilisateurs: Personne[]) {
     const contenu = contenuDe(page.html);
     const repli = premierRepli(contenu);
     const positions = {
-      priorite: contenu.indexOf("data-journee-priorite="),
       rdv: contenu.indexOf('data-bloc-business="rdv-flunter"'),
       clients: contenu.indexOf('data-bloc-business="clients"'),
       pipeline: contenu.indexOf('data-bloc-business="pipeline"'),
@@ -5691,8 +5689,18 @@ async function laJourneeRefondue(utilisateurs: Personne[]) {
     };
     const absents = Object.entries(positions).filter(([, i]) => i < 0).map(([cle]) => cle);
     const replies = Object.entries(positions).filter(([, i]) => i > repli).map(([cle]) => cle);
+    const retires = [
+      ["priorité du jour", contenu.includes("data-journee-priorite=") || page.texte.includes("Ta priorité aujourd")],
+      ["objectifs du mois", contenu.includes('aria-label="Objectifs du mois"') || /Objectifs · /.test(page.texte)],
+      ["comptes à travailler", /omptes à travailler/.test(page.texte)],
+    ].filter(([, present]) => present).map(([nom]) => nom);
     verifier(
-      "la priorité du jour et les trois cartes business sont là, le RDV Flunter nommé avec son bouton",
+      "ni priorité du jour, ni objectifs du mois, ni comptes à travailler",
+      page.statut === 200 && retires.length === 0,
+      `Encore là : ${retires.join(", ")}.`,
+    );
+    verifier(
+      "les trois cartes business sont là, le RDV Flunter nommé avec son bouton",
       page.statut === 200 && contenu.includes("data-journee-refondue=") && absents.length === 0 && page.texte.includes(contact.nom ?? ""),
       `Statut ${page.statut} ; absents : ${absents.join(", ") || "aucun"}.`,
     );
