@@ -491,6 +491,41 @@ Choix pris sans attendre :
 - [ ] Recette : en Founder, un contact réservé par un Business Manager porte
       le badge « Réservé · … » ; en Business Manager, il n'apparaît pas
 
+### Flunter par lots, numéros français ; numéros illisibles corrigés à l'import (14/12/2026)
+
+Incident de production WJ4N3DHG (14/12, liste « Panel Consulting », 1 430
+contacts) : l'envoi s'arrêtait vers 490 contacts sur « An unexpected response
+was received from the server ». Diagnostic : le navigateur écrit ce message
+quand la réponse d'une action n'est pas une réponse de Next — ici, la coupure
+du frontal d'Azure (≈ 230 s) ; l'envoi était une seule requête à ≈ 0,47 s par
+contact. Un contact refusé par Flunter était déjà écarté et nommé.
+Règles 5 et 25. `tests/services/flunter-lots-numeros.test.ts`.
+
+Choix pris sans attendre :
+- un lot = au plus 100 contacts ET au plus 60 s de travail (chronomètre du
+  service, déclaré au test d'architecture) ; l'écran les enchaîne ; le
+  plafond de 500 par envoi disparaît ;
+- **limite horaire de Flunter** (2 500 requêtes par heure et par clé) : une
+  liste de 1 430 nouveaux contacts en demande environ 2 900. Elle s'arrête
+  donc sur « Flunter limite les appels » vers 1 200 contacts ; « Reprendre
+  l'envoi » une heure plus tard finit sans doublon. Ce n'est pas un défaut du
+  CRM, c'est la limite de la clé ;
+- le rattrapage « ne pas appeler » traite 100 contacts par passage (au lieu
+  de 500), pour tenir dans le lot ; le reste part au passage suivant ;
+- un numéro « non valide » : vide de sens (« x »), tronqué, +33 de mauvaise
+  longueur, ou des chiffres sans indicatif ; « étranger » : lisible, avec un
+  indicatif autre que +33, nommé par son seul indicatif ;
+- le numéro illisible se corrige par le RÉIMPORT du fichier (rien n'est
+  corrigé sans fichier) ; le bilan compte les numéros et les fiches corrigés.
+
+- [ ] Recette : renvoyer une liste de plus de 100 contacts — la progression
+      « N sur M » avance, le compte rendu final nomme les écartés (étrangers,
+      non valides, refusés)
+- [ ] Recette : fermer la page pendant l'envoi, puis renvoyer — « déjà
+      présents » compte ce qui était parti, rien n'est doublé dans Flunter
+- [ ] Recette : réimporter un panel sur des fiches au mobile « x » — le
+      bilan dit « Numéros illisibles remplacés », la fiche a le bon numéro
+
 ### Un contact, une ou plusieurs sociétés (11/12/2026)
 
 Règles 11, 17 et 81. Migration additive `20261231270000_contacts_societes`
@@ -3444,7 +3479,7 @@ les décisions dont le *pourquoi* mérite de survivre.
   par paquet de 2 000, au lieu de trois par contact), les rattachements et le
   journal s'écrivent par paquets, dans une transaction de deux minutes au
   plus. Une liste de plus de 500 contacts s'enverra à Flunter en plusieurs
-  fois (règle 25, inchangée).
+  fois (règle 25 ; depuis le 14/12/2026, en un seul geste, par lots).
 - **Les contacts « affichés » de la sélection sont proposés aussi** (clients,
   réservés vus par un Founder), pour être NOMMÉS parmi les écartés plutôt que
   disparaître en silence. Un opposé n'est pas dans la sélection, donc pas au

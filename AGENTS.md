@@ -80,6 +80,13 @@ décision, pas paraphraser le *quoi* du code.
 
 5. **Import non destructif** : une mise à jour par import ne remplit que les
    champs actuellement vides. Ne jamais écraser une saisie manuelle.
+   **UN NUMÉRO ILLISIBLE N'EST PAS UNE SAISIE** (correctif du 14/12/2026) :
+   pour `telephone`, `mobile` et `mobilePerso`, « à remplir » veut dire vide
+   OU illisible — ce que `cleTelephone` rejette (« x » posé par un ancien
+   import, numéro tronqué). Il se remplace par un numéro LISIBLE du fichier,
+   journalisé et compté au bilan ; un numéro valide reste intouchable. Une
+   seule fonction le décide, `champsACompleter` (`noyau-import.ts`), que les
+   trois imports appellent.
 
    **LES PANELS DE PROSPECTION** (correctif du 25/11/2026,
    `src/lib/import/suivi-prospection.ts`, fiche « Importer un panel » de
@@ -1000,10 +1007,25 @@ décision, pas paraphraser le *quoi* du code.
       (une liste s'envoie EN ENTIER, décision du 10/12/2026 : tout contact
       visible avec un numéro lisible et non opposé, prospect ou chez un
       client, suivi par un collègue ou non — le tri des contacts déjà
-      travaillés se fait en composant la liste, pas à l'envoi ; les deux
-      écartés NOMMÉS ; 500 par envoi ; renvoyer ajoute
+      travaillés se fait en composant la liste, pas à l'envoi ; les
+      écartés NOMMÉS ; renvoyer ajoute
       les nouveaux et retire les sortants ; ligne `EXPORT` objet `FLUNTER`
-      AVANT l'envoi) et pose « ne pas appeler » (`doNotCall`) sur tout
+      AVANT l'envoi)
+      **PAR LOTS, SANS PLAFOND** (correctif du 14/12/2026, incident
+      WJ4N3DHG : un envoi d'une seule requête mourait vers 490 contacts,
+      coupé par Azure à ≈ 230 s) : un appel du service = un lot
+      (`depuis`, au plus `CONTACTS_PAR_LOT` contacts et `BUDGET_LOT_MS` de
+      travail), la liste relue à chaque lot dans un ordre stable ; l'écran
+      enchaîne les lots (« 300 sur 1 120… ») et cumule le compte rendu
+      (`cumulerLots`, `src/lib/flunter/lots.ts`). Les écartés de la liste et
+      la ligne `EXPORT` au premier lot, les retraits au dernier. Une coupure
+      ne perd que le lot en cours ; une limite de Flunter (429) arrête avec sa
+      raison (`arret`) et « Reprendre l'envoi » repart du rang atteint ; un
+      refus d'UN contact ne coûte que lui. **SEULS LES NUMÉROS FRANÇAIS
+      PARTENT** (`numeroPourFlunter`, `src/lib/flunter/numero.ts`, pur) : un
+      numéro étranger (« Numéro étranger (+49) ») ou non valide reste sur la
+      fiche, et le contact est écarté et nommé.
+      `tests/services/flunter-lots-numeros.test.ts` et pose « ne pas appeler » (`doNotCall`) sur tout
       contact opposé que Flunter connaît, en le retirant des campagnes. Ce
       rattrapage lit l'ÉTAT (`optOut` et `nePasAppelerLe` vide), pas les
       portes qui posent une opposition : il tourne avant chaque envoi et à

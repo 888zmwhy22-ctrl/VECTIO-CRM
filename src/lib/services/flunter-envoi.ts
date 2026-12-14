@@ -53,7 +53,6 @@
 import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
 import { filtreContacts } from "@/lib/perimetre";
-import { cleTelephone } from "@/lib/dedoublonnage";
 import { fonctionActive, refusFonctionEteinte } from "@/lib/interrupteurs";
 import { secretDeLEnvironnement } from "@/lib/finance/source";
 import { utilisateurFlunter, type LecteurFlunter } from "@/lib/flunter/appels";
@@ -68,6 +67,7 @@ import {
   retirerDeLaCampagne,
 } from "@/lib/flunter/ecriture";
 import { assurerChampsCrm } from "@/lib/flunter/preferences";
+import { numeroPourFlunter } from "@/lib/flunter/numero";
 import { champsContexte } from "@/lib/flunter/contexte";
 import { faitsContexteFlunter } from "@/lib/services/flunter-contexte";
 import { importerAppelsFlunter } from "@/lib/services/flunter";
@@ -76,8 +76,19 @@ import { echec, echecDroit, echecIntrouvable, reussite, type Contexte, type Resu
 import { exigerDroit } from "@/lib/services/droits";
 import { perimetreDe } from "@/lib/services/perimetre";
 
-/** Au plus 2 500 requêtes par heure : une liste de 500 en coûte au plus 1 000. */
-export const CONTACTS_PAR_ENVOI_MAX = 500;
+/**
+ * L'ENVOI PAR LOTS (correctif du 14/12/2026, incident WJ4N3DHG). Envoyer une
+ * liste entière en UNE requête durait environ 0,47 s par contact : vers 490
+ * contacts, le frontal d'Azure coupait la requête (≈ 230 s) et l'écran
+ * affichait une erreur. Chaque lot est désormais sa propre requête : au plus
+ * `CONTACTS_PAR_LOT` contacts ET au plus `BUDGET_LOT_MS` de travail, bien
+ * sous la coupure. L'écran enchaîne les lots jusqu'au bout de la liste — il
+ * n'y a plus de plafond par envoi. Une coupure ne perd que le lot en cours :
+ * ce qui est parti est en base (`contacts_flunter`, `membres_campagnes_flunter`),
+ * et le renvoi le compte « déjà présent ».
+ */
+export const CONTACTS_PAR_LOT = 100;
+export const BUDGET_LOT_MS = 60_000;
 /** Le délai minimum entre deux relectures automatiques d'une même personne. */
 export const DELAI_ENTRE_LECTURES_MINUTES = 5;
 /** Ce qu'une relecture automatique reprend : hier et aujourd'hui. */
@@ -90,6 +101,15 @@ type Options = {
   pause?: number;
 };
 
+type OptionsEnvoi = Options & {
+  /** Le rang du premier contact de ce lot dans la liste à envoyer (0 au premier lot). */
+  depuis?: number;
+  /** Au plus tant de contacts dans ce lot. */
+  taille?: number;
+  /** Le chronomètre du lot (millisecondes) ; remplacé dans les tests. */
+  chrono?: () => number;
+};
+
 export type BilanEnvoiFlunter = {
   campagneCreee: boolean;
   ajoutes: number;
@@ -99,6 +119,12 @@ export type BilanEnvoiFlunter = {
   ecartes: { repere: string; motif: string }[];
   /** Vrai quand une panne de Flunter a arrêté l'envoi en route : le renvoyer reprend. */
   interrompu: boolean;
+  /** Pourquoi Flunter a arrêté l'envoi (clé refusée, limite horaire…), quand `interrompu`. */
+  arret: string | null;
+  /** Le nombre de contacts à envoyer dans TOUTE la liste (les écartés non compris). */
+  total: number;
+  /** Le rang où reprendre au lot suivant ; `null` quand l'envoi est fini. */
+  suivant: number | null;
   /**
    * 10/12/2026 — le contexte CRM écrit sur les contacts (champs personnalisés).
    * `champsCrees` nomme ceux que cet envoi a créés chez Flunter ; `messageContexte`
@@ -153,7 +179,9 @@ export async function signalerOppositionsAFlunter(options: Options = {}): Promis
   const aSignaler = await db.contactFlunter.findMany({
     where: { nePasAppelerLe: null, contact: { is: { optOut: true } } },
     select: { contactId: true, flunterUuid: true },
-    take: CONTACTS_PAR_ENVOI_MAX,
+    // Un lot à la fois, comme l'envoi : le reste part au passage suivant
+    // (prochain envoi ou relecture, quelques minutes plus tard).
+    take: CONTACTS_PAR_LOT,
   });
   let signales = 0;
   for (const { contactId, flunterUuid } of aSignaler) {
@@ -191,7 +219,7 @@ export async function signalerOppositionsAFlunter(options: Options = {}): Promis
 export async function envoyerListeAFlunter(
   listeId: string,
   contexte: Contexte,
-  options: Options = {},
+  options: OptionsEnvoi = {},
 ): Promise<ResultatService<BilanEnvoiFlunter>> {
   const eteinte = refusFonctionEteinte("ENVOI_FLUNTER");
   if (eteinte) return eteinte;
@@ -211,18 +239,27 @@ export async function envoyerListeAFlunter(
   if (!moi?.email) return echec("Votre fiche n'a pas d'adresse : impossible de vous retrouver dans Flunter.");
 
   const { lire, maintenant, pause } = ouvert(options);
+  const depuis = Math.max(0, Math.floor(options.depuis ?? 0));
+  const taille = Math.max(1, Math.floor(options.taille ?? CONTACTS_PAR_LOT));
+  const chrono = options.chrono ?? (() => Date.now());
+  const debutDuLot = chrono();
+  const premierLot = depuis === 0;
+
   const appelant = await utilisateurFlunter(lire, cle, moi.email);
   if (!appelant.succes) return echec(appelant.message);
   if (!appelant.donnees) return echec(`Aucun compte Flunter à l'adresse ${moi.email} : la campagne n'aurait pas d'appelant.`);
 
   // D'abord la protection : un contact devenu opposé quitte les campagnes
-  // AVANT qu'on en remplisse une.
-  await signalerOppositionsAFlunter({ lire, maintenant, pause });
+  // AVANT qu'on en remplisse une. Une fois par envoi, au premier lot.
+  if (premierLot) await signalerOppositionsAFlunter({ lire, maintenant, pause });
 
+  // La liste à envoyer se relit à CHAQUE lot, dans un ordre STABLE (date
+  // d'entrée, puis identifiant) : le rang `depuis` désigne le même contact
+  // d'un lot à l'autre. Un contact ajouté entre deux lots se range en fin.
   const perimetre = await perimetreDe(contexte);
   const membres = await db.contactDansListe.findMany({
     where: { listeId, contact: { is: { ...ACTIF, ...filtreContacts(perimetre) } } },
-    orderBy: { ajouteLe: "asc" },
+    orderBy: [{ ajouteLe: "asc" }, { contactId: "asc" }],
     select: {
       contact: {
         select: {
@@ -235,38 +272,35 @@ export async function envoyerListeAFlunter(
   });
 
   const bilan: BilanEnvoiFlunter = {
-    campagneCreee: false, ajoutes: 0, dejaPresents: 0, retires: 0, ecartes: [], interrompu: false,
-    contextesEcrits: 0, champsCrees: [], messageContexte: null,
+    campagneCreee: false, ajoutes: 0, dejaPresents: 0, retires: 0, ecartes: [], interrompu: false, arret: null,
+    total: 0, suivant: null, contextesEcrits: 0, champsCrees: [], messageContexte: null,
   };
   const contacts = membres.map((m) => m.contact);
 
   type Partant = (typeof contacts)[number] & { numero: string; repere: string };
   const partants: Partant[] = [];
-  const nePartentPas = new Set<string>();
   for (const contact of contacts) {
     const repere = `${contact.prenom} ${contact.nom}`.trim() + (contact.compte ? ` (${contact.compte.nom})` : "");
+    // Les écartés se NOMMENT une fois par envoi, au premier lot : l'écran
+    // cumule les comptes rendus des lots, il ne doit pas les compter deux fois.
     if (contact.optOut) {
-      bilan.ecartes.push({ repere, motif: "Opposé(e) au démarchage." });
-      nePartentPas.add(contact.id);
+      if (premierLot) bilan.ecartes.push({ repere, motif: "Opposé(e) au démarchage." });
       continue;
     }
-    const numero = [contact.mobile, contact.telephone, contact.mobilePerso].map(cleTelephone).find((n): n is string => n !== null);
-    if (!numero) {
-      bilan.ecartes.push({ repere, motif: "Aucun numéro de téléphone lisible." });
-      nePartentPas.add(contact.id);
+    // Seul un numéro FRANÇAIS part ; un numéro étranger ou illisible reste sur
+    // la fiche, et le contact est nommé (`numeroPourFlunter`).
+    const numero = numeroPourFlunter(contact);
+    if ("motif" in numero) {
+      if (premierLot) bilan.ecartes.push({ repere, motif: numero.motif });
       continue;
     }
-    partants.push({ ...contact, numero, repere });
+    partants.push({ ...contact, numero: numero.numero, repere });
   }
-  if (partants.length > CONTACTS_PAR_ENVOI_MAX) {
-    for (const contact of partants.slice(CONTACTS_PAR_ENVOI_MAX)) {
-      bilan.ecartes.push({ repere: contact.repere, motif: `Au-delà de ${CONTACTS_PAR_ENVOI_MAX} contacts par envoi : renvoyez la liste pour la suite.` });
-    }
-    partants.length = CONTACTS_PAR_ENVOI_MAX;
-  }
+  bilan.total = partants.length;
 
-  // La trace AVANT que rien ne sorte : un envoi interrompu a quand même eu lieu.
-  await tracerEnvoiFlunter(listeId, partants.length, contexte);
+  // La trace AVANT que rien ne sorte : un envoi interrompu a quand même eu
+  // lieu. Une ligne par envoi (au premier lot), avec TOUTE la liste.
+  if (premierLot) await tracerEnvoiFlunter(listeId, partants.length, contexte);
 
   // La campagne : la sienne pour cette liste, créée au premier envoi.
   let campagne = await db.campagneFlunter.findUnique({
@@ -284,18 +318,22 @@ export async function envoyerListeAFlunter(
     bilan.campagneCreee = true;
   }
 
+  // Interrompre garde le rang : le renvoi (ou « Reprendre ») repart de là.
+  const interrompre = (rang: number, arret: string) => reussite({ ...bilan, interrompu: true, arret, suivant: rang });
+
+  const lot = partants.slice(depuis, depuis + taille);
   const [connus, presents] = await Promise.all([
-    db.contactFlunter.findMany({ where: { contactId: { in: partants.map((c) => c.id) } }, select: { contactId: true, flunterUuid: true } }),
+    db.contactFlunter.findMany({ where: { contactId: { in: lot.map((c) => c.id) } }, select: { contactId: true, flunterUuid: true } }),
     db.membreCampagneFlunter.findMany({ where: { campagneId: campagne.id }, select: { contactId: true, retireLe: true } }),
   ]);
   const uuidDe = new Map(connus.map((c) => [c.contactId, c.flunterUuid]));
   const dansLaCampagne = new Set(presents.filter((p) => p.retireLe === null).map((p) => p.contactId));
 
   // 10/12/2026 : les champs « Contexte CRM » — créés chez Flunter s'ils
-  // manquent, une fois par envoi. S'ils ne peuvent l'être, la campagne part
+  // manquent, une fois par lot. S'ils ne peuvent l'être, la campagne part
   // quand même, sans contexte, et le bilan le dit.
-  const champs = partants.length > 0 ? await assurerChampsCrm(lire, cle) : { disponibles: new Set<never>(), crees: [], message: null };
-  if (partants.length > 0) await attendre(pause);
+  const champs = lot.length > 0 ? await assurerChampsCrm(lire, cle) : { disponibles: new Set<never>(), crees: [], message: null };
+  if (lot.length > 0) await attendre(pause);
   bilan.champsCrees = champs.crees;
   bilan.messageContexte = champs.message;
   const contexteDe = async (contactId: string): Promise<Record<string, string>> => {
@@ -304,7 +342,10 @@ export async function envoyerListeAFlunter(
     return faits ? champsContexte(faits, champs.disponibles) : {};
   };
 
-  for (const contact of partants) {
+  let rang = depuis;
+  for (const contact of lot) {
+    // Le budget du lot : on s'arrête ENTRE deux contacts, jamais au milieu.
+    if (rang > depuis && chrono() - debutDuLot > BUDGET_LOT_MS) break;
     let uuid = uuidDe.get(contact.id);
     const valeurs = await contexteDe(contact.id);
     if (uuid && Object.keys(valeurs).length > 0) {
@@ -312,12 +353,11 @@ export async function envoyerListeAFlunter(
       const misAJour = await mettreAJourChampsFlunter(lire, cle, uuid, valeurs);
       await attendre(pause);
       if (misAJour.succes && misAJour.donnees) bilan.contextesEcrits += 1;
-      if (!misAJour.succes && estBloquant(misAJour)) {
-        return reussite({ ...bilan, interrompu: true, ecartes: [...bilan.ecartes, { repere: contact.repere, motif: misAJour.message }] });
-      }
+      if (!misAJour.succes && estBloquant(misAJour)) return interrompre(rang, misAJour.message);
     }
     if (dansLaCampagne.has(contact.id)) {
       bilan.dejaPresents += 1;
+      rang += 1;
       continue;
     }
     if (!uuid) {
@@ -332,8 +372,10 @@ export async function envoyerListeAFlunter(
       });
       await attendre(pause);
       if (!cree.succes) {
-        if (estBloquant(cree)) return reussite({ ...bilan, interrompu: true, ecartes: [...bilan.ecartes, { repere: contact.repere, motif: cree.message }] });
+        if (estBloquant(cree)) return interrompre(rang, cree.message);
+        // UN REFUS NE COÛTE QUE CE CONTACT (règle 26) : il est nommé, l'envoi continue.
         bilan.ecartes.push({ repere: contact.repere, motif: cree.message });
+        rang += 1;
         continue;
       }
       uuid = cree.donnees;
@@ -347,8 +389,9 @@ export async function envoyerListeAFlunter(
     const ajout = await ajouterALaCampagne(lire, cle, campagne.campagneUuid, uuid);
     await attendre(pause);
     if (!ajout.succes) {
-      if (estBloquant(ajout)) return reussite({ ...bilan, interrompu: true, ecartes: [...bilan.ecartes, { repere: contact.repere, motif: ajout.message }] });
+      if (estBloquant(ajout)) return interrompre(rang, ajout.message);
       bilan.ecartes.push({ repere: contact.repere, motif: ajout.message });
+      rang += 1;
       continue;
     }
     await db.membreCampagneFlunter.upsert({
@@ -357,19 +400,26 @@ export async function envoyerListeAFlunter(
       update: { ajouteLe: maintenant, retireLe: null },
     });
     bilan.ajoutes += 1;
+    rang += 1;
   }
 
-  // Ceux qui étaient dans la campagne et ne doivent plus l'être : sortis de
-  // la liste, devenus opposés, ou qui n'ont plus de numéro lisible.
+  // Il reste des contacts : l'écran demande le lot suivant.
+  if (rang < partants.length) return reussite({ ...bilan, suivant: rang });
+
+  // Le dernier lot retire de la campagne ceux qui ne doivent plus y être :
+  // sortis de la liste, devenus opposés, ou sans numéro français. Sous le
+  // même budget : s'il est dépassé, le lot suivant reprend les retraits —
+  // chacun est écrit en base dès qu'il est fait, rien ne se refait.
   const gardes = new Set(partants.map((c) => c.id));
   const aRetirer = [...dansLaCampagne].filter((id) => !gardes.has(id));
   if (aRetirer.length > 0) {
     const uuids = await db.contactFlunter.findMany({ where: { contactId: { in: aRetirer } }, select: { contactId: true, flunterUuid: true } });
     for (const { contactId, flunterUuid } of uuids) {
+      if (chrono() - debutDuLot > BUDGET_LOT_MS) return reussite({ ...bilan, suivant: partants.length });
       const retrait = await retirerDeLaCampagne(lire, cle, campagne.campagneUuid, flunterUuid);
       await attendre(pause);
       if (!retrait.succes) {
-        if (estBloquant(retrait)) return reussite({ ...bilan, interrompu: true });
+        if (estBloquant(retrait)) return interrompre(partants.length, retrait.message);
         continue;
       }
       await db.membreCampagneFlunter.update({

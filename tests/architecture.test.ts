@@ -458,6 +458,10 @@ describe("l'heure réelle ne se lit qu'aux points d'entrée des services", () =>
     "besoins.ts": { nombre: 1, raison: "HORODATAGE — clotureLe d'un besoin perdu ou abandonné." },
     "candidats.ts": { nombre: 1, raison: "HORODATAGE — optOutLe à la création." },
     "challenges.ts": { nombre: 1, raison: "HORODATAGE — archiveLe." },
+    "flunter-envoi.ts": {
+      nombre: 1,
+      raison: "CHRONOMÈTRE — un lot d'envoi à Flunter s'arrête après BUDGET_LOT_MS, bien sous la coupure d'Azure (14/12/2026).",
+    },
     "connexions.ts": { nombre: 2, raison: "HORODATAGE — connecteLe, revoqueeLe d'une connexion Microsoft." },
     "contacts.ts": { nombre: 1, raison: "HORODATAGE — optOutLe à la création." },
     "demarrage.ts": {

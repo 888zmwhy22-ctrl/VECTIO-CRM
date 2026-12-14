@@ -109,10 +109,27 @@ export function champsNonVides<T extends Record<string, unknown>>(objet: T): Par
   return resultat as Partial<T>;
 }
 
+/** Les champs qui portent un numéro de téléphone, sur un contact comme sur un candidat. */
+export const CHAMPS_NUMERO: ReadonlySet<string> = new Set(["telephone", "mobile", "mobilePerso"]);
+
+/**
+ * UN NUMÉRO ILLISIBLE N'EST PAS UNE SAISIE À PROTÉGER (correctif du
+ * 14/12/2026). Un ancien import a posé « x » ou un numéro tronqué dans des
+ * fiches : la règle 5 le protégeait comme une saisie, le réimport du bon
+ * fichier ne le corrigeait jamais, et l'envoi à Flunter l'écartait. Pour un
+ * champ de numéro, « à remplir » veut donc dire VIDE OU ILLISIBLE — ce que
+ * `cleTelephone` rejette. Un numéro VALIDE, lui, reste intouchable.
+ */
+export function numeroIllisible(cle: string, valeur: unknown): boolean {
+  return CHAMPS_NUMERO.has(cle) && typeof valeur === "string" && valeur.trim() !== "" && cleTelephone(valeur) === null;
+}
+
 /**
  * Ce qu'une mise à jour par import a le droit d'écrire : uniquement les
  * champs VIDES aujourd'hui sur la fiche (règle 5 d'AGENTS.md). Une saisie
- * manuelle n'est jamais écrasée par un fichier.
+ * manuelle n'est jamais écrasée par un fichier. SEULE EXCEPTION : un numéro
+ * stocké ILLISIBLE (`numeroIllisible`) se remplace — et seulement par un
+ * numéro lisible, jamais un illisible par un autre.
  */
 export function champsACompleter(
   actuel: Record<string, unknown>,
@@ -120,11 +137,16 @@ export function champsACompleter(
 ): Record<string, unknown> {
   const aCompleter: Record<string, unknown> = {};
   for (const [cle, valeur] of Object.entries(champsNonVides(depuisFichier))) {
-    if (actuel[cle] === null || actuel[cle] === undefined || actuel[cle] === "") {
-      aCompleter[cle] = valeur;
-    }
+    const vide = actuel[cle] === null || actuel[cle] === undefined || actuel[cle] === "";
+    const aCorriger = numeroIllisible(cle, actuel[cle]) && cleTelephone(String(valeur)) !== null;
+    if (vide || aCorriger) aCompleter[cle] = valeur;
   }
   return aCompleter;
+}
+
+/** Les numéros illisibles qu'une mise à jour remplace : le bilan les compte. */
+export function numerosCorriges(actuel: Record<string, unknown>, aCompleter: Record<string, unknown>): number {
+  return Object.keys(aCompleter).filter((cle) => numeroIllisible(cle, actuel[cle])).length;
 }
 
 /** Date Excel : nombre de jours écoulés depuis le 30/12/1899. */
