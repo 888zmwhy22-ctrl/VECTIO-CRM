@@ -31,13 +31,14 @@ import { cleEntreprise } from "@/lib/entreprises";
 import { TYPES_COMPTE } from "@/lib/referentiels";
 import { devinerSeniorite } from "@/lib/import/champs-importables";
 import {
-  champsNonVides,
+  champsACompleter,
   emailPlausible,
   normaliserUrl,
   lireReferentielLibre,
   preparerResolutionParCorrespondance,
   preparerSocietes,
   valeurChamp,
+  numerosCorriges,
   rangerNumerosImportes,
   type Correspondance,
   type LigneEnErreur,
@@ -145,6 +146,8 @@ export async function executerImport({
   let numerosSepares = 0;
   let numerosEnNotes = 0;
   let enrichissementsSansResultat = 0;
+  let numerosIllisiblesCorriges = 0;
+  let fichesAuxNumerosCorriges = 0;
   /** Fiches existantes sans porteur qui en ont reçu un (réimport). */
   let porteursDonnes = 0;
   /** Fiches qui, après cet import, n'ont TOUJOURS pas de porteur. */
@@ -775,12 +778,13 @@ export async function executerImport({
         const societesAPoser =
           actuel.societes.length === 0 ? [await societes.duContact(actuel.compteId ?? donneesContact.compteId)] : [];
 
-        const aCompleter: Record<string, unknown> = {};
-        for (const [cle, valeur] of Object.entries(champsNonVides(donneesContact))) {
-          // On ne remplit QUE ce qui est vide aujourd'hui.
-          if (actuel[cle as keyof typeof actuel] === null || actuel[cle as keyof typeof actuel] === "") {
-            aCompleter[cle] = valeur;
-          }
+        // On ne remplit QUE ce qui est vide aujourd'hui — ou un numéro
+        // illisible, qu'un ancien import a posé (`champsACompleter`).
+        const aCompleter = champsACompleter(actuel, donneesContact);
+        const corriges = numerosCorriges(actuel, aCompleter);
+        if (corriges > 0) {
+          numerosIllisiblesCorriges += corriges;
+          fichesAuxNumerosCorriges++;
         }
 
         // LE SUIVI DU FICHIER, SANS ÉCRASER (règle 5) : un statut ne se pose
@@ -1010,6 +1014,9 @@ export async function executerImport({
     { libelle: "FullEnrich tenté sans résultat (« x »)", nombre: enrichissementsSansResultat },
     { libelle: "Numéros séparés perso / pro", nombre: numerosSepares },
     { libelle: "Numéros supplémentaires gardés en notes", nombre: numerosEnNotes },
+    // 14/12/2026 : un numéro stocké illisible (« x », tronqué) se remplace.
+    { libelle: "Numéros illisibles remplacés par ceux du fichier", nombre: numerosIllisiblesCorriges },
+    { libelle: "Fiches dont un numéro illisible a été remplacé", nombre: fichesAuxNumerosCorriges },
   );
   // Ce qui est VRAI dans la base après l'import, pas ce que la colonne BM
   // disait : une ligne « Nicolas » sur une fiche qui a déjà un porteur ne

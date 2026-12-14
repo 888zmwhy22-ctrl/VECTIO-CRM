@@ -221,16 +221,21 @@ export async function poserRelance(
 
 /**
  * Lot « Flunter » : envoyer la liste en campagne d'appel. Le service décide
- * de tout (interrupteur, clé, qui part et qui ne part pas).
+ * de tout (interrupteur, clé, qui part et qui ne part pas). Depuis le
+ * 14/12/2026, UN APPEL = UN LOT (`depuis` : le rang où reprendre) : l'écran
+ * enchaîne les lots, chacun bien sous la coupure d'Azure.
  */
-export async function envoyerListeVersFlunter(listeId: string) {
+export async function envoyerListeVersFlunter(listeId: string, depuis: number = 0) {
   const { envoyerListeAFlunter } = await import("@/lib/services/flunter-envoi");
+  const rang = Number.isInteger(depuis) && depuis >= 0 ? depuis : 0;
   const resultat = await appelerService(
-    async () => envoyerListeAFlunter(listeId, await contexteCourant()),
+    async () => envoyerListeAFlunter(listeId, await contexteCourant(), { depuis: rang }),
     "L'envoi à Flunter n'a pas abouti.",
   );
   if (!resultat.succes) return { succes: false as const, message: resultat.message };
-  revalidatePath(`/listes/${listeId}`);
+  // Rafraîchir la page à chaque lot la ferait relire pendant l'envoi : une
+  // seule fois, à la fin.
+  if (resultat.donnees.suivant === null) revalidatePath(`/listes/${listeId}`);
   return { succes: true as const, bilan: resultat.donnees };
 }
 
