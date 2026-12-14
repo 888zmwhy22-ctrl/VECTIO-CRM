@@ -166,15 +166,18 @@ export const STATUTS_CONTACT = [
   },
   {
     valeur: "EN_DISCUSSION",
-    libelle: "En discussion",
+    // 14/12/2026 (décision de Louis) : « En discussion » se lit « À relancer ».
+    // La valeur stockée ne change pas (règle 14).
+    libelle: "À relancer",
     ton: "accent",
-    aide: "Échange en cours, le contact répond.",
+    aide: "On a échangé, pas fermé, pas encore de RDV — à rappeler.",
   },
   {
     valeur: "INTERESSE",
-    libelle: "Intéressé",
+    // 14/12/2026 (décision de Louis) : « Intéressé » se lit « Rencontré ».
+    libelle: "Rencontré",
     ton: "succes",
-    aide: "Besoin exprimé. À transformer en opportunité.",
+    aide: "RDV pris ou réalisé.",
   },
   {
     valeur: "NRP",
@@ -2930,10 +2933,20 @@ export const ISSUES_APPEL = [
   { valeur: "PAS_INTERESSE", libelle: "Pas intéressé", ton: "danger", decroche: true, statutContact: "PAS_INTERESSE" },
   { valeur: "RAPPELER", libelle: "Rappeler le…", ton: "attention", decroche: true, statutContact: "EN_DISCUSSION" },
   { valeur: "RDV_PRIS", libelle: "RDV pris", ton: "succes", decroche: true, statutContact: "INTERESSE" },
-  { valeur: "BESOIN", libelle: "Besoin détecté", ton: "accent", decroche: true, statutContact: "INTERESSE" },
-] as const satisfies readonly (EntreeReferentiel<string> & { decroche: boolean; statutContact: string })[];
+  // RETIRÉ DES CHOIX le 14/12/2026 (décision de Louis) : un besoin se crée
+  // depuis un rendez-vous ou sur le compte, plus comme résultat d'un appel.
+  // La valeur reste RECONNUE — les appels passés qui la portent s'affichent
+  // et se relisent —, mais elle n'est plus PROPOSÉE (`ISSUES_APPEL_PROPOSEES`).
+  { valeur: "BESOIN", libelle: "Besoin détecté", ton: "accent", decroche: true, statutContact: "INTERESSE", retiree: true },
+] as const satisfies readonly (EntreeReferentiel<string> & { decroche: boolean; statutContact: string; retiree?: boolean })[];
 
 export type IssueAppel = (typeof ISSUES_APPEL)[number]["valeur"];
+
+/** Les issues qu'on peut CHOISIR après un appel : toutes, sauf les retirées. */
+export const ISSUES_APPEL_PROPOSEES = ISSUES_APPEL.filter(
+  (issue): issue is Exclude<(typeof ISSUES_APPEL)[number], { retiree: true }> => !("retiree" in issue && issue.retiree),
+);
+export type IssueAppelProposee = (typeof ISSUES_APPEL_PROPOSEES)[number]["valeur"];
 
 /** Les issues où quelqu'un a décroché. */
 export const ISSUES_DECROCHEES: readonly string[] = ISSUES_APPEL.filter((issue) => issue.decroche).map(

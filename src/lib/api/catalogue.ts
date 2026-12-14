@@ -711,7 +711,7 @@ export const OPERATIONS: readonly Operation[] = [
     methode: "POST",
     chemin: "/appels",
     resume:
-      "Consigne un appel et ce qu'il a donné, en une transaction : Répondeur / Ne répond pas (NRP), Pas intéressé, Rappeler le… (une relance datée), RDV pris (un P+ à venir, avec lieu), Besoin détecté (un besoin ouvert en trois champs).",
+      "Consigne un appel et ce qu'il a donné, en une transaction : Répondeur / Ne répond pas (NRP), Pas intéressé, Rappeler le… (une relance datée), RDV pris (un P+ à venir, avec lieu ; le contact passe en « Rencontré »). « Besoin détecté » n'est plus accepté : un besoin se crée par POST /besoins.",
     objet: "ACTIVITE",
     ecrit: true,
     entree: schemaResultatAppel,

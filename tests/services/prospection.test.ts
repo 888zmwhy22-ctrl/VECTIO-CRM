@@ -266,27 +266,25 @@ describe("« RDV pris » crée un P+", () => {
     expect((await db.contact.findUniqueOrThrow({ where: { id: contact.id } })).statut).toBe("A_CONTACTER");
   });
 
-  it("« Besoin détecté » ouvre un besoin, « Rappeler le… » pose une relance", async () => {
+  it("« Besoin détecté » n'est plus accepté (rien n'est écrit), « Rappeler le… » pose une relance", async () => {
     const { manager } = await equipe();
     const compte = await creerCompte("Méridien Assurances");
     const contact = await creerContact({ compteId: compte.id, proprietaireId: manager.id });
     const ctx = contexteDUn(manager);
 
-    const besoin = attendreReussite(
+    // 14/12/2026 : un besoin ne naît plus d'un appel — il se crée depuis un
+    // rendez-vous ou sur le compte. L'issue est refusée, et rien n'est écrit.
+    const activites = await db.activite.count();
+    const besoins = await db.besoin.count();
+    attendreEchec(
       await appels.enregistrerResultatAppel(
         { contactId: contact.id, issue: "BESOIN", besoinTitre: "Data Engineer senior", besoinTjm: "650", besoinDebut: "2026-12-01" },
         ctx,
         MAINTENANT,
       ),
     );
-    expect(await db.besoin.findUniqueOrThrow({ where: { id: besoin.besoinId! } })).toMatchObject({
-      titre: "Data Engineer senior",
-      compteId: compte.id,
-      contactId: contact.id,
-      tjmMax: 650,
-      statut: "OUVERT",
-      proprietaireId: manager.id,
-    });
+    expect(await db.activite.count()).toBe(activites);
+    expect(await db.besoin.count()).toBe(besoins);
 
     const rappel = attendreReussite(
       await appels.enregistrerResultatAppel({ contactId: contact.id, issue: "RAPPELER", rappelLe: "2026-11-13T09:30" }, ctx, MAINTENANT),

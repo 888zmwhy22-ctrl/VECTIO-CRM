@@ -60,7 +60,7 @@ utilisé.
 | Terme | Définition |
 |---|---|
 | **Compte** | Une entreprise : prospect, client, partenaire. Hiérarchie groupe → filiales. |
-| **Contact** | Une personne chez un compte. Hiérarchie « reporte à ». |
+| **Contact** | Une personne chez un compte. Hiérarchie « reporte à ». Son statut : À contacter, Contacté, **À relancer** (on a échangé, pas fermé, pas encore de RDV), **Rencontré** (RDV pris ou réalisé), Ne répond pas, Pas intéressé, Injoignable. |
 | **Besoin** | Une recherche de profil exprimée par un client (« 2 Data Engineers senior »). Objet central de la vente. |
 | **Candidat** | Une personne sourcée par Vectio. Suit le processus de recrutement (Sourcing/Préqual → EC → Propal → RH+). Devient **consultant** à son **RH+** — salarié, freelance ou porté sous contrat signé (corrections terrain V1, 26/11/2026) ; il est alors « à démarrer », « intercontrat » (salarié) ou « sans mission » (payé au TJM) tant qu'il n'a pas de mission démarrée. |
 | **Prospect / Client** | Calculé, jamais saisi : un compte devient **client** à son premier D+ et le reste. Avant, c'est un **prospect**. Un client d'avant le CRM, qui n'a aucun D+ saisi ici, se déclare par la case **« Déjà client avant le CRM »** (lot 10a, réservée aux Founders). |
@@ -426,9 +426,11 @@ que lui ; l'équipe d'un autre ne s'ouvre pas par l'adresse) :
   reste, compté comme traité.
 - **Chaque résultat consigne l'appel** (un cold call chez un prospect), puis :
   Répondeur / Ne répond pas → NRP ; Pas intéressé ; Rappeler le… → une
-  relance datée ; **RDV pris → un P+** (rendez-vous à venir, avec son lieu) ;
-  Besoin détecté → un besoin ouvert en trois champs (intitulé, TJM cible,
-  démarrage). Tout ou rien : une seule transaction.
+  relance datée, contact « À relancer » ; **RDV pris → un P+** (rendez-vous
+  à venir, avec son lieu), contact « Rencontré ». Tout ou rien : une seule
+  transaction. « Besoin détecté » n'est plus proposé (14/12/2026) : un besoin
+  se crée depuis un rendez-vous (fiche du contact, bulle d'actions) ou sur le
+  compte ; les appels passés qui le portent restent lisibles.
 - **L'accroche suggérée ne passe pas par l'IA** : elle s'appuie sur un fait
   déjà connu (consultant en mission chez eux, collègue rencontré depuis
   moins de 90 jours, information notée) et dit lequel ; sans fait, une
@@ -1120,6 +1122,7 @@ seule étape payante : on la déclenche quand l'outil est prêt.
 | Corriger un échange | Un échange saisi à la main (appel, email, rendez-vous, note) se corrige depuis l'historique : objet, compte rendu, date, lieu, type ou résultat, sans changer ce qu'il compte dans l'entonnoir. Un échange remonté de Flunter ou d'Outlook reste en lecture seule. Règle 82 | Local | **Livré** le 14/12/2026. Aucune migration |
 | Flunter sans double appel, vues partagées | L'envoi d'une liste à Flunter écarte et nomme les contacts réservés par un collègue ; un contact travaillé après l'envoi sort des campagnes des autres et reste dans celle de qui l'a réservé. L'onglet Contacts propose des vues partagées (un nom, des filtres), gérées par les Founders, ouvertes par tous dans leur propre périmètre. Règles 25, 54, 80, 83 | Local | **Livré** le 14/12/2026. Migration additive `vues_contacts_partagees` |
 | Bulle d'actions déplaçable | La bulle « Actions » se glisse où l'on veut (souris ou doigt), sa place est gardée par navigateur et ramenée dans l'écran ; double-clic pour la remettre en bas à droite. Règle 84 | Local | **Livré** le 14/12/2026. Aucune migration |
+| Statuts de contact nettoyés | « En discussion » devient « À relancer », « Intéressé » devient « Rencontré » ; « Besoin détecté » n'est plus un résultat d'appel proposé (les anciens restent lisibles). Règle 14 | Local | **Livré** le 14/12/2026. Aucune migration |
 | Ma journée refondue | Le business d'abord et toujours visible (priorité du jour, RDV Flunter à confirmer, clients à rappeler, pipeline, comptes à travailler) ; suivi et administration dans UNE section repliée qui annonce ses compteurs, points hebdo à valider regroupés par personne | Local | **Livré** le 10/12/2026 ; validé en recette, il REMPLACE l'ancienne Ma journée (interrupteur retiré le 10/12/2026). Aucune migration |
 | 3b · Mise en ligne | Création des ressources Azure, vraie connexion Microsoft, déploiement automatique, sauvegardes ; la production démarre vide (décision du 25/11/2026) | Azure (payant) | Quand je le décide |
 

@@ -157,7 +157,7 @@ describe("à l'écran : la carte Flunter et la liste du Mode appel", () => {
     const cas = [
       { label: "outcome.not_interested", attendu: "PAS_INTERESSE" },
       { label: "Numéro invalide", attendu: "INJOIGNABLE" },
-      { label: "Intéressé", attendu: "INTERESSE" },
+      { label: "Intéressé", attendu: "EN_DISCUSSION" },
     ];
     for (const { label, attendu } of cas) {
       const telephone = unNumero();

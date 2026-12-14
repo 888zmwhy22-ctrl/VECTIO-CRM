@@ -10,9 +10,9 @@
  *  issue plutôt qu'une issue fausse.
  *
  *  SEULES QUATRE ISSUES SE DÉDUISENT : répondeur, ne répond pas, pas
- *  intéressé, rappeler. « RDV pris » et « Besoin détecté » créent un
- *  rendez-vous ou un besoin dans le CRM — une issue Flunter ne les fabrique
- *  pas : ils se saisissent dans le Mode appel, avec leur date et leur compte.
+ *  intéressé, rappeler. « RDV pris » crée un rendez-vous dans le CRM — une
+ *  issue Flunter ne le fabrique pas : il se saisit dans le Mode appel, avec sa
+ *  date (« Besoin détecté » n'est plus proposé depuis le 14/12/2026).
  * =============================================================================
  */
 

@@ -32,6 +32,7 @@ import {
   STATUTS_CONTACT,
   SENIORITES,
   ISSUES_APPEL,
+  ISSUES_APPEL_PROPOSEES,
   PARTAGES_FILTRE,
   SOURCES_CONTACT,
   PRIORITES,
@@ -648,8 +649,11 @@ export const schemaActivite = z
      */
     etatRendezVous: enumOptionnel(["PRIS", "REALISE"]),
 
-    /** LOT 10c — ce qu'a donné un appel du mode appel (`ISSUES_APPEL`). */
-    issueAppel: enumOptionnel(valeursAutorisees(ISSUES_APPEL)),
+    /**
+     * LOT 10c — ce qu'a donné un appel du mode appel. À la création, seules
+     * les issues PROPOSÉES : « Besoin détecté » ne se pose plus (14/12/2026).
+     */
+    issueAppel: enumOptionnel(valeursAutorisees(ISSUES_APPEL_PROPOSEES)),
     /** Où se tient un rendez-vous. */
     lieu: texteOptionnel,
   })
@@ -843,28 +847,26 @@ export const schemaTacheACreer = schemaTache.extend({
 /**
  * Ce que l'écran envoie après un appel. Chaque issue exige ce qu'elle va
  * écrire : une date pour « Rappeler le… », une date de rendez-vous pour
- * « RDV pris », un intitulé pour « Besoin détecté » — trois champs, le reste
- * se complète plus tard depuis la fiche du besoin.
+ * « RDV pris ». Seules les issues PROPOSÉES passent : « Besoin détecté » est
+ * retiré des choix le 14/12/2026 — un besoin se crée depuis un rendez-vous ou
+ * sur le compte, et un appel ne l'ouvre plus.
  */
 export const schemaResultatAppel = z
   .object({
     contactId: z.string().trim().min(1, "Choisissez le contact appelé."),
-    issue: parmiReferentiel(ISSUES_APPEL),
+    issue: parmiReferentiel(ISSUES_APPEL_PROPOSEES),
     /** La colonne « Information » du contact. ABSENTE = inchangée. */
     information: z.string().max(4000, "4 000 caractères maximum.").optional(),
     /** La note rapide de l'appel (09/12/2026) : le compte rendu de l'échange. */
     note: z.preprocess(normaliserVide, z.string().max(2000, "2 000 caractères maximum.").optional()),
     /**
      * La relance : exigée pour « Rappeler », facultative pour un répondeur, un
-     * « ne répond pas », un RDV ou un besoin (09/12/2026), ignorée pour « Pas
+     * « ne répond pas » ou un RDV (09/12/2026), ignorée pour « Pas
      * intéressé » — on ne relance pas qui a dit non.
      */
     rappelLe: dateHeureOptionnelle,
     rdvLe: dateHeureOptionnelle,
     lieu: texteOptionnel,
-    besoinTitre: texteOptionnel,
-    besoinTjm: entierOptionnel(5000, "Le TJM"),
-    besoinDebut: dateOptionnelle,
   })
   .superRefine((donnees, ctx) => {
     if (donnees.issue === "RAPPELER" && !donnees.rappelLe) {
@@ -872,9 +874,6 @@ export const schemaResultatAppel = z
     }
     if (donnees.issue === "RDV_PRIS" && !donnees.rdvLe) {
       ctx.addIssue({ code: "custom", path: ["rdvLe"], message: "La date et l'heure du rendez-vous sont obligatoires." });
-    }
-    if (donnees.issue === "BESOIN" && !donnees.besoinTitre) {
-      ctx.addIssue({ code: "custom", path: ["besoinTitre"], message: "Décrivez le besoin en quelques mots." });
     }
   });
 

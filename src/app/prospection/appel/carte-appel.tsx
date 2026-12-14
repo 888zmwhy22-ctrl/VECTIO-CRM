@@ -7,12 +7,13 @@
  *  UN CLIC = UN RÉSULTAT ENREGISTRÉ, PUIS LE CONTACT SUIVANT (décision de
  *  Louis du 09/12/2026). Répondeur, Ne répond pas, Pas intéressé et Rappeler
  *  partent dès le clic, avec la note rapide et la date de relance déjà
- *  saisies au-dessus ; « RDV pris » et « Besoin détecté » déplient les deux
- *  ou trois champs qu'ils exigent, puis s'enregistrent. Le service écrit tout
+ *  saisies au-dessus ; « RDV pris » déplie les deux champs qu'il exige, puis
+ *  s'enregistre. « Besoin détecté » n'est plus proposé (14/12/2026) : un
+ *  besoin se crée depuis un rendez-vous ou sur le compte. Le service écrit tout
  *  dans une transaction (`services/appels.ts`) et l'action renvoie à la
  *  session, qui charge le suivant.
  *
- *  RACCOURCIS (hors d'un champ de saisie) : 1 à 6 pour les résultats, S pour
+ *  RACCOURCIS (hors d'un champ de saisie) : 1 à 5 pour les résultats, S pour
  *  « suivant sans appeler », ↑ et ↓ pour remonter ou descendre la liste.
  *
  *  INSTANTANÉ, ET UNE SEULE ÉCRITURE (11/12/2026) : au clic, le résultat
@@ -32,7 +33,7 @@ import { flushSync } from "react-dom";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Check } from "lucide-react";
 import { Bouton } from "@/components/ui/primitives";
-import { ISSUES_APPEL } from "@/lib/referentiels";
+import { ISSUES_APPEL, ISSUES_APPEL_PROPOSEES } from "@/lib/referentiels";
 import type { ResultatAction } from "@/lib/validations";
 import { cn } from "@/lib/utils";
 import { GARDE_LIBRE, fermerEnvoi, ouvrirEnvoi, type GardeEnvoi } from "@/lib/navigation-instantanee";
@@ -42,7 +43,7 @@ const CHAMP =
   "h-10 rounded-lg border border-bordure bg-surface-basse px-3 text-sm text-texte placeholder:text-texte-faible focus:border-marque focus:outline-none";
 
 /** Les résultats qui demandent des champs de plus avant d'être enregistrés. */
-const A_COMPLETER = new Set(["RDV_PRIS", "BESOIN"]);
+const A_COMPLETER = new Set(["RDV_PRIS"]);
 
 /** Vrai si la frappe vise un champ de saisie : un raccourci ne doit pas voler une lettre. */
 function dansUnChamp(cible: EventTarget | null): boolean {
@@ -118,9 +119,9 @@ export function CarteAppel({
         return;
       }
       const rang = Number(evenement.key);
-      if (Number.isInteger(rang) && rang >= 1 && rang <= ISSUES_APPEL.length) {
+      if (Number.isInteger(rang) && rang >= 1 && rang <= ISSUES_APPEL_PROPOSEES.length) {
         evenement.preventDefault();
-        choisirRef.current(ISSUES_APPEL[rang - 1].valeur);
+        choisirRef.current(ISSUES_APPEL_PROPOSEES[rang - 1].valeur);
       } else if ((evenement.key === "s" || evenement.key === "S") && adresseSuivant) {
         evenement.preventDefault();
         signalerNavigation();
@@ -164,12 +165,12 @@ export function CarteAppel({
 
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-1.5 text-xs font-bold tracking-wider text-texte-doux uppercase">
-          Résultat — un clic enregistre et passe au suivant (touches 1 à 6)
+          Résultat — un clic enregistre et passe au suivant (touches 1 à {ISSUES_APPEL_PROPOSEES.length})
         </legend>
         <div className="grid grid-cols-3 gap-2">
-          {ISSUES_APPEL.map((entree, index) => {
+          {ISSUES_APPEL_PROPOSEES.map((entree, index) => {
             const choisi = entree.valeur === issue;
-            const fort = entree.valeur === "RDV_PRIS" || entree.valeur === "BESOIN";
+            const fort = entree.valeur === "RDV_PRIS";
             return (
               <button
                 key={entree.valeur}
@@ -182,15 +183,11 @@ export function CarteAppel({
                 className={cn(
                   "relative flex h-11 items-center justify-center rounded-xl border px-2 text-center text-sm leading-tight font-bold transition-colors disabled:opacity-60",
                   choisi
-                    ? entree.valeur === "RDV_PRIS"
+                    ? fort
                       ? "border-transparent bg-succes text-fond"
-                      : entree.valeur === "BESOIN"
-                        ? "border-transparent bg-marque text-sur-marque"
-                        : "border-transparent bg-surface-haute text-texte ring-2 ring-marque"
+                      : "border-transparent bg-surface-haute text-texte ring-2 ring-marque"
                     : fort
-                      ? entree.valeur === "RDV_PRIS"
-                        ? "border-succes/40 bg-surface-haute text-succes hover:bg-succes-doux"
-                        : "border-marque/50 bg-surface-haute text-marque-texte hover:bg-marque/10"
+                      ? "border-succes/40 bg-surface-haute text-succes hover:bg-succes-doux"
                       : "border-bordure bg-surface-haute text-texte hover:border-bordure-forte",
                 )}
               >
@@ -237,27 +234,6 @@ export function CarteAppel({
           <label className="flex flex-col gap-1 text-xs font-semibold text-texte-doux">
             Lieu
             <input name="lieu" defaultValue={saisi("lieu")} placeholder="Visio Teams, chez le client…" className={cn(CHAMP, "w-56")} />
-          </label>
-          <Bouton type="submit" variante="principal" className="h-10" disabled={enCours}>
-            Enregistrer et suivant
-            <ArrowRight aria-hidden className="size-4" />
-          </Bouton>
-        </div>
-      ) : null}
-
-      {issue === "BESOIN" ? (
-        <div className="flex flex-wrap items-end gap-3 rounded-xl border border-marque/40 bg-marque/5 p-4">
-          <label className="flex min-w-[16rem] flex-1 flex-col gap-1 text-xs font-semibold text-texte-doux">
-            Besoin
-            <input name="besoinTitre" defaultValue={saisi("besoinTitre")} required autoFocus maxLength={200} placeholder="Data Engineer senior — modernisation" className={CHAMP} />
-          </label>
-          <label className="flex flex-col gap-1 text-xs font-semibold text-texte-doux">
-            TJM cible (€/j)
-            <input name="besoinTjm" defaultValue={saisi("besoinTjm")} type="number" min={0} max={5000} inputMode="numeric" className={cn(CHAMP, "w-32")} />
-          </label>
-          <label className="flex flex-col gap-1 text-xs font-semibold text-texte-doux">
-            Démarrage
-            <input name="besoinDebut" defaultValue={saisi("besoinDebut")} type="date" className={CHAMP} />
           </label>
           <Bouton type="submit" variante="principal" className="h-10" disabled={enCours}>
             Enregistrer et suivant
