@@ -4839,6 +4839,7 @@ async function main() {
     await lesSocietesDuContact(utilisateurs);
     await laCorrectionDUnEchange(utilisateurs);
     await lesVuesPartageesDesContacts(utilisateurs);
+    await laBulleDeplacable(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
@@ -6183,4 +6184,24 @@ async function lesVuesPartageesDesContacts(utilisateurs: Personne[]) {
     await db.contactSociete.deleteMany({ where: { contactId: { in: [aLui.id, auCollegue.id] } } });
     await db.contact.deleteMany({ where: { id: { in: [aLui.id, auCollegue.id] } } });
   }
+}
+
+/**
+ * 81. La bulle d'actions déplaçable (14/12/2026). Le glissé lui-même se
+ * vérifie au navigateur (règle 78) ; ici, ce que le serveur rend : la bulle à
+ * sa place par défaut, sa poignée, son rôle et son libellé, et l'aide
+ * accessible qui dit comment la déplacer et la remettre.
+ */
+async function laBulleDeplacable(utilisateurs: Personne[]) {
+  titre("81. Bulle d'actions déplaçable : poignée, libellé et aide rendus, place par défaut");
+  const bm = utilisateurs.find((u) => u.habilitation === "MANAGER");
+  if (!bm) return verifier("un Business Manager existe", false);
+  const page = await ouvrir("/tableau-de-bord?onglet=activite", bm);
+  const bouton = page.html.match(/<button[^>]*data-poignee-bulle[^>]*>/)?.[0] ?? "";
+  verifier("la bulle est rendue à sa place par défaut", page.statut === 200 && page.html.includes('data-bulle-actions="par-defaut"'), `Statut ${page.statut}.`);
+  verifier(
+    "sa poignée garde son rôle et son libellé, et renvoie à l'aide",
+    bouton.includes('type="button"') && bouton.includes('aria-label="Actions rapides et recherche"') && bouton.includes('aria-describedby="bulle-actions-aide"'),
+  );
+  verifier("l'aide dit comment la déplacer et la remettre", /id="bulle-actions-aide"[^>]*>[^<]*glissant[^<]*double-clic/.test(page.html));
 }

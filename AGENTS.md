@@ -3801,6 +3801,20 @@ décision, pas paraphraser le *quoi* du code.
     `VUE_CONTACTS`), rien ne se supprime (règle 8). « Nouvelle liste avec ces
     filtres » ne change pas. `tests/services/vues-contacts.test.ts` ;
     `npm run test:ecrans` (contrôle 80).
+84. **La bulle d'actions se déplace, et reste toujours visible** (décision
+    de Louis du 14/12/2026, `src/components/layout/bulle-actions.tsx`, règles
+    pures dans `src/lib/position-bulle.ts`). Elle se glisse à la souris et au
+    doigt (événements de pointeur, `touch-none`) ; sous `SEUIL_GLISSE`
+    pixels le geste est un CLIC et ouvre le menu, au-delà un GLISSÉ qui
+    n'ouvre rien et ferme le menu ouvert. Sa place se mémorise PAR NAVIGATEUR
+    (`localStorage`, `CLE_POSITION_BULLE`) — un confort d'écran, pas une
+    donnée du CRM — et se ramène dans l'écran (`ramenerDansLEcran`) à la
+    reprise et au redimensionnement ; une valeur illisible est ignorée.
+    Double-clic, ou « Remettre la bulle à sa place » dans son menu, la ramène
+    en bas à droite. Le panneau reste le `Flottant` de la règle 28 : rouvert,
+    il se place sous ou sur la bulle selon la place. La bulle garde son rôle,
+    son libellé et une aide (`aria-describedby`). `tests/position-bulle.test.ts` ;
+    `npm run test:ecrans` (contrôle 81) ; le glissé se vérifie au navigateur.
 
 ## Avant de livrer
 
