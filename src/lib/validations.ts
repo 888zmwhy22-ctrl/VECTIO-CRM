@@ -680,6 +680,39 @@ export const schemaIssueRendezVous = z.object({
   prochaineActionEcheanceLe: dateHeureOptionnelle,
 });
 
+/**
+ * Une liste facultative qui GARDE l'absence : absent = `undefined` (inchangé),
+ * vide = `null` (retiré). Comme `texteGarde`, pour une correction.
+ */
+function enumGarde<T extends string>(valeurs: [T, ...T[]]) {
+  return z.preprocess(
+    (valeur) => (valeur === undefined ? undefined : normaliserVide(valeur) === "" ? null : valeur),
+    parmiValeurs(valeurs).nullable().optional(),
+  );
+}
+
+/**
+ * LA CORRECTION D'UN ÉCHANGE SAISI À LA MAIN (14/12/2026, `modifierActivite`).
+ * Tout est facultatif, et un champ ABSENT garde sa valeur : l'API corrige une
+ * faute de frappe sans renvoyer toute la fiche. Ni rattachement, ni auteur, ni
+ * état de rendez-vous : on corrige ce qui a été dit, pas à qui ni la vie du
+ * rendez-vous (`conclureRendezVous`).
+ */
+export const schemaCorrectionActivite = z.object({
+  type: parmiReferentiel(TYPES_ACTIVITE).optional(),
+  sens: enumGarde(valeursAutorisees(SENS_ACTIVITE)),
+  sujet: z
+    .string()
+    .trim()
+    .min(1, "Décrivez l'échange en quelques mots.")
+    .max(200, "200 caractères maximum.")
+    .optional(),
+  compteRendu: texteGarde,
+  dateActivite: dateHeureObligatoire("La date est obligatoire.").optional(),
+  issueAppel: enumGarde(valeursAutorisees(ISSUES_APPEL)),
+  lieu: texteGarde,
+});
+
 // -----------------------------------------------------------------------------
 //  Tâche (ce qui reste à faire)
 // -----------------------------------------------------------------------------

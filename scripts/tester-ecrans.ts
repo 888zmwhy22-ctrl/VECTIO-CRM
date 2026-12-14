@@ -4837,6 +4837,7 @@ async function main() {
     await lInterfaceInstantanee(utilisateurs);
     await laListeDepuisLaSelection(utilisateurs);
     await lesSocietesDuContact(utilisateurs);
+    await laCorrectionDUnEchange(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
@@ -6045,3 +6046,79 @@ async function lesSocietesDuContact(utilisateurs: Personne[]) {
     `Statut ${vu.status}.`,
   );
 }
+
+/**
+ * 79. CORRIGER UN ÉCHANGE (14/12/2026, `modifierActivite`). Sur la fiche d'un
+ * contact, un échange SAISI À LA MAIN porte « Modifier », un échange REMONTÉ
+ * (Flunter) non ; en « voir comme », aucun. Par l'API, la même correction
+ * s'écrit et se journalise ; celle d'un échange remonté est refusée (409) et
+ * ne change rien. Éprouvé dans les deux sens.
+ */
+async function laCorrectionDUnEchange(utilisateurs: Personne[]) {
+  titre("79. Corriger un échange : le manuel se corrige et se journalise, le remonté refuse, rien en « voir comme »");
+  const cosmic = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  const bm = utilisateurs.find((u) => u.habilitation === "MANAGER");
+  if (!cosmic || !bm) return verifier("un COSMIC FOUNDER et un Business Manager existent", false);
+  const contact = await db.contact.findFirst({
+    where: { ...ACTIF, optOut: false, proprietaireId: bm.id },
+    orderBy: ORDRE_FIXE,
+    select: { id: true, compteId: true },
+  });
+  if (!contact) return verifier("un contact actif suivi par un Business Manager existe", false);
+
+  const marque = `ecrans79-${Date.now()}`;
+  const base = { type: "APPEL", sens: "ENTRANT", dateActivite: new Date(Date.now() - 86_400_000), contactId: contact.id, compteId: contact.compteId, auteurId: bm.id };
+  const manuel = await db.activite.create({ data: { ...base, sujet: `Appel manuel (${marque})`, compteRendu: "Faute de frape" } });
+  const remonte = await db.activite.create({
+    data: { ...base, sujet: `Appel Flunter (${marque})`, compteRendu: "Copie Flunter", sourceExterne: "FLUNTER_APPEL", sourceExterneId: `flunter:${marque}` },
+  });
+  const bouton = (html: string, id: string) => html.includes(`data-corriger-echange="${id}"`);
+  try {
+    const page = await ouvrir(`/contacts/${contact.id}`, bm);
+    verifier(
+      "la fiche du contact offre « Modifier » sur l'échange saisi à la main",
+      page.statut === 200 && bouton(page.html, manuel.id),
+      `Statut ${page.statut}.`,
+    );
+    verifier("aucun « Modifier » sur l'échange remonté de Flunter", page.statut === 200 && page.html.includes(marque) && !bouton(page.html, remonte.id));
+
+    const enTetes = enTetesDe(cosmic, "mistral");
+    const vu = await fetch(`${BASE}/contacts/${contact.id}`, {
+      headers: { ...enTetes, cookie: `${enTetes.cookie}; vectio-voir-comme=${bm.id}.${Date.now()}` },
+      redirect: "manual",
+    });
+    const htmlVu = await vu.text();
+    verifier(
+      "en « voir comme » : aucun « Modifier » sur la fiche",
+      vu.status === 200 && htmlVu.includes(marque) && !htmlVu.includes("data-corriger-echange="),
+      `Statut ${vu.status}.`,
+    );
+
+    const corriger = (id: string) =>
+      fetch(`${BASE}/api/v1/activites/${id}`, {
+        method: "PATCH",
+        headers: { ...enTetesDe(bm, "mistral"), "content-type": "application/json" },
+        body: JSON.stringify({ compteRendu: "Faute de frappe" }),
+        redirect: "manual",
+      });
+    const ok = await corriger(manuel.id);
+    const relu = await db.activite.findUniqueOrThrow({ where: { id: manuel.id }, select: { compteRendu: true } });
+    const journal = await db.journalModification.count({ where: { objet: "ACTIVITE", objetId: manuel.id, champ: "compteRendu", auteurId: bm.id } });
+    verifier(
+      "l'échange manuel se corrige, et la correction est au journal à son nom",
+      ok.status === 200 && relu.compteRendu === "Faute de frappe" && journal === 1,
+      `Statut ${ok.status}, compte rendu « ${relu.compteRendu} », lignes de journal : ${journal}.`,
+    );
+    const refus = await corriger(remonte.id);
+    const reluRemonte = await db.activite.findUniqueOrThrow({ where: { id: remonte.id }, select: { compteRendu: true } });
+    verifier(
+      "l'échange remonté refuse la correction (409) et ne change pas",
+      refus.status === 409 && reluRemonte.compteRendu === "Copie Flunter",
+      `Statut ${refus.status}, compte rendu « ${reluRemonte.compteRendu} ».`,
+    );
+  } finally {
+    await db.journalModification.deleteMany({ where: { objet: "ACTIVITE", objetId: { in: [manuel.id, remonte.id] } } });
+    await db.activite.deleteMany({ where: { id: { in: [manuel.id, remonte.id] } } });
+  }
+}
+

@@ -21,19 +21,22 @@ import {
   etapeBusinessDe,
   etatInitialRendezVous,
   echeanceParDefaut,
+  estUnRendezVous,
   exigeCompteRenduEtAction,
   PROCHAINE_ACTION_PAR_DEFAUT,
   natureDuCompte,
 } from "@/lib/business";
 import {
   ETATS_RENDEZ_VOUS,
+  ISSUES_APPEL,
   libelle,
   PRIORITE_PAR_DEFAUT,
+  SOURCES_ECHANGE,
   STATUT_TACHE_PAR_DEFAUT,
   type SourceEchange,
   type VueArchives,
 } from "@/lib/referentiels";
-import { schemaActivite, schemaIssueRendezVous } from "@/lib/validations";
+import { schemaActivite, schemaCorrectionActivite, schemaIssueRendezVous } from "@/lib/validations";
 import {
   echec,
   echecEtat,
@@ -56,7 +59,7 @@ import {
 import { exigerDroit } from "@/lib/services/droits";
 import { rangerDansDejaRencontre } from "@/lib/services/listes";
 import { bornesPage, liste } from "@/lib/services/liste";
-import { exigerDroitSurFiche, perimetreDe } from "@/lib/services/perimetre";
+import { exigerDroitSurFiche, fichesModifiables, perimetreDe } from "@/lib/services/perimetre";
 import type { Activite, Prisma } from "@/generated/prisma/client";
 
 // -----------------------------------------------------------------------------
@@ -529,6 +532,170 @@ export async function conclureRendezVous(
         contexte,
       );
     }
+    return modifiee;
+  });
+
+  signalerActivite();
+  return reussite(activite);
+}
+
+/**
+ * LES ÉCHANGES QU'UN HISTORIQUE PEUT PROPOSER DE CORRIGER : saisis à la main,
+ * actifs, et que `modifierActivite` accepterait (`fichesModifiables`, donc
+ * rien en « voir comme »). L'écran ne montre « Modifier » que sur eux ; le
+ * service revérifie à l'écriture (règle 15).
+ */
+export async function echangesCorrigeables(
+  contexte: Contexte,
+  activites: readonly Activite[],
+): Promise<string[]> {
+  const saisies = activites.filter((a) => !a.sourceExterne && !a.archiveLe && !a.supprimeLe);
+  return [...(await fichesModifiables(contexte, "ACTIVITE", saisies))];
+}
+
+/**
+ * Les issues d'un appel qui se CORRIGENT l'une en l'autre : celles qui n'ont
+ * rien créé d'autre. « RDV pris » et « Besoin détecté » ont fait naître un
+ * rendez-vous ou un besoin dans la même transaction (`enregistrerResultatAppel`) :
+ * les défaire ici laisserait ce rendez-vous ou ce besoin sans son appel, et
+ * en poser une ferait croire à un rendez-vous qui n'existe pas.
+ */
+const ISSUES_CORRIGEABLES: readonly string[] = ["REPONDEUR", "NRP", "PAS_INTERESSE", "RAPPELER"];
+
+/**
+ * CORRIGER UN ÉCHANGE SAISI À LA MAIN (décision de Louis du 14/12/2026) :
+ * une faute dans le compte rendu, une mauvaise date, un mauvais résultat.
+ *
+ * CE QUI SE CORRIGE : l'objet, le compte rendu, la date, le lieu, et la
+ * nature — type, sens, issue d'un appel — DANS LE MÊME REGISTRE, c'est-à-dire
+ * sans changer la marche de l'entonnoir que l'échange compte : un appel ne
+ * devient pas un rendez-vous (ni l'inverse), un cold call reste un cold call,
+ * une issue qui a créé un rendez-vous ou un besoin ne se défait pas. Un
+ * rendez-vous se prend par `creerActivite` et se conclut par
+ * `conclureRendezVous` : ici on corrige ce qui a été écrit, on ne change pas
+ * la vie du rendez-vous. Ni l'auteur, ni les rattachements.
+ *
+ * UN ÉCHANGE REMONTÉ RESTE EN LECTURE SEULE (Flunter, Outlook, Teams) : c'est
+ * une copie, l'outil d'origine fait foi (règles 25 et 26) — et la relecture
+ * suivante réécrirait la correction.
+ *
+ * RIEN À RECALCULER : la réservation d'un contact (règle 54) et les
+ * indicateurs se calculent à la lecture ; `signalerActivite()` rafraîchit les
+ * tableaux de bord ouverts (règle 30). Le statut du CONTACT, posé quand
+ * l'appel a été consigné, ne bouge pas : il se corrige sur sa fiche.
+ */
+export async function modifierActivite(
+  id: string,
+  entree: unknown,
+  contexte: Contexte,
+  maintenant = new Date(),
+): Promise<ResultatService<Activite>> {
+  const analyse = schemaCorrectionActivite.safeParse(entree);
+  if (!analyse.success) return echecValidation(analyse.error);
+
+  // La fiche COMPLÈTE : c'est elle que le journal compare (règle 9).
+  const actuelle = await db.activite.findUnique({ where: { id } });
+  if (!actuelle || actuelle.supprimeLe) return echecIntrouvable("Cet échange n'existe plus.");
+
+  const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "ACTIVITE", actuelle);
+  if (refusDroit) return refusDroit;
+
+  if (actuelle.archiveLe) return echecEtat("Cet échange est archivé : il est en lecture seule.");
+  if (actuelle.sourceExterne) {
+    return echecEtat(
+      `Cet échange est remonté (${libelle(SOURCES_ECHANGE, actuelle.sourceExterne)}) : il reste en lecture seule. ` +
+        "Corrigez-le dans l'outil d'origine.",
+    );
+  }
+
+  const demande = analyse.data;
+  const type = demande.type ?? actuelle.type;
+  const sens = demande.sens === undefined ? actuelle.sens : demande.sens;
+  const issueAppel = demande.issueAppel === undefined ? actuelle.issueAppel : demande.issueAppel;
+  // Un écran saisit une date à la MINUTE, un échange du Mode appel est daté à
+  // la seconde : la même minute renvoyée n'est pas une correction de date —
+  // sans quoi corriger un compte rendu journaliserait un faux changement.
+  const memeMinute =
+    demande.dateActivite !== undefined &&
+    Math.floor(demande.dateActivite.getTime() / 60_000) === Math.floor(actuelle.dateActivite.getTime() / 60_000);
+  const dateActivite = memeMinute ? actuelle.dateActivite : (demande.dateActivite ?? actuelle.dateActivite);
+
+  // --- Le même registre : la marche de l'entonnoir ne change pas -------------
+  // Avec un CANDIDAT, un rendez-vous n'est pas un P+ (`etapeBusinessDe`) : il
+  // se corrige comme un autre échange.
+  if (!actuelle.candidatId && estUnRendezVous(type) !== estUnRendezVous(actuelle.type)) {
+    return echec(
+      estUnRendezVous(actuelle.type)
+        ? "Un rendez-vous ne devient pas un autre échange par une correction : annulez-le (« Ce rendez-vous a-t-il eu lieu ? ») puis consignez l'échange."
+        : "Un échange ne devient pas un rendez-vous par une correction : consignez le rendez-vous, il comptera comme un P+.",
+      { type: ["Autre registre."] },
+    );
+  }
+  if (type !== actuelle.type || sens !== actuelle.sens) {
+    // Ce qu'était le compte QUAND l'échange a eu lieu, si la fiche le dit :
+    // un cold call a été passé à un prospect, un appel sortant sans marche
+    // (hors candidat) à un client. Sinon, ce qu'il est aujourd'hui.
+    const surUnCandidat = Boolean(actuelle.candidatId);
+    const appelSortant = actuelle.type === "APPEL" && actuelle.sens === "SORTANT" && !surUnCandidat;
+    const compteClient =
+      actuelle.etapeBusiness === "COLD_CALL"
+        ? false
+        : appelSortant && !actuelle.etapeBusiness
+          ? true
+          : compteEstClient(await lireClienteleDuCompte(actuelle));
+    const etape = etapeBusinessDe({ type, sens, compteClient, surUnCandidat });
+    if (etape !== actuelle.etapeBusiness) {
+      return echec(
+        "Cette correction changerait ce que l'échange compte dans l'entonnoir (cold call) : les chiffres passés bougeraient. Archivez-le et consignez le bon échange.",
+        { type: ["Autre registre."] },
+      );
+    }
+  }
+  if (issueAppel !== actuelle.issueAppel) {
+    if (actuelle.issueAppel && !ISSUES_CORRIGEABLES.includes(actuelle.issueAppel)) {
+      return echec(
+        `Cet appel a donné « ${libelle(ISSUES_APPEL, actuelle.issueAppel)} » : ce qu'il a créé existe à part et ne se défait pas ici.`,
+        { issueAppel: ["Issue non modifiable."] },
+      );
+    }
+    if (issueAppel && !ISSUES_CORRIGEABLES.includes(issueAppel)) {
+      return echec(
+        `« ${libelle(ISSUES_APPEL, issueAppel)} » ne se pose pas par une correction : consignez le rendez-vous ou le besoin.`,
+        { issueAppel: ["Issue non modifiable."] },
+      );
+    }
+  }
+  if (issueAppel && type !== "APPEL") {
+    return echec("Seul un appel a un résultat d'appel.", { issueAppel: ["Réservé aux appels."] });
+  }
+  // Un rendez-vous RÉALISÉ a eu lieu : sa date ne passe pas dans le futur.
+  if (actuelle.etatRendezVous === "REALISE" && dateActivite > maintenant) {
+    return echec("Ce rendez-vous a eu lieu : sa date ne peut pas être à venir.", { dateActivite: ["Date à venir."] });
+  }
+
+  const data = {
+    type,
+    sens,
+    issueAppel,
+    dateActivite,
+    sujet: demande.sujet ?? actuelle.sujet,
+    compteRendu: demande.compteRendu === undefined ? actuelle.compteRendu : demande.compteRendu,
+    lieu: demande.lieu === undefined ? actuelle.lieu : demande.lieu,
+  };
+  const inchange =
+    data.type === actuelle.type &&
+    data.sens === actuelle.sens &&
+    data.issueAppel === actuelle.issueAppel &&
+    data.dateActivite.getTime() === actuelle.dateActivite.getTime() &&
+    data.sujet === actuelle.sujet &&
+    data.compteRendu === actuelle.compteRendu &&
+    data.lieu === actuelle.lieu;
+  // Rien de changé : rien d'écrit, rien au journal.
+  if (inchange) return reussite(actuelle);
+
+  const activite = await db.$transaction(async (transaction) => {
+    const modifiee = await transaction.activite.update({ where: { id }, data });
+    await journaliserModification(transaction, "ACTIVITE", id, actuelle, modifiee, contexte);
     return modifiee;
   });
 

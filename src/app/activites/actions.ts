@@ -57,6 +57,27 @@ export async function creerActivite(
 }
 
 /**
+ * Corriger un échange saisi à la main (14/12/2026) : le formulaire de la
+ * ligne de l'historique. Le service décide de tout — échange remonté, autre
+ * registre, « voir comme » —, l'action ne fait que lire et rafraîchir.
+ */
+export async function corrigerActivite(
+  id: string,
+  _etatPrecedent: ResultatAction | null,
+  donnees: FormData,
+): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => serviceActivites.modifierActivite(id, lireFormulaire(donnees), await contexteCourant()),
+    "L'échange n'a pas pu être corrigé.",
+  );
+  if (!resultat.succes) return echecFormulaire(resultat, donnees);
+
+  rafraichirRattachements(resultat.donnees);
+  revalidatePath("/tableau-de-bord");
+  return { succes: true, id };
+}
+
+/**
  * L'issue d'un rendez-vous pris (lot 10a) : réalisé — avec compte rendu et
  * prochaine action —, annulé ou non honoré. Le geste de la relance.
  */

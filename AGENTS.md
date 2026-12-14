@@ -3733,6 +3733,32 @@ décision, pas paraphraser le *quoi* du code.
     - `tests/services/contacts-societes.test.ts` (les deux sens, la
       confrontation SQL / mémoire, le fail-closed, l'import) ;
       `npm run test:ecrans` (contrôle 78).
+82. **Un échange saisi à la main se corrige ; un échange remonté, jamais**
+    (décision de Louis du 14/12/2026, `modifierActivite`,
+    `services/activites.ts`). On corrige l'objet, le compte rendu, la date, le
+    lieu, et la nature — type, sens, résultat d'appel — DANS LE MÊME
+    REGISTRE : la marche de l'entonnoir ne change pas (un appel ne devient
+    pas un rendez-vous ni l'inverse, un cold call reste un cold call), et un
+    résultat « RDV pris » ou « Besoin détecté », qui a créé autre chose, ne se
+    pose ni ne se défait. Un rendez-vous se prend par `creerActivite` et se
+    conclut par `conclureRendezVous` : ici, jamais son état ni sa date de
+    prise ; réalisé, sa date ne passe pas dans le futur. Ni auteur, ni
+    rattachements. Un champ ABSENT garde sa valeur (`schemaCorrectionActivite`).
+    - **REMONTÉ = LECTURE SEULE** : `sourceExterne` renseigné (Flunter,
+      Outlook, Teams) — refus « corrigez-le dans l'outil d'origine » (règles
+      25 et 26 : la copie suit l'outil).
+    - Fiche complète relue, `exigerDroitSurFiche(modifier, ACTIVITE)` (donc
+      rien en « voir comme »), jamais sur une fiche archivée, journal dans la
+      transaction ; rien de changé, rien d'écrit. `signalerActivite()` après ;
+      la réservation (règle 54) et les indicateurs se recalculent seuls. Le
+      statut du CONTACT ne bouge pas.
+    - **À L'ÉCRAN** : « Modifier » sur chaque échange de l'historique
+      (`JournalActivite` : fiches contact, candidat, besoin, compte) que
+      `echangesCorrigeables` retient — saisi à la main, actif, accepté par
+      `fichesModifiables`. API : `PATCH /api/v1/activites/{id}`
+      (`corriger_activite`).
+    - `tests/services/correction-echange.test.ts` ; `npm run test:ecrans`
+      (contrôle 79).
 
 ## Avant de livrer
 

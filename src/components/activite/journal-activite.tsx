@@ -33,6 +33,7 @@ import {
   RotateCcw,
   ArrowDownLeft,
   ArrowUpRight,
+  Pencil,
   type LucideIcon,
 } from "lucide-react";
 import { Carte, EnTeteCarte, Bouton, Champ, ZoneTexte, EtatVide } from "@/components/ui/primitives";
@@ -49,10 +50,13 @@ import {
   NATURES_COMPTE,
   TYPES_ACTIVITE,
   SENS_ACTIVITE,
+  ISSUES_APPEL,
+  SOURCES_ECHANGE,
   lireReferentiel,
 } from "@/lib/referentiels";
 import { ConclusionRendezVous } from "@/components/activite/conclusion-rendez-vous";
-import { archiverActivite, creerActivite, restaurerActivite } from "@/app/activites/actions";
+import { archiverActivite, corrigerActivite, creerActivite, restaurerActivite } from "@/app/activites/actions";
+import { estUnRendezVous as typeDeRendezVous } from "@/lib/business";
 import { LienArchives } from "@/components/archivage/lien-archives";
 import { cn, formaterDateHeure, nomComplet } from "@/lib/utils";
 
@@ -76,6 +80,11 @@ export type ActiviteAffichee = {
   besoin: { id: string; titre: string } | null;
   /** Facultatif : seules les fiches du recrutement le chargent. */
   candidat?: { id: string; prenom: string; nom: string } | null;
+  /** Un échange REMONTÉ (Flunter, Outlook) : lecture seule, jamais corrigé ici. */
+  sourceExterne?: string | null;
+  /** Ce qu'a donné un appel (`ISSUES_APPEL`). */
+  issueAppel?: string | null;
+  lieu?: string | null;
 };
 
 /** Rattachements de l'écran courant, transmis au formulaire. */
@@ -121,6 +130,7 @@ export function JournalActivite({
   nombreArchives = 0,
   lectureSeule = false,
   saisieInitiale = null,
+  modifiables = [],
 }: {
   activites: ActiviteAffichee[];
   rattachements: Rattachements;
@@ -135,6 +145,12 @@ export function JournalActivite({
    * bulle d'actions qui l'a demandé (« Créer un rendez-vous »).
    */
   saisieInitiale?: string | null;
+  /**
+   * Les échanges que le service accepterait de CORRIGER (`fichesModifiables`,
+   * saisis à la main, actifs) : seuls ceux-là portent « Modifier ». L'écran ne
+   * décide rien, `modifierActivite` revérifie (règle 15).
+   */
+  modifiables?: readonly string[];
 }) {
   const [formulaireOuvert, setFormulaireOuvert] = useState(!lectureSeule && !!saisieInitiale);
   // Le compteur ne parle que des échanges actifs : les archives affichées à
@@ -192,7 +208,12 @@ export function JournalActivite({
       ) : (
         <ol className="divide-y divide-bordure">
           {activites.map((activite) => (
-            <LigneActivite key={activite.id} activite={activite} />
+            <LigneActivite
+              key={activite.id}
+              activite={activite}
+              modifiable={!lectureSeule && modifiables.includes(activite.id)}
+              surUnCandidat={Boolean(rattachements.candidatId)}
+            />
           ))}
         </ol>
       )}
@@ -204,9 +225,20 @@ export function JournalActivite({
 //  Une entrée du journal
 // -----------------------------------------------------------------------------
 
-function LigneActivite({ activite }: { activite: ActiviteAffichee }) {
+function LigneActivite({
+  activite,
+  modifiable,
+  surUnCandidat,
+}: {
+  activite: ActiviteAffichee;
+  modifiable: boolean;
+  surUnCandidat: boolean;
+}) {
   const router = useRouter();
   const [enCours, demarrerTransition] = useTransition();
+  const [enCorrection, setEnCorrection] = useState(false);
+  // Un échange remonté ne se corrige jamais ici, même si la liste le disait.
+  const corrigeable = modifiable && !activite.sourceExterne && activite.archiveLe === null;
 
   const type = lireReferentiel(TYPES_ACTIVITE, activite.type);
   const Icone =
@@ -280,6 +312,16 @@ function LigneActivite({ activite }: { activite: ActiviteAffichee }) {
               Archivé
             </Badge>
           ) : null}
+          {activite.issueAppel ? (
+            <Badge ton={lireReferentiel(ISSUES_APPEL, activite.issueAppel).ton} petit>
+              {lireReferentiel(ISSUES_APPEL, activite.issueAppel).libelle}
+            </Badge>
+          ) : null}
+          {activite.sourceExterne ? (
+            <Badge ton="neutre" petit title="Remonté d'un outil : il se corrige dans l'outil d'origine.">
+              {lireReferentiel(SOURCES_ECHANGE, activite.sourceExterne).libelle}
+            </Badge>
+          ) : null}
           {activite.sens ? (
             <span
               title={lireReferentiel(SENS_ACTIVITE, activite.sens).aide}
@@ -335,6 +377,14 @@ function LigneActivite({ activite }: { activite: ActiviteAffichee }) {
           ) : null}
         </p>
 
+        {enCorrection ? (
+          <FormulaireCorrection
+            activite={activite}
+            surUnCandidat={surUnCandidat}
+            onTermine={() => setEnCorrection(false)}
+          />
+        ) : null}
+
         {issueAttendue ? (
           <div className="mt-2.5">
             <p className="mb-1.5 text-xs text-attention">Ce rendez-vous a-t-il eu lieu ?</p>
@@ -342,6 +392,20 @@ function LigneActivite({ activite }: { activite: ActiviteAffichee }) {
           </div>
         ) : null}
       </div>
+
+      {corrigeable && !enCorrection ? (
+        <Bouton
+          type="button"
+          variante="fantome"
+          taille="sm"
+          onClick={() => setEnCorrection(true)}
+          data-corriger-echange={activite.id}
+          className="mt-0.5 shrink-0"
+        >
+          <Pencil className="size-3.5" />
+          Modifier
+        </Bouton>
+      ) : null}
 
       {/* Archiver un échange se fait d'un clic, sans confirmation : l'action
           est réversible, et un échange archivé reste à un clic de revenir. */}
@@ -368,6 +432,120 @@ function LigneActivite({ activite }: { activite: ActiviteAffichee }) {
     </li>
   );
 }
+
+// -----------------------------------------------------------------------------
+//  Correction d'un échange saisi à la main (14/12/2026)
+// -----------------------------------------------------------------------------
+
+/** Une date au format attendu par <input type="datetime-local">, en heure locale. */
+function dateHeurePourChamp(date: Date): string {
+  const d = new Date(date);
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+}
+
+/** Les issues qu'une correction peut poser : celles qui n'ont rien créé d'autre. */
+const ISSUES_CORRIGEABLES = ISSUES_APPEL.filter((issue) => issue.valeur !== "RDV_PRIS" && issue.valeur !== "BESOIN");
+
+/**
+ * Le formulaire de correction, dans la ligne. Il ne propose que ce que le
+ * service accepterait — même famille de type, issues sans suite —, mais c'est
+ * `modifierActivite` qui tranche et dit pourquoi s'il refuse.
+ */
+function FormulaireCorrection({
+  activite,
+  surUnCandidat,
+  onTermine,
+}: {
+  activite: ActiviteAffichee;
+  surUnCandidat: boolean;
+  onTermine: () => void;
+}) {
+  const router = useRouter();
+  const [etat, envoyer] = useActionState(corrigerActivite.bind(null, activite.id), null);
+  const [enAttente, demarrerTransition] = useTransition();
+  const [type, setType] = useState(activite.type);
+  const erreurs = etat?.succes === false ? etat.erreurs : undefined;
+  const traite = useRef<ResultatCorrection>(null);
+
+  useEffect(() => {
+    if (!etat?.succes || traite.current === etat) return;
+    traite.current = etat;
+    demarrerTransition(() => {
+      router.refresh();
+      onTermine();
+    });
+  }, [etat, router, onTermine]);
+
+  // MÊME REGISTRE : un rendez-vous reste un rendez-vous, un autre échange ne
+  // le devient pas (sauf avec un candidat, où aucun n'est un P+).
+  const types = surUnCandidat
+    ? TYPES_ACTIVITE
+    : TYPES_ACTIVITE.filter((t) => typeDeRendezVous(t.valeur) === typeDeRendezVous(activite.type));
+  // L'issue d'un appel ne se corrige que si elle n'a rien créé d'autre.
+  const issueFigee = Boolean(activite.issueAppel && !ISSUES_CORRIGEABLES.some((i) => i.valeur === activite.issueAppel));
+  const rendezVous = !surUnCandidat && typeDeRendezVous(activite.type);
+
+  return (
+    <form action={envoyer} className="mt-3 rounded-lg border border-bordure bg-surface-basse" data-correction-echange={activite.id}>
+      {etat?.succes === false ? <AlerteFormulaire message={etat.message} erreurs={etat.erreurs} /> : null}
+      <div className="grid gap-x-4 gap-y-3.5 p-4 sm:grid-cols-2">
+        <ChampFormulaire id={`type-${activite.id}`} libelle="Type d'échange" obligatoire erreurs={erreurs?.type}>
+          <ListeChoix id={`type-${activite.id}`} name="type" options={types} valeur={type} surChangement={setType} />
+        </ChampFormulaire>
+        <ChampFormulaire id={`sens-${activite.id}`} libelle="Sens" erreurs={erreurs?.sens}>
+          <ListeChoix
+            id={`sens-${activite.id}`}
+            name="sens"
+            options={SENS_ACTIVITE}
+            valeurInitiale={activite.sens ?? ""}
+            libelleVide="Non précisé"
+          />
+        </ChampFormulaire>
+        {type === "APPEL" && !issueFigee ? (
+          <ChampFormulaire id={`issueAppel-${activite.id}`} libelle="Résultat de l'appel" erreurs={erreurs?.issueAppel}>
+            <ListeChoix
+              id={`issueAppel-${activite.id}`}
+              name="issueAppel"
+              options={ISSUES_CORRIGEABLES}
+              valeurInitiale={activite.issueAppel ?? ""}
+              libelleVide="Non précisé"
+            />
+          </ChampFormulaire>
+        ) : null}
+        {/* Un appel devenu un autre échange perd son résultat d'appel. */}
+        {type !== "APPEL" && activite.issueAppel ? <input type="hidden" name="issueAppel" value="" /> : null}
+        <ChampFormulaire id={`dateActivite-${activite.id}`} libelle={rendezVous ? "Date du rendez-vous" : "Date de l'échange"} obligatoire erreurs={erreurs?.dateActivite}>
+          <Champ
+            id={`dateActivite-${activite.id}`}
+            name="dateActivite"
+            type="datetime-local"
+            required
+            defaultValue={dateHeurePourChamp(activite.dateActivite)}
+          />
+        </ChampFormulaire>
+        <ChampFormulaire id={`sujet-${activite.id}`} libelle="Objet" obligatoire className="sm:col-span-2" erreurs={erreurs?.sujet}>
+          <Champ id={`sujet-${activite.id}`} name="sujet" required defaultValue={activite.sujet} aria-invalid={Boolean(erreurs?.sujet)} />
+        </ChampFormulaire>
+        <ChampFormulaire id={`compteRendu-${activite.id}`} libelle="Compte rendu" className="sm:col-span-2" erreurs={erreurs?.compteRendu}>
+          <ZoneTexte id={`compteRendu-${activite.id}`} name="compteRendu" rows={3} defaultValue={activite.compteRendu ?? ""} />
+        </ChampFormulaire>
+        {rendezVous ? (
+          <ChampFormulaire id={`lieu-${activite.id}`} libelle="Lieu" className="sm:col-span-2" erreurs={erreurs?.lieu}>
+            <Champ id={`lieu-${activite.id}`} name="lieu" defaultValue={activite.lieu ?? ""} />
+          </ChampFormulaire>
+        ) : null}
+      </div>
+      <div className="flex items-center justify-end gap-2.5 border-t border-bordure px-4 py-3">
+        <Bouton type="button" variante="fantome" taille="sm" onClick={onTermine}>
+          Annuler
+        </Bouton>
+        <BoutonEnvoi enAttenteRafraichissement={enAttente} />
+      </div>
+    </form>
+  );
+}
+
+type ResultatCorrection = Awaited<ReturnType<typeof corrigerActivite>> | null;
 
 // -----------------------------------------------------------------------------
 //  Formulaire de saisie
