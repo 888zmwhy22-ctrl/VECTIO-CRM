@@ -499,13 +499,12 @@ n'est plus un résultat d'appel proposé — un besoin se crée depuis un
 rendez-vous ou sur le compte. Les appels passés qui le portent restent
 lisibles et corrigeables.
 
-**À trancher par Louis** : la déduction PAR DÉFAUT d'un statut de lead
-Flunter (`statutParDefaut`, `src/lib/flunter/statuts.ts`) range encore
-« Warm lead », « Hot lead » et un résultat « Intéressé » en `INTERESSE`,
-qui se lit désormais « Rencontré ». Deux voies : régler ces statuts sur
-« À relancer » dans Administration › Aide à l'appel (sans livraison), ou
-changer la déduction par défaut dans le code. Rien n'a été changé sans son
-accord.
+**Tranché par Louis le même jour** : la déduction PAR DÉFAUT d'un statut de
+lead Flunter (`statutParDefaut`, `src/lib/flunter/statuts.ts`) range
+« Warm lead », « Hot lead » et un résultat « Intéressé » en « À relancer »
+(`EN_DISCUSSION`) — un lead chaud n'a pas forcément eu de rendez-vous. Seul
+un statut qui dit un rendez-vous ou un succès va en « Rencontré ». Toujours
+réglable dans Administration › Aide à l'appel.
 
 - [ ] Recette : Mode appel — cinq résultats (touches 1 à 5), plus de
       « Besoin détecté » ; « RDV pris » fait passer le contact en
@@ -514,6 +513,8 @@ accord.
       détecté » l'affiche encore dans l'historique
 - [ ] Recette : Comptes & contacts, filtre « Statut » — « À relancer » et
       « Rencontré » à la place d'« En discussion » et « Intéressé »
+- [ ] Recette : un lead « Warm lead » relu de Flunter (sans réglage) passe
+      « À relancer », pas « Rencontré »
 
 ### Bulle d'actions déplaçable (14/12/2026)
 
@@ -1737,7 +1738,8 @@ Choix pris sans attendre :
   « Numéro invalide »…), jamais « Issue n° X » ; « Statut du lead » idem.
   En tête de fiche, le badge de statut CRM a suivi : « Pas de réponse » →
   « Ne répond pas », « Pas intéressé » → « Pas intéressé », « Numéro
-  invalide » → « Injoignable » ; un lead « Warm lead » garde « Intéressé ».
+  invalide » → « Injoignable » ; un lead « Warm lead » passe « À relancer »
+  (défaut du 14/12/2026).
   Mode appel, colonne « Dernier résultat » : le même libellé Flunter.
 - [ ] **Flunter « LinkedIn (CRM) »** : renvoyer une liste ; le champ apparaît
   chez Flunter (le rendre visible sur la fiche d'appel) ; rempli pour un

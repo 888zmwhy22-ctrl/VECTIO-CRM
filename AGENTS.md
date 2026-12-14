@@ -1111,6 +1111,11 @@ décision, pas paraphraser le *quoi* du code.
       « Ne répond pas » (décision du 10/12/2026) ; un résultat qui n'est pas
       une issue du Mode appel (« Numéro invalide », « Intéressé ») range par
       son libellé, sauf s'il est réglé. Jamais sur un opposé.
+      **UN LEAD CHAUD EST « À RELANCER »** (décision de Louis du 14/12/2026,
+      `statutParDefaut`) : sans réglage, « Warm lead », « Hot lead » et
+      « Intéressé » rangent en `EN_DISCUSSION` (« À relancer ») ; seul un
+      statut qui dit un rendez-vous ou un succès (RDV, meeting, gagné,
+      qualifié) range en `INTERESSE` (« Rencontré »).
       **LE LIBELLÉ EXACT, JAMAIS UN NUMÉRO** (10/12/2026) : résultats et
       statuts de lead sont gardés dans `referentiels_flunter`
       (`services/flunter-referentiels.ts`, copie technique), relus à chaque

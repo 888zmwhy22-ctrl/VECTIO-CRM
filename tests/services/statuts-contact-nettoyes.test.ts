@@ -15,6 +15,7 @@ import {
   libelle,
   lireReferentiel,
 } from "@/lib/referentiels";
+import { statutParDefaut } from "@/lib/flunter/statuts";
 import { EFFETS_SUIVI, lireCodeSuivi } from "@/lib/import/suivi-prospection";
 import * as activites from "@/lib/services/activites";
 import * as appels from "@/lib/services/appels";
@@ -148,5 +149,31 @@ describe("le besoin se crée toujours sur le compte, et se compte", () => {
     const avant = await compter();
     attendreReussite(await besoins.creerBesoin({ titre: "Architecte cloud", compteId: compte.id, statut: "OUVERT", priorite: "NORMALE" }, contexte));
     expect(await compter()).toBeGreaterThanOrEqual(avant + 1);
+  });
+});
+
+describe("Flunter : un lead chaud est « À relancer », un rendez-vous « Rencontré » (défaut du code)", () => {
+  it("Warm lead, Hot lead, Intéressé → EN_DISCUSSION ; RDV, meeting, gagné → INTERESSE", () => {
+    for (const [cle, libelleLead] of [
+      ["warm_lead", "Warm lead"],
+      ["hot_lead", "Hot lead"],
+      ["custom_1", "Intéressé"],
+      ["outcome.interested", null],
+      ["custom_2", "Lead chaud"],
+    ] as const) {
+      expect(statutParDefaut(cle, libelleLead), `${cle} ${libelleLead}`).toBe("EN_DISCUSSION");
+    }
+    for (const [cle, libelleLead] of [
+      ["custom_3", "RDV pris"],
+      ["meeting_booked", null],
+      ["custom_4", "Rendez-vous pris"],
+      ["won", null],
+    ] as const) {
+      expect(statutParDefaut(cle, libelleLead), `${cle} ${libelleLead}`).toBe("INTERESSE");
+    }
+    // « Pas intéressé » reste un refus, jamais « À relancer ».
+    expect(statutParDefaut("not_interested")).toBe("PAS_INTERESSE");
+    expect(statutParDefaut("custom_5", "Pas intéressé")).toBe("PAS_INTERESSE");
+    expect(libelle(STATUTS_CONTACT, statutParDefaut("warm_lead", "Warm lead")!)).toBe("À relancer");
   });
 });
