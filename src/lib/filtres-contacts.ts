@@ -68,3 +68,23 @@ export function brutDeLaRequete(requete: string): Brut {
   for (const [nom, valeur] of new URLSearchParams(requete)) (brut[nom] ??= []).push(valeur);
   return brut;
 }
+
+/**
+ * LES CRITÈRES D'UNE VUE PARTAGÉE (14/12/2026), réécrits dans un ordre fixe :
+ * recherche, statut, séniorité, source, société. Une vue partage des
+ * critères, jamais des contacts : ni archives, ni compte, ni « sans
+ * téléphone » — et une valeur inventée dans un appel d'API ne s'y range pas
+ * telle quelle, deux vues identiques ont le même texte.
+ */
+export function parametresDeVue(filtres: FiltresContactsAdresse): string {
+  const requete = new URLSearchParams();
+  const champs: [string, string | undefined][] = [
+    ["q", filtres.recherche?.trim() || undefined],
+    ["statut", filtres.statut],
+    ["seniorite", filtres.seniorite],
+    ["source", filtres.source],
+    ["societe", filtres.societe],
+  ];
+  for (const [nom, valeur] of champs) if (valeur) requete.set(nom, valeur);
+  return requete.toString();
+}

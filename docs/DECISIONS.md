@@ -491,6 +491,28 @@ Choix pris sans attendre :
 - [ ] Recette : en Founder, un contact réservé par un Business Manager porte
       le badge « Réservé · … » ; en Business Manager, il n'apparaît pas
 
+### Pas de double appel par Flunter ; vues partagées des contacts (14/12/2026)
+
+Règles 25, 54, 80 et 83. Choix confirmés par Louis avec le feu vert :
+seule la RÉSERVATION par un collègue écarte un contact d'une campagne (un
+client part toujours) ; quand une réservation tombe, le contact revient au
+prochain envoi par le propriétaire de la liste — la relecture RETIRE, elle
+n'ajoute jamais ; les vues sont des lignes de `filtres_prospection`
+(`ecran: "CONTACTS"`), pas une table à part. La synchro vivante ne traite
+qu'un lot de retraits par passage (limite horaire de Flunter) : un gros
+écart se rattrape en plusieurs relectures. Aucun contrôle `test:ecrans`
+pour l'envoi Flunter (il faudrait la clé) : les tests de service le
+tiennent, dans les deux sens.
+
+- [ ] Recette : envoyer une liste dont un contact a été appelé hier par un
+      collègue — il est nommé « Réservé par … jusqu'au … » et ne part pas
+- [ ] Recette : un contact appelé par Bruno APRÈS l'envoi de la liste
+      d'Alice sort de la campagne d'Alice à sa prochaine ouverture de Ma
+      journée, et reste dans celle de Bruno
+- [ ] Recette : en Founder, onglet Contacts, « Enregistrer ces filtres comme
+      vue », puis la rouvrir en Business Manager (même vue, ses contacts
+      seulement) ; renommer, archiver, restaurer
+
 ### Corriger un échange saisi à la main (14/12/2026)
 
 Règle 82. « Même registre » a été lu ainsi : la marche de l'entonnoir ne

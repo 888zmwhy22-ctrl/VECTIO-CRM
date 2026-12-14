@@ -35,7 +35,9 @@ import {
   lireReferentiel,
 } from "@/lib/referentiels";
 import { cn, initiales, nomComplet } from "@/lib/utils";
-import { filtresContactsDeLAdresse, societeDuFiltre, TOUTES_LES_SOCIETES } from "@/lib/filtres-contacts";
+import { filtresContactsDeLAdresse, parametresDeVue, societeDuFiltre, TOUTES_LES_SOCIETES } from "@/lib/filtres-contacts";
+import { listerVuesArchivees, listerVuesContacts, peutGererLesVues } from "@/lib/services/vues-contacts";
+import { VuesContacts } from "@/app/comptes/vues-contacts";
 import { lireChoixSocietesContact } from "@/lib/services/societes";
 import { SocietesContact } from "@/components/contacts/societes-contact";
 import { SelecteurSegmente } from "@/components/ui/carte-chiffre";
@@ -140,6 +142,16 @@ export async function ListeContacts({
   // « Ajouter depuis la base » : seulement vers une liste qu'on peut modifier
   // (jamais en « voir comme », où `listerListesModifiables` est vide). Une
   // liste inconnue ou interdite est ignorée : la page reste la page.
+  // Les VUES PARTAGÉES (14/12/2026) : ouvrir une vue remplit l'adresse, et
+  // la liste reste celle du service, dans le périmètre de qui regarde.
+  const parametresCourants = parametresDeVue(filtresContactsDeLAdresse(parametres));
+  const vuesPartagees = (await listerVuesContacts(contexte)).map((vue) => ({
+    id: vue.id,
+    nom: vue.nom,
+    href: `/comptes?onglet=contacts${vue.parametres ? `&${vue.parametres}` : ""}`,
+    active: vue.parametres === parametresCourants,
+  }));
+  const vuesArchivees = await listerVuesArchivees(contexte);
   const listeCible = parametres.ajouterA ? (listesModifiables.find((liste) => liste.id === parametres.ajouterA) ?? null) : null;
 
   return (
@@ -182,6 +194,12 @@ export async function ListeContacts({
             { parametre: "seniorite", libelle: "Séniorité", options: SENIORITES },
             { parametre: "source", libelle: "Source", options: SOURCES_CONTACT },
           ]}
+        />
+        <VuesContacts
+          vues={vuesPartagees}
+          archivees={vuesArchivees}
+          peutGerer={peutGererLesVues(contexte)}
+          parametresCourants={parametresCourants}
         />
         <div className="mt-3 flex flex-wrap items-start justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3">

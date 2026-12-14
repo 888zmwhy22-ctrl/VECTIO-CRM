@@ -1776,6 +1776,7 @@ export const OBJETS_JOURNALISES = [
   { valeur: "ISSUE_FLUNTER", libelle: "Issue d'appel Flunter", ton: "neutre" },
   // 10/12/2026 : la correspondance d'un statut de lead Flunter avec les nôtres.
   { valeur: "STATUT_FLUNTER", libelle: "Statut de lead Flunter", ton: "neutre" },
+  { valeur: "VUE_CONTACTS", libelle: "Vue partagée des contacts", ton: "info" },
   { valeur: "SOURCE_CANDIDAT", libelle: "Source des candidats", ton: "neutre" },
   // 09/12/2026 : les passages de PTF et d'ordre de mission rédigés depuis un besoin.
   { valeur: "REDACTION_DOCUMENTS", libelle: "Rédaction de PTF et d'ordre de mission", ton: "neutre" },

@@ -678,6 +678,11 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     libelleFlunter: texte("Issue Flunter"),
     issueAppel: texte("Issue du CRM"),
   },
+  // 14/12/2026 : une vue partagée de l'onglet Contacts (un nom, des filtres).
+  VUE_CONTACTS: {
+    nom: texte("Nom"),
+    parametres: texte("Filtres"),
+  },
   STATUT_FLUNTER: {
     libelleFlunter: texte("Statut Flunter"),
     statutContact: texte("Statut du CRM"),

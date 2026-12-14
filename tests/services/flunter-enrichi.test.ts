@@ -400,7 +400,9 @@ describe("une liste s'envoie en entier (décision du 10/12/2026)", () => {
     return db.compte.update({ where: { id: compte.id }, data: { dejaClientAvantCrm: true } });
   }
 
-  it("un contact chez un client et un contact suivi par un collègue partent, avec leur contexte ; seuls l'opposé et le sans-numéro sont nommés", async () => {
+  // 14/12/2026 (décision de Louis, règle 25) : le contact chez un client part
+  // toujours ; celui qu'un COLLÈGUE a réservé ne part plus, il est nommé.
+  it("un contact chez un client part avec son contexte ; réservé par un collègue, l'opposé et le sans-numéro sont nommés", async () => {
     vi.stubEnv("FLUNTER_CLE_API", "cle-de-test");
     const moi = await creerUtilisateur("MANAGER");
     const collegue = await creerUtilisateur("MANAGER", { prenom: "Hugo" });
@@ -417,23 +419,24 @@ describe("une liste s'envoie en entier (décision du 10/12/2026)", () => {
     const flunter = fauxFlunter(moi.email);
 
     const bilan = attendreReussite(await envoyerListeAFlunter(liste.id, contexteDUn(moi), { lire: flunter.lire, pause: 0, maintenant: MAINTENANT }));
-    expect(bilan).toMatchObject({ ajoutes: 2, contextesEcrits: 2, interrompu: false });
-    expect(bilan.ecartes.map((e) => e.motif).sort()).toEqual(["Aucun numéro de téléphone lisible.", "Opposé(e) au démarchage."]);
+    expect(bilan).toMatchObject({ ajoutes: 1, contextesEcrits: 1, interrompu: false });
+    expect(bilan.ecartes.map((e) => e.motif).sort()).toEqual([
+      "Aucun numéro de téléphone lisible.",
+      "Opposé(e) au démarchage.",
+      expect.stringMatching(/^Réservé par Hugo .* jusqu'au \d{2}\/\d{2}\.$/),
+    ]);
 
     const crees = flunter.ecritures().filter((r) => r.methode === "POST" && r.chemin === "/v1/contacts");
-    expect(crees.map((r) => r.corps?.firstName).sort()).toEqual(["Dora", "Rémi"]);
+    expect(crees.map((r) => r.corps?.firstName).sort()).toEqual(["Dora"]);
     for (const cree of crees) {
       const champs = cree.corps?.customFields as Record<string, string>;
       expect(Object.keys(champs).sort()).toEqual(CHAMPS_CRM.map((c) => c.cle).sort());
     }
-    // Le contexte du contact suivi par un collègue dit cet échange.
-    const rem = crees.find((r) => r.corps?.firstName === "Rémi")?.corps?.customFields as Record<string, string>;
-    expect(rem.crmDernierEchange).toContain("Hugo");
     expect(JSON.stringify(flunter.ecritures())).not.toContain(oppose.nom);
 
-    // Renvoyer ne retire ni le client ni le contact suivi par un collègue.
+    // Renvoyer ne retire pas le client, et n'ajoute toujours pas le réservé.
     const renvoi = attendreReussite(await envoyerListeAFlunter(liste.id, contexteDUn(moi), { lire: flunter.lire, pause: 0, maintenant: MAINTENANT }));
-    expect(renvoi).toMatchObject({ ajoutes: 0, dejaPresents: 2, retires: 0 });
+    expect(renvoi).toMatchObject({ ajoutes: 0, dejaPresents: 1, retires: 0 });
   });
 
   it("le retour (statut, résultat, nombre d'appels, carte) vaut pour un contact chez un client", async () => {

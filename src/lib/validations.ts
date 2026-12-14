@@ -888,6 +888,17 @@ export const schemaFiltreProspection = z.object({
   partage: parmiReferentiel(PARTAGES_FILTRE).default("PRIVE"),
 });
 
+/** 14/12/2026 : une vue partagée de l'onglet Contacts — un nom, des filtres. */
+export const schemaVueContacts = z.object({
+  nom: z.string().trim().min(1, "Donnez un nom à cette vue.").max(80, "80 caractères maximum."),
+  /** Les critères, au format de l'adresse — relus et réécrits par le service. */
+  parametres: z.string().max(4000, "Cette vue est trop longue."),
+});
+
+export const schemaRenommageVue = z.object({
+  nom: z.string().trim().min(1, "Donnez un nom à cette vue.").max(80, "80 caractères maximum."),
+});
+
 // -----------------------------------------------------------------------------
 //  Changements rapides (menus de statut, cases à cocher)
 // -----------------------------------------------------------------------------
