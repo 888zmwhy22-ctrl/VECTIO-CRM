@@ -852,7 +852,6 @@ export const ROUTES: Record<string, readonly PointAcces[]> = {
     // « Plus de filtres » du mode appel (09/12/2026).
     lien("src/app/prospection/filtres.tsx"),
     lien("src/app/comptes/liste-contacts.tsx"),
-    lien("src/components/journee/ma-journee.tsx"),
     ALLER,
   ],
   "/listes/nouveau": [

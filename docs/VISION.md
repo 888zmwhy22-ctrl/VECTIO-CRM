@@ -342,6 +342,15 @@ hebdo (lundi). Réservés au COSMIC FOUNDER.
 de bord depuis le lot 10h, `/tableau-de-bord?onglet=journee` ; l'accueil `/`
 y mène quand c'est l'accueil choisi) :
 
+> **Depuis le 14/12/2026, Ma journée ne montre que l'actionnable** (décision
+> de Louis) : le business du jour et la préparation de la semaine — RDV
+> Flunter à confirmer, clients à rappeler, pipeline (RT à closer, besoins à
+> staffer, RDV à préparer sous sept jours, tâches dues) —, puis « Suivi &
+> administration » replié. L'état de charge, le conseil d'appels et
+> « Démarrer mes appels », les objectifs du mois et les comptes à travailler
+> ne s'y affichent plus (ils restent calculés : objectifs, Mode appel,
+> intelligence de compte). Ce qui suit décrit l'écran d'origine du lot 10b.
+
 - **Trois états**, recalculés à chaque affichage : **Focus besoins** dès que
   mes besoins non retenus (ouverts, shootés, en RT) atteignent le seuil de
   pause — la prospection se met en pause ; sinon **Agenda à remplir** si j'ai
@@ -1107,6 +1116,7 @@ seule étape payante : on la déclenche quand l'outil est prêt.
 | Résultat Flunter corrigé | Un résultat d'appel corrigé dans Flunter après l'import (« Ne répond pas » → « Rendez-vous pris ») se reporte sur la fiche du contact à la relecture suivante (deux derniers jours) : statut Flunter, statut du contact et alerte « RDV à confirmer ». L'appel n'est jamais recréé ; Mes connexions dit combien de résultats ont été mis à jour. Règle 25 | Local | **Livré** le 11/12/2026. Aucune migration, aucun interrupteur |
 | Contact multi-sociétés | Un contact appartient à une ou plusieurs sociétés (Mistral, Consulting) : il se voit dans chacune, ses sociétés se changent sur sa fiche, dans Comptes & contacts, dans une liste et dans le Mode appel (seulement celles dont on fait partie ; les Founders, toutes), et un filtre « Société » (la société active par défaut, « Les deux » d'un clic) range les listes. Changer le compte d'un contact ne change pas ses sociétés. Règle 81 | Local | **Livré** le 11/12/2026. Migration additive `20261231270000_contacts_societes` (reprise : une ligne par contact) |
 | Envoi Flunter par lots | Une liste part à Flunter en entier, d'un seul clic, par lots de 100 contacts que l'écran enchaîne en disant où il en est ; une coupure ou une limite de Flunter se reprend sans rien doubler. Seuls les numéros français partent : un numéro étranger ou non valide reste sur la fiche et le contact est nommé. Au réimport d'un panel, un numéro illisible (« x », tronqué) est remplacé par celui du fichier ; un numéro valide ne bouge jamais. Règles 5 et 25 | Local | **Livré** le 14/12/2026. Aucune migration, aucun interrupteur |
+| Ma journée actionnable | Ma journée ne montre plus que ce qui est à faire : rendez-vous à confirmer, clients à rappeler, pipeline (RT, besoins, RDV de la semaine, tâches) et le suivi replié. Le conseil « N appels pour poser N RDV », la carte des objectifs du mois et les comptes à travailler en sont retirés. Règle 63 | Local | **Livré** le 14/12/2026. Affichage seulement, aucune migration |
 | Ma journée refondue | Le business d'abord et toujours visible (priorité du jour, RDV Flunter à confirmer, clients à rappeler, pipeline, comptes à travailler) ; suivi et administration dans UNE section repliée qui annonce ses compteurs, points hebdo à valider regroupés par personne | Local | **Livré** le 10/12/2026 ; validé en recette, il REMPLACE l'ancienne Ma journée (interrupteur retiré le 10/12/2026). Aucune migration |
 | 3b · Mise en ligne | Création des ressources Azure, vraie connexion Microsoft, déploiement automatique, sauvegardes ; la production démarre vide (décision du 25/11/2026) | Azure (payant) | Quand je le décide |
 

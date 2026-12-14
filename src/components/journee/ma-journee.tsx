@@ -36,13 +36,11 @@ import {
   CalendarCheck,
   ListChecks,
   Phone,
-  PauseCircle,
   ShieldAlert,
-  Target,
   Users,
 } from "lucide-react";
 import { EnTetePage } from "@/components/layout/en-tete-page";
-import { BoutonLien, Carte, EtatVide, ActionEtatVide } from "@/components/ui/primitives";
+import { Carte, EtatVide, ActionEtatVide } from "@/components/ui/primitives";
 import { Badge } from "@/components/ui/badge";
 import { RelanceRendezVous } from "@/components/activite/relance-rendez-vous";
 import { DemandesAccord } from "@/components/demarrage/decision-accord";
@@ -53,78 +51,33 @@ import { adresseDossierRh } from "@/lib/entretiens-parcours";
 import { lireMaJournee, type MaJournee } from "@/lib/services/ma-journee";
 import { relectureFlunterPossible } from "@/lib/services/flunter-envoi";
 import { RelectureFlunter } from "@/components/flunter/relecture-flunter";
-import { lireComptesATravailler } from "@/lib/services/intelligence-compte";
-import { ComptesATravailler } from "@/components/intelligence/comptes-a-travailler";
-import type { ComptesATravailler as DonneesComptesATravailler } from "@/lib/services/intelligence-compte";
 import { ValiderPointEnUnClic } from "@/components/journee/valider-point-en-un-clic";
 import { famillesDuSuivi, regrouperPointsAValider, type FamilleSuivi } from "@/lib/journee-refondue";
 import { compterDemandesEnAttente } from "@/lib/services/acces-comptes";
 import type { RappelsPointHebdo } from "@/lib/services/points-hebdo";
 import { contexteLecture } from "@/lib/utilisateur-courant";
-import type { EtatDeCharge } from "@/lib/rythme";
 
 const JOUR = new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long" });
 const JOUR_COURT = new Intl.DateTimeFormat("fr-FR", { weekday: "short", day: "numeric" });
 const DATE_COURTE = new Intl.DateTimeFormat("fr-FR", { day: "2-digit", month: "2-digit" });
 const HEURE = new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit" });
 
-/** Les trois états, et ce qu'ils disent. Les couleurs sont des jetons. */
-const BANNIERES: Record<EtatDeCharge, { titre: string; classes: string; accent: string; barre: string }> = {
-  EQUILIBRE: {
-    titre: "Équilibré",
-    classes: "border-equilibre/40 bg-equilibre-doux",
-    accent: "text-equilibre",
-    barre: "bg-equilibre",
-  },
-  AGENDA_A_REMPLIR: {
-    titre: "Agenda à remplir",
-    classes: "border-attention/40 bg-attention-doux",
-    accent: "text-attention",
-    barre: "bg-attention",
-  },
-  FOCUS_BESOINS: {
-    titre: "Focus besoins",
-    classes: "border-focus/40 bg-focus-doux",
-    accent: "text-focus",
-    barre: "bg-focus",
-  },
-};
-
 function pluriel(n: number, mot: string, motPluriel = `${mot}s`): string {
   return `${formaterNombre(n)} ${n > 1 ? motPluriel : mot}`;
-}
-
-function texteBanniere(journee: MaJournee): string {
-  const { charge, agenda, seuils, besoinsOuverts } = journee;
-  switch (charge.etat) {
-    case "FOCUS_BESOINS":
-      return `${pluriel(besoinsOuverts, "besoin ouvert", "besoins ouverts")} : la prospection est en pause, concentre-toi sur le staffing.`;
-    case "AGENDA_A_REMPLIR":
-      return charge.premiereSemaineVide !== null
-        ? `Aucun rendez-vous planifié à partir du ${DATE_COURTE.format(agenda[charge.premiereSemaineVide].debut)} : ta priorité aujourd'hui, c'est de poser des RDV.`
-        : `${pluriel(agenda.reduce((s, a) => s + a.rdv, 0), "RDV planifié", "RDV planifiés")} sur trois semaines, pour ${seuils.seuilRdvTroisSemaines} attendus : ta priorité aujourd'hui, c'est d'en poser.`;
-    case "EQUILIBRE":
-      return "Traite tes RT et tes besoins, puis ton bloc d'appels du jour pour garder ton agenda plein.";
-  }
 }
 
 /**
  * L'écran « Ma journée », premier onglet du tableau de bord depuis le lot
  * 10h (`/tableau-de-bord?onglet=journee`).
  */
-export async function MaJournee({
-  onglets,
-  prospectsSeulement = false,
-}: { onglets?: ReactNode; prospectsSeulement?: boolean } = {}) {
+export async function MaJournee({ onglets }: { onglets?: ReactNode } = {}) {
   const contexte = await contexteLecture();
-  const [resultat, demandesEnAttente, aTravailler] = await Promise.all([
+  const [resultat, demandesEnAttente] = await Promise.all([
     lireMaJournee(contexte),
     // Lot 10h : les demandes d'accès n'ont plus d'entrée de menu. Celui qui
     // doit en décider les voit ici, dès le matin — et le service ne compte
     // que celles qui l'attendent, LUI.
     compterDemandesEnAttente(contexte),
-    // Lot « Intelligence de compte » : derrière l'interrupteur (règle 40).
-    lireComptesATravailler(contexte, { prospectsSeulement }),
   ]);
   const journee = resultat.succes ? resultat.donnees : null;
 
@@ -372,7 +325,6 @@ export async function MaJournee({
       <JourneeRefondue
         journee={journee}
         onglets={onglets}
-        aTravailler={aTravailler?.succes ? aTravailler.donnees : null}
         demandesEnAttente={demandesEnAttente}
         business={{ accords: alerteAccords, venteCroisee: alerteVenteCroisee }}
         administration={{
@@ -393,10 +345,16 @@ export async function MaJournee({
  *  MA JOURNÉE (refondue le 10/12/2026)
  * =============================================================================
  *  Décision de Louis : « voici ce qui rapporte le plus aujourd'hui ». De haut
- *  en bas : la priorité du jour (prospection et objectifs du mois), trois
- *  cartes business TOUJOURS visibles (RDV Flunter à confirmer, clients à
- *  rappeler, pipeline), les comptes à travailler, puis UNE section repliée
+ *  en bas : trois cartes business TOUJOURS visibles (RDV Flunter à
+ *  confirmer, clients à rappeler, pipeline), puis UNE section repliée
  *  « Suivi & administration » qui annonce ses compteurs fermée.
+ *
+ *  SEULEMENT L'ACTIONNABLE (décision de Louis du 14/12/2026) : la priorité
+ *  du jour (conseil « N appels pour poser N RDV », état de charge, « Démarrer
+ *  mes appels »), la carte des objectifs du mois et les comptes à travailler
+ *  ont quitté l'écran. Rien n'est recalculé à leur place : leurs lectures
+ *  restent dans `lireMaJournee` et servent ailleurs (objectifs, Mode appel,
+ *  intelligence de compte).
  *
  *  Rien n'est lu ici : tout vient de `lireMaJournee` et des blocs déjà
  *  construits plus haut (mêmes permissions, mêmes visibilités). Les replis
@@ -417,14 +375,12 @@ type BlocsAdministration = {
 function JourneeRefondue({
   journee,
   onglets,
-  aTravailler,
   demandesEnAttente,
   business,
   administration,
 }: {
   journee: MaJournee;
   onglets?: ReactNode;
-  aTravailler: DonneesComptesATravailler | null;
   demandesEnAttente: number;
   business: BlocsBusiness;
   administration: BlocsAdministration;
@@ -473,8 +429,6 @@ function JourneeRefondue({
       />
 
       <div className="space-y-6 p-4 sm:p-8" data-journee-refondue="">
-        <PrioriteDuJour journee={journee} />
-
         {/* --- À traiter maintenant : trois cartes, jamais repliées ---------- */}
         <section aria-label="À traiter maintenant" className="space-y-4" data-journee-a-traiter="">
           <h2 className="text-xs font-semibold tracking-wider text-texte-doux uppercase">À traiter maintenant</h2>
@@ -493,16 +447,6 @@ function JourneeRefondue({
           {business.accords}
           {business.venteCroisee}
         </section>
-
-        {/* --- Les comptes à travailler (lot « Intelligence de compte ») ----- */}
-        {aTravailler ? (
-          <ComptesATravailler
-            donnees={aTravailler}
-            limite={4}
-            adresseTous="/tableau-de-bord?onglet=journee"
-            adresseProspects="/tableau-de-bord?onglet=journee&travailler=prospects"
-          />
-        ) : null}
 
         {/* --- Suivi & administration : UNE section, repliée ----------------- */}
         {familles.length > 0 ? (
@@ -534,106 +478,6 @@ function JourneeRefondue({
         ) : null}
       </div>
     </>
-  );
-}
-
-/** Le bloc « Ta priorité aujourd'hui » : la prospection du jour, et les objectifs du mois. */
-function PrioriteDuJour({ journee }: { journee: MaJournee }) {
-  const { prospection, charge } = journee;
-  const banniere = BANNIERES[charge.etat];
-  const enPause = charge.etat === "FOCUS_BESOINS";
-  const sources = [
-    { libelle: "mes clients à rappeler", n: prospection.clients },
-    { libelle: "mes prospects à appeler", n: prospection.prospects },
-  ].filter((source) => source.n > 0);
-  return (
-    <Carte aria-label="Ta priorité aujourd'hui" data-journee-priorite="" className="grid gap-6 border-marque/30 p-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,20rem)]">
-      <div className="flex min-w-0 flex-col gap-2">
-        <span className="flex items-center gap-2 text-xs font-semibold tracking-wider text-marque-texte uppercase">
-          <Target aria-hidden className="size-4" />
-          Ta priorité aujourd&apos;hui
-        </span>
-        {/* L'état de charge, en simple phrase (plus de bannière) : son titre
-            reste une ligne à lui, que `test:ecrans` lit (contrôle 12). */}
-        <p role="status" className="flex flex-wrap items-baseline gap-x-2 text-sm text-texte-doux">
-          <span className={cn("font-semibold", banniere.accent)}>{banniere.titre}</span>
-          <span>{texteBanniere(journee)}</span>
-        </p>
-        {enPause ? (
-          <>
-            <span className="flex items-center gap-2 text-lg font-bold text-focus">
-              <PauseCircle aria-hidden className="size-5" />
-              Prospection en pause
-            </span>
-            <span className="text-sm text-texte-doux">
-              Tes besoins passent avant. Reprise automatique dès que tu repasses sous {journee.seuils.seuilBesoinsPause} besoins
-              ouverts.
-            </span>
-            <Link href="/listes" className="text-xs text-marque-texte hover:text-marque-texte-fort">
-              Faire quand même un bloc d&apos;appels
-            </Link>
-          </>
-        ) : (
-          <>
-            <span className="text-titre font-bold text-texte">
-              {pluriel(charge.appelsDuJour, "appel")} pour poser {pluriel(charge.rdvAPoser, "RDV", "RDV")}
-            </span>
-            <span className="text-sm text-texte-doux">
-              {sources.length === 0
-                ? "Personne à appeler ni à rappeler aujourd'hui dans tes contacts : élargis les critères du Mode appel pour en choisir."
-                : sources.map((source, index) => `${index === 0 ? "D'abord" : "puis"} ${source.libelle} (${source.n})`).join(", ")}
-            </span>
-            <div className="pt-1">
-              <BoutonLien href={prospection.adresses.appel} variante="principal">
-                <Phone aria-hidden className="size-4" />
-                Démarrer mes appels
-                <ArrowRight aria-hidden className="size-4" />
-              </BoutonLien>
-            </div>
-          </>
-        )}
-      </div>
-      <ObjectifsCompacts objectifs={journee.objectifs} />
-    </Carte>
-  );
-}
-
-/** Les objectifs du mois déjà fixés, en jauges compactes (aucun indicateur ajouté, règle 21). */
-function ObjectifsCompacts({ objectifs }: { objectifs: MaJournee["objectifs"] }) {
-  return (
-    <Link
-      href="/tableau-de-bord?onglet=activite"
-      aria-label="Objectifs du mois"
-      className="flex flex-col gap-2.5 rounded-lg border border-bordure p-3 hover:border-bordure-forte"
-    >
-      <span className="text-xs font-semibold tracking-wider text-texte-doux uppercase">
-        Objectifs · {objectifs.libelleMois.toLowerCase()}
-      </span>
-      {objectifs.lignes.length === 0 ? (
-        <span className="text-xs text-texte-doux">Aucun objectif fixé ce mois-ci.</span>
-      ) : (
-        objectifs.lignes.map((ligne) => {
-          const ratio = ligne.cible > 0 ? Math.min(1, ligne.realise / ligne.cible) : 1;
-          return (
-            <div key={ligne.indicateur} className="flex flex-col gap-1">
-              <div className="flex justify-between gap-2 text-xs">
-                <span className="truncate text-texte">{ligne.libelle}</span>
-                <span className="text-texte-doux tabular-nums">
-                  <strong className={cn("font-semibold", ratio >= 1 ? "text-atteint" : "text-texte")}>{ligne.realise}</strong> /{" "}
-                  {ligne.cible}
-                </span>
-              </div>
-              <div role="presentation" className="h-1.5 overflow-hidden rounded-full bg-piste">
-                <div
-                  className={cn("h-full rounded-full", ratio >= 1 ? "bg-atteint" : "bg-marque")}
-                  style={{ width: `${Math.round(ratio * 100)}%` }}
-                />
-              </div>
-            </div>
-          );
-        })
-      )}
-    </Link>
   );
 }
 

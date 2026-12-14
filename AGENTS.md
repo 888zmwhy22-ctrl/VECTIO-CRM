@@ -3004,10 +3004,10 @@ décision, pas paraphraser le *quoi* du code.
       montre replié, à qui porte la fiche.
     - **MA JOURNÉE, LE BUSINESS D'ABORD** (refondue le 10/12/2026, décision
       de Louis ; l'ancien agencement, son tri `classerAlertes` et
-      l'interrupteur `JOURNEE_REFONDUE` sont retirés) : « Ta priorité
-      aujourd'hui », trois cartes business jamais repliées (RDV Flunter à
-      confirmer, clients à rappeler, pipeline), comptes à travailler, puis
-      UNE section `<details>` fermée « Suivi & administration » qui montre
+      l'interrupteur `JOURNEE_REFONDUE` sont retirés) : trois cartes
+      business jamais repliées (RDV Flunter à confirmer, clients à rappeler,
+      pipeline — RT à closer, besoins à staffer, RDV des sept jours, tâches
+      dues), puis UNE section `<details>` fermée « Suivi & administration » qui montre
       ses compteurs (`famillesDuSuivi`) ; points hebdo à valider regroupés
       par personne (`regrouperPointsAValider`, `src/lib/journee-refondue.ts`,
       pur). Mêmes données, mêmes droits : elle range, elle n'élargit rien.
@@ -3016,7 +3016,14 @@ décision, pas paraphraser le *quoi* du code.
       candidats qui démarrent » : l'annonce plein écran dit les démarrages
       (lot S2 ; l'interrupteur `JOURNEE_ESSENTIELLE` et ces deux blocs sont
       retirés le 10/12/2026).
-      `npm run test:ecrans` (contrôle 74).
+      **SEULEMENT L'ACTIONNABLE** (décision de Louis du 14/12/2026) : « Ta
+      priorité aujourd'hui » (état de charge, « N appels pour poser N RDV »,
+      « Démarrer mes appels »), la carte « Objectifs · mois » et les comptes
+      à travailler ont QUITTÉ l'écran — on ne les recalcule pas ailleurs.
+      Affichage seulement : `lireMaJournee`, l'état de charge, les objectifs
+      et `lireComptesATravailler` (API) ne changent pas. Un nouveau bloc de
+      Ma journée doit être une action à faire, pas un conseil.
+      `npm run test:ecrans` (contrôles 12 et 74 : leur absence est vérifiée).
     - **LE PARCOURS EXPRESS** (lot S4) :
       « Aller directement en Propal » ou « en RH+ » depuis TOUTE étape
       (`sautPermis`) ; un entretien ABSENT ne retient plus rien, un « no go »
