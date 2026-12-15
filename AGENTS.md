@@ -3119,18 +3119,21 @@ décision, pas paraphraser le *quoi* du code.
       Ma journée doit être une action à faire, pas un conseil.
       `npm run test:ecrans` (contrôles 12 et 74 : leur absence est vérifiée).
       **« À RECONTACTER »** (décision de Louis du 15/12/2026) : sous les trois
-      cartes, jamais repliée, la liste de MES contacts à qui une relance est
-      due ou prévue — `lireContactsARecontacter` (`services/prospection.ts`),
-      qui ne recalcule rien : la sélection « À relancer » du Mode appel,
-      « mes contacts » (`filtresARecontacter`), donc ses exclusions (opposés,
-      ESN) et ses blocages (clients, réservés par un collègue — règle 54) ;
-      le total est celui de « Voir les N », qui rouvre ce filtre (règle 21).
-      Chaque ligne : nom, compte, la prochaine relance ouverte (la même que la
-      colonne « Relance » du Mode appel ; en retard en rouge, « à planifier »
-      sans date), « Appeler » (le Mode appel sur ce contact) et « Voir la
-      fiche ». Ordre : la plus ancienne relance d'abord, les sans date à la
-      fin ; `LIGNES_A_RECONTACTER_MAX` (8) lignes, le total dit le reste.
-      Calculé à l'affichage (règle 20). `tests/services/a-recontacter.test.ts` ;
+      cartes, jamais repliée, MES relances DATÉES convenues —
+      `lireContactsARecontacter` (`services/prospection.ts`), seul calcul
+      (règle 21). Il part de la sélection « À relancer » du Mode appel, « mes
+      contacts » (`filtresARecontacter`), donc ses exclusions (opposés, ESN) et
+      ses blocages (clients, réservés par un collègue — règle 54), et n'en
+      garde (correctif du même jour) que les contacts à relance OUVERTE ET
+      DATÉE — jamais un contact là par son seul statut — HORS RDV PRIS À
+      VENIR (dernier P+ « pris » et daté dans le futur, `DERNIER_P_PLUS`,
+      partagé avec l'aide à l'appel) : un RDV booké prime. Le bloc est un
+      SOUS-ENSEMBLE du Mode appel « À relancer », que « Ouvrir « À relancer »
+      dans le Mode appel » rouvre ; son total n'est pas celui du Mode appel.
+      Chaque ligne : nom, compte, la date de relance (en retard en rouge),
+      « Appeler » (le Mode appel sur ce contact) et « Voir la fiche ». Ordre :
+      la plus ancienne relance d'abord ; `LIGNES_A_RECONTACTER_MAX` (8)
+      lignes, « + N autres » dit le reste. Calculé à l'affichage (règle 20). `tests/services/a-recontacter.test.ts` ;
       `npm run test:ecrans` (contrôle 85).
     - **LE PARCOURS EXPRESS** (lot S4) :
       « Aller directement en Propal » ou « en RH+ » depuis TOUTE étape
@@ -3556,9 +3559,10 @@ décision, pas paraphraser le *quoi* du code.
     - **« AUJOURD'HUI »** = une relance arrivée à terme (retard compris), ou
       un jamais appelé (« À contacter » sans relance future) ; **« À
       RELANCER »** = une relance prévue à n'importe quelle date, ou « ne
-      répond pas » / « contacté » / « À relancer » (`EN_DISCUSSION`, depuis le
-      15/12/2026 : le statut que pose un « Rappeler », du Mode appel comme de
-      Flunter, qui n'en donne pas la date) sans suite. `clauseStatut`
+      répond pas » / « contacté » sans suite — PAS « À relancer »
+      (`EN_DISCUSSION`, ajouté puis retiré le 15/12/2026, décision de Louis :
+      les anciens « en discussion » sans date noyaient le filtre ; un
+      « Rappeler » qui doit revenir porte sa relance datée). `clauseStatut`
       (`services/prospection.ts`, `STATUTS_DEJA_ESSAYE`), seule définition.
     - **L'ORDRE D'APPEL EST À PLAT** (`ordreDAppel`) : relances du jour,
       puis jamais appelés, puis les autres, quelle que soit l'entreprise ;

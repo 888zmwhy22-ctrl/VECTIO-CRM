@@ -82,13 +82,25 @@ export const JOURS_SANS_NOUVELLES_CLIENT = 30;
 /** Statuts d'un prospect qu'on n'a jamais appelé. */
 const STATUTS_JAMAIS_APPELE = ["A_CONTACTER"];
 /**
- * Déjà essayé, sans réponse qui tranche : on le relance (09/12/2026). Depuis
- * le 15/12/2026, « À relancer » (`EN_DISCUSSION`) aussi : le statut se LIT
- * « À relancer » depuis le 14/12/2026, et c'est celui que pose un « Rappeler »
- * — du Mode appel comme de Flunter, qui n'en donne pas la date. Absent d'ici,
- * un contact affiché « À relancer » manquait au filtre « À relancer ».
+ * Déjà essayé, sans réponse qui tranche : on le relance (09/12/2026).
+ * `EN_DISCUSSION` (« À relancer ») n'y est PAS (décision de Louis du
+ * 15/12/2026, qui retire l'ajout du matin) : les anciens « en discussion »
+ * sans date noyaient le filtre. Un « Rappeler » qui doit revenir porte sa
+ * relance DATÉE, et c'est elle qui le fait entrer.
  */
-const STATUTS_DEJA_ESSAYE = ["NRP", "CONTACTE", "EN_DISCUSSION"];
+const STATUTS_DEJA_ESSAYE = ["NRP", "CONTACTE"];
+
+/**
+ * Le dernier rendez-vous business d'un contact (P+, quel que soit son état) :
+ * sa date et son état. Écrit UNE fois, lu par l'aide à l'appel (les collègues
+ * d'un compte) et par « À recontacter » (un RDV pris à venir prime).
+ */
+const DERNIER_P_PLUS = {
+  where: { ...ACTIF, etapeBusiness: "P_PLUS" },
+  orderBy: { dateActivite: "desc" },
+  take: 1,
+  select: { dateActivite: true, etatRendezVous: true },
+} satisfies Prisma.Contact$activitesArgs;
 
 /**
  * Les statuts d'un contact CLIENT qu'on relance après trente jours de
@@ -885,12 +897,7 @@ export async function lireProspect(contactId: string, contexte: Contexte, mainte
             statut: true,
             optOut: true,
             dernierContactLe: true,
-            activites: {
-              where: { ...ACTIF, etapeBusiness: "P_PLUS" },
-              orderBy: { dateActivite: "desc" },
-              take: 1,
-              select: { dateActivite: true, etatRendezVous: true },
-            },
+            activites: DERNIER_P_PLUS,
           },
         }),
         db.contact.count({ where: { ...ACTIF, compteId: compte.id } }),
@@ -1292,8 +1299,8 @@ export type LigneARecontacter = {
   contactId: string;
   nom: string;
   compte: { id: string; nom: string } | null;
-  /** La prochaine relance ouverte, à n'importe quelle date ; `null` = « à planifier ». */
-  relanceLe: Date | null;
+  /** La prochaine relance ouverte : toujours DATÉE (le bloc n'en garde pas d'autres). */
+  relanceLe: Date;
   /** La relance est passée (avant aujourd'hui). */
   enRetard: boolean;
   /** Le Mode appel ouvert sur ce contact, dans la même sélection. */
@@ -1302,17 +1309,19 @@ export type LigneARecontacter = {
 
 /**
  * MA JOURNÉE — « À RECONTACTER » (15/12/2026, décision de Louis) : mes
- * contacts à qui une relance est due ou prévue. AUCUNE CLAUSE DE PLUS : c'est
- * la sélection « À relancer » du Mode appel, « mes contacts »
- * (`filtresARecontacter`), avec son périmètre, ses exclusions (opposés, ESN)
- * et ses blocages (clients, réservés par un collègue — règle 54) ; la liste
- * est son `ordre`. Le total de Ma journée et celui de « Voir les N » sont donc
- * le MÊME nombre (règle 21).
- *
- * La date est la prochaine relance OUVERTE à n'importe quelle date — la même
- * que la colonne « Relance » du Mode appel (`decrireLignesAppel`). Ordre : la
- * plus ancienne d'abord (le retard, puis aujourd'hui, puis à venir), les sans
- * date à la fin, puis l'ordre d'appel. Calculé à l'affichage (règle 20).
+ * contacts à qui une relance DATÉE a été convenue. On part de la sélection
+ * « À relancer » du Mode appel, « mes contacts » (`filtresARecontacter`) —
+ * son périmètre, ses exclusions (opposés, ESN) et ses blocages (clients,
+ * réservés par un collègue — règle 54) —, puis on n'en garde que :
+ *   · les contacts qui ont une relance OUVERTE ET DATÉE — la même que la
+ *     colonne « Relance » du Mode appel ; un contact là par son seul statut
+ *     (« Ne répond pas », « Contacté ») n'y est pas : il noyait le bloc ;
+ *   · hors RDV PRIS À VENIR (`DERNIER_P_PLUS` : son dernier P+ est « pris »
+ *     et daté dans le futur) — on le revoit bientôt, la relance attendra.
+ * Le bloc est donc un SOUS-ENSEMBLE de « Voir les N », calculé ici seulement
+ * (règle 21). Ordre : la plus ancienne relance d'abord (le retard, puis
+ * aujourd'hui, puis à venir), puis l'ordre d'appel. Calculé à l'affichage
+ * (règle 20), rien n'est stocké.
  */
 export async function lireContactsARecontacter(
   contexte: Contexte,
@@ -1322,54 +1331,53 @@ export async function lireContactsARecontacter(
   if (!contexte.utilisateurId) return { total: 0, lignes: [], adresseTous: "/prospection/appel" };
   const filtres = filtresARecontacter(contexte.utilisateurId);
   const requete = versRequete(filtres);
+  const adresseTous = `/prospection/appel?${requete}`;
   const selection = await selectionnerProspects(filtres, contexte, { maintenant });
-  const ids = selection.ordre;
-  if (ids.length === 0) return { total: 0, lignes: [], adresseTous: `/prospection/appel?${requete}` };
+  if (selection.ordre.length === 0) return { total: 0, lignes: [], adresseTous };
 
   const relances = await db.tache.findMany({
-    where: { ...RELANCE_OUVERTE, contactId: { in: ids } },
+    where: { ...RELANCE_OUVERTE, contactId: { in: selection.ordre } },
     orderBy: { echeanceLe: "asc" },
     select: { contactId: true, echeanceLe: true },
   });
   const relanceDe = new Map<string, Date>();
   for (const r of relances) if (r.contactId && !relanceDe.has(r.contactId)) relanceDe.set(r.contactId, r.echeanceLe);
+  const dates = selection.ordre.filter((id) => relanceDe.has(id));
+  if (dates.length === 0) return { total: 0, lignes: [], adresseTous };
 
-  const rang = new Map(ids.map((id, index) => [id, index]));
-  const tries = [...ids].sort((a, b) => {
-    const dateA = relanceDe.get(a);
-    const dateB = relanceDe.get(b);
-    if (dateA && dateB && dateA.getTime() !== dateB.getTime()) return dateA.getTime() - dateB.getTime();
-    if (!dateA !== !dateB) return dateA ? -1 : 1;
-    return (rang.get(a) ?? 0) - (rang.get(b) ?? 0);
-  });
-  const retenus = tries.slice(0, Math.max(0, max));
   const contacts = new Map(
     (
       await db.contact.findMany({
-        where: { id: { in: retenus } },
-        select: { id: true, prenom: true, nom: true, compte: { select: { id: true, nom: true } } },
+        where: { id: { in: dates } },
+        select: { id: true, prenom: true, nom: true, compte: { select: { id: true, nom: true } }, activites: DERNIER_P_PLUS },
       })
     ).map((c) => [c.id, c]),
   );
+  const rdvAVenir = (id: string) => {
+    const dernier = contacts.get(id)?.activites[0];
+    return dernier?.etatRendezVous === "PRIS" && dernier.dateActivite > maintenant;
+  };
+  const rang = new Map(selection.ordre.map((id, index) => [id, index]));
+  const retenus = dates
+    .filter((id) => contacts.has(id) && !rdvAVenir(id))
+    .sort((a, b) => relanceDe.get(a)!.getTime() - relanceDe.get(b)!.getTime() || (rang.get(a) ?? 0) - (rang.get(b) ?? 0));
+
   const debutDuJour = startOfDay(maintenant);
-  const lignes = retenus.flatMap((id): LigneARecontacter[] => {
-    const contact = contacts.get(id);
-    if (!contact) return [];
-    const relanceLe = relanceDe.get(id) ?? null;
+  const lignes = retenus.slice(0, Math.max(0, max)).map((id): LigneARecontacter => {
+    const contact = contacts.get(id)!;
+    const relanceLe = relanceDe.get(id)!;
     const appel = new URLSearchParams(requete);
     appel.set("contact", id);
-    return [
-      {
-        contactId: id,
-        nom: nomComplet(contact.prenom, contact.nom),
-        compte: contact.compte,
-        relanceLe,
-        enRetard: relanceLe !== null && relanceLe < debutDuJour,
-        adresseAppel: `/prospection/appel?${appel.toString()}`,
-      },
-    ];
+    return {
+      contactId: id,
+      nom: nomComplet(contact.prenom, contact.nom),
+      compte: contact.compte,
+      relanceLe,
+      enRetard: relanceLe < debutDuJour,
+      adresseAppel: `/prospection/appel?${appel.toString()}`,
+    };
   });
-  return { total: ids.length, lignes, adresseTous: `/prospection/appel?${requete}` };
+  return { total: retenus.length, lignes, adresseTous };
 }
 
 /** Combien de clients silencieux « Ma journée » montre avant « + N autres ». */
