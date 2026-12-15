@@ -34,6 +34,7 @@ import { nomDHabilitationAffiche } from "@/lib/habilitations-affichage";
 import { contientTexte, nomComplet, normaliser } from "@/lib/utils";
 import {
   schemaChoixUtilisateur,
+  schemaCorrectionAdresse,
   schemaHorsPilotage,
   schemaIdentiteConnectee,
   schemaInvitation,
@@ -914,6 +915,73 @@ export async function changerHorsPilotage(
     await journaliserModification(transaction, "UTILISATEUR", id, actuel, ecrit, contexte);
   });
   return reussite({ id, horsPilotageCommercial, profilNonCommercial });
+}
+
+/**
+ * CORRIGER L'ADRESSE E-MAIL d'un utilisateur (15/12/2026).
+ *
+ * L'adresse n'était posée qu'à l'invitation : une faute de frappe bloquait la
+ * connexion Microsoft (la fiche se reconnaît à son adresse au premier
+ * passage) et la remontée des appels Flunter, et la seule issue — supprimer
+ * puis réinviter — est fermée dès que la fiche a laissé la moindre trace
+ * (règle 31). On corrige donc SUR PLACE, sans rien supprimer, et sans exiger
+ * d'absence de trace : l'historique désigne la personne par son identifiant,
+ * pas par son adresse.
+ *
+ * Mêmes garde-fous que les autres gestes sur une fiche : gérer les
+ * utilisateurs (jamais en « voir comme »), fiche anonymisée figée, compte
+ * créateur modifiable par lui seul, Admin CRM par le créateur seul. La
+ * fonction reste HORS du catalogue d'API (`tests/architecture.test.ts`) :
+ * changer l'adresse, c'est changer à qui la fiche s'ouvre.
+ */
+export async function corrigerAdresseUtilisateur(
+  id: string,
+  entree: unknown,
+  contexte: Contexte,
+): Promise<ResultatService<UtilisateurAdministre>> {
+  const analyse = schemaCorrectionAdresse.safeParse(entree);
+  if (!analyse.success) return echecValidation(analyse.error);
+
+  const refusDroit = exigerDroit(contexte, "gerer", "UTILISATEUR");
+  if (refusDroit) return refusDroit;
+
+  // La fiche complète est relue : le journal compare chaque champ avant/après.
+  const actuel = await db.utilisateur.findUnique({ where: { id } });
+  if (!actuel) return echecIntrouvable("Cet utilisateur n'existe plus.");
+  if (actuel.anonymiseLe) return echecEtat("Cette fiche a été anonymisée : elle ne se modifie plus.");
+
+  const refusProtection =
+    (await refusSurLeCreateur(id, contexte)) ?? (await refusSurAdminCrm([actuel.habilitationId], contexte));
+  if (refusProtection) return refusProtection;
+
+  const email = analyse.data.email;
+
+  // UNE ADRESSE, UNE FICHE — le même contrôle et le même message qu'à
+  // l'invitation. Retaper l'adresse actuelle n'est pas un conflit avec soi.
+  if (email !== actuel.email) {
+    const existante = await db.utilisateur.findUnique({
+      where: { email },
+      select: { prenom: true, nom: true, actif: true },
+    });
+    if (existante) {
+      const motif = existante.actif
+        ? `${existante.prenom} ${existante.nom} utilise déjà cette adresse`
+        : `${existante.prenom} ${existante.nom} a déjà une fiche à cette adresse, désactivée`;
+      return echec(`L'adresse n'a pas été corrigée : ${motif}.`, { email: [motif] });
+    }
+  }
+
+  const modifie = await db.$transaction(async (transaction) => {
+    // La fiche COMPLÈTE de part et d'autre : comparée à une sélection, chaque
+    // champ suivi absent de celle-ci passerait pour vidé au journal.
+    const ecrit = await transaction.utilisateur.update({ where: { id }, data: { email } });
+    // Rien ne s'écrit si l'adresse n'a pas changé : le journal ne garde que
+    // les champs qui diffèrent.
+    await journaliserModification(transaction, "UTILISATEUR", id, actuel, ecrit, contexte);
+    return transaction.utilisateur.findUniqueOrThrow({ where: { id }, select: CHAMPS_ADMINISTRATION });
+  });
+
+  return reussite(versUtilisateur(modifie));
 }
 
 /**

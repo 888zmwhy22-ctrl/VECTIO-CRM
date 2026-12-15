@@ -39,6 +39,7 @@ import { contexteLecture } from "@/lib/utilisateur-courant";
 import { FormulaireAgence } from "@/app/administration/organigramme/formulaire-agence";
 import { LigneRattachement } from "@/app/administration/organigramme/ligne-rattachement";
 import { HorsPilotage } from "@/app/administration/utilisateurs/hors-pilotage";
+import { CorrigerAdresse } from "@/app/administration/utilisateurs/corriger-adresse";
 import { LigneDelegation } from "@/app/administration/organigramme/ligne-delegation";
 import { FormulaireReattribution } from "@/app/administration/organigramme/formulaire-reattribution";
 import { ArbreOrganigramme, type FicheBulle } from "@/app/administration/organigramme/arbre-organigramme";
@@ -279,6 +280,16 @@ export default async function PageOrganigramme() {
                           horsPilotageCommercial={collaborateur.horsPilotageCommercial}
                           profilNonCommercial={collaborateur.profilNonCommercial}
                         />
+                      ) : null}
+                      {/* Même lien que la liste des utilisateurs : qui gère les
+                          utilisateurs, hors compte créateur d'un autre. Une
+                          fiche anonymisée est désactivée, donc jamais ici. */}
+                      {peutReglerPilotage &&
+                      collaborateur.actif &&
+                      (!collaborateur.createurDuCrm || collaborateur.id === contexte.utilisateurId) ? (
+                        <div className="mt-1 flex flex-wrap gap-x-3 text-xs">
+                          <CorrigerAdresse id={collaborateur.id} email={collaborateur.email} />
+                        </div>
                       ) : null}
                     </Td>
                     <Td>

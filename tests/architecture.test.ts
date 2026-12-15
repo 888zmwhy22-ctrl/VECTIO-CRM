@@ -1408,6 +1408,14 @@ describe("le départ d'un utilisateur reste hors de l'API", () => {
       expect(codeSansCommentaires(CATALOGUE)).not.toContain(fonction);
     });
   }
+
+  // CORRIGER L'ADRESSE E-MAIL (15/12/2026) : l'adresse décide à qui la fiche
+  // s'ouvre à la connexion Microsoft. Derrière un jeton, une requête suffirait
+  // à détourner un compte vers une boîte tierce — un changement d'identité
+  // sensible, qui se fait à l'écran, comme les trois gestes de départ.
+  it("corrigerAdresseUtilisateur n'est pas au catalogue", () => {
+    expect(codeSansCommentaires(CATALOGUE)).not.toContain("corrigerAdresseUtilisateur");
+  });
 });
 
 describe("la validation du variable reste hors de l'API (lot « Variable »)", () => {

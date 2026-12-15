@@ -33,7 +33,7 @@ import { CLAUSE_COMPTE_CLIENT } from "@/lib/prospection";
 import { createHash } from "node:crypto";
 import "dotenv/config";
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { creerClientPrisma } from "../src/lib/client-prisma";
 import { exigerBaseJetable } from "../src/lib/garde-base-reelle";
@@ -4841,6 +4841,7 @@ async function main() {
     await lesVuesPartageesDesContacts(utilisateurs);
     await laBulleDeplacable(utilisateurs);
     await lesStatutsNettoyes(utilisateurs);
+    await laCorrectionDeLAdresse(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
@@ -6266,5 +6267,101 @@ async function lesStatutsNettoyes(utilisateurs: Personne[]) {
     await db.activite.deleteMany({ where: { id: ancien.id } });
     await db.contactSociete.deleteMany({ where: { contactId: { in: [rencontre.id, aRelancer.id] } } });
     await db.contact.deleteMany({ where: { id: { in: [rencontre.id, aRelancer.id] } } });
+  }
+}
+
+/**
+ * L'IDENTIFIANT D'UNE ACTION SERVEUR, lu dans le manifeste que Next écrit en
+ * compilant (version construite, ou serveur de développement une fois la page
+ * ouverte). C'est l'appel exact que fait le navigateur au clic : un contrôle
+ * qui passerait par le service prouverait le service, pas l'écran.
+ */
+function idActionServeur(fichier: string, nom: string): string | null {
+  for (const chemin of [".next/server/server-reference-manifest.json", ".next/dev/server/server-reference-manifest.json"]) {
+    if (!existsSync(chemin)) continue;
+    const manifeste = JSON.parse(readFileSync(chemin, "utf8")) as { node: Record<string, { filename?: string; exportedName?: string }> };
+    const trouve = Object.entries(manifeste.node).find(([, action]) => action.filename === fichier && action.exportedName === nom);
+    if (trouve) return trouve[0];
+  }
+  return null;
+}
+
+/**
+ * 83. CORRIGER L'ADRESSE E-MAIL (15/12/2026, `corrigerAdresseUtilisateur`).
+ * Le lien est sur la ligne pour qui gère les utilisateurs — le COSMIC FOUNDER,
+ * qui se lit « Founder » —, absent pour un Founder de la grille livrée, qui ne
+ * les gère pas. L'action du formulaire, appelée comme le navigateur
+ * l'appelle, corrige l'adresse et la journalise ; en « voir comme », elle ne
+ * change rien. Éprouvé dans les deux sens.
+ */
+async function laCorrectionDeLAdresse(utilisateurs: Personne[]) {
+  titre("83. Corriger l'adresse e-mail : réservé à qui gère les utilisateurs, corrigé et journalisé");
+  const cosmic = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  const founder = utilisateurs.find((u) => u.habilitation === "FOUNDER");
+  if (!cosmic || !founder) return verifier("un COSMIC FOUNDER et un Founder existent dans le jeu de démonstration", false);
+
+  const marque = `ecrans83-${Date.now()}`;
+  const manager = await db.habilitation.findUniqueOrThrow({ where: { code: "MANAGER" }, select: { id: true } });
+  const cible = await db.utilisateur.create({
+    data: { email: `${marque}@vectio.tset`, prenom: "Faute", nom: "Defrappe", habilitationId: manager.id, societes: { create: [{ societeCode: "mistral" }] } },
+    select: { id: true, email: true },
+  });
+  const corrigee = `${marque}@vectio.test`;
+  const lien = `data-corriger-adresse="${cible.id}"`;
+  try {
+    const page = await ouvrir("/administration/utilisateurs", cosmic);
+    verifier(
+      "COSMIC FOUNDER (« Founder ») : « Corriger l'adresse e-mail » est sur la ligne",
+      page.statut === 200 && page.html.includes(lien),
+      `Statut ${page.statut}.`,
+    );
+    const organigramme = await ouvrir("/administration/organigramme", cosmic);
+    verifier("… et sur la ligne de l'organigramme", organigramme.statut === 200 && organigramme.html.includes(lien), `Statut ${organigramme.statut}.`);
+    const pourFounder = await ouvrir("/administration/organigramme", founder);
+    verifier(
+      "un Founder de la grille livrée, qui ne gère pas les utilisateurs, ne voit pas le lien",
+      !pourFounder.html.includes("data-corriger-adresse="),
+      `Statut ${pourFounder.statut}.`,
+    );
+
+    const id = idActionServeur("src/app/administration/utilisateurs/actions.ts", "corrigerAdresse");
+    if (!id) return verifier("l'action « corrigerAdresse » est au manifeste de Next", false);
+    // Le format d'envoi de React pour `corrigerAdresse(id, donnees)` : les
+    // champs du FormData préfixés « _1_ », PUIS les arguments sous « 0 », le
+    // FormData y étant la référence « $K1 ». L'ordre compte : le serveur lit
+    // le flux dans l'ordre et résout « $K1 » avec ce qu'il a déjà reçu.
+    const appeler = (qui: Personne, cookieEnPlus = "") => {
+      const corps = new FormData();
+      corps.append("_1_email", corrigee.toUpperCase());
+      corps.append("0", JSON.stringify([cible.id, "$K1"]));
+      const enTetes = enTetesDe(qui, "mistral");
+      return fetch(`${BASE}/administration/utilisateurs`, {
+        method: "POST",
+        headers: { ...enTetes, cookie: `${enTetes.cookie}${cookieEnPlus}`, "next-action": id, accept: "text/x-component" },
+        body: corps,
+        redirect: "manual",
+      });
+    };
+
+    await appeler(cosmic, `; vectio-voir-comme=${founder.id}.${Date.now()}`);
+    const apresVoirComme = await db.utilisateur.findUniqueOrThrow({ where: { id: cible.id }, select: { email: true } });
+    verifier("en « voir comme », l'action ne change rien", apresVoirComme.email === cible.email, `Adresse : ${apresVoirComme.email}.`);
+
+    const reponse = await appeler(cosmic);
+    const relue = await db.utilisateur.findUniqueOrThrow({ where: { id: cible.id }, select: { email: true } });
+    const journal = await db.journalModification.count({
+      where: { objet: "UTILISATEUR", objetId: cible.id, champ: "email", ancienneValeur: cible.email, nouvelleValeur: corrigee, auteurId: cosmic.id },
+    });
+    verifier(
+      "l'action corrige l'adresse (nettoyée comme à l'invitation) et la journalise à son nom",
+      reponse.status === 200 && relue.email === corrigee && journal === 1,
+      `Statut ${reponse.status}, adresse « ${relue.email} », lignes de journal : ${journal}.`,
+    );
+    const apres = await ouvrir("/administration/utilisateurs", cosmic);
+    verifier("la liste affiche la nouvelle adresse", apres.texte.includes(corrigee));
+  } finally {
+    await db.journalModification.deleteMany({ where: { objet: "UTILISATEUR", objetId: cible.id } });
+    await db.utilisateurSociete.deleteMany({ where: { utilisateurId: cible.id } });
+    await db.utilisateur.delete({ where: { id: cible.id } });
   }
 }

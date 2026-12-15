@@ -12,7 +12,13 @@
  */
 
 import { revalidatePath } from "next/cache";
-import { changerHorsPilotage, inviterCommeCollegue, inviterUtilisateur, modifierUtilisateur } from "@/lib/services/utilisateurs";
+import {
+  changerHorsPilotage,
+  corrigerAdresseUtilisateur,
+  inviterCommeCollegue,
+  inviterUtilisateur,
+  modifierUtilisateur,
+} from "@/lib/services/utilisateurs";
 import { organiserDepart, supprimerUtilisateur } from "@/lib/services/depart-utilisateur";
 import { anonymiserUtilisateur } from "@/lib/services/rgpd-utilisateurs";
 import { rattacherAuxSocietes } from "@/lib/services/societes";
@@ -172,5 +178,21 @@ export async function enregistrerHorsPilotage(id: string, donnees: FormData): Pr
   revalidatePath("/administration/organigramme");
   revalidatePath("/tableau-de-bord");
   revalidatePath("/objectifs");
+  return { succes: true, id };
+}
+
+/**
+ * Corriger l'adresse e-mail (15/12/2026) : une faute de frappe à l'invitation
+ * bloquait la connexion et Flunter. Le service décide de tout (règle 15) ;
+ * l'erreur revient nommée sur le champ `email` (règle 68).
+ */
+export async function corrigerAdresse(id: string, donnees: FormData): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => corrigerAdresseUtilisateur(id, lireFormulaire(donnees), await contexteCourant()),
+    "L'adresse n'a pas pu être corrigée.",
+  );
+  if (!resultat.succes) return echecFormulaire(resultat, donnees);
+  revalidatePath("/administration/utilisateurs");
+  revalidatePath("/administration/organigramme");
   return { succes: true, id };
 }
