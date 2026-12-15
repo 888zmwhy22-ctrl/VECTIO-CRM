@@ -3105,6 +3105,20 @@ décision, pas paraphraser le *quoi* du code.
       et `lireComptesATravailler` (API) ne changent pas. Un nouveau bloc de
       Ma journée doit être une action à faire, pas un conseil.
       `npm run test:ecrans` (contrôles 12 et 74 : leur absence est vérifiée).
+      **« À RECONTACTER »** (décision de Louis du 15/12/2026) : sous les trois
+      cartes, jamais repliée, la liste de MES contacts à qui une relance est
+      due ou prévue — `lireContactsARecontacter` (`services/prospection.ts`),
+      qui ne recalcule rien : la sélection « À relancer » du Mode appel,
+      « mes contacts » (`filtresARecontacter`), donc ses exclusions (opposés,
+      ESN) et ses blocages (clients, réservés par un collègue — règle 54) ;
+      le total est celui de « Voir les N », qui rouvre ce filtre (règle 21).
+      Chaque ligne : nom, compte, la prochaine relance ouverte (la même que la
+      colonne « Relance » du Mode appel ; en retard en rouge, « à planifier »
+      sans date), « Appeler » (le Mode appel sur ce contact) et « Voir la
+      fiche ». Ordre : la plus ancienne relance d'abord, les sans date à la
+      fin ; `LIGNES_A_RECONTACTER_MAX` (8) lignes, le total dit le reste.
+      Calculé à l'affichage (règle 20). `tests/services/a-recontacter.test.ts` ;
+      `npm run test:ecrans` (contrôle 85).
     - **LE PARCOURS EXPRESS** (lot S4) :
       « Aller directement en Propal » ou « en RH+ » depuis TOUTE étape
       (`sautPermis`) ; un entretien ABSENT ne retient plus rien, un « no go »
@@ -3529,8 +3543,10 @@ décision, pas paraphraser le *quoi* du code.
     - **« AUJOURD'HUI »** = une relance arrivée à terme (retard compris), ou
       un jamais appelé (« À contacter » sans relance future) ; **« À
       RELANCER »** = une relance prévue à n'importe quelle date, ou « ne
-      répond pas » / « contacté » sans suite. `clauseStatut`
-      (`services/prospection.ts`), seule définition.
+      répond pas » / « contacté » / « À relancer » (`EN_DISCUSSION`, depuis le
+      15/12/2026 : le statut que pose un « Rappeler », du Mode appel comme de
+      Flunter, qui n'en donne pas la date) sans suite. `clauseStatut`
+      (`services/prospection.ts`, `STATUTS_DEJA_ESSAYE`), seule définition.
     - **L'ORDRE D'APPEL EST À PLAT** (`ordreDAppel`) : relances du jour,
       puis jamais appelés, puis les autres, quelle que soit l'entreprise ;
       « Clients d'abord » ne départage qu'à rang égal. Les comptes regroupés
