@@ -34,6 +34,7 @@ import {
   FileWarning,
   ArrowRight,
   CalendarCheck,
+  CalendarClock,
   ListChecks,
   Phone,
   ShieldAlert,
@@ -437,6 +438,7 @@ function JourneeRefondue({
             <CarteClientsARappeler clients={journee.clientsSansNouvelles} />
             <CartePipeline journee={journee} />
           </div>
+          <CarteARecontacter aRecontacter={journee.aRecontacter} />
           {/* Un rendez-vous dont on ne sait pas s'il a eu lieu fausse les
               chiffres de la semaine : il se conclut ici, dans le business. */}
           {journee.relance.length > 0 ? (
@@ -530,6 +532,72 @@ function CarteRdvAConfirmer({ rdvFlunter }: { rdvFlunter: MaJournee["rdvFlunter"
         <p className="border-t border-bordure px-4 py-2.5 text-xs text-texte-doux">
           + {rdvFlunter.total - rdvFlunter.lignes.length} autres
         </p>
+      ) : null}
+    </Carte>
+  );
+}
+
+/**
+ * À recontacter (15/12/2026) : mes contacts « À relancer » du Mode appel, la
+ * date de relance en face — le retard en rouge, « à planifier » en gris quand
+ * aucune date n'est posée (un « Rappeler » de Flunter n'en donne pas). Jamais
+ * repliée : rien ne doit être oublié.
+ */
+function CarteARecontacter({ aRecontacter }: { aRecontacter: MaJournee["aRecontacter"] }) {
+  return (
+    <Carte aria-label="À recontacter" data-bloc-business="a-recontacter" data-a-recontacter="" className="p-0">
+      <EnTeteBusiness
+        icone={<CalendarClock className="h-4 w-4 text-marque-texte" aria-hidden />}
+        titre="À recontacter"
+        nombre={aRecontacter.total}
+      />
+      {aRecontacter.total === 0 ? (
+        <p className="px-4 py-3 text-sm text-texte-doux">Aucun de vos contacts n&apos;attend de relance.</p>
+      ) : (
+        <ul className="divide-y divide-bordure">
+          {aRecontacter.lignes.map((ligne) => (
+            <li
+              key={ligne.contactId}
+              className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 text-sm"
+              data-a-recontacter-ligne={ligne.contactId}
+            >
+              <span className="flex min-w-0 flex-col">
+                <span className="font-semibold text-texte">{ligne.nom}</span>
+                {ligne.compte ? <span className="text-xs text-texte-doux">{ligne.compte.nom}</span> : null}
+              </span>
+              <span
+                className={cn(
+                  "text-xs tabular-nums",
+                  ligne.enRetard ? "font-semibold text-danger" : ligne.relanceLe ? "text-texte" : "text-texte-faible",
+                )}
+                data-relance={ligne.relanceLe ? ligne.relanceLe.toISOString() : "a-planifier"}
+              >
+                {ligne.relanceLe
+                  ? `${ligne.enRetard ? "en retard · " : ""}relance le ${DATE_COURTE.format(ligne.relanceLe)}`
+                  : "à planifier"}
+              </span>
+              <span className="ml-auto flex items-center gap-3 text-xs font-semibold">
+                <Link href={ligne.adresseAppel} className="inline-flex items-center gap-1 text-marque-texte hover:underline">
+                  <Phone className="h-3.5 w-3.5" aria-hidden />
+                  Appeler
+                </Link>
+                <Link href={`/contacts/${ligne.contactId}`} className="text-texte-doux hover:text-marque-texte">
+                  Voir la fiche
+                </Link>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {aRecontacter.total > 0 ? (
+        <Link
+          href={aRecontacter.adresseTous}
+          className="flex items-center justify-end gap-1 border-t border-bordure px-4 py-2.5 text-xs font-semibold text-marque-texte hover:underline"
+          data-a-recontacter-tous=""
+        >
+          Voir les {aRecontacter.total} dans le Mode appel
+          <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+        </Link>
       ) : null}
     </Carte>
   );

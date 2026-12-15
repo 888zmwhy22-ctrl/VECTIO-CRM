@@ -4843,6 +4843,7 @@ async function main() {
     await lesStatutsNettoyes(utilisateurs);
     await laCorrectionDeLAdresse(utilisateurs);
     await laTranscriptionFlunter(utilisateurs);
+    await aRecontacter(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
@@ -6459,5 +6460,76 @@ async function laTranscriptionFlunter(utilisateurs: Personne[]) {
   } finally {
     await db.journalModification.deleteMany({ where: { objet: "ACTIVITE", objetId: { in: [avec.id, sans.id] } } });
     await db.activite.deleteMany({ where: { id: { in: [avec.id, sans.id] } } });
+  }
+}
+
+/**
+ * 85. MA JOURNÉE — « À RECONTACTER » (15/12/2026, décision de Louis) : mes
+ * contacts « À relancer », avec la date de relance en face — une relance
+ * passée en retard, un « Rappeler » sans date « à planifier » —, et « Voir les
+ * N » ouvre le Mode appel filtré sur « À relancer », où les mêmes contacts
+ * sont dans la file. Éprouvé dans les deux sens.
+ */
+async function aRecontacter(utilisateurs: Personne[]) {
+  titre("85. Ma journée : « À recontacter », la date de relance et « Voir les N »");
+  const managers = await db.utilisateur.findMany({
+    orderBy: ORDRE_FIXE,
+    where: { actif: true, anonymiseLe: null, habilitation: { code: "MANAGER" } },
+    select: { id: true, societes: { select: { societeCode: true }, orderBy: { societeCode: "asc" } } },
+  });
+  const choisi = managers.find((m) => m.societes.some((s) => s.societeCode !== "groupe"));
+  const appelant = utilisateurs.find((u) => u.id === choisi?.id);
+  if (!choisi || !appelant) return verifier("un Business Manager rattaché à une société existe", false);
+  const societe = choisi.societes.find((s) => s.societeCode !== "groupe")!.societeCode;
+  const marque = `Recontacter${Date.now().toString(36)}`;
+  const compte = await db.compte.create({ data: { nom: `Prospect ${marque}`, entite: societe, proprietaireId: appelant.id } });
+  const creer = (prenom: string, statut: string) =>
+    db.contact.create({
+      data: {
+        prenom,
+        nom: marque,
+        statut,
+        compteId: compte.id,
+        proprietaireId: appelant.id,
+        entite: societe,
+        telephone: numeroDeControle(),
+        societes: { create: [{ societeCode: societe }] },
+      },
+    });
+  const enRetard = await creer("Retard", "NRP");
+  const sansDate = await creer("Planifier", "EN_DISCUSSION");
+  const relanceLe = new Date(Date.now() - 3 * 86_400_000);
+  const tache = await db.tache.create({ data: { titre: "Relancer", echeanceLe: relanceLe, contactId: enRetard.id, assigneAId: appelant.id } });
+  try {
+    const journee = await ouvrir("/tableau-de-bord?onglet=journee", appelant, societe);
+    const bloc = journee.html.match(/<[^>]*data-a-recontacter=""[\s\S]*?<\/section>/)?.[0] ?? "";
+    const ligne = (id: string) => bloc.match(new RegExp(`data-a-recontacter-ligne="${id}"[\\s\\S]*?</li>`))?.[0] ?? "";
+    verifier(
+      "une relance passée est listée avec sa date, en retard",
+      journee.statut === 200 && ligne(enRetard.id).includes(`data-relance="${relanceLe.toISOString()}"`) && ligne(enRetard.id).includes("en retard"),
+      `Statut ${journee.statut}.`,
+    );
+    verifier("un « À relancer » sans date est listé « à planifier »", ligne(sansDate.id).includes('data-relance="a-planifier"'));
+    verifier(
+      "« Appeler » et « Voir la fiche » mènent au Mode appel sur ce contact et à sa fiche",
+      ligne(enRetard.id).includes(`contact=${enRetard.id}`) && ligne(enRetard.id).includes(`href="/contacts/${enRetard.id}"`),
+    );
+    // Le lien « Voir les N », quel que soit l'ordre de ses attributs.
+    const lien = journee.html.match(/<a[^>]*data-a-recontacter-tous[^>]*>[\s\S]*?<\/a>/)?.[0] ?? "";
+    const tous = lien.match(/href="([^"]*)"/)?.[1]?.replace(/&amp;/g, "&") ?? "";
+    const total = Number(lien.match(/Voir les\s*(?:<!-- -->)?\s*(\d+)/)?.[1] ?? NaN);
+    verifier("« Voir les N » ouvre le Mode appel filtré sur « À relancer »", tous.startsWith("/prospection/appel?") && tous.includes("statut=A_RELANCER"), tous);
+    const modeAppel = await ouvrir(`${tous || "/prospection/appel?"}&depuis=${encodeURIComponent(new Date().toISOString())}`, appelant, societe);
+    const fileAppel = [...modeAppel.html.matchAll(/data-ligne-appel="([^"]+)"/g)].map((m) => m[1]);
+    verifier(
+      "le Mode appel ouvert montre les mêmes contacts, et autant que N",
+      modeAppel.statut === 200 && fileAppel.includes(enRetard.id) && fileAppel.includes(sansDate.id) && fileAppel.length === total,
+      `Statut ${modeAppel.statut}, ${fileAppel.length} lignes pour N = ${total}.`,
+    );
+  } finally {
+    // Archivés, jamais supprimés (règle 8) : la démonstration ne les montre plus.
+    await db.tache.update({ where: { id: tache.id }, data: { archiveLe: new Date() } });
+    await db.contact.updateMany({ where: { id: { in: [enRetard.id, sansDate.id] } }, data: { archiveLe: new Date() } });
+    await db.compte.update({ where: { id: compte.id }, data: { archiveLe: new Date() } });
   }
 }

@@ -59,7 +59,7 @@ import {
 import { lireAccordsADonner } from "@/lib/services/demarrage";
 import { compterPourObjectif, lireObjectifsSurPeriode, repartirObjectifs } from "@/lib/services/objectifs";
 import { perimetreDe } from "@/lib/services/perimetre";
-import { compterProspectionDuJour, listerClientsSansNouvelles } from "@/lib/services/prospection";
+import { compterProspectionDuJour, lireContactsARecontacter, listerClientsSansNouvelles } from "@/lib/services/prospection";
 import { lireActionsDuJour } from "@/lib/services/pilotage";
 import { seuilsDe, type SeuilsDeCharge } from "@/lib/services/reglages-pilotage";
 import { lireAvisVenteCroisee } from "@/lib/services/tableau-besoins";
@@ -161,6 +161,7 @@ async function construireMaJournee(contexte: Contexte, moi: string, maintenant: 
     consommationIa,
     aCompleter,
     rdvFlunter,
+    aRecontacter,
   ] = await Promise.all([
     db.utilisateur.findUnique({ where: { id: moi }, select: { prenom: true, nom: true } }),
     seuilsDe(moi),
@@ -237,6 +238,9 @@ async function construireMaJournee(contexte: Contexte, moi: string, maintenant: 
     // 10/12/2026 : mes rendez-vous pris via Flunter, à confirmer en P+.
     // Calculé à l'affichage (règle 20), vide si la fonction est éteinte.
     lireRdvFlunterAConfirmer(contexte, maintenant),
+    // 15/12/2026 : mes contacts à recontacter — la sélection « À relancer »
+    // du Mode appel, rien de recalculé (règle 21).
+    lireContactsARecontacter(contexte, maintenant),
   ]);
 
   const rdvParSemaine = semaines.map(
@@ -325,6 +329,7 @@ async function construireMaJournee(contexte: Contexte, moi: string, maintenant: 
     actionsDocuments,
     clientsSansNouvelles,
     rdvFlunter,
+    aRecontacter,
     besoinsAStaffer: affiches,
     besoinsAStafferTotal: aStaffer.length,
     rdvAPreparer: rdvAPreparer satisfies LigneDetailIndicateur[],

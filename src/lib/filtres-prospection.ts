@@ -215,6 +215,14 @@ export function filtresProspectionDuJour(utilisateurId: string): FiltresBase {
 }
 
 /**
+ * « À recontacter » de Ma journée (15/12/2026) : mes contacts « À relancer »,
+ * exactement le filtre du Mode appel — que « Voir les N » rouvre.
+ */
+export function filtresARecontacter(utilisateurId: string): FiltresBase {
+  return { ...FILTRES_PAR_DEFAUT, statut: "A_RELANCER", porteurId: utilisateurId };
+}
+
+/**
  * « Suivis par : non attribués » (08/12/2026) : les contacts LIBRES de tout le
  * groupe — sans porteur, chez un compte libre. Chacun les appelle, personne ne
  * les prend ; seuls les Founders attribuent.
