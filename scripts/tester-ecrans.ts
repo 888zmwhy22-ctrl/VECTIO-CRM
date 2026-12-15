@@ -6471,14 +6471,15 @@ async function laTranscriptionFlunter(utilisateurs: Personne[]) {
 }
 
 /**
- * 85. MA JOURNÉE — « À RECONTACTER » (15/12/2026, décision de Louis) : mes
- * contacts « À relancer », avec la date de relance en face — une relance
- * passée en retard, un « Rappeler » sans date « à planifier » —, et « Voir les
- * N » ouvre le Mode appel filtré sur « À relancer », où les mêmes contacts
- * sont dans la file. Éprouvé dans les deux sens.
+ * 85. MA JOURNÉE — « À RECONTACTER » (15/12/2026, décisions de Louis) : mes
+ * relances DATÉES convenues, la date en face (une relance passée en retard),
+ * jamais un contact là par son seul statut, jamais un RDV pris à venir ; le
+ * lien ouvre le Mode appel filtré sur « À relancer », où chaque contact du
+ * bloc se retrouve — le bloc en est un sous-ensemble, pas un égal. Éprouvé
+ * dans les deux sens.
  */
 async function aRecontacter(utilisateurs: Personne[]) {
-  titre("85. Ma journée : « À recontacter », la date de relance et « Voir les N »");
+  titre("85. Ma journée : « À recontacter », relances datées seulement, hors RDV pris");
   const managers = await db.utilisateur.findMany({
     orderBy: ORDRE_FIXE,
     where: { actif: true, anonymiseLe: null, habilitation: { code: "MANAGER" } },
@@ -6504,39 +6505,58 @@ async function aRecontacter(utilisateurs: Personne[]) {
       },
     });
   const enRetard = await creer("Retard", "NRP");
-  const sansDate = await creer("Planifier", "EN_DISCUSSION");
+  const sansDate = await creer("SansDate", "NRP");
+  const rdvAVenir = await creer("RdvPris", "NRP");
   const relanceLe = new Date(Date.now() - 3 * 86_400_000);
-  const tache = await db.tache.create({ data: { titre: "Relancer", echeanceLe: relanceLe, contactId: enRetard.id, assigneAId: appelant.id } });
+  const taches = await Promise.all(
+    [enRetard, rdvAVenir].map((c) => db.tache.create({ data: { titre: "Relancer", echeanceLe: relanceLe, contactId: c.id, assigneAId: appelant.id } })),
+  );
+  const rdv = await db.activite.create({
+    data: {
+      type: "RDV",
+      sujet: "Rendez-vous (contrôle 85)",
+      dateActivite: new Date(Date.now() + 5 * 86_400_000),
+      contactId: rdvAVenir.id,
+      compteId: compte.id,
+      auteurId: appelant.id,
+      etapeBusiness: "P_PLUS",
+      etatRendezVous: "PRIS",
+    },
+  });
   try {
     const journee = await ouvrir("/tableau-de-bord?onglet=journee", appelant, societe);
     const bloc = journee.html.match(/<[^>]*data-a-recontacter=""[\s\S]*?<\/section>/)?.[0] ?? "";
     const ligne = (id: string) => bloc.match(new RegExp(`data-a-recontacter-ligne="${id}"[\\s\\S]*?</li>`))?.[0] ?? "";
     verifier(
-      "une relance passée est listée avec sa date, en retard",
+      "une relance datée passée est listée avec sa date, en retard",
       journee.statut === 200 && ligne(enRetard.id).includes(`data-relance="${relanceLe.toISOString()}"`) && ligne(enRetard.id).includes("en retard"),
       `Statut ${journee.statut}.`,
     );
-    verifier("un « À relancer » sans date est listé « à planifier »", ligne(sansDate.id).includes('data-relance="a-planifier"'));
+    // Le bloc doit être là (la relance datée y est) : sans quoi « pas listé » passerait à vide.
+    const blocLu = ligne(enRetard.id) !== "";
+    verifier("un contact sans relance datée (son seul statut) n'est pas listé", blocLu && !bloc.includes(`data-a-recontacter-ligne="${sansDate.id}"`));
+    verifier("un RDV pris à venir prime : pas listé, malgré sa relance datée", blocLu && !bloc.includes(`data-a-recontacter-ligne="${rdvAVenir.id}"`));
     verifier(
       "« Appeler » et « Voir la fiche » mènent au Mode appel sur ce contact et à sa fiche",
       ligne(enRetard.id).includes(`contact=${enRetard.id}`) && ligne(enRetard.id).includes(`href="/contacts/${enRetard.id}"`),
     );
-    // Le lien « Voir les N », quel que soit l'ordre de ses attributs.
-    const lien = journee.html.match(/<a[^>]*data-a-recontacter-tous[^>]*>[\s\S]*?<\/a>/)?.[0] ?? "";
+    // Le lien, quel que soit l'ordre de ses attributs.
+    const lien = journee.html.match(/<a[^>]*data-a-recontacter-tous[^>]*>/)?.[0] ?? "";
     const tous = lien.match(/href="([^"]*)"/)?.[1]?.replace(/&amp;/g, "&") ?? "";
-    const total = Number(lien.match(/Voir les\s*(?:<!-- -->)?\s*(\d+)/)?.[1] ?? NaN);
-    verifier("« Voir les N » ouvre le Mode appel filtré sur « À relancer »", tous.startsWith("/prospection/appel?") && tous.includes("statut=A_RELANCER"), tous);
+    verifier("le lien ouvre le Mode appel filtré sur « À relancer »", tous.startsWith("/prospection/appel?") && tous.includes("statut=A_RELANCER"), tous);
     const modeAppel = await ouvrir(`${tous || "/prospection/appel?"}&depuis=${encodeURIComponent(new Date().toISOString())}`, appelant, societe);
     const fileAppel = [...modeAppel.html.matchAll(/data-ligne-appel="([^"]+)"/g)].map((m) => m[1]);
+    const duBloc = [...bloc.matchAll(/data-a-recontacter-ligne="([^"]+)"/g)].map((m) => m[1]);
     verifier(
-      "le Mode appel ouvert montre les mêmes contacts, et autant que N",
-      modeAppel.statut === 200 && fileAppel.includes(enRetard.id) && fileAppel.includes(sansDate.id) && fileAppel.length === total,
-      `Statut ${modeAppel.statut}, ${fileAppel.length} lignes pour N = ${total}.`,
+      "chaque contact du bloc est dans le Mode appel « À relancer » (un sous-ensemble)",
+      modeAppel.statut === 200 && duBloc.length > 0 && duBloc.every((id) => fileAppel.includes(id)),
+      `Statut ${modeAppel.statut}, ${duBloc.length} au bloc, ${fileAppel.length} au Mode appel.`,
     );
   } finally {
     // Archivés, jamais supprimés (règle 8) : la démonstration ne les montre plus.
-    await db.tache.update({ where: { id: tache.id }, data: { archiveLe: new Date() } });
-    await db.contact.updateMany({ where: { id: { in: [enRetard.id, sansDate.id] } }, data: { archiveLe: new Date() } });
+    await db.activite.update({ where: { id: rdv.id }, data: { archiveLe: new Date() } });
+    await db.tache.updateMany({ where: { id: { in: taches.map((t) => t.id) } }, data: { archiveLe: new Date() } });
+    await db.contact.updateMany({ where: { id: { in: [enRetard.id, sansDate.id, rdvAVenir.id] } }, data: { archiveLe: new Date() } });
     await db.compte.update({ where: { id: compte.id }, data: { archiveLe: new Date() } });
   }
 }

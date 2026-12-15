@@ -538,10 +538,9 @@ function CarteRdvAConfirmer({ rdvFlunter }: { rdvFlunter: MaJournee["rdvFlunter"
 }
 
 /**
- * À recontacter (15/12/2026) : mes contacts « À relancer » du Mode appel, la
- * date de relance en face — le retard en rouge, « à planifier » en gris quand
- * aucune date n'est posée (un « Rappeler » de Flunter n'en donne pas). Jamais
- * repliée : rien ne doit être oublié.
+ * À recontacter (15/12/2026) : mes relances DATÉES convenues, hors RDV pris à
+ * venir (`lireContactsARecontacter`), la date en face — le retard en rouge.
+ * Jamais repliée : rien ne doit être oublié.
  */
 function CarteARecontacter({ aRecontacter }: { aRecontacter: MaJournee["aRecontacter"] }) {
   return (
@@ -552,7 +551,7 @@ function CarteARecontacter({ aRecontacter }: { aRecontacter: MaJournee["aReconta
         nombre={aRecontacter.total}
       />
       {aRecontacter.total === 0 ? (
-        <p className="px-4 py-3 text-sm text-texte-doux">Aucun de vos contacts n&apos;attend de relance.</p>
+        <p className="px-4 py-3 text-sm text-texte-doux">Aucune relance datée ne vous attend.</p>
       ) : (
         <ul className="divide-y divide-bordure">
           {aRecontacter.lignes.map((ligne) => (
@@ -566,15 +565,10 @@ function CarteARecontacter({ aRecontacter }: { aRecontacter: MaJournee["aReconta
                 {ligne.compte ? <span className="text-xs text-texte-doux">{ligne.compte.nom}</span> : null}
               </span>
               <span
-                className={cn(
-                  "text-xs tabular-nums",
-                  ligne.enRetard ? "font-semibold text-danger" : ligne.relanceLe ? "text-texte" : "text-texte-faible",
-                )}
-                data-relance={ligne.relanceLe ? ligne.relanceLe.toISOString() : "a-planifier"}
+                className={cn("text-xs tabular-nums", ligne.enRetard ? "font-semibold text-danger" : "text-texte")}
+                data-relance={ligne.relanceLe.toISOString()}
               >
-                {ligne.relanceLe
-                  ? `${ligne.enRetard ? "en retard · " : ""}relance le ${DATE_COURTE.format(ligne.relanceLe)}`
-                  : "à planifier"}
+                {`${ligne.enRetard ? "en retard · " : ""}relance le ${DATE_COURTE.format(ligne.relanceLe)}`}
               </span>
               <span className="ml-auto flex items-center gap-3 text-xs font-semibold">
                 <Link href={ligne.adresseAppel} className="inline-flex items-center gap-1 text-marque-texte hover:underline">
@@ -590,14 +584,22 @@ function CarteARecontacter({ aRecontacter }: { aRecontacter: MaJournee["aReconta
         </ul>
       )}
       {aRecontacter.total > 0 ? (
-        <Link
-          href={aRecontacter.adresseTous}
-          className="flex items-center justify-end gap-1 border-t border-bordure px-4 py-2.5 text-xs font-semibold text-marque-texte hover:underline"
-          data-a-recontacter-tous=""
-        >
-          Voir les {aRecontacter.total} dans le Mode appel
-          <ArrowRight className="h-3.5 w-3.5" aria-hidden />
-        </Link>
+        <div className="flex items-center gap-3 border-t border-bordure px-4 py-2.5 text-xs">
+          {aRecontacter.total > aRecontacter.lignes.length ? (
+            <span className="text-texte-doux" data-a-recontacter-autres="">
+              + {aRecontacter.total - aRecontacter.lignes.length} autres
+            </span>
+          ) : null}
+          {/* Le Mode appel montre TOUT « À relancer » : le bloc n'en garde que les relances datées. */}
+          <Link
+            href={aRecontacter.adresseTous}
+            className="ml-auto flex items-center gap-1 font-semibold text-marque-texte hover:underline"
+            data-a-recontacter-tous=""
+          >
+            Ouvrir « À relancer » dans le Mode appel
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+          </Link>
+        </div>
       ) : null}
     </Carte>
   );
