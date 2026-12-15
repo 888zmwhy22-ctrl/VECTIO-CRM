@@ -1,6 +1,8 @@
 /**
  * Flunter enrichi (10/12/2026) — envoi avec contexte CRM, retour des issues
- * et des statuts de lead, et jamais de transcription ni d'enregistrement.
+ * et des statuts de lead, et jamais d'enregistrement. Depuis le 15/12/2026
+ * (décision de Louis), la transcription et son résumé SONT gardés sur
+ * l'échange ; l'audio (enregistrement, messagerie) ne l'est toujours pas.
  * Un faux Flunter (aucun appel réseau) ; formes : spécification publique
  * `api.flunter.com/v1/doc.json`, relue le 10/12/2026. Chaque garantie est
  * éprouvée dans les deux sens.
@@ -271,7 +273,7 @@ describe("envoyer une liste avec le contexte du CRM", () => {
 });
 
 // -----------------------------------------------------------------------------
-//  Retour : issues, statuts, tentatives — et jamais de transcription
+//  Retour : issues, statuts, tentatives — la transcription gardée, jamais l'audio
 // -----------------------------------------------------------------------------
 
 function appel(numeroAppele: string, extra: Record<string, unknown>) {
@@ -283,8 +285,8 @@ function appel(numeroAppele: string, extra: Record<string, unknown>) {
     callStatus: 7,
     callOutcome: null,
     callDuration: 95,
-    transcript: "TRANSCRIPTION-INTERDITE",
-    transcriptResume: "RESUME-INTERDIT",
+    transcript: "TRANSCRIPTION-GARDEE",
+    transcriptResume: "RESUME-GARDE",
     recordingUrl: "https://flunter.example/ENREGISTREMENT-INTERDIT.mp3",
     voiceMailMessageUrl: "https://flunter.example/MESSAGERIE-INTERDITE.mp3",
     createdAt: "2026-12-10T08:00:00Z",
@@ -356,11 +358,17 @@ describe("le retour de Flunter sur la fiche", () => {
     expect((await db.contact.findUniqueOrThrow({ where: { id: contact.id } })).statut).toBe("A_CONTACTER");
   });
 
-  it("aucune transcription, aucun résumé, aucun enregistrement n'entre dans le CRM", async () => {
+  // 15/12/2026 — DÉCISION DE LOUIS, qui revient sur « ni transcription, ni
+  // résumé » de la règle 25 : la transcription d'un appel Flunter et son
+  // résumé sont désormais GARDÉS sur l'échange importé (vidés à
+  // l'anonymisation, rendus par l'export RGPD, jamais envoyés à Claude).
+  // Ce test interdisait de les lire ; il vérifie maintenant qu'ils SONT
+  // gardés, au bon endroit seulement, et que l'AUDIO reste dehors.
+  it("la transcription et son résumé sont gardés sur l'échange ; l'enregistrement et la messagerie, jamais", async () => {
     vi.stubEnv("FLUNTER_CLE_API", "cle-de-test");
     const moi = await creerUtilisateur("MANAGER");
     const telephone = unNumero();
-    const contact = await creerContact({ nom: `Muet ${unique()}`, telephone, proprietaireId: moi.id });
+    const contact = await creerContact({ nom: `Parlant ${unique()}`, telephone, proprietaireId: moi.id });
     const inconnu = unNumero();
     const flunter = fauxFlunter(moi.email, {
       appels: [appel(e164(telephone), {}), appel(e164(inconnu), { contact: { uuid: "fc-inconnu", email: null, name: "Inconnu Total" } })],
@@ -368,19 +376,45 @@ describe("le retour de Flunter sur la fiche", () => {
     });
     attendreReussite(await importerAppelsFlunter({ jours: 1 }, contexteDUn(moi), { lire: flunter.lire, pause: 0, maintenant: MAINTENANT }));
 
-    const ecrit = JSON.stringify([
-      await db.activite.findMany({ where: { contactId: contact.id } }),
+    const [echange] = await db.activite.findMany({ where: { contactId: contact.id } });
+    expect(echange).toMatchObject({ transcriptFlunter: "TRANSCRIPTION-GARDEE", resumeTranscriptFlunter: "RESUME-GARDE" });
+
+    // Nulle part ailleurs : ni au miroir, ni chez l'inconnu gardé, ni au journal.
+    const ailleurs = JSON.stringify([
       await db.contactFlunter.findMany({ where: { contactId: contact.id } }),
       await db.appelFlunterInconnu.findMany({ where: { utilisateurId: moi.id } }),
-      await db.journalModification.findMany({ where: { objetId: contact.id } }),
+      await db.journalModification.findMany({ where: { objetId: { in: [contact.id, echange.id] } } }),
     ]);
-    expect(ecrit).toContain("Appel Flunter"); // l'appel est bien là…
-    for (const interdit of ["TRANSCRIPTION-INTERDITE", "RESUME-INTERDIT", "ENREGISTREMENT-INTERDIT", "MESSAGERIE-INTERDITE"]) {
-      expect(ecrit).not.toContain(interdit); // … sans rien de ce qu'on n'a pas le droit de lire.
-    }
+    expect(ailleurs).not.toMatch(/TRANSCRIPTION-GARDEE|RESUME-GARDE/);
+    // L'audio, jamais : ni sur l'échange, ni ailleurs.
+    const tout = JSON.stringify([echange, ailleurs]);
+    for (const interdit of ["ENREGISTREMENT-INTERDIT", "MESSAGERIE-INTERDITE"]) expect(tout).not.toContain(interdit);
+
   });
 
-  it("le code qui lit Flunter ne nomme jamais ces champs", () => {
+  it("au réimport d'un appel déjà connu, la transcription n'est pas réécrite", async () => {
+    vi.stubEnv("FLUNTER_CLE_API", "cle-de-test");
+    const moi = await creerUtilisateur("MANAGER");
+    const telephone = unNumero();
+    const contact = await creerContact({ nom: `Relu ${unique()}`, telephone, proprietaireId: moi.id });
+    const uuid = `appel-${unique()}`;
+    const premier = fauxFlunter(moi.email, { appels: [appel(e164(telephone), { uuid })], contacts: { "fc-lead": { uuid: "fc-lead" } } });
+    attendreReussite(await importerAppelsFlunter({ jours: 1 }, contexteDUn(moi), { lire: premier.lire, pause: 0, maintenant: MAINTENANT }));
+    const second = fauxFlunter(moi.email, {
+      appels: [appel(e164(telephone), { uuid, transcript: "AUTRE-TEXTE", transcriptResume: "AUTRE-RESUME" })],
+      contacts: { "fc-lead": { uuid: "fc-lead" } },
+    });
+    const bilan = attendreReussite(await importerAppelsFlunter({ jours: 1 }, contexteDUn(moi), { lire: second.lire, pause: 0, maintenant: MAINTENANT }));
+    expect(bilan.dejaConnus).toBe(1);
+    const echanges = await db.activite.findMany({ where: { contactId: contact.id } });
+    expect(echanges).toHaveLength(1);
+    expect(echanges[0]).toMatchObject({ transcriptFlunter: "TRANSCRIPTION-GARDEE", resumeTranscriptFlunter: "RESUME-GARDE" });
+  });
+
+  // 15/12/2026 : la transcription se lit désormais (décision de Louis) ;
+  // l'AUDIO, non. Le contrôle ne refuse plus que l'enregistrement et la
+  // messagerie vocale, qui restent hors du CRM.
+  it("le code qui lit Flunter ne nomme jamais l'enregistrement ni la messagerie", () => {
     const sansCommentaires = (code: string) => code.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
     const fichiers = [
       ...readdirSync("src/lib/flunter").map((f) => join("src/lib/flunter", f)),
@@ -388,7 +422,7 @@ describe("le retour de Flunter sur la fiche", () => {
     ];
     expect(fichiers.length).toBeGreaterThan(5);
     for (const fichier of fichiers) {
-      expect(sansCommentaires(readFileSync(fichier, "utf8")), fichier).not.toMatch(/transcript|recordingUrl|voiceMailMessageUrl/i);
+      expect(sansCommentaires(readFileSync(fichier, "utf8")), fichier).not.toMatch(/recordingUrl|voiceMailMessageUrl/i);
     }
     // Dans l'autre sens : le contrôle voit bien un nom écrit dans le code.
     expect(sansCommentaires("const x = appel.recordingUrl; // ok")).toMatch(/recordingUrl/);

@@ -85,6 +85,9 @@ export type ActiviteAffichee = {
   /** Ce qu'a donné un appel (`ISSUES_APPEL`). */
   issueAppel?: string | null;
   lieu?: string | null;
+  /** La transcription d'un appel Flunter et son résumé (15/12/2026, règle 25). */
+  transcriptFlunter?: string | null;
+  resumeTranscriptFlunter?: string | null;
 };
 
 /** Rattachements de l'écran courant, transmis au formulaire. */
@@ -131,6 +134,7 @@ export function JournalActivite({
   lectureSeule = false,
   saisieInitiale = null,
   modifiables = [],
+  transcriptions = false,
 }: {
   activites: ActiviteAffichee[];
   rattachements: Rattachements;
@@ -145,6 +149,11 @@ export function JournalActivite({
    * bulle d'actions qui l'a demandé (« Créer un rendez-vous »).
    */
   saisieInitiale?: string | null;
+  /**
+   * 15/12/2026 : montrer la transcription d'un appel Flunter, repliée. Sur la
+   * fiche CONTACT seulement — c'est la personne qui a parlé.
+   */
+  transcriptions?: boolean;
   /**
    * Les échanges que le service accepterait de CORRIGER (`fichesModifiables`,
    * saisis à la main, actifs) : seuls ceux-là portent « Modifier ». L'écran ne
@@ -213,6 +222,7 @@ export function JournalActivite({
               activite={activite}
               modifiable={!lectureSeule && modifiables.includes(activite.id)}
               surUnCandidat={Boolean(rattachements.candidatId)}
+              transcription={transcriptions}
             />
           ))}
         </ol>
@@ -229,9 +239,11 @@ function LigneActivite({
   activite,
   modifiable,
   surUnCandidat,
+  transcription = false,
 }: {
   activite: ActiviteAffichee;
   modifiable: boolean;
+  transcription?: boolean;
   surUnCandidat: boolean;
 }) {
   const router = useRouter();
@@ -344,6 +356,27 @@ function LigneActivite({
           <p className="mt-1.5 text-sm leading-relaxed whitespace-pre-wrap text-texte-doux">
             {activite.compteRendu}
           </p>
+        ) : null}
+
+        {/* La transcription d'un appel Flunter (15/12/2026) : repliée, lue
+            seulement si on l'ouvre. Rien quand Flunter n'en a pas rendu, et
+            jamais de lecteur audio — l'enregistrement n'entre pas au CRM. */}
+        {transcription && (activite.resumeTranscriptFlunter || activite.transcriptFlunter) ? (
+          <details className="mt-2 rounded-md border border-bordure bg-surface-basse px-3 py-2" data-transcription-flunter={activite.id}>
+            <summary className="cursor-pointer text-xs font-semibold text-texte-doux">Transcription Flunter</summary>
+            {activite.resumeTranscriptFlunter ? (
+              <div className="mt-2">
+                <p className="text-xs font-semibold text-texte-doux">Résumé</p>
+                <p className="mt-0.5 text-sm leading-relaxed whitespace-pre-wrap text-texte">{activite.resumeTranscriptFlunter}</p>
+              </div>
+            ) : null}
+            {activite.transcriptFlunter ? (
+              <div className="mt-2">
+                <p className="text-xs font-semibold text-texte-doux">Transcription</p>
+                <p className="mt-0.5 text-sm leading-relaxed whitespace-pre-wrap text-texte-doux">{activite.transcriptFlunter}</p>
+              </div>
+            ) : null}
+          </details>
         ) : null}
 
         <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-texte-faible">

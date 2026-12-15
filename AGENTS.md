@@ -1000,8 +1000,25 @@ décision, pas paraphraser le *quoi* du code.
       « flunter:<uuid> » unique ; contact reconnu par email puis par numéro
       (`cleTelephone`, un numéro partagé n'est pas une clé) ; un contact
       opposé n'est PAS consigné, il est nommé ; un inconnu est gardé
-      (ci-dessous). Ni transcription,
-      ni résumé, ni enregistrement.
+      (ci-dessous). Jamais l'enregistrement.
+      **LA TRANSCRIPTION ET SON RÉSUMÉ SONT GARDÉS** (décision de Louis du
+      15/12/2026, qui revient sur « ni transcription, ni résumé ») :
+      `transcript` et `transcriptResume` de Flunter s'écrivent sur l'échange
+      importé (`Activite.transcriptFlunter`, `resumeTranscriptFlunter`, migration
+      additive `20261231300000_transcription_flunter`), dans sa transaction, par
+      la provenance (`Provenance`, `activites.ts`, hors du schéma Zod : un
+      appelant d'API n'écrit pas une « transcription Flunter ») ; jamais
+      réécrits au réimport ; ni journalisés (contenu d'un échange remonté, hors
+      `CHAMPS_SUIVIS`), ni sur le miroir, ni chez un inconnu gardé. Ce sont les
+      paroles d'un tiers : VIDÉS à l'anonymisation d'un contact et d'un candidat
+      (règle 16), RENDUS par l'export RGPD (« Transcription Flunter »,
+      « Résumé de la transcription »), JAMAIS envoyés à Claude — portés par un
+      échange, ils sont rangés avec les commentaires (règle 60). Sur la fiche
+      contact, repliés dans l'historique (« Transcription Flunter »), rien sans
+      eux, aucun lecteur audio. Pas d'interrupteur ni de réglage.
+      `tests/services/transcription-flunter.test.ts`,
+      `tests/services/flunter-enrichi.test.ts`, `tests/services/ia-claude.test.ts` ;
+      `npm run test:ecrans` (contrôle 84).
       **DEPUIS LE 08/12/2026, LE CRM ÉCRIT CHEZ FLUNTER** (décisions de
       Louis, `services/flunter-envoi.ts`, `src/lib/flunter/ecriture.ts`,
       allumé en RECETTE depuis le 10/12/2026, en PRODUCTION depuis le
@@ -1138,9 +1155,10 @@ décision, pas paraphraser le *quoi* du code.
       affichent le libellé de Flunter tel quel (`libelleResultatFlunter`),
       « Résultat Flunter » en dernier recours ; la correspondance ne sert
       qu'à ranger le contact. Le statut CRM est un badge en tête de la fiche
-      contact. `npm run test:ecrans` (contrôle 70). `transcript`, `transcriptResume`,
+      contact. `npm run test:ecrans` (contrôle 70). L'AUDIO n'entre jamais :
       `recordingUrl` et `voiceMailMessageUrl` ne sont JAMAIS lus — un test
-      refuse ces noms dans le code Flunter. `npm run test:ecrans` (contrôle 66).
+      refuse ces deux noms dans le code Flunter, et le test d'architecture
+      toute colonne d'enregistrement ou de messagerie vocale. `npm run test:ecrans` (contrôle 66).
       **UN APPEL VERS UN INCONNU EST GARDÉ** (`appels_flunter_inconnus`,
       `services/flunter-inconnus.ts`), à son seul auteur, dans Mes
       connexions : « Créer le contact » ouvre « Nouveau contact »
@@ -2910,7 +2928,8 @@ décision, pas paraphraser le *quoi* du code.
       pour les profils d'un besoin, depuis le lot « Recherche de profils par
       l'IA », le CV (`cvPourIa` : pseudonymisé, sans montant —
       `sansMontants` —, complet jusqu'à `CV_POUR_IA_MAX`, 15 000 signes). **JAMAIS LES COMMENTAIRES** (notes, comptes rendus,
-      échanges ; décision de Louis du 08/12/2026) : ils nomment des tiers
+      échanges — la transcription d'un appel Flunter comprise, 15/12/2026 ;
+      décision de Louis du 08/12/2026) : ils nomment des tiers
       sans civilité, qu'aucun remplacement ne retrouve à coup sûr. Ils ne
       servent qu'aux règles (`motsTrouves`). Le coût de chaque appel est
       rendu à l'écran (`consigner` le renvoie).

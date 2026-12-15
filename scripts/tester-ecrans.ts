@@ -4842,6 +4842,7 @@ async function main() {
     await laBulleDeplacable(utilisateurs);
     await lesStatutsNettoyes(utilisateurs);
     await laCorrectionDeLAdresse(utilisateurs);
+    await laTranscriptionFlunter(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
@@ -6411,5 +6412,52 @@ async function laCorrectionDeLAdresse(utilisateurs: Personne[]) {
     await db.journalModification.deleteMany({ where: { objet: "UTILISATEUR", objetId: cible.id } });
     await db.utilisateurSociete.deleteMany({ where: { utilisateurId: cible.id } });
     await db.utilisateur.delete({ where: { id: cible.id } });
+  }
+}
+
+/**
+ * 84. LA TRANSCRIPTION D'UN APPEL FLUNTER (15/12/2026, décision de Louis,
+ * règle 25) : sur la fiche contact, un appel Flunter qui porte une
+ * transcription la montre REPLIÉE (« Transcription Flunter », un
+ * `<details>`), avec son résumé ; un appel sans transcription ne montre rien ;
+ * aucun lecteur audio. Éprouvé dans les deux sens.
+ */
+async function laTranscriptionFlunter(utilisateurs: Personne[]) {
+  titre("84. Fiche contact : la transcription d'un appel Flunter, repliée, et rien sans elle");
+  const cosmic = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  const contact = await db.contact.findFirst({ where: { ...ACTIF, optOut: false }, orderBy: ORDRE_FIXE, select: { id: true, compteId: true } });
+  if (!cosmic || !contact) return verifier("un COSMIC FOUNDER et un contact actif existent", false);
+
+  const marque = `ecrans84-${Date.now()}`;
+  const ecrire = (avecTranscription: boolean) =>
+    db.activite.create({
+      data: {
+        type: "APPEL",
+        sens: "SORTANT",
+        sujet: `Appel Flunter (contrôle 84${avecTranscription ? "" : ", sans transcription"})`,
+        dateActivite: new Date(),
+        contactId: contact.id,
+        compteId: contact.compteId,
+        auteurId: cosmic.id,
+        sourceExterne: "FLUNTER_APPEL",
+        sourceExterneId: `flunter:${marque}-${avecTranscription ? "avec" : "sans"}`,
+        ...(avecTranscription ? { transcriptFlunter: `Transcription ${marque}`, resumeTranscriptFlunter: `Résumé ${marque}` } : {}),
+      },
+    });
+  const avec = await ecrire(true);
+  const sans = await ecrire(false);
+  try {
+    const fiche = await ouvrir(`/contacts/${contact.id}`, cosmic);
+    const bloc = fiche.html.match(new RegExp(`<details[^>]*data-transcription-flunter="${avec.id}"[\\s\\S]*?</details>`))?.[0] ?? "";
+    verifier(
+      "un appel transcrit montre « Transcription Flunter », replié, avec sa transcription et son résumé",
+      fiche.statut === 200 && bloc.includes("Transcription Flunter") && bloc.includes(`Transcription ${marque}`) && bloc.includes(`Résumé ${marque}`) && !/<details[^>]*\sopen/.test(bloc),
+      `Statut ${fiche.statut}.`,
+    );
+    verifier("un appel sans transcription ne montre rien", !fiche.html.includes(`data-transcription-flunter="${sans.id}"`));
+    verifier("aucun lecteur audio sur la fiche", !/<audio\b/i.test(fiche.html));
+  } finally {
+    await db.journalModification.deleteMany({ where: { objet: "ACTIVITE", objetId: { in: [avec.id, sans.id] } } });
+    await db.activite.deleteMany({ where: { id: { in: [avec.id, sans.id] } } });
   }
 }

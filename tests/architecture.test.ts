@@ -324,6 +324,13 @@ describe("règle 9 — tout champ d'un objet journalisé est suivi par le journa
     // d'Outlook », déjà visible sur la fiche.
     "sourceExterne",
     "sourceExterneId",
+    // 15/12/2026 (décision de Louis) : la transcription d'un appel Flunter et
+    // son résumé. CONTENU d'un échange remonté, écrit une fois à l'import et
+    // jamais modifié, comme son sujet : le recopier au journal dupliquerait
+    // les paroles d'un tiers dans une seconde table, qu'il faudrait vider à
+    // son tour. L'anonymisation et l'export RGPD les portent (règle 16).
+    "transcriptFlunter",
+    "resumeTranscriptFlunter",
     // Lot 7, rapprochement financier : le type, la clé extérieure et la source
     // IDENTIFIENT la règle et ne changent jamais — les journaliser
     // reviendrait à tracer un identifiant. Le libellé extérieur est recopié de
@@ -727,17 +734,29 @@ describe("règle 23 — rien ne part vers un service d'IA par un chemin détourn
     expect(ecritures).toEqual([]);
   });
 
-  it("la transcription n'a aucune colonne où être stockée", () => {
-    // Elle est lue chez Microsoft, envoyée au service d'IA, et jetée. Le jour
-    // où quelqu'un ajoute un champ pour « garder la source », ce test le dit :
-    // ce serait une seconde copie des paroles de tiers, à conserver et à
-    // justifier.
-    const champs = Object.values(Prisma.ReunionTeamsScalarFieldEnum) as string[];
-    const suspects = champs.filter(
-      (champ) => /transcript/i.test(champ) && champ !== "graphTranscriptionId",
-    );
+  it("la transcription n'a de colonne que pour un appel Flunter, et l'audio aucune", () => {
+    // Une réunion Teams : la transcription est lue chez Microsoft, envoyée au
+    // service d'IA, et jetée — aucune colonne pour « garder la source ».
+    // 15/12/2026, DÉCISION DE LOUIS (règle 25) : la transcription d'un appel
+    // FLUNTER et son résumé sont gardés sur l'échange (`transcriptFlunter`,
+    // `resumeTranscriptFlunter`), vidés à l'anonymisation, rendus par l'export
+    // RGPD, jamais envoyés à Claude. Ce sont les deux SEULES colonnes permises.
+    // L'AUDIO (enregistrement, message de messagerie) n'en a aucune, nulle part.
+    const PERMISES = new Set(["graphTranscriptionId", "transcriptFlunter", "resumeTranscriptFlunter"]);
+    const tousLesChamps = Object.entries(Prisma)
+      .filter(([nom, valeur]) => nom.endsWith("ScalarFieldEnum") && valeur && typeof valeur === "object")
+      .flatMap(([nom, valeur]) => Object.values(valeur as Record<string, string>).map((champ) => `${nom}.${champ}`));
+    expect(tousLesChamps.length).toBeGreaterThan(100);
 
-    expect(suspects).toEqual([]);
+    const transcriptions = tousLesChamps.filter((c) => /transcript/i.test(c.split(".")[1]) && !PERMISES.has(c.split(".")[1]));
+    expect(transcriptions).toEqual([]);
+    const audio = tousLesChamps.filter((c) => /recording|voiceMail|enregistrementAudio|messagerieVocale/i.test(c.split(".")[1]));
+    expect(audio).toEqual([]);
+    // Les deux colonnes permises sont bien sur l'échange, et seulement là.
+    expect(tousLesChamps.filter((c) => /TranscriptFlunter|transcriptFlunter/.test(c))).toEqual([
+      "ActiviteScalarFieldEnum.transcriptFlunter",
+      "ActiviteScalarFieldEnum.resumeTranscriptFlunter",
+    ]);
   });
 });
 

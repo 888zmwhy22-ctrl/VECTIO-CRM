@@ -14,14 +14,15 @@
  *  Authentification par l'en-tête `x-api-key` ; la clé naît au coffre
  *  (FLUNTER-CLE-API) et n'arrive ici que par l'environnement (règle 12).
  *
- *  DONNÉES MINIMALES (règle 25) : on ne lit ni la transcription, ni son
- *  résumé, ni l'enregistrement, ni le message laissé sur la messagerie
- *  (`transcript`, `transcriptResume`, `recordingUrl`, `voiceMailMessageUrl`)
- *  — pas même pour savoir s'ils existent (10/12/2026 : la messagerie se lit
- *  désormais par l'issue « voicemail », `issues.ts`). La parole d'un tiers
- *  n'a rien à faire dans le CRM. Un appel, c'est qui, à qui, quand, combien
- *  de temps, et ce qu'il a donné. `tests/services/flunter-enrichi.test.ts`
- *  refuse ces noms dans le code qui lit Flunter.
+ *  DONNÉES MINIMALES (règle 25) : un appel, c'est qui, à qui, quand, combien
+ *  de temps, et ce qu'il a donné. DEPUIS LE 15/12/2026 (décision de Louis),
+ *  on lit AUSSI la transcription et son résumé (`transcript`,
+ *  `transcriptResume`), gardés sur l'échange importé — vidés à
+ *  l'anonymisation, rendus par l'export RGPD, jamais envoyés à Claude.
+ *  L'AUDIO, lui, ne se lit toujours pas : ni l'enregistrement, ni le message
+ *  laissé sur la messagerie (la messagerie se lit par l'issue « voicemail »,
+ *  `issues.ts`). `tests/services/flunter-enrichi.test.ts` refuse ces deux
+ *  noms dans le code qui lit Flunter.
  * =============================================================================
  */
 
@@ -47,6 +48,10 @@ export type AppelFlunter = {
   numero: string | null;
   /** L'issue choisie par l'appelant dans Flunter (`callOutcome`), un numéro. */
   issue: number | null;
+  /** La transcription de l'appel, telle que Flunter la rend (15/12/2026). */
+  transcription: string | null;
+  /** Son résumé par Flunter. */
+  resumeTranscription: string | null;
 };
 
 export type EchecFlunter = { succes: false; statut: number | null; message: string };
@@ -108,6 +113,8 @@ function lireAppel(brut: unknown): AppelFlunter | null {
     contactNom: texte(contact?.name),
     numero: texte(appel.to),
     issue: entier(appel.callOutcome),
+    transcription: texte(appel.transcript),
+    resumeTranscription: texte(appel.transcriptResume),
   };
 }
 

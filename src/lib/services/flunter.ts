@@ -428,7 +428,15 @@ export async function importerAppelsFlunter(
         issueAppel: issueDe(appel),
       },
       contexte,
-      { source: SOURCE_FLUNTER, sourceId: cleAppel(appel.uuid) },
+      // La transcription et son résumé (15/12/2026, règle 25), écrits dans la
+      // transaction de l'échange. Un appel DÉJÀ connu ne passe pas ici : ils
+      // ne sont jamais réécrits.
+      {
+        source: SOURCE_FLUNTER,
+        sourceId: cleAppel(appel.uuid),
+        transcription: appel.transcription,
+        resumeTranscription: appel.resumeTranscription,
+      },
     );
     if (resultat.succes) {
       bilan.consignes += 1;

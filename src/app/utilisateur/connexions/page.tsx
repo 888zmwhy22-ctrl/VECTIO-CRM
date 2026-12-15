@@ -182,8 +182,8 @@ export default async function PageConnexions({
               {flunter.donnees.configure ? (
                 <>
                   <p className="text-sm leading-relaxed text-texte-doux">
-                    Le CRM lit l&apos;heure, la durée et l&apos;aboutissement de VOS appels — jamais leur
-                    enregistrement ni leur transcription — et les rattache au contact par son email ou
+                    Le CRM lit l&apos;heure, la durée, l&apos;aboutissement et la transcription de VOS
+                    appels — jamais leur enregistrement — et les rattache au contact par son email ou
                     son numéro.
                     {flunter.donnees.dernierAppelImporteLe
                       ? ` Dernier appel importé : le ${formaterDateHeure(flunter.donnees.dernierAppelImporteLe)}.`

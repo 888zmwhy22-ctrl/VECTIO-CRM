@@ -158,6 +158,9 @@ type Echange = {
   sens: string | null;
   sujet: string;
   compteRendu: string | null;
+  /** Ce que la personne a dit lors d'un appel Flunter (15/12/2026) : son droit d'accès le couvre. */
+  transcriptFlunter: string | null;
+  resumeTranscriptFlunter: string | null;
   dateActivite: Date;
   auteur: { prenom: string; nom: string } | null;
 };
@@ -172,6 +175,8 @@ function sectionEchanges(echanges: Echange[]): SectionExport {
       Sens: e.sens,
       Sujet: e.sujet,
       "Compte rendu": e.compteRendu,
+      "Transcription Flunter": e.transcriptFlunter,
+      "Résumé de la transcription": e.resumeTranscriptFlunter,
       "Saisi par": personneDe(e.auteur),
     })),
   };

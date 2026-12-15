@@ -243,6 +243,19 @@ async function creerProchaineAction(
   await journaliserCreation(transaction, "TACHE", tache.id, contexte);
 }
 
+/**
+ * D'où vient un échange remonté, posé par le code qui le sait. Depuis le
+ * 15/12/2026, un appel Flunter y joint sa transcription et son résumé
+ * (règle 25) : comme la provenance, ils ne passent JAMAIS par le schéma Zod —
+ * un appelant d'API ne doit pas pouvoir écrire une « transcription Flunter ».
+ */
+export type Provenance = {
+  source: SourceEchange;
+  sourceId: string;
+  transcription?: string | null;
+  resumeTranscription?: string | null;
+};
+
 export async function creerActivite(
   entree: unknown,
   contexte: Contexte,
@@ -254,7 +267,7 @@ export async function creerActivite(
    * schéma, elle permettrait à qui a un jeton d'API de faire passer une saisie
    * pour un email remonté, et l'historique mentirait.
    */
-  provenance?: { source: SourceEchange; sourceId: string },
+  provenance?: Provenance,
 ): Promise<ResultatService<Activite>> {
   const preparation = await preparerCreationActivite(entree, contexte, provenance);
   if (!preparation.succes) return preparation;
@@ -284,7 +297,7 @@ export async function preparerCreationActivite(
    * schéma, elle permettrait à qui a un jeton d'API de faire passer une saisie
    * pour un email remonté, et l'historique mentirait.
    */
-  provenance?: { source: SourceEchange; sourceId: string },
+  provenance?: Provenance,
   /**
    * L'heure qui décide si un rendez-vous est déjà passé (donc « réalisé »).
    * Celle de l'APPELANT quand il en a une : le résultat d'un appel juge le
@@ -361,6 +374,8 @@ export async function preparerCreationActivite(
         auteurId: champs.auteurId ?? contexte.utilisateurId,
         sourceExterne: provenance?.source ?? null,
         sourceExterneId: provenance?.sourceId ?? null,
+        transcriptFlunter: provenance?.transcription ?? null,
+        resumeTranscriptFlunter: provenance?.resumeTranscription ?? null,
       },
     });
     await journaliserCreation(transaction, "ACTIVITE", creee.id, contexte);

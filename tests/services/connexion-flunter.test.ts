@@ -23,8 +23,9 @@ function appel(extra: Record<string, unknown>) {
     callStatus: 7,
     callOutcome: null,
     callDuration: 192,
-    transcript: "NE DOIT JAMAIS ENTRER DANS LE CRM",
-    transcriptResume: "NE DOIT JAMAIS ENTRER DANS LE CRM",
+    // Gardés sur l'échange depuis le 15/12/2026 (décision de Louis, règle 25).
+    transcript: "Transcription de l'appel",
+    transcriptResume: "Résumé de l'appel",
     recordingUrl: null,
     voiceMailMessageUrl: null,
     createdAt: "2026-12-03T09:30:00Z",
@@ -97,8 +98,9 @@ describe("importer ses appels Flunter", () => {
     expect(activites).toHaveLength(2);
     expect(activites.every((a) => a.etapeBusiness === "COLD_CALL" && a.auteurId === moi.id && a.sourceExterne === "FLUNTER_APPEL")).toBe(true);
     expect(activites.find((a) => a.contactId === parNumero.id)?.issueAppel).toBe("NRP");
-    // Données minimales : ni transcription, ni résumé.
-    expect(JSON.stringify(activites)).not.toContain("NE DOIT JAMAIS");
+    // 15/12/2026 (décision de Louis) : la transcription et son résumé sont
+    // gardés sur l'échange ; ce test exigeait leur absence, il exige leur présence.
+    expect(activites.every((a) => a.transcriptFlunter === "Transcription de l'appel" && a.resumeTranscriptFlunter === "Résumé de l'appel")).toBe(true);
     // `etapeBusiness` COLD_CALL : c'est la clause même que compte `indicateurs.ts`.
 
     const second = attendreReussite(await importerAppelsFlunter({ jours: 7 }, contexte, { lire, maintenant: MAINTENANT }));

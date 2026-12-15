@@ -9,7 +9,7 @@
  * =============================================================================
  */
 
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { db } from "@/lib/db";
@@ -569,5 +569,79 @@ describe("analyse de réunion et actualités : supprimées (08/12/2026)", () => 
       attendreEchec(await basculerClaude({ usage: usage as "DOSSIER", actif: true }, contexteDUn(louis)));
     }
     expect(await db.journalModification.count({ where: { champ: { in: ["claudeReunionsActif", "claudeActualitesActif"] } } })).toBe(0);
+  });
+});
+
+describe("la transcription d'un appel Flunter ne part jamais chez Claude (15/12/2026)", () => {
+  // Décision de Louis : la transcription et son résumé sont désormais GARDÉS
+  // sur l'échange (règle 25). Ils sont portés par un échange, donc rangés
+  // avec les commentaires, que Claude ne reçoit jamais (règle 60). Ces tests
+  // posent un repère dans une transcription et vérifient qu'il ne sort pas.
+  const REPERE = "TRANSCRIPTION-FLUNTER-REPERE";
+
+  it("ni dans le dossier de compétences", async () => {
+    const { bm, candidat } = await candidatAvecCv();
+    await db.activite.create({
+      data: {
+        type: "APPEL",
+        sens: "SORTANT",
+        sujet: "Appel Flunter (2 min)",
+        dateActivite: MAINTENANT,
+        candidatId: candidat.id,
+        transcriptFlunter: `${REPERE} — elle maîtrise Python`,
+        resumeTranscriptFlunter: `${REPERE} résumé`,
+      },
+    });
+    const { service, recus } = fauxClaude();
+    poserLaCle();
+    await reglages({ claudeDossierActif: true });
+
+    attendreReussite(await redigerDossierParIa({ candidatId: candidat.id }, contexteDUn(bm), service, MAINTENANT));
+    expect(JSON.stringify(recus.dossier)).not.toContain(REPERE);
+  });
+
+  it("ni dans la recherche de profils, même quand elle porte la compétence cherchée", async () => {
+    const marque = marqueEnLettres();
+    const competence = `zorg${marque}`;
+    const compte = await creerCompte(`Orbite ${marque}`);
+    const besoin = await db.besoin.create({ data: { titre: "Data Engineer", compteId: compte.id, competences: competence, entite: "mistral" } });
+    const candidat = await creerCandidatEnBase({ nom: `Vidal${marque}`, competences: competence, statut: "EN_PROCESS" });
+    const cv = await joindreDocument(candidat.id, "CV");
+    await db.document.update({ where: { id: cv.id }, data: { texteCv: `${competence} depuis 2019` } });
+    await db.activite.create({
+      data: {
+        type: "APPEL",
+        sens: "SORTANT",
+        sujet: "Appel Flunter (3 min)",
+        dateActivite: MAINTENANT,
+        candidatId: candidat.id,
+        transcriptFlunter: `${REPERE} ${competence} cinq ans`,
+        resumeTranscriptFlunter: `${REPERE} ${competence}`,
+      },
+    });
+    const fondateur = await creerUtilisateur("COSMIC_FOUNDER");
+    const { service, recus } = fauxClaude();
+    poserLaCle();
+    await reglages({ claudeProfilsActif: true });
+
+    attendreReussite(await reclasserProfilsParIa(besoin.id, contexteDUn(fondateur), service, MAINTENANT));
+    const envoye = JSON.stringify(recus.reclassement);
+    expect(envoye).toContain(competence); // le CV est bien parti…
+    expect(envoye).not.toContain(REPERE); // … la transcription, jamais.
+  });
+
+  it("le code qui prépare un envoi à Claude ne nomme jamais ces colonnes", () => {
+    const sansCommentaires = (code: string) => code.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
+    const fichiers = [
+      ...readdirSync("src/lib/ia").map((f) => path.join("src/lib/ia", f)),
+      "src/lib/services/ia.ts",
+      "src/lib/recherche-profils.ts",
+      "src/lib/services/positionnements.ts",
+      "src/lib/services/dossier-competences.ts",
+    ];
+    for (const fichier of fichiers) {
+      expect(sansCommentaires(readFileSync(fichier, "utf8")), fichier).not.toMatch(/transcriptFlunter|resumeTranscriptFlunter/);
+    }
+    expect(sansCommentaires("const t = a.transcriptFlunter; // lu")).toMatch(/transcriptFlunter/);
   });
 });
