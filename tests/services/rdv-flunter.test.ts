@@ -10,7 +10,7 @@
 import { INTERRUPTEURS } from "@/lib/interrupteurs";
 import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
-import { confirmerRdvFlunter, lireRdvFlunterAConfirmer } from "@/lib/services/rdv-flunter";
+import { confirmerRdvFlunter, lireRdvFlunterAConfirmer, marquerRdvFlunterDejaConsigne } from "@/lib/services/rdv-flunter";
 import { SOURCE_FLUNTER } from "@/lib/services/flunter";
 import { GENRE_ISSUE } from "@/lib/services/flunter-referentiels";
 import { attendreEchec, attendreReussite, contexteDUn, creerCompte, creerContact, creerUtilisateur, enProduction } from "../outils";
@@ -153,5 +153,66 @@ describe("RDV pris via Flunter : la confirmation en P+", () => {
     const refus = attendreEchec(await confirmerRdvFlunter({ contactId: contact.id, dateRendezVous: "2027-01-12T10:00" }, observe, MAINTENANT));
     expect(refus.message).toContain("voir comme");
     expect(await db.activite.count({ where: { contactId: contact.id, etapeBusiness: "P_PLUS" } })).toBe(0);
+  });
+});
+
+describe("RDV pris via Flunter : « C'est déjà fait » (15/12/2026)", () => {
+  it("éteint l'alerte sans créer de P+, et laisse une ligne DECISION au journal du contact", async () => {
+    const auteur = await creerUtilisateur("MANAGER");
+    const { contact } = await appelFlunter(auteur.id);
+
+    attendreReussite(await marquerRdvFlunterDejaConsigne(contact.id, contexteDUn(auteur), MAINTENANT));
+
+    expect((await lire(auteur)).map((l) => l.contactId)).not.toContain(contact.id);
+    expect(await db.activite.count({ where: { contactId: contact.id, etapeBusiness: "P_PLUS" } })).toBe(0);
+    expect(await db.rdvFlunterTraite.findUnique({ where: { contactId: contact.id } })).toMatchObject({ traiteLe: MAINTENANT });
+    const journal = await db.journalModification.findMany({ where: { objet: "CONTACT", objetId: contact.id, action: "DECISION" } });
+    expect(journal).toHaveLength(1);
+    expect(journal[0]).toMatchObject({ auteurId: auteur.id });
+    // Rejouer ne refait rien : il n'y a plus rien à marquer.
+    attendreEchec(await marquerRdvFlunterDejaConsigne(contact.id, contexteDUn(auteur), MAINTENANT));
+  });
+
+  it("un appel Flunter « RDV pris » plus récent que le marqueur rouvre l'alerte", async () => {
+    const auteur = await creerUtilisateur("MANAGER");
+    const { contact, compte } = await appelFlunter(auteur.id);
+    attendreReussite(await marquerRdvFlunterDejaConsigne(contact.id, contexteDUn(auteur), MAINTENANT));
+
+    const nouvelAppel = new Date(2026, 11, 11, 9, 0);
+    const plusTard = new Date(2026, 11, 11, 10, 0);
+    await db.contactFlunter.update({ where: { contactId: contact.id }, data: { dernierAppelFlunterLe: nouvelAppel, appelsFlunter: 2 } });
+    await db.activite.create({
+      data: {
+        type: "APPEL",
+        sens: "SORTANT",
+        sujet: "Appel Flunter (1 min)",
+        dateActivite: nouvelAppel,
+        contactId: contact.id,
+        compteId: compte.id,
+        auteurId: auteur.id,
+        sourceExterne: SOURCE_FLUNTER,
+        sourceExterneId: `flunter:${unique()}`,
+      },
+    });
+
+    const lignes = (await lireRdvFlunterAConfirmer(contexteDUn(auteur), plusTard)).lignes;
+    expect(lignes.map((l) => l.contactId)).toContain(contact.id);
+  });
+
+  it("refusé en « voir comme », et à qui n'a pas passé l'appel : rien n'est écrit", async () => {
+    const auteur = await creerUtilisateur("MANAGER", { prenom: "Marc" });
+    const collegue = await creerUtilisateur("MANAGER", { prenom: "Chloé" });
+    const { contact } = await appelFlunter(auteur.id, { proprietaireId: null });
+
+    const observe = {
+      ...contexteDUn(auteur),
+      observateur: { utilisateurId: collegue.id, prenom: "Chloé", nom: "Martin", depuisLe: MAINTENANT },
+    };
+    const refus = attendreEchec(await marquerRdvFlunterDejaConsigne(contact.id, observe, MAINTENANT));
+    expect(refus.message).toContain("voir comme");
+    attendreEchec(await marquerRdvFlunterDejaConsigne(contact.id, contexteDUn(collegue), MAINTENANT));
+
+    expect(await db.rdvFlunterTraite.count({ where: { contactId: contact.id } })).toBe(0);
+    expect((await lire(auteur)).map((l) => l.contactId)).toContain(contact.id);
   });
 });

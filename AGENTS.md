@@ -1081,7 +1081,19 @@ décision, pas paraphraser le *quoi* du code.
       rendu facultatif, par `creerActivite` au nom de qui confirme
       (`confirmerRdvFlunter`, jamais en « voir comme »). Jamais un contact
       opposé ou marqué « ne pas appeler », ni un contact hors de vue
-      (règle 17). `npm run test:ecrans` (contrôle 73).
+      (règle 17). **UN CHECK MANUEL AVANT DE CONSIGNER** (15/12/2026) :
+      chaque ligne offre « Voir la fiche » (`/contacts/[id]#echanges`) et
+      « C'est déjà fait » (`marquerRdvFlunterDejaConsigne`), qui l'écarte SANS
+      créer de P+ quand le RDV a déjà été saisi à la main — un clic, ni motif
+      ni confirmation, jamais en « voir comme », mêmes conditions que la
+      confirmation. Un MARQUEUR technique (`rdv_flunter_traites`, contact et
+      date du geste, comme `contacts_flunter` : ni archivé ni journalisé
+      lui-même, aucune colonne vers Utilisateur) et une ligne `DECISION` au
+      journal du contact (champ « RDV Flunter »). Il ne vaut que pour les
+      appels qui le PRÉCÈDENT : un appel Flunter « RDV pris » plus récent
+      rouvre l'alerte. Le dédoublonnage automatique (un P+ depuis l'appel) ne
+      change pas. Hors de l'API, comme la confirmation.
+      `npm run test:ecrans` (contrôle 73).
       **UN RÉSULTAT CORRIGÉ DANS FLUNTER SUIT** (11/12/2026,
       `resultatsChanges`, `services/flunter.ts`) : un appel DÉJÀ importé,
       actif, à son auteur, DERNIER appel Flunter d'un contact ni opposé ni

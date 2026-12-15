@@ -106,6 +106,7 @@ async function main() {
   await db.vueFinanciere.deleteMany();
   await db.membreCampagneFlunter.deleteMany();
   await db.campagneFlunter.deleteMany();
+  await db.rdvFlunterTraite.deleteMany();
   await db.contactFlunter.deleteMany();
   await db.lectureFlunter.deleteMany();
   await db.appelFlunterInconnu.deleteMany();

@@ -41,6 +41,7 @@ beforeEach(async () => {
     db.sonAnimation.deleteMany(),
     db.membreCampagneFlunter.deleteMany(),
     db.campagneFlunter.deleteMany(),
+    db.rdvFlunterTraite.deleteMany(),
     db.contactFlunter.deleteMany(),
     db.lectureFlunter.deleteMany(),
     db.appelFlunterInconnu.deleteMany(),
