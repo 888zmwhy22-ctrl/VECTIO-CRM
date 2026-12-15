@@ -1231,14 +1231,23 @@ export const schemaUtilisateur = z.object({
   actif: z.boolean(),
 });
 
+/** Adresse e-mail, nettoyée et vérifiée — le même traitement partout. */
+const adresseEmail = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .refine((valeur) => z.email().safeParse(valeur).success, {
+    message: "Adresse email invalide.",
+  });
+
 /**
  * INVITATION d'une personne qui n'a pas encore de fiche (lot 8).
  *
  * C'EST LE SEUL CHEMIN D'ENTRÉE dans le CRM : depuis le lot 8, une identité
  * Microsoft valide n'ouvre plus rien toute seule. L'adresse e-mail n'est donc
  * pas un champ parmi d'autres — c'est elle que la connexion reconnaîtra, et
- * c'est pour cela qu'elle est obligatoire ici alors qu'elle n'est plus
- * modifiable ensuite.
+ * c'est pour cela qu'elle est obligatoire ici. Ensuite, elle ne change plus
+ * que par une correction dédiée (`schemaCorrectionAdresse`).
  *
  * Le rattachement (responsable, agence) fait partie de l'invitation plutôt
  * que d'un second écran : sans responsable, la personne entre avec un
@@ -1247,13 +1256,7 @@ export const schemaUtilisateur = z.object({
  * responsable.
  */
 export const schemaInvitation = z.object({
-  email: z
-    .string()
-    .trim()
-    .toLowerCase()
-    .refine((valeur) => z.email().safeParse(valeur).success, {
-      message: "Adresse email invalide.",
-    }),
+  email: adresseEmail,
   prenom: z.string().trim().min(1, "Le prénom est obligatoire.").max(100),
   nom: z.string().trim().min(1, "Le nom est obligatoire.").max(100),
   intitulePoste: texteOptionnel,
@@ -1272,14 +1275,18 @@ export const schemaInvitation = z.object({
     .min(1, "Rattachez la personne à une société au moins."),
 });
 
-/** Adresse e-mail, nettoyée et vérifiée — le même traitement partout. */
-const adresseEmail = z
-  .string()
-  .trim()
-  .toLowerCase()
-  .refine((valeur) => z.email().safeParse(valeur).success, {
-    message: "Adresse email invalide.",
-  });
+/**
+ * CORRIGER L'ADRESSE E-MAIL d'un utilisateur (15/12/2026). Elle n'est posée
+ * qu'à l'invitation, et `schemaUtilisateur` ne la porte pas : une faute de
+ * frappe devenait incorrigible dès que la fiche avait laissé une trace, ce
+ * qui bloque la connexion Entra et la remontée des appels Flunter. Un schéma
+ * À PART, qui ne porte QUE l'adresse : fondue dans `schemaUtilisateur`, elle
+ * serait exigée — ou effacée — par chaque formulaire de la fiche. Même
+ * validation qu'à l'invitation, par la même constante.
+ */
+export const schemaCorrectionAdresse = z.object({
+  email: adresseEmail,
+});
 
 /**
  * OUVERTURE DU PREMIER ACCÈS (lot 8), lancée en ligne de commande.
@@ -1296,8 +1303,9 @@ const adresseEmail = z
  *
  * `ancienneAdresse` traite le seul enfermement que l'écran ne sait pas
  * défaire : l'adresse Microsoft du dernier fondateur a changé, plus personne
- * ne se reconnaît dans sa fiche, et l'e-mail n'est pas modifiable après
- * l'invitation (voir `schemaInvitation`).
+ * ne se reconnaît dans sa fiche, et l'écran qui corrige l'adresse
+ * (`schemaCorrectionAdresse`) demande quelqu'un de connecté pour gérer les
+ * utilisateurs.
  */
 export const schemaPremierAcces = z.object({
   email: adresseEmail,

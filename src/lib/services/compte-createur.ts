@@ -47,7 +47,8 @@ export async function estCompteCreateur(utilisateurId: string): Promise<boolean>
  * Refuse tout geste sur le compte créateur fait par QUELQU'UN D'AUTRE que lui :
  * changer ou retirer son habilitation, le désactiver, organiser son départ,
  * l'anonymiser, le supprimer, changer ses sociétés, son responsable, son
- * agence, transférer son portefeuille d'office, « voir comme » lui.
+ * agence, corriger son adresse e-mail (elle décide à qui la fiche s'ouvre),
+ * transférer son portefeuille d'office, « voir comme » lui.
  *
  * Sur SA PROPRE fiche, le créateur reste soumis aux règles de tous : il ne
  * change pas sa propre habilitation, ne se désactive pas (`utilisateurs.ts`).

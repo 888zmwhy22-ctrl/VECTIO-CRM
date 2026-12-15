@@ -396,8 +396,9 @@ décision, pas paraphraser le *quoi* du code.
     seule fiche en base (index unique partiel), posée par la commande
     `creer-fondateur -- --marquer-createur` et par AUCUN écran.
     `refusSurLeCreateur` refuse à TOUT autre — un autre COSMIC FOUNDER, un
-    Admin CRM, l'API — de changer son habilitation, son nom, son activation,
-    ses sociétés, son responsable ou son agence, d'organiser son départ, de
+    Admin CRM, l'API — de changer son habilitation, son nom, son adresse
+    e-mail, son activation, ses sociétés, son responsable ou son agence,
+    d'organiser son départ, de
     le supprimer, de l'anonymiser, de transférer son portefeuille, de faire
     partir le responsable dont il dépend, et de l'emprunter en « voir
     comme » : « Ce compte est celui du créateur du CRM : lui seul peut le
@@ -1480,6 +1481,19 @@ décision, pas paraphraser le *quoi* du code.
     porte Admin CRM (`refusSurAdminCrm`, règle 61) — `refusCommun`, dans cet
     ordre : soi-même, créateur, Admin CRM, dernier fondateur. Les trois
     gestes restent HORS du catalogue d'API : ils ne se défont pas.
+
+    **UNE ADRESSE MAL TAPÉE SE CORRIGE, ELLE NE SE SUPPRIME PAS** (15/12/2026,
+    `corrigerAdresseUtilisateur`, `utilisateurs.ts`). L'adresse n'est posée
+    qu'à l'invitation et `schemaUtilisateur` ne la porte pas : une faute de
+    frappe bloquait la connexion Microsoft et Flunter, et la suppression est
+    fermée dès la première trace. Un schéma à part (`schemaCorrectionAdresse`,
+    même validation que l'invitation), gérer les utilisateurs, jamais en
+    « voir comme », fiche anonymisée figée, `refusSurLeCreateur` puis
+    `refusSurAdminCrm`, la même unicité nommée qu'à l'invitation, au journal
+    (« Adresse e-mail : ancien → nouveau »), AUCUNE absence de trace exigée.
+    HORS de l'API elle aussi : l'adresse décide à qui la fiche s'ouvre.
+    Lien « Corriger l'adresse e-mail » sur la ligne (Utilisateurs,
+    Organigramme) ; `npm run test:ecrans` (contrôle 83).
 
     **UN DÉSACTIVÉ QUITTE LES SÉLECTEURS, LES FILTRES ET LES IMPORTS**, mais
     reste dans la pyramide (`descendanceDe`) : ses affaires restent visibles
@@ -2932,7 +2946,8 @@ décision, pas paraphraser le *quoi* du code.
       définitive, règle 70 ; saisie financière, règle 57) : Admin CRM le porte.
       **« LOUIS SEUL »** (`refusSurAdminCrm`, `services/habilitations.ts`) :
       attribuer, modifier, dupliquer, archiver ou retirer Admin CRM, et
-      désactiver, faire partir ou anonymiser qui la porte, c'est le COMPTE
+      désactiver, faire partir, anonymiser qui la porte ou corriger son
+      adresse e-mail, c'est le COMPTE
       CRÉATEUR seul (règle 15) — pas un autre COSMIC FOUNDER, pas un Admin
       CRM. Un Admin CRM gère tous les autres utilisateurs et habilitations.
     - **LES PERMISSIONS RÉSERVÉES** (décision de Louis du 09/12/2026, qui
@@ -4023,6 +4038,14 @@ pas que l'écran dit la vérité.
   client depuis le serveur »). Le serveur passe la donnée brute
   (`OptionSimple[]`), le composant client convertit. Les quinze autres appels
   du projet sont tous dans des composants client, et c'est la convention.
+- **Appeler une VRAIE action serveur depuis `npm run test:ecrans`**
+  (contrôle 83) : son identifiant se lit dans
+  `.next/server/server-reference-manifest.json` (fichier + nom exporté), et
+  le corps suit l'encodage de React. Pour `action(id, donnees)` : d'abord les
+  champs du FormData préfixés `_1_` (pas `1_`), PUIS `0` =
+  `["<id>","$K1"]`. Dans l'autre ordre, ou sans le `_` de tête, l'action
+  reçoit un FormData VIDE et répond 200 avec un refus de validation — le
+  statut seul ne prouve rien, relire la base.
 - Le `<header>` d'`EnTetePage` porte `overflow-hidden` : un panneau en
   position absolue ouvert depuis un bouton d'en-tête de page est COUPÉ, sans
   la moindre erreur. Depuis le 13/11/2026, tout panneau passe par `Flottant`

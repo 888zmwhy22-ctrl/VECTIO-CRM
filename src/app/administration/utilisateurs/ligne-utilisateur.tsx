@@ -29,6 +29,7 @@ import { HorsPilotage } from "@/app/administration/utilisateurs/hors-pilotage";
 import { ListeManques } from "@/components/manques/liste-manques";
 import type { ManqueAffiche } from "@/lib/manques";
 import { InviterComme } from "@/app/administration/utilisateurs/inviter-comme";
+import { CorrigerAdresse } from "@/app/administration/utilisateurs/corriger-adresse";
 import { ETOILE_CREATEUR, INFO_BULLE_CREATEUR } from "@/lib/habilitations-affichage";
 
 export type UtilisateurAffiche = {
@@ -145,6 +146,11 @@ export function LigneUtilisateur({
                 habilitationId={utilisateur.habilitationId}
                 habilitations={habilitations.filter((h) => !h.nom.endsWith("(archivée)"))}
               />
+            ) : null}
+            {/* Le compte créateur se corrige par lui-même : sa ligne n'offre
+                le lien qu'à lui. Le service refuse de toute façon. */}
+            {peutInviter && (estMoi || !utilisateur.createur.protege) ? (
+              <CorrigerAdresse id={utilisateur.id} email={utilisateur.email} />
             ) : null}
             {peutExporter ? (
               <a

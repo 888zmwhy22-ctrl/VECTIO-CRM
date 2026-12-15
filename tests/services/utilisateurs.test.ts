@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import {
+  corrigerAdresseUtilisateur,
   identiteAdmise,
   inviterUtilisateur,
   modifierUtilisateur,
@@ -459,6 +460,121 @@ describe("inviter, et modifier une invitation", () => {
       ),
     );
     expect(refus.message).toContain("au moins un COSMIC FOUNDER");
+  });
+});
+
+describe("corriger l'adresse e-mail d'un utilisateur (15/12/2026)", () => {
+  const adresse = (prefixe: string) => `${prefixe}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@vectio.test`;
+
+  it("accepte une adresse libre, sans rien exiger de la fiche, et la journalise", async () => {
+    const patron = await creerUtilisateur("COSMIC_FOUNDER");
+    const cible = await creerUtilisateur("MANAGER");
+    // Une trace : la suppression est fermée, la correction ne l'est pas.
+    const compte = await creerCompte();
+    await db.compte.update({ where: { id: compte.id }, data: { proprietaireId: cible.id } });
+    const nouvelle = adresse("Corrigee");
+
+    const corrigee = attendreReussite(
+      await corrigerAdresseUtilisateur(cible.id, { email: `  ${nouvelle.toUpperCase()} ` }, contexteDUn(patron)),
+    );
+    // Même nettoyage qu'à l'invitation : espaces retirés, minuscules.
+    expect(corrigee.email).toBe(nouvelle.toLowerCase());
+
+    const lignes = await db.journalModification.findMany({
+      where: { objet: "UTILISATEUR", objetId: cible.id, action: "MODIFICATION" },
+    });
+    expect(lignes).toHaveLength(1);
+    expect(lignes[0]).toMatchObject({
+      champ: "email",
+      ancienneValeur: cible.email,
+      nouvelleValeur: nouvelle.toLowerCase(),
+      auteurId: patron.id,
+    });
+
+    // Rien d'autre n'a bougé.
+    const enBase = await db.utilisateur.findUniqueOrThrow({ where: { id: cible.id } });
+    expect(enBase).toMatchObject({ prenom: cible.prenom, nom: cible.nom, habilitationId: cible.habilitationId, actif: true });
+  });
+
+  it("refuse une adresse invalide, comme l'invitation", async () => {
+    const patron = await creerUtilisateur("COSMIC_FOUNDER");
+    const cible = await creerUtilisateur("MANAGER");
+    const refus = attendreEchec(await corrigerAdresseUtilisateur(cible.id, { email: "pas-une-adresse" }, contexteDUn(patron)));
+    expect(refus.erreurs?.email).toEqual(["Adresse email invalide."]);
+  });
+
+  it("refuse une adresse déjà prise en nommant qui l'utilise, active ou désactivée", async () => {
+    const patron = await creerUtilisateur("COSMIC_FOUNDER");
+    const cible = await creerUtilisateur("MANAGER");
+    const active = await creerUtilisateur("MANAGER", { prenom: "Sofia" });
+    const partie = await creerUtilisateur("MANAGER", { prenom: "Hugo" });
+    await db.utilisateur.update({ where: { id: partie.id }, data: { actif: false } });
+
+    const refusActive = attendreEchec(
+      await corrigerAdresseUtilisateur(cible.id, { email: active.email }, contexteDUn(patron)),
+    );
+    expect(refusActive.erreurs?.email).toEqual(["Sofia Martin utilise déjà cette adresse"]);
+
+    const refusPartie = attendreEchec(
+      await corrigerAdresseUtilisateur(cible.id, { email: partie.email }, contexteDUn(patron)),
+    );
+    expect(refusPartie.erreurs?.email?.[0]).toContain("Hugo Martin a déjà une fiche à cette adresse, désactivée");
+
+    // Retaper sa propre adresse n'est pas un conflit avec soi-même.
+    attendreReussite(await corrigerAdresseUtilisateur(cible.id, { email: cible.email }, contexteDUn(patron)));
+    expect(
+      await db.journalModification.count({ where: { objet: "UTILISATEUR", objetId: cible.id, action: "MODIFICATION" } }),
+    ).toBe(0);
+  });
+
+  it("refuse une fiche anonymisée, qui est figée", async () => {
+    const patron = await creerUtilisateur("COSMIC_FOUNDER");
+    const cible = await creerUtilisateur("MANAGER");
+    await db.utilisateur.update({ where: { id: cible.id }, data: { actif: false, anonymiseLe: new Date() } });
+    const refus = attendreEchec(await corrigerAdresseUtilisateur(cible.id, { email: adresse("figee") }, contexteDUn(patron)));
+    expect(refus.code).toBe("ETAT");
+  });
+
+  it("protège le compte créateur et les porteurs d'Admin CRM", async () => {
+    await db.utilisateur.updateMany({ where: { createurDuCrm: true }, data: { createurDuCrm: false } });
+    const createur = await creerUtilisateur("COSMIC_FOUNDER", { prenom: "Louis" });
+    await db.utilisateur.update({ where: { id: createur.id }, data: { createurDuCrm: true } });
+    const autreCosmic = await creerUtilisateur("COSMIC_FOUNDER");
+    const adminCrm = await creerUtilisateur("ADMIN_CRM");
+    try {
+      // Le créateur ne se corrige que par lui-même…
+      const refusCreateur = attendreEchec(
+        await corrigerAdresseUtilisateur(createur.id, { email: adresse("louis") }, contexteDUn(autreCosmic)),
+      );
+      expect(refusCreateur.manques?.[0]?.code).toBe("COMPTE_CREATEUR");
+      attendreReussite(await corrigerAdresseUtilisateur(createur.id, { email: adresse("louis") }, contexteDUn(createur)));
+
+      // … et un Admin CRM ne se corrige que par le créateur.
+      const refusAdmin = attendreEchec(
+        await corrigerAdresseUtilisateur(adminCrm.id, { email: adresse("admin") }, contexteDUn(autreCosmic)),
+      );
+      expect(refusAdmin.message).toContain("créateur du CRM");
+      attendreReussite(await corrigerAdresseUtilisateur(adminCrm.id, { email: adresse("admin") }, contexteDUn(createur)));
+    } finally {
+      await db.utilisateur.update({ where: { id: createur.id }, data: { createurDuCrm: false } });
+    }
+  });
+
+  it("exige de gérer les utilisateurs, et n'écrit rien en « voir comme »", async () => {
+    const manager = await creerUtilisateur("MANAGER");
+    const patron = await creerUtilisateur("COSMIC_FOUNDER");
+    const cible = await creerUtilisateur("MANAGER");
+
+    expect(attendreEchec(await corrigerAdresseUtilisateur(cible.id, { email: adresse("bm") }, contexteDUn(manager))).code).toBe(
+      "DROIT",
+    );
+
+    const observe = contexteDUn(patron, {
+      observateur: { utilisateurId: manager.id, prenom: "A", nom: "B", depuisLe: new Date() },
+    });
+    attendreEchec(await corrigerAdresseUtilisateur(cible.id, { email: adresse("vu") }, observe));
+    const enBase = await db.utilisateur.findUniqueOrThrow({ where: { id: cible.id } });
+    expect(enBase.email).toBe(cible.email);
   });
 });
 
