@@ -39,7 +39,7 @@ import {
   useState,
   type KeyboardEvent as EvenementClavier,
 } from "react";
-import { Check, ChevronDown, Search, X } from "lucide-react";
+import { Check, ChevronDown, Plus, Search, X } from "lucide-react";
 import { cn, normaliser } from "@/lib/utils";
 import { Flottant } from "@/components/ui/flottant";
 
@@ -100,6 +100,13 @@ type ProprietesCommunes = {
    * champ de recherche est du bruit : on voit la liste entière d'un coup.
    */
   rechercheDesLe?: number;
+  /**
+   * Ce qu'on peut faire quand la recherche ne trouve RIEN (15/12/2026) :
+   * « Créer l'entreprise « X » ». L'état vide dit alors quoi faire, et le
+   * propose d'un clic ou d'Entrée ; la liste se ferme. Absent : le message
+   * seul, comme avant.
+   */
+  actionSansCorrespondance?: { libelle: (recherche: string) => string; surChoix: (recherche: string) => void };
   className?: string;
   "aria-label"?: string;
   "aria-describedby"?: string;
@@ -141,6 +148,7 @@ export function ListeChoix(proprietes: ProprietesListeChoix) {
     messageErreur,
     enErreur,
     rechercheDesLe = 8,
+    actionSansCorrespondance,
     className,
   } = proprietes;
 
@@ -245,6 +253,12 @@ export function ListeChoix(proprietes: ProprietesListeChoix) {
     if (rendreLeFocus) bouton.current?.focus();
   }
 
+  function proposerSansCorrespondance() {
+    const texte = recherche.trim();
+    fermer(true);
+    actionSansCorrespondance?.surChoix(texte);
+  }
+
   function prevenir(suivantes: string[]) {
     if (!controle) setSelectionLocale(suivantes);
     // Une seule conversion, ici : les deux modes n'annoncent pas la même
@@ -334,6 +348,11 @@ export function ListeChoix(proprietes: ProprietesListeChoix) {
       // L'espace ne valide QUE sans champ de recherche : ailleurs, c'est un
       // espace qu'on tape dans « Marie Dupont ».
       evenement.preventDefault();
+      // Rien ne correspond : Entrée fait ce que propose l'état vide.
+      if (touche === "Enter" && filtrees.length === 0 && actionSansCorrespondance && recherche.trim()) {
+        proposerSansCorrespondance();
+        return;
+      }
       const active = options[indexEffectif];
       if (active && !active.desactive) basculer(active.valeur);
       return;
@@ -500,9 +519,20 @@ export function ListeChoix(proprietes: ProprietesListeChoix) {
 
             {filtrees.length === 0 ? (
               <li className="px-3 py-3 text-xs leading-relaxed text-texte-faible">
-                {options.length === 0
+                {options.length === 0 && !recherche
                   ? messageVide
                   : `Aucun choix ne correspond à « ${recherche} ».`}
+                {actionSansCorrespondance && recherche.trim() ? (
+                  <button
+                    type="button"
+                    onClick={proposerSansCorrespondance}
+                    className="mt-2 flex w-full items-center gap-1.5 rounded-md border border-bordure-forte px-2.5 py-1.5 text-left text-sm font-semibold text-marque-texte hover:bg-surface-basse"
+                    data-action-sans-correspondance=""
+                  >
+                    <Plus className="size-3.5 shrink-0" aria-hidden />
+                    {actionSansCorrespondance.libelle(recherche.trim())}
+                  </button>
+                ) : null}
               </li>
             ) : (
               filtrees.map((option, rang) => {
