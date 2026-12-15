@@ -946,6 +946,17 @@ décision, pas paraphraser le *quoi* du code.
       par `preparerCreationCompte` (même clé = refus, nom voisin = filiale ou
       entité distincte), dans la transaction du contact, avec le type (ESN
       concurrente) et le secteur public déclarables comme à l'import.
+      **AUSSI EN SAISIE MANUELLE** (décision de Louis du 15/12/2026) : sans
+      fichier déposé, le champ « Entreprise » de « Nouveau contact » offre
+      « Créer l'entreprise « X » » quand la recherche ne trouve rien, et
+      « Créer une nouvelle entreprise » dessous (`NouvelleEntreprise`,
+      `formulaire-contact.tsx`) — le MÊME état (`creerCompte`, `nomCompte`),
+      les MÊMES champs `nouveauCompte_*` (`ChampsNouveauCompte`, partagés avec
+      `CompteLu`) et le MÊME service (`creerContactPrerempli`), donc les mêmes
+      refus. Un nom de même clé qu'un compte proposé fait CHOISIR ce compte
+      (`compteDeMemeCle`, `src/lib/entreprises.ts`) au lieu d'en créer un. Un
+      fichier qui propose déjà la création garde sa case : une seule façon à
+      la fois. `npm run test:ecrans` (contrôle 86).
 
 24. **L'IA propose, une personne écrit.** (L'analyse de réunion qui
     produisait des `PropositionIA` est SUPPRIMÉE depuis le lot 0 bis, décision
@@ -1315,7 +1326,9 @@ décision, pas paraphraser le *quoi* du code.
     faisant défiler. `ListeChoix` pose les choix en ÉTIQUETTES lisibles,
     cherche au-delà de huit options, se pilote au clavier (motif ARIA
     « select-only combobox »), et dit ce qu'il faut quand la liste est vide
-    comme quand rien ne correspond. `tests/architecture.test.ts` refuse le
+    comme quand rien ne correspond — et, avec `actionSansCorrespondance`
+    (15/12/2026), propose quoi faire d'un clic ou d'Entrée (« Créer
+    l'entreprise « X » »). `tests/architecture.test.ts` refuse le
     retour d'un `<select>` ou d'un `<optgroup>` dans `src/app` et
     `src/components` — la balise fait dix caractères, c'est le réflexe de
     n'importe qui, et seul un test mécanique tient la règle.

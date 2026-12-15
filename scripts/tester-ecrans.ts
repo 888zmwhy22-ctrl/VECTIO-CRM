@@ -33,7 +33,7 @@ import { CLAUSE_COMPTE_CLIENT } from "@/lib/prospection";
 import { createHash } from "node:crypto";
 import "dotenv/config";
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { creerClientPrisma } from "../src/lib/client-prisma";
 import { exigerBaseJetable } from "../src/lib/garde-base-reelle";
@@ -4844,6 +4844,7 @@ async function main() {
     await laCorrectionDeLAdresse(utilisateurs);
     await laTranscriptionFlunter(utilisateurs);
     await aRecontacter(utilisateurs);
+    await lEntrepriseEnSaisieManuelle(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
@@ -6327,8 +6328,14 @@ async function lesStatutsNettoyes(utilisateurs: Personne[]) {
  * qui passerait par le service prouverait le service, pas l'écran.
  */
 function idActionServeur(fichier: string, nom: string): string | null {
-  for (const chemin of [".next/server/server-reference-manifest.json", ".next/dev/server/server-reference-manifest.json"]) {
-    if (!existsSync(chemin)) continue;
+  // Le PLUS RÉCENT d'abord : la version construite et le serveur de
+  // développement ne donnent pas le même identifiant à une action, et un
+  // manifeste resté d'une construction précédente fait répondre « Server
+  // Action unavailable » au serveur de développement.
+  const manifestes = [".next/server/server-reference-manifest.json", ".next/dev/server/server-reference-manifest.json"]
+    .filter((chemin) => existsSync(chemin))
+    .sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs);
+  for (const chemin of manifestes) {
     const manifeste = JSON.parse(readFileSync(chemin, "utf8")) as { node: Record<string, { filename?: string; exportedName?: string }> };
     const trouve = Object.entries(manifeste.node).find(([, action]) => action.filename === fichier && action.exportedName === nom);
     if (trouve) return trouve[0];
@@ -6531,5 +6538,101 @@ async function aRecontacter(utilisateurs: Personne[]) {
     await db.tache.update({ where: { id: tache.id }, data: { archiveLe: new Date() } });
     await db.contact.updateMany({ where: { id: { in: [enRetard.id, sansDate.id] } }, data: { archiveLe: new Date() } });
     await db.compte.update({ where: { id: compte.id }, data: { archiveLe: new Date() } });
+  }
+}
+
+/**
+ * 86. « NOUVEAU CONTACT » : CRÉER L'ENTREPRISE EN SAISIE MANUELLE (15/12/2026,
+ * décision de Louis). Sans fichier déposé, le champ « Entreprise » offre
+ * « Créer une nouvelle entreprise » ; l'envoi passe par la MÊME action et le
+ * MÊME service que la création depuis un export LinkedIn (`compteEnCreation`,
+ * `preparerCreationCompte`), donc ses contrôles (règle 43) :
+ *   · un nom inconnu crée le contact AVEC son nouveau compte ;
+ *   · un nom voisin demande « filiale ou entité distincte », puis crée, le
+ *     choix journalisé ;
+ *   · la même clé qu'un compte existant ne crée AUCUN doublon.
+ */
+async function lEntrepriseEnSaisieManuelle(utilisateurs: Personne[]) {
+  titre("86. Nouveau contact : créer l'entreprise en saisie manuelle, sans doublon");
+  const managers = await db.utilisateur.findMany({
+    orderBy: ORDRE_FIXE,
+    where: { actif: true, anonymiseLe: null, habilitation: { code: "MANAGER" } },
+    select: { id: true, societes: { select: { societeCode: true }, orderBy: { societeCode: "asc" } } },
+  });
+  const choisi = managers.find((m) => m.societes.some((s) => s.societeCode !== "groupe"));
+  const bm = utilisateurs.find((u) => u.id === choisi?.id);
+  if (!choisi || !bm) return verifier("un Business Manager rattaché à une société existe", false);
+  const societe = choisi.societes.find((s) => s.societeCode !== "groupe")!.societeCode;
+
+  const page = await ouvrir("/contacts/nouveau", bm, societe);
+  verifier(
+    "sans fichier déposé, le champ « Entreprise » offre « Créer une nouvelle entreprise »",
+    page.statut === 200 && /data-creer-entreprise=""/.test(page.html) && page.texte.includes("Créer une nouvelle entreprise"),
+    `Statut ${page.statut}.`,
+  );
+
+  const id = idActionServeur("src/app/contacts/actions.ts", "creerContact");
+  if (!id) return verifier("l'action « creerContact » est au manifeste de Next", false);
+  const marque = `Zorglub${Date.now().toString(36)}`;
+  // Un nom SANS RAPPORT avec le compte existant : « Atelier Zorglub… »
+  // contiendrait son nom, donc serait un voisin (règle 43).
+  const inconnu = `Nebuleuse${Date.now().toString(36)}`;
+  // `creerContact(etatPrecedent, donnees)` par `useActionState` : l'état
+  // précédent (null), puis le FormData en « $K1 », ses champs préfixés « _1_ ».
+  const envoyer = async (prenom: string, champs: Record<string, string>) => {
+    const corps = new FormData();
+    corps.append("_1_prenom", prenom);
+    corps.append("_1_nom", marque);
+    corps.append("_1_nouveauCompte_creer", "on");
+    for (const [cle, valeur] of Object.entries(champs)) corps.append(`_1_${cle}`, valeur);
+    corps.append("0", JSON.stringify([null, "$K1"]));
+    const reponse = await fetch(`${BASE}/contacts/nouveau`, {
+      method: "POST",
+      headers: { ...enTetesDe(bm, societe), "next-action": id, accept: "text/x-component" },
+      body: corps,
+      redirect: "manual",
+    });
+    return reponse.text();
+  };
+  const contactDe = (prenom: string) =>
+    db.contact.findFirst({ where: { nom: marque, prenom }, orderBy: ORDRE_FIXE, select: { id: true, compte: { select: { id: true, nom: true, compteParentId: true } } } });
+  const existant = await db.compte.create({ data: { nom: marque, entite: societe, proprietaireId: bm.id } });
+  const crees: string[] = [existant.id];
+  try {
+    await envoyer("Nouveau", { nouveauCompte_nom: inconnu });
+    const nouveau = await contactDe("Nouveau");
+    if (nouveau?.compte) crees.push(nouveau.compte.id);
+    verifier(
+      "un nom inconnu crée le contact AVEC son nouveau compte rattaché",
+      nouveau?.compte?.nom === inconnu,
+      `Compte : ${nouveau?.compte?.nom ?? "aucun"}.`,
+    );
+
+    const voisin = `${marque} Conseil`;
+    const sansChoix = await envoyer("Voisin", { nouveauCompte_nom: voisin });
+    verifier(
+      "un nom voisin d'un compte existant demande « filiale ou entité distincte », sans rien créer",
+      sansChoix.includes("nom voisin") && !(await contactDe("Voisin")) && (await db.compte.count({ where: { nom: voisin } })) === 0,
+    );
+    await envoyer("Voisin", { nouveauCompte_nom: voisin, decisionRessemblance: `FILIALE:${existant.id}` });
+    const filiale = await contactDe("Voisin");
+    if (filiale?.compte) crees.push(filiale.compte.id);
+    verifier(
+      "le choix « filiale » crée le compte rattaché à sa maison-mère, journalisé",
+      filiale?.compte?.nom === voisin &&
+        filiale.compte.compteParentId === existant.id &&
+        (await db.journalModification.count({ where: { objet: "COMPTE", objetId: filiale.compte.id, action: "DECISION" } })) > 0,
+    );
+
+    const memeCle = `${marque} SAS`;
+    const refus = await envoyer("Doublon", { nouveauCompte_nom: memeCle });
+    verifier(
+      "la même clé qu'un compte existant ne crée ni compte ni contact en double",
+      !(await contactDe("Doublon")) && (await db.compte.count({ where: { nom: memeCle } })) === 0 && refus.length > 0,
+    );
+  } finally {
+    // Archivés, jamais supprimés (règle 8) : la démonstration ne les montre plus.
+    await db.contact.updateMany({ where: { nom: marque }, data: { archiveLe: new Date() } });
+    await db.compte.updateMany({ where: { id: { in: crees } }, data: { archiveLe: new Date() } });
   }
 }

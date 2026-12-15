@@ -17,7 +17,8 @@
 import { useActionState, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useFormStatus } from "react-dom";
-import { Loader2, ShieldAlert, ShieldOff, Sparkles } from "lucide-react";
+import { Loader2, Plus, ShieldAlert, ShieldOff, Sparkles } from "lucide-react";
+import { compteDeMemeCle } from "@/lib/entreprises";
 import { Carte, Champ, ZoneTexte, Bouton, BoutonLien } from "@/components/ui/primitives";
 import { ListeChoix, optionsDeFiches } from "@/components/ui/liste-choix";
 import {
@@ -166,6 +167,25 @@ export function FormulaireContact({
   const [remplis, setRemplis] = useState<string[]>(debut?.nouveaux ?? []);
   const [creerCompte, setCreerCompte] = useState(false);
   const [nomCompte, setNomCompte] = useState(depuisAppel?.lecture.champs.entreprise ?? "");
+  // 15/12/2026 : un compte EXISTANT choisi par sa clé (« Ipsen SA » tapé face
+  // à « Ipsen ») — la liste se remonte sur lui plutôt que d'en créer un.
+  const [compteRetenu, setCompteRetenu] = useState<string | null>(null);
+  // La lecture d'un fichier propose-t-elle déjà de créer le compte ? Alors
+  // c'est sa case (`CompteLu`) qui le fait, et la saisie manuelle se tait :
+  // une seule façon de créer à la fois.
+  const creationParLaLecture = Boolean(lecture?.champs.entreprise) && lecture?.compte.genre === "AUCUN";
+
+  /** « Créer l'entreprise » en saisie manuelle — le même état que la case de `CompteLu`. */
+  function creerLEntreprise(nom: string) {
+    const existant = compteDeMemeCle(nom, comptes);
+    if (existant) {
+      setCreerCompte(false);
+      setCompteRetenu(existant.id);
+      return;
+    }
+    setNomCompte(nom);
+    setCreerCompte(true);
+  }
 
   const enModification = Boolean(contact);
   const erreurs = etat?.succes === false ? etat.erreurs : undefined;
@@ -421,17 +441,52 @@ export function FormulaireContact({
         >
           <ChampFormulaire id="compteId" libelle="Entreprise" erreurs={erreurs?.compteId}>
             {creerCompte ? (
-              <p className="py-2 text-sm text-texte-doux">Le compte « {nomCompte} » sera créé avec le contact.</p>
+              <p className="py-2 text-sm text-texte-doux">Le compte « {nomCompte || "…"} » sera créé avec le contact.</p>
             ) : (
               <ListeChoix
+                key={compteRetenu ?? "liste"}
                 id="compteId"
                 name="compteId"
                 options={optionsDeFiches(comptes)}
-                valeurInitiale={v("compteId", contact?.compteId) || compteParDefaut || ""}
+                valeurInitiale={compteRetenu ?? (v("compteId", contact?.compteId) || compteParDefaut || "")}
                 libelleVide="Non rattaché"
+                rechercheDesLe={0}
+                // 15/12/2026 : l'entreprise cherchée n'existe pas ? On la crée
+                // d'ici — ou, même clé qu'un compte proposé, on choisit celui-ci.
+                actionSansCorrespondance={
+                  enModification
+                    ? undefined
+                    : {
+                        libelle: (recherche) => {
+                          const existant = compteDeMemeCle(recherche, comptes);
+                          return existant ? `« ${existant.libelle} » existe déjà : le choisir` : `Créer l'entreprise « ${recherche} »`;
+                        },
+                        surChoix: creerLEntreprise,
+                      }
+                }
               />
             )}
           </ChampFormulaire>
+
+          {!enModification && !creationParLaLecture ? (
+            <NouvelleEntreprise
+              creerCompte={creerCompte}
+              nomCompte={nomCompte}
+              surNomCompte={setNomCompte}
+              surOuvrir={() => {
+                setCompteRetenu(null);
+                setCreerCompte(true);
+              }}
+              surAnnuler={() => setCreerCompte(false)}
+              existant={creerCompte ? compteDeMemeCle(nomCompte, comptes) : null}
+              surChoisirExistant={(id) => {
+                setCreerCompte(false);
+                setCompteRetenu(id);
+              }}
+              typeCompte={v("nouveauCompte_typeCompte") || TYPE_COMPTE_PAR_DEFAUT}
+              marchesPublics={v("nouveauCompte_marchesPublics") === "on"}
+            />
+          ) : null}
 
           {lecture ? (
             <CompteLu
@@ -704,39 +759,132 @@ function CompteLu({
         />
         « {champs.entreprise} » n&apos;existe pas dans le CRM : créer le compte prospect
       </label>
-      {creerCompte ? (
-        <div className="grid gap-3 sm:grid-cols-2">
-          <ChampFormulaire id="nouveauCompte_nom" libelle="Nom du compte" obligatoire>
-            <Champ
-              id="nouveauCompte_nom"
-              name="nouveauCompte_nom"
-              value={nomCompte}
-              onChange={(evenement) => surNomCompte(evenement.target.value)}
-              required
-            />
-          </ChampFormulaire>
-          <ChampFormulaire
-            id="nouveauCompte_typeCompte"
-            libelle="Type"
-            aide="Une ESN concurrente n'entre pas dans la base de prospection."
-          >
-            <ListeChoix
-              id="nouveauCompte_typeCompte"
-              name="nouveauCompte_typeCompte"
-              options={TYPES_COMPTE}
-              valeurInitiale={TYPE_COMPTE_PAR_DEFAUT}
-            />
-          </ChampFormulaire>
-          <label className="flex cursor-pointer items-start gap-2 text-sm text-texte sm:col-span-2">
-            <input type="checkbox" name="nouveauCompte_marchesPublics" className="mt-0.5 size-4 accent-marque" />
-            <span>
-              Secteur public ou marchés publics
-              <span className="block text-xs text-texte-doux">
-                Le compte sort des comptes à travailler, sauf exception cochée ensuite sur sa fiche.
-              </span>
-            </span>
-          </label>
-        </div>
+      {creerCompte ? <ChampsNouveauCompte nomCompte={nomCompte} surNomCompte={surNomCompte} /> : null}
+    </div>
+  );
+}
+
+/**
+ * Les champs du compte à créer, communs à la lecture d'un fichier
+ * (`CompteLu`) et à la saisie manuelle (`NouvelleEntreprise`) : préfixés
+ * `nouveauCompte_`, lus par `lireNouveauCompte` (actions.ts), créés par
+ * `creerContactPrerempli` — un seul chemin de création.
+ */
+function ChampsNouveauCompte({
+  nomCompte,
+  surNomCompte,
+  typeCompte = TYPE_COMPTE_PAR_DEFAUT,
+  marchesPublics = false,
+}: {
+  nomCompte: string;
+  surNomCompte: (valeur: string) => void;
+  typeCompte?: string;
+  marchesPublics?: boolean;
+}) {
+  return (
+    <div className="grid gap-3 sm:grid-cols-2">
+      <ChampFormulaire id="nouveauCompte_nom" libelle="Nom du compte" obligatoire>
+        <Champ
+          id="nouveauCompte_nom"
+          name="nouveauCompte_nom"
+          value={nomCompte}
+          onChange={(evenement) => surNomCompte(evenement.target.value)}
+          required
+        />
+      </ChampFormulaire>
+      <ChampFormulaire
+        id="nouveauCompte_typeCompte"
+        libelle="Type"
+        aide="Une ESN concurrente n'entre pas dans la base de prospection."
+      >
+        <ListeChoix
+          id="nouveauCompte_typeCompte"
+          name="nouveauCompte_typeCompte"
+          options={TYPES_COMPTE}
+          valeurInitiale={typeCompte}
+        />
+      </ChampFormulaire>
+      <label className="flex cursor-pointer items-start gap-2 text-sm text-texte sm:col-span-2">
+        <input
+          type="checkbox"
+          name="nouveauCompte_marchesPublics"
+          defaultChecked={marchesPublics}
+          className="mt-0.5 size-4 accent-marque"
+        />
+        <span>
+          Secteur public ou marchés publics
+          <span className="block text-xs text-texte-doux">
+            Le compte sort des comptes à travailler, sauf exception cochée ensuite sur sa fiche.
+          </span>
+        </span>
+      </label>
+    </div>
+  );
+}
+
+/**
+ * « Nouveau contact » EN SAISIE MANUELLE (15/12/2026, décision de Louis) :
+ * l'entreprise se crée sans fichier déposé. Même état (`creerCompte`,
+ * `nomCompte`), mêmes champs et même service que la case de `CompteLu` ; le
+ * service applique le dédoublonnage (même clé = refus, nom voisin = filiale
+ * ou entité distincte, règle 43). Un nom de même clé qu'un compte proposé
+ * offre de le CHOISIR plutôt que d'en créer un second.
+ */
+function NouvelleEntreprise({
+  creerCompte,
+  nomCompte,
+  surNomCompte,
+  surOuvrir,
+  surAnnuler,
+  existant,
+  surChoisirExistant,
+  typeCompte,
+  marchesPublics,
+}: {
+  creerCompte: boolean;
+  nomCompte: string;
+  surNomCompte: (valeur: string) => void;
+  surOuvrir: () => void;
+  surAnnuler: () => void;
+  existant: OptionSimple | null;
+  surChoisirExistant: (id: string) => void;
+  typeCompte: string;
+  marchesPublics: boolean;
+}) {
+  if (!creerCompte) {
+    return (
+      <p className="-mt-2 text-sm text-texte-doux sm:col-span-2">
+        L&apos;entreprise n&apos;existe pas ?{" "}
+        <button
+          type="button"
+          onClick={surOuvrir}
+          className="inline-flex items-center gap-1 font-semibold text-marque-texte hover:underline"
+          data-creer-entreprise=""
+        >
+          <Plus className="size-3.5" aria-hidden />
+          Créer une nouvelle entreprise
+        </button>
+      </p>
+    );
+  }
+  return (
+    <div className="space-y-3 rounded-lg border border-bordure bg-surface-basse p-3 sm:col-span-2" data-nouvelle-entreprise="">
+      {/* Le service lit la case de `CompteLu` : ici, elle est cochée d'office. */}
+      <input type="hidden" name="nouveauCompte_creer" value="on" />
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="text-sm font-medium text-texte">Nouvelle entreprise, créée avec le contact</p>
+        <button type="button" onClick={surAnnuler} className="ml-auto text-xs font-semibold text-texte-doux hover:text-marque-texte">
+          Choisir plutôt une entreprise existante
+        </button>
+      </div>
+      <ChampsNouveauCompte nomCompte={nomCompte} surNomCompte={surNomCompte} typeCompte={typeCompte} marchesPublics={marchesPublics} />
+      {existant ? (
+        <p className="text-sm text-texte-doux" data-entreprise-existante={existant.id}>
+          « {existant.libelle} » existe déjà dans le CRM.{" "}
+          <button type="button" onClick={() => surChoisirExistant(existant.id)} className="font-semibold text-marque-texte hover:underline">
+            Le choisir
+          </button>
+        </p>
       ) : null}
     </div>
   );

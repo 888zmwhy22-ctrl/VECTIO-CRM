@@ -56,6 +56,22 @@ export function cleEntreprise(nom: string): string {
 }
 
 /**
+ * Le compte qui porte DÉJÀ la clé de ce nom, parmi ceux proposés (15/12/2026,
+ * « Nouveau contact » en saisie manuelle) : « Ipsen SA » tapé face à « Ipsen »
+ * fait choisir « Ipsen » plutôt que créer un doublon. Même `cleEntreprise`
+ * que la création, qui refuserait de toute façon (règle 43) ; un nom vide n'a
+ * pas de compte.
+ */
+export function compteDeMemeCle<C extends { readonly id: string; readonly libelle: string }>(
+  nom: string,
+  comptes: readonly C[],
+): C | null {
+  const cle = cleEntreprise(nom);
+  if (!cle) return null;
+  return comptes.find((compte) => cleEntreprise(compte.libelle) === cle) ?? null;
+}
+
+/**
  * Vrai si les mots de `courte` apparaissent, D'UN SEUL TENANT, dans `longue`.
  * Mot pour mot et pas en sous-chaîne : « Axa » ne doit pas ressembler à
  * « Praxair ».
