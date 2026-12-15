@@ -8,7 +8,7 @@
 
 import { revalidatePath } from "next/cache";
 import { appelerService } from "@/lib/actions-serveur";
-import { confirmerRdvFlunter as confirmer } from "@/lib/services/rdv-flunter";
+import { confirmerRdvFlunter as confirmer, marquerRdvFlunterDejaConsigne as marquerDejaConsigne } from "@/lib/services/rdv-flunter";
 import { relireAppelsFlunterSiDu } from "@/lib/services/flunter-envoi";
 import { contexteCourant } from "@/lib/utilisateur-courant";
 import type { ResultatAction } from "@/lib/validations";
@@ -27,6 +27,19 @@ export async function confirmerRdvFlunter(entree: {
   revalidatePath("/tableau-de-bord");
   revalidatePath(`/contacts/${entree.contactId}`);
   return { succes: true, message: "Rendez-vous consigné en P+." };
+}
+
+/** « C'est déjà fait » : écarte l'alerte sans créer de P+ (15/12/2026). */
+export async function marquerRdvFlunterDejaConsigne(contactId: string): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => marquerDejaConsigne(contactId, await contexteCourant()),
+    "Le rendez-vous n'a pas pu être marqué comme déjà consigné.",
+  );
+  if (!resultat.succes) return resultat;
+  revalidatePath("/");
+  revalidatePath("/tableau-de-bord");
+  revalidatePath(`/contacts/${contactId}`);
+  return { succes: true, message: "Marqué comme déjà consigné." };
 }
 
 /**

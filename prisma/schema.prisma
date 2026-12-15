@@ -839,6 +839,7 @@ model Contact {
   citations               ExperienceCandidat[]
   /// Lot « Flunter » : son identifiant chez Flunter, ses campagnes.
   contactFlunter          ContactFlunter?
+  rdvFlunterTraite        RdvFlunterTraite?
   membresCampagnesFlunter MembreCampagneFlunter[]
   appelsFlunterInconnus   AppelFlunterInconnu[]
 
@@ -5501,6 +5502,20 @@ model ContactFlunter {
   reluLe                DateTime?
 
   @@map("contacts_flunter")
+}
+
+/// « C'est déjà fait » sur un RDV pris via Flunter (15/12/2026) : l'auteur de
+/// l'appel a déjà consigné le rendez-vous à la main. Un MARQUEUR technique,
+/// comme le miroir `contacts_flunter` — ni archivé, ni journalisé lui-même ; la
+/// décision, elle, s'écrit au journal du contact. Il ne vaut que pour les appels
+/// Flunter qui le PRÉCÈDENT : un appel plus récent rouvre l'alerte (règle 20).
+/// Aucune colonne vers Utilisateur : qui a décidé se lit au journal.
+model RdvFlunterTraite {
+  contactId String   @id
+  contact   Contact  @relation(fields: [contactId], references: [id], onDelete: Restrict)
+  traiteLe  DateTime
+
+  @@map("rdv_flunter_traites")
 }
 
 /// Une liste de prospection envoyée par une personne devient SA campagne

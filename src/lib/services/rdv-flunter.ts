@@ -13,6 +13,14 @@
  *  miroir `contacts_flunter` (dernier résultat, date du dernier appel) et les
  *  échanges. Elle se vide d'elle-même quand un P+ est consigné après l'appel.
  *
+ *  « C'EST DÉJÀ FAIT » (15/12/2026) : un BM qui a déjà saisi le rendez-vous à
+ *  la main pendant sa session Flunter l'écarte d'un clic, sans créer de P+ —
+ *  sinon « Consigner le P+ » ferait un doublon. Un MARQUEUR technique
+ *  (`rdv_flunter_traites`, la date du geste) et une ligne DECISION au journal
+ *  du contact. Le marqueur ne vaut que pour les appels qui le précèdent : un
+ *  nouvel appel Flunter « RDV pris » rouvre l'alerte. Le dédoublonnage
+ *  automatique (un P+ depuis l'appel) ne change pas.
+ *
  *  QUI : l'AUTEUR du dernier appel Flunter (l'échange importé à son nom). Le
  *  contact doit rester VISIBLE de lui (règle 17) et NON opposé (règle 4) ; ni
  *  transcription, ni résumé, ni enregistrement ne sont lus (règle 25).
@@ -27,8 +35,9 @@ import { contactVisible, estConnecte, SOCIETES_DU_CONTACT } from "@/lib/perimetr
 import { nomComplet } from "@/lib/utils";
 import { creerActivite } from "@/lib/services/activites";
 import { estContactLibre } from "@/lib/services/contacts";
-import { echec, echecIntrouvable, echecValidation, type Contexte, type ResultatService } from "@/lib/services/contexte";
-import { exigerEcriture } from "@/lib/services/droits";
+import { echec, echecIntrouvable, echecValidation, reussite, type Contexte, type ResultatService } from "@/lib/services/contexte";
+import { exigerDroit, exigerEcriture } from "@/lib/services/droits";
+import { journaliserDecision } from "@/lib/services/journal";
 import { SOURCE_FLUNTER } from "@/lib/services/flunter";
 import { lireLibellesFlunter } from "@/lib/services/flunter-referentiels";
 import { perimetreDe } from "@/lib/services/perimetre";
@@ -124,6 +133,13 @@ async function candidatsDe(contexte: Contexte, maintenant: Date): Promise<RdvFlu
     where: { contactId: { in: ids }, etapeBusiness: "P_PLUS", supprimeLe: null },
     select: { contactId: true, creeLe: true, rendezVousPrisLe: true },
   });
+  // « C'est déjà fait », déclaré APRÈS cet appel, l'éteint aussi.
+  const traites = new Map(
+    (await db.rdvFlunterTraite.findMany({ where: { contactId: { in: ids } }, select: { contactId: true, traiteLe: true } })).map((t) => [
+      t.contactId,
+      t.traiteLe,
+    ]),
+  );
 
   const perimetre = await perimetreDe(contexte);
   const lignes: RdvFlunterAConfirmer[] = [];
@@ -135,6 +151,8 @@ async function candidatsDe(contexte: Contexte, maintenant: Date): Promise<RdvFlu
       (r) => r.contactId === miroir.contactId && (r.creeLe >= depuis || (r.rendezVousPrisLe !== null && r.rendezVousPrisLe >= depuis)),
     );
     if (dejaConsigne) continue;
+    const traiteLe = traites.get(miroir.contactId);
+    if (traiteLe && traiteLe >= depuis) continue;
     // Règle 17 : le contact se lit comme sa fiche.
     const contact = miroir.contact;
     if (!contactVisible(perimetre, contact) && !(estConnecte(perimetre) && (await estContactLibre(contact)))) continue;
@@ -198,4 +216,46 @@ export async function confirmerRdvFlunter(
     },
     contexte,
   );
+}
+
+/**
+ * « C'EST DÉJÀ FAIT » : le rendez-vous a déjà été consigné à la main. Écarte
+ * l'alerte sans rien créer — ni P+, ni tâche. Mêmes conditions que la
+ * confirmation : un rendez-vous qui m'est encore proposé, le droit de créer
+ * un échange, jamais en « voir comme ». Un clic, ni motif ni confirmation (règle 62).
+ */
+export async function marquerRdvFlunterDejaConsigne(
+  contactId: string,
+  contexte: Contexte,
+  maintenant: Date = new Date(),
+): Promise<ResultatService<null>> {
+  const eteinte = refusFonctionEteinte("RDV_FLUNTER_A_CONFIRMER");
+  if (eteinte) return eteinte;
+  // Le droit de CONSIGNER le P+ — déclarer qu'il l'est déjà ne demande ni
+  // plus ni moins. `exigerDroit` refuse aussi le « voir comme ».
+  const refusDroit = exigerDroit(contexte, "creer", "ACTIVITE");
+  if (refusDroit) return refusDroit;
+
+  const aConfirmer = (await candidatsDe(contexte, maintenant)).find((ligne) => ligne.contactId === contactId);
+  if (!aConfirmer) {
+    const existe = await db.contact.count({ where: { id: contactId } });
+    return existe ? echec("Ce rendez-vous n'est plus à confirmer.") : echecIntrouvable("Ce contact n'existe plus.");
+  }
+
+  await db.$transaction(async (transaction) => {
+    await transaction.rdvFlunterTraite.upsert({
+      where: { contactId },
+      create: { contactId, traiteLe: maintenant },
+      update: { traiteLe: maintenant },
+    });
+    await journaliserDecision(
+      transaction,
+      "CONTACT",
+      contactId,
+      "RDV Flunter",
+      `Marqué déjà consigné (appel Flunter du ${aConfirmer.appelLe.toLocaleDateString("fr-FR")})`,
+      contexte,
+    );
+  });
+  return reussite(null);
 }

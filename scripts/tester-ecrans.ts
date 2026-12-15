@@ -5560,7 +5560,9 @@ async function laFicheMissionReorganisee(utilisateurs: Personne[]) {
  * 73. LES RDV PRIS VIA FLUNTER, À CONFIRMER (10/12/2026) : l'auteur du dernier
  * appel Flunter (résultat « Rendez-vous pris ») le lit dans Ma journée, avec
  * le contact nommé et son bouton ; personne d'autre ; et un P+ consigné après
- * l'appel le fait disparaître (calculé à l'affichage, règle 20).
+ * l'appel le fait disparaître (calculé à l'affichage, règle 20). Depuis le
+ * 15/12/2026, la ligne offre « Voir la fiche » et « C'est déjà fait », qui la
+ * retire sans P+ — et n'écrit rien en « voir comme ».
  */
 async function lesRdvFlunterAConfirmer(utilisateurs: Personne[]) {
   titre("73. Ma journée : les rendez-vous pris via Flunter, à confirmer en P+");
@@ -5608,6 +5610,50 @@ async function lesRdvFlunterAConfirmer(utilisateurs: Personne[]) {
     const pourUnAutre = await ouvrir("/tableau-de-bord?onglet=journee", cosmic);
     verifier("personne d'autre ne la reçoit", !pourUnAutre.html.includes(`data-confirmer-rdv-flunter="${contact.id}"`));
 
+    // Le CHECK MANUEL (15/12/2026) : « Voir la fiche » mène aux échanges du
+    // contact, « C'est déjà fait » écarte la ligne sans créer de P+.
+    verifier(
+      "la ligne offre « Voir la fiche » (vers ses échanges) et « C'est déjà fait »",
+      journee.html.includes(`data-voir-fiche-rdv-flunter="${contact.id}"`) &&
+        journee.html.includes(`href="/contacts/${contact.id}#echanges"`) &&
+        journee.html.includes(`data-deja-fait-rdv-flunter="${contact.id}"`),
+    );
+    const idDejaFait = idActionServeur("src/app/journee/actions.ts", "marquerRdvFlunterDejaConsigne");
+    if (!idDejaFait) return verifier("l'action « marquerRdvFlunterDejaConsigne » est au manifeste de Next", false);
+    // Un seul argument, une chaîne : React l'envoie en texte, « [contactId] ».
+    const dejaFait = (qui: Personne, cookieEnPlus = "") => {
+      const enTetes = enTetesDe(qui, "mistral");
+      return fetch(`${BASE}/tableau-de-bord?onglet=journee`, {
+        method: "POST",
+        headers: {
+          ...enTetes,
+          cookie: `${enTetes.cookie}${cookieEnPlus}`,
+          "next-action": idDejaFait,
+          accept: "text/x-component",
+          "content-type": "text/plain;charset=UTF-8",
+        },
+        body: JSON.stringify([contact.id]),
+        redirect: "manual",
+      });
+    };
+    await dejaFait(cosmic, `; vectio-voir-comme=${bm.id}.${Date.now()}`);
+    verifier(
+      "en « voir comme » l'auteur, « C'est déjà fait » n'écrit rien",
+      (await db.rdvFlunterTraite.count({ where: { contactId: contact.id } })) === 0,
+    );
+    const reponse = await dejaFait(bm);
+    const marqueur = await db.rdvFlunterTraite.count({ where: { contactId: contact.id } });
+    const pPlus = await db.activite.count({ where: { contactId: contact.id, etapeBusiness: "P_PLUS", creeLe: { gte: appelLe } } });
+    const decision = await db.journalModification.count({ where: { objet: "CONTACT", objetId: contact.id, action: "DECISION", champ: "RDV Flunter", auteurId: bm.id } });
+    const sansLaLigne = await ouvrir("/tableau-de-bord?onglet=journee", bm);
+    verifier(
+      "« C'est déjà fait » retire la ligne, sans P+, avec sa décision au journal du contact",
+      reponse.status === 200 && marqueur === 1 && pPlus === 0 && decision === 1 && !sansLaLigne.html.includes(`data-confirmer-rdv-flunter="${contact.id}"`),
+      `Statut ${reponse.status}, marqueur ${marqueur}, P+ ${pPlus}, décision ${decision}.`,
+    );
+    // L'alerte revient pour la suite du contrôle (le P+ qui l'éteint).
+    await db.rdvFlunterTraite.delete({ where: { contactId: contact.id } });
+
     // Le P+ consigné après l'appel : l'alerte disparaît d'elle-même.
     const rdv = await db.activite.create({
       data: {
@@ -5629,6 +5675,8 @@ async function lesRdvFlunterAConfirmer(utilisateurs: Personne[]) {
   } finally {
     // Lignes du contrôle : retirées (miroir et cache sont techniques, règle 26).
     await db.activite.deleteMany({ where: { id: { in: [appel.id, ...(rdvId ? [rdvId] : [])] } } });
+    await db.rdvFlunterTraite.deleteMany({ where: { contactId: contact.id } });
+    await db.journalModification.deleteMany({ where: { objet: "CONTACT", objetId: contact.id, action: "DECISION", champ: "RDV Flunter" } });
     await db.contactFlunter.delete({ where: { contactId: contact.id } });
     await db.referentielFlunter.delete({ where: { genre_cle: { genre: "ISSUE", cle: String(valeur) } } });
   }
