@@ -499,7 +499,9 @@ export async function anonymiserContact(
 
     await transaction.activite.updateMany({
       where: { id: { in: idsActivites } },
-      data: { sujet: "Échange anonymisé", compteRendu: null, lieu: null },
+      // La transcription d'un appel Flunter et son résumé (15/12/2026) : les
+      // paroles mêmes de la personne, vidées avec le reste.
+      data: { sujet: "Échange anonymisé", compteRendu: null, lieu: null, transcriptFlunter: null, resumeTranscriptFlunter: null },
     });
     await transaction.tache.updateMany({
       where: { id: { in: idsTaches } },

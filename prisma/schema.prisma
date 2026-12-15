@@ -1996,6 +1996,15 @@ model Activite {
   /// tâches de renouvellement.
   sourceExterneId String? @unique
 
+  /// La transcription d'un appel FLUNTER et son résumé, tels que Flunter les
+  /// rend (décision de Louis du 15/12/2026, qui revient sur « ni
+  /// transcription, ni résumé » de la règle 25). Écrits à l'import, dans la
+  /// transaction de l'échange, jamais réécrits ; ni journalisés (contenu d'un
+  /// échange remonté, comme son sujet), ni envoyés à l'IA (règle 60) ; vidés
+  /// à l'anonymisation, rendus par l'export RGPD. L'AUDIO, lui, n'entre jamais.
+  transcriptFlunter       String?
+  resumeTranscriptFlunter String?
+
   creeLe    DateTime @default(now())
   modifieLe DateTime @updatedAt
 

@@ -397,7 +397,9 @@ export async function anonymiserCandidat(
 
     await transaction.activite.updateMany({
       where: { id: { in: idsActivites } },
-      data: { sujet: "Échange anonymisé", compteRendu: null },
+      // Un appel Flunter peut porter sur un candidat : sa transcription et son
+      // résumé (15/12/2026) se vident comme le compte rendu.
+      data: { sujet: "Échange anonymisé", compteRendu: null, transcriptFlunter: null, resumeTranscriptFlunter: null },
     });
     await transaction.tache.updateMany({
       where: { id: { in: idsTaches } },

@@ -23,8 +23,9 @@
  *  sur la fiche, tous appelants — plutôt que de s'incrémenter : relire la
  *  même fenêtre ne peut pas le gonfler.
  *
- *  Ni transcription, ni résumé, ni enregistrement (règle 25) : rien de tout
- *  cela n'est même lu (`appels.ts`).
+ *  La transcription et son résumé ne passent pas par ici : depuis le
+ *  15/12/2026, ils sont gardés sur l'ÉCHANGE importé (`flunter.ts`), jamais
+ *  sur ce miroir. L'enregistrement n'est même pas lu (règle 25, `appels.ts`).
  * =============================================================================
  */
 

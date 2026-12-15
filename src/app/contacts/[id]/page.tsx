@@ -415,6 +415,8 @@ export default async function FicheContact({
               lectureSeule={contact.archiveLe !== null}
               // La bulle d'actions (lot 10c) ouvre la saisie d'un rendez-vous.
               saisieInitiale={saisie === "RDV" || saisie === "APPEL" ? saisie : null}
+              // 15/12/2026 : la transcription d'un appel Flunter, repliée.
+              transcriptions
             />
 
             {/* --- Notes --- */}

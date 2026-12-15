@@ -22,8 +22,9 @@
  *  automatique (un P+ depuis l'appel) ne change pas.
  *
  *  QUI : l'AUTEUR du dernier appel Flunter (l'échange importé à son nom). Le
- *  contact doit rester VISIBLE de lui (règle 17) et NON opposé (règle 4) ; ni
- *  transcription, ni résumé, ni enregistrement ne sont lus (règle 25).
+ *  contact doit rester VISIBLE de lui (règle 17) et NON opposé (règle 4). La
+ *  transcription d'un appel, gardée sur l'échange depuis le 15/12/2026, ne
+ *  sert pas ici ; l'enregistrement n'est jamais lu (règle 25).
  * =============================================================================
  */
 
