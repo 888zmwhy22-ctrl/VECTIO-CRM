@@ -37,7 +37,7 @@ import { aLaPermission, exigerPermission } from "@/lib/services/droits";
 import { journaliserModification, journaliserModificationsEnMasse } from "@/lib/services/journal";
 import { CHAMPS_DROITS } from "@/lib/services/listes";
 import { bmDe, CLAUSE_LISTE_ACTIVE, libellesDesBm, refusDeListeActive } from "@/lib/services/listes-actives";
-import { exigerDroitSurFiche } from "@/lib/services/perimetre";
+import { exigerDroitSurFiche, gardeSonEquipe, refusHorsEquipe } from "@/lib/services/perimetre";
 
 /** Qui peut changer le BM d'une liste et voir les chevauchements : les Founders. */
 export function peutRepartirLesListes(contexte: Contexte): boolean {
@@ -66,6 +66,10 @@ export async function apercuChangementDeBm(
   if (!liste) return echecIntrouvable("Cette liste n'existe plus.");
   const nouveau = await db.utilisateur.findFirst({ where: { id: nouveauBmId, actif: true }, select: { id: true } });
   if (!nouveau) return echec("Ce BM n'est pas actif : choisissez quelqu'un d'autre.");
+  // LA CASCADE (règle 29) : on ne confie qu'à quelqu'un de son équipe —
+  // la vérification même d'`attribuerComptes`, nommée à l'écran.
+  const horsEquipe = await refusHorsEquipe(contexte, [nouveauBmId]);
+  if (horsEquipe) return horsEquipe;
 
   const membres = await db.contactDansListe.findMany({
     where: {
@@ -417,8 +421,10 @@ export async function lireBmDeLaListe(listeId: string, contexte: Contexte): Prom
       orderBy: [{ prenom: "asc" }, { nom: "asc" }],
       select: { id: true },
     });
-    const tous = await libellesDesBm(personnes.map((p) => p.id));
-    choix = personnes.map((p) => ({ id: p.id, libelle: tous.get(p.id) ?? p.id }));
+    // Le menu ne propose que ce que le service accepterait (règle 15).
+    const equipe = await gardeSonEquipe(contexte, personnes);
+    const tous = await libellesDesBm(equipe.map((p) => p.id));
+    choix = equipe.map((p) => ({ id: p.id, libelle: tous.get(p.id) ?? p.id }));
   }
   return {
     actif: true,

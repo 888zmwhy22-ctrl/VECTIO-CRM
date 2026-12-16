@@ -21,6 +21,7 @@ import {
   contactVisible,
   SOCIETES_DU_CONTACT,
   societeVisible,
+  estDeSonEquipe,
   etiquetteBesoin,
   filtreBesoins,
   filtreComptesProspection,
@@ -996,8 +997,7 @@ export async function attribuerComptes(
   // Sans les accès partagés : on répartit ce qu'on PORTE, pas un compte
   // qu'une autre société nous laisse travailler (règle 32).
   const perimetre = await perimetreDe(contexte, { partages: false });
-  const dansLePerimetre = (id: string | null) =>
-    perimetre.total || (id !== null && perimetre.utilisateurIds.includes(id));
+  const dansLePerimetre = (id: string | null) => estDeSonEquipe(perimetre, id);
 
   // ON NE DONNE QU'À QUELQU'UN DE SON ÉQUIPE : c'est la cascade, et c'est
   // aussi ce qui empêche d'envoyer un portefeuille hors de sa vue, où l'on ne

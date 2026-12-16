@@ -25,7 +25,7 @@ import { db } from "@/lib/db";
 import { refusFonctionEteinte } from "@/lib/interrupteurs";
 import { filtreComptes } from "@/lib/perimetre";
 import { CLAUSE_COMPTE_CLIENT } from "@/lib/prospection";
-import { estRattacheAuGroupe } from "@/lib/rattachement-groupe";
+import { estRattacheAuGroupe, SELECTION_RATTACHEMENT } from "@/lib/rattachement-groupe";
 import { planifierReattribution, type BmReattribution, type PlanReattribution } from "@/lib/repartition";
 import { ACTIF } from "@/lib/archivage";
 import { nomComplet } from "@/lib/utils";
@@ -33,7 +33,7 @@ import { schemaReattributionComptes } from "@/lib/validations";
 import { attribuerComptes, clauseComptes } from "@/lib/services/comptes";
 import { echec, echecValidation, reussite, type Contexte, type EchecService, type ResultatService } from "@/lib/services/contexte";
 import { exigerPermission } from "@/lib/services/droits";
-import { perimetreDe } from "@/lib/services/perimetre";
+import { perimetreDe, refusHorsEquipe } from "@/lib/services/perimetre";
 
 /** Au plus autant de comptes d'un geste ; au-delà, on resserre les filtres. */
 export const REATTRIBUTION_MAX = 20_000;
@@ -115,6 +115,10 @@ async function preparer(entree: unknown, contexte: Contexte): Promise<Prepare> {
   const analyse = schemaReattributionComptes.safeParse(entree);
   if (!analyse.success) return { echec: echecValidation(analyse.error) };
   const demande = analyse.data;
+  // LA CASCADE (règle 29) : on ne confie qu'à quelqu'un de son équipe —
+  // la vérification même d'`attribuerComptes`, nommée à l'écran.
+  const horsEquipe = await refusHorsEquipe(contexte, demande.bmIds);
+  if (horsEquipe) return { echec: horsEquipe };
 
   const brut = new URLSearchParams(demande.requete);
   const perimetre = await perimetreDe(contexte, { partages: false });
@@ -143,8 +147,10 @@ async function preparer(entree: unknown, contexte: Contexte): Promise<Prepare> {
         id: true,
         prenom: true,
         nom: true,
-        habilitation: { select: { verrouillee: true } },
-        societes: { select: { societeCode: true, societe: { select: { couvreLeGroupe: true } } } },
+        // Ce qu'il faut pour savoir s'il est au Groupe (règle 32), lu par la
+        // sélection de `rattachement-groupe.ts`, jamais réécrit ici.
+        ...SELECTION_RATTACHEMENT,
+        societes: { select: { societeCode: true, ...SELECTION_RATTACHEMENT.societes.select } },
       },
     }),
   ]);

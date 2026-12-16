@@ -21,6 +21,7 @@
 import { db } from "@/lib/db";
 import { comptesLibres } from "@/lib/prospection";
 import {
+  estDeSonEquipe,
   PERIMETRE_TOTAL,
   PERIMETRE_VIDE,
   PROFONDEUR_MAX_PYRAMIDE,
@@ -530,4 +531,41 @@ async function ecrireProprietaire(
     case "POSITIONNEMENT":
       return client.positionnement.update(ecriture);
   }
+}
+
+// -----------------------------------------------------------------------------
+//  Confier à quelqu'un de son équipe (règle 29)
+// -----------------------------------------------------------------------------
+
+/**
+ * Le périmètre qui décide À QUI l'on confie : sans les accès partagés — on
+ * répartit ce qu'on PORTE, pas un compte qu'une autre société nous laisse
+ * travailler (règle 32). Le même pour la vérification et pour les menus.
+ */
+const perimetreDeLaCascade = (contexte: Contexte) => perimetreDe(contexte, { partages: false });
+
+/**
+ * Refus si l'une de ces personnes n'est pas de son équipe (`estDeSonEquipe`),
+ * qui la NOMME : « Paul Martin n'est pas dans votre équipe. » Une personne
+ * introuvable est refusée de même — on ne confie rien à une fiche inconnue.
+ */
+export async function refusHorsEquipe(contexte: Contexte, personneIds: readonly string[]): Promise<EchecService | null> {
+  const perimetre = await perimetreDeLaCascade(contexte);
+  const dehors = [...new Set(personneIds)].filter((id) => !estDeSonEquipe(perimetre, id));
+  if (dehors.length === 0) return null;
+  const fiches = await db.utilisateur.findMany({ where: { id: { in: dehors } }, select: { id: true, prenom: true, nom: true } });
+  const noms = dehors.map((id) => {
+    const fiche = fiches.find((f) => f.id === id);
+    return fiche ? nomComplet(fiche.prenom, fiche.nom) : "Cette personne";
+  });
+  return echec(
+    noms.length === 1 ? `${noms[0]} n'est pas dans votre équipe.` : `${noms.join(", ")} ne sont pas dans votre équipe.`,
+    { bmIds: noms.map((nom) => `${nom} n'est pas dans votre équipe.`) },
+  );
+}
+
+/** Les menus : ne garde, de ces personnes, que celles de son équipe — ce que le service accepterait. */
+export async function gardeSonEquipe<T extends { id: string }>(contexte: Contexte, personnes: readonly T[]): Promise<T[]> {
+  const perimetre = await perimetreDeLaCascade(contexte);
+  return personnes.filter((personne) => estDeSonEquipe(perimetre, personne.id));
 }
