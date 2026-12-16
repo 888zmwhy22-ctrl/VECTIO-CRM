@@ -72,6 +72,11 @@ export type FiltresContacts = {
   vue?: VueArchives;
   recherche?: string | null;
   statut?: string | null;
+  /**
+   * Plusieurs statuts d'un coup (16/12/2026, « Répartir » : « À contacter » et
+   * « Ne répond pas »). L'onglet Contacts, lui, n'en pose qu'un (`statut`).
+   */
+  statuts?: readonly string[] | null;
   seniorite?: string | null;
   source?: string | null;
   compteId?: string | null;
@@ -107,6 +112,7 @@ function clauseContacts(filtres: FiltresContacts, societeActive: string): Prisma
     { compte: { is: { nom: contientTexte(mot) } } },
   ]);
   if (filtres.statut) clause.statut = filtres.statut;
+  else if (filtres.statuts && filtres.statuts.length > 0) clause.statut = { in: [...filtres.statuts] };
   if (filtres.seniorite) clause.seniorite = filtres.seniorite;
   if (filtres.source) clause.source = filtres.source;
   if (filtres.compteId) clause.compteId = filtres.compteId;

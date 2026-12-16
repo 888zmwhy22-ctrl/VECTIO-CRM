@@ -102,6 +102,48 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
 
 ---
 
+## Listes par BM — lot 1 sur 3 (16/12/2026)
+
+Règle 87. Décisions de Louis du 16/12/2026 : liste active = liste ordinaire
+non terminée ; Répartir ne change jamais le porteur d'un compte et reste aux
+Founders ; un contact réservé par B va chez B sauf conflit (alors écarté et
+nommé) ; on ne corrige pas les chevauchements d'avant.
+
+**Choix pris en codant** (chacun se défait en un commit) :
+
+- Une liste sans BM écrit (lignes d'avant la migration, ou créées sans) a
+  pour BM celle ou celui qui l'a créée (`bmDe`) ; la migration recopie déjà
+  `creeParId` dans `proprietaireId`.
+- « Répartir » range les comptes libres du plus gros au plus petit chez le BM
+  le moins chargé : les parts sont égales en CONTACTS, à un compte près.
+- Un contact déjà dans une autre liste du MÊME BM n'est pas déplacé par
+  « Répartir » (sans « redistribuer ») : il est compté « déjà en place ».
+- Relancer une répartition dont la liste d'un BM a été terminée la ROUVRE
+  pour la compléter (journalisé).
+- Les BM proposés sont les personnes actives de la société filtrée, profils
+  non commerciaux exclus ; on peut en ajouter d'autres.
+
+**Reste au lot 2** (envoi Flunter, après vérification en recette des champs
+de l'API) : toute sortie de liste — retirer, déplacer, P+, « Terminer »,
+suppression — retire le contact de la campagne Flunter de cette liste ;
+d'ici là, un contact encore dans une campagne n'entre dans aucune autre
+liste.
+
+**À vérifier en recette** (interrupteur allumé en recette) :
+
+- [ ] Liste › BM : « Changer de BM… » (Founder) montre l'aperçu des comptes
+      attribués ailleurs, puis « Confirmer » change le BM.
+- [ ] Ajouter à une liste de B un contact déjà dans une liste active de A :
+      refus qui nomme la liste, A et sa société.
+- [ ] « Terminer la liste », puis ajouter ses contacts ailleurs ; « Rouvrir »
+      refusé et les contacts nommés.
+- [ ] Comptes & contacts › « Répartir entre BM » : aperçu, puis Répartir ;
+      relancer le même nom n'ajoute que les nouveaux.
+- [ ] Administration › Chevauchements des listes : les doublons d'avant
+      apparaissent, rien n'est corrigé.
+
+---
+
 ## Série du 08/12/2026 (lots 0 à G) — choix pris sans attendre
 
 > Consigne de Louis : plan court, code sans attendre, choix notés ici. Chacun

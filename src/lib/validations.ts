@@ -3566,3 +3566,18 @@ export const schemaMoisDeCharges = z.object({
   entite: z.string().trim().min(1, "Société manquante."),
   mois: MOIS_AAAA_MM,
 });
+
+/**
+ * « Répartir » des prospects entre BM (lot « Listes par BM », 16/12/2026).
+ * La sélection est l'adresse de l'onglet Contacts (`requete`), plusieurs
+ * statuts permis ; le mode, des parts égales ou un nombre par BM.
+ */
+export const schemaRepartition = z.object({
+  nom: z.string().trim().min(1, "Donnez un nom à la répartition.").max(80, "80 caractères au plus."),
+  requete: z.string().max(4_000).default(""),
+  statuts: z.array(z.string()).default([]),
+  bmIds: z.array(z.string().min(1)).min(1, "Choisissez au moins un BM."),
+  mode: z.enum(["EGAL", "NOMBRE"]).default("EGAL"),
+  parBm: z.record(z.string(), z.coerce.number().int().min(0).max(20_000)).default({}),
+  redistribuer: z.boolean().default(false),
+});

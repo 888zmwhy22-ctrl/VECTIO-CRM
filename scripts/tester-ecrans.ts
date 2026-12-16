@@ -4630,14 +4630,14 @@ async function laSuppressionDefinitive(utilisateurs: Personne[]) {
 }
 
 async function lAdministrationRegroupee(utilisateurs: Personne[]) {
-  titre("46. Administration regroupée : les 32 pages s'ouvrent toujours pour qui y avait droit");
+  titre("46. Administration regroupée : les 33 pages s'ouvrent toujours pour qui y avait droit");
   const parCode = new Map<string, Personne>();
   for (const personne of utilisateurs) {
     if (personne.habilitation && !parCode.has(personne.habilitation)) parCode.set(personne.habilitation, personne);
   }
   // Les connexions comptées ALLUMÉES : leur page existe, seule sa tuile attend Qonto ou Payfit.
   const avecConnexions = new Set([...fonctionsActives(), "CONNEXION_QONTO", "CONNEXION_PAYFIT"]);
-  verifier("les 32 tuiles sont toutes décrites", TUILES_ADMINISTRATION.length === 32, `${TUILES_ADMINISTRATION.length} tuile(s).`);
+  verifier("les 33 tuiles sont toutes décrites", TUILES_ADMINISTRATION.length === 33, `${TUILES_ADMINISTRATION.length} tuile(s).`);
   for (const code of ["COSMIC_FOUNDER", "FOUNDER", "MANAGER"]) {
     const personne = parCode.get(code);
     if (!personne) {
@@ -4896,6 +4896,7 @@ async function main() {
     await lesRendezVous(utilisateurs);
     await laRechercheComptesEtContacts(utilisateurs);
     await leBadgeDejaContacte(utilisateurs);
+    await lesListesParBm(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
@@ -7004,6 +7005,88 @@ async function leBadgeDejaContacte(utilisateurs: Personne[]) {
   } finally {
     // Archivés, jamais supprimés (règle 8).
     await db.contact.updateMany({ where: { id: { in: [revenu.id, jamais.id, reserve.id] } }, data: { archiveLe: new Date() } });
+    await db.compte.update({ where: { id: compte.id }, data: { archiveLe: new Date() } });
+  }
+}
+
+/**
+ * 90. Lot « Listes par BM » (16/12/2026) : le BM se lit sur la liste, une
+ * liste terminée le dit, les chevauchements d'avant se lisent sans être
+ * corrigés, et « Répartir » n'existe que pour les Founders — à l'écran comme
+ * à l'adresse tapée.
+ */
+async function lesListesParBm(utilisateurs: Personne[]) {
+  titre("90. Listes par BM : BM, « Terminée », chevauchements, « Répartir » aux Founders");
+  const fondatrice = await db.utilisateur.findFirst({
+    orderBy: ORDRE_FIXE,
+    where: { actif: true, anonymiseLe: null, habilitation: { code: "COSMIC_FOUNDER" } },
+    select: { id: true, prenom: true, nom: true },
+  });
+  const bm = await db.utilisateur.findFirst({
+    orderBy: ORDRE_FIXE,
+    where: { actif: true, anonymiseLe: null, habilitation: { code: "MANAGER" }, societes: { some: { societeCode: "mistral" } } },
+    select: { id: true, prenom: true, nom: true },
+  });
+  const founder = utilisateurs.find((u) => u.id === fondatrice?.id);
+  const manager = utilisateurs.find((u) => u.id === bm?.id);
+  if (!fondatrice || !bm || !founder || !manager) return verifier("un COSMIC FOUNDER et un Business Manager MISTRAL existent", false);
+
+  const marque = `Ondin${Date.now().toString(36)}`;
+  const compte = await db.compte.create({ data: { nom: `Prospect ${marque}`, entite: "mistral" } });
+  const contact = await db.contact.create({
+    data: { prenom: "Double", nom: marque, compteId: compte.id, entite: "mistral", telephone: numeroDeControle(), societes: { create: [{ societeCode: "mistral" }] } },
+  });
+  const active = await db.liste.create({ data: { nom: `Active ${marque}`, creeParId: fondatrice.id, proprietaireId: bm.id } });
+  const autre = await db.liste.create({ data: { nom: `Autre ${marque}`, creeParId: fondatrice.id, proprietaireId: fondatrice.id } });
+  const terminee = await db.liste.create({
+    data: { nom: `Finie ${marque}`, creeParId: fondatrice.id, proprietaireId: bm.id, termineeLe: new Date(), termineeParId: fondatrice.id },
+  });
+  // Un chevauchement « d'avant la règle », écrit à la main.
+  await db.contactDansListe.createMany({ data: [{ contactId: contact.id, listeId: active.id }, { contactId: contact.id, listeId: autre.id }] });
+  try {
+    const fiche = await ouvrir(`/listes/${active.id}`, founder);
+    const texte = fiche.html.replace(/<[^>]+>/g, "").replace(/\s+/g, " ");
+    verifier(
+      "la page d'une liste nomme son BM, et offre « Changer de BM » et « Terminer » au Founder",
+      fiche.statut === 200 && fiche.html.includes("data-bm-liste") && texte.includes(`${bm.prenom} ${bm.nom}`) && texte.includes("Changer de BM") && fiche.html.includes("data-terminer-liste"),
+      `Statut ${fiche.statut}`,
+    );
+    const finie = await ouvrir(`/listes/${terminee.id}`, founder);
+    verifier("une liste terminée le dit, et propose de la rouvrir", finie.html.replace(/<[^>]+>/g, "").includes("Terminée le") && finie.html.includes("Rouvrir la liste"));
+    const vueBm = await ouvrir(`/listes/${active.id}`, manager);
+    verifier("un Business Manager lit le BM sans pouvoir le changer", vueBm.statut === 200 && vueBm.html.includes("data-bm-liste") && !vueBm.html.replace(/<[^>]+>/g, "").includes("Changer de BM"));
+
+    const chevauchements = await ouvrir("/administration/chevauchements", founder);
+    verifier(
+      "Chevauchements : le contact présent dans deux listes actives est listé, avec ses deux listes",
+      chevauchements.statut === 200 && chevauchements.html.includes(`data-chevauchement="${contact.id}"`) && chevauchements.html.includes(`Active ${marque}`) && chevauchements.html.includes(`Autre ${marque}`),
+      `Statut ${chevauchements.statut}`,
+    );
+    const resteLa = await db.contactDansListe.count({ where: { contactId: contact.id } });
+    verifier("…et rien n'est corrigé tout seul", resteLa === 2);
+    const chevauchementsBm = await ouvrir("/administration/chevauchements", manager);
+    verifier("Chevauchements : introuvable pour un Business Manager", chevauchementsBm.statut === 404, `Statut ${chevauchementsBm.statut}`);
+
+    const contactsFounder = await ouvrir("/comptes?onglet=contacts", founder);
+    const contactsBm = await ouvrir("/comptes?onglet=contacts", manager);
+    verifier(
+      "« Répartir entre BM » dans Comptes & contacts : pour le Founder, jamais pour un Business Manager",
+      contactsFounder.html.includes("data-repartir-entre-bm") && !contactsBm.html.includes("data-repartir-entre-bm"),
+    );
+    const appelFounder = await ouvrir(`/prospection/appel?statut=TOUS&depuis=${encodeURIComponent(new Date().toISOString())}`, founder);
+    verifier("« Répartir entre BM » aussi dans le Mode appel, pour le Founder", appelFounder.html.includes("data-repartir-entre-bm"));
+    const repartirFounder = await ouvrir(`/listes/repartir?q=${marque}`, founder);
+    const repartirBm = await ouvrir(`/listes/repartir?q=${marque}`, manager);
+    verifier(
+      "la page « Répartir » s'ouvre pour le Founder, introuvable pour un Business Manager qui tape l'adresse",
+      repartirFounder.statut === 200 && repartirFounder.html.includes("data-formulaire-repartition") && repartirBm.statut === 404,
+      `Founder ${repartirFounder.statut}, BM ${repartirBm.statut}`,
+    );
+  } finally {
+    // Les listes ne s'archivent pas : on les vide et on les termine. Le contact et le compte s'archivent (règle 8).
+    await db.contactDansListe.deleteMany({ where: { contactId: contact.id } });
+    await db.liste.updateMany({ where: { id: { in: [active.id, autre.id, terminee.id] } }, data: { termineeLe: new Date() } });
+    await db.contact.update({ where: { id: contact.id }, data: { archiveLe: new Date() } });
     await db.compte.update({ where: { id: compte.id }, data: { archiveLe: new Date() } });
   }
 }

@@ -35,7 +35,7 @@ export function jourLocal(date: Date): string {
 }
 
 /** Suffixe unique, pour que deux créations dans un même test ne se heurtent pas. */
-function unique(): string {
+export function unique(): string {
   compteur += 1;
   return `${Date.now()}-${compteur}`;
 }

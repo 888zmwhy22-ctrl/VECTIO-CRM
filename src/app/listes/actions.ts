@@ -270,3 +270,59 @@ export async function sortirContactsDeListeEnMasse(depuisListeId: string, versLi
   revalidatePath("/listes");
   return { succes: true as const, bilan: resultat.donnees };
 }
+
+/* -----------------------------------------------------------------------------
+ * Lot « Listes par BM » (16/12/2026) : le BM d'une liste, sa fin, la
+ * répartition. Transport seulement : les droits, la règle « une seule liste
+ * active » et l'interrupteur vivent dans `services/listes-par-bm.ts` et
+ * `services/repartition.ts`.
+ * -------------------------------------------------------------------------- */
+
+export async function apercuChangementBm(listeId: string, bmId: string) {
+  const { apercuChangementDeBm } = await import("@/lib/services/listes-par-bm");
+  return appelerService(async () => apercuChangementDeBm(listeId, bmId, await contexteCourant()), "L'aperçu n'a pas abouti.");
+}
+
+export async function changerBmDeLaListe(listeId: string, bmId: string) {
+  const service = await import("@/lib/services/listes-par-bm");
+  const resultat = await appelerService(
+    async () => service.changerBmDeLaListe(listeId, bmId, await contexteCourant()),
+    "Le BM de la liste n'a pas pu être changé.",
+  );
+  if (resultat.succes) {
+    revalidatePath("/listes");
+    revalidatePath(`/listes/${listeId}`);
+  }
+  return resultat;
+}
+
+export async function terminerOuRouvrirListe(listeId: string, terminer: boolean): Promise<ResultatAction> {
+  const service = await import("@/lib/services/listes-par-bm");
+  const resultat = await appelerService(
+    async () => (terminer ? service.terminerListe(listeId, await contexteCourant()) : service.rouvrirListe(listeId, await contexteCourant())),
+    terminer ? "La liste n'a pas pu être terminée." : "La liste n'a pas pu être rouverte.",
+  );
+  if (!resultat.succes) return resultat;
+  revalidatePath("/listes");
+  revalidatePath(`/listes/${listeId}`);
+  return { succes: true, id: listeId };
+}
+
+export async function apercuRepartition(entree: unknown) {
+  const service = await import("@/lib/services/repartition");
+  return appelerService(async () => service.apercuRepartition(entree, await contexteCourant()), "L'aperçu n'a pas abouti.");
+}
+
+export async function executerRepartition(entree: unknown) {
+  const service = await import("@/lib/services/repartition");
+  const resultat = await appelerService(
+    async () => service.executerRepartition(entree, await contexteCourant()),
+    "La répartition n'a pas abouti.",
+  );
+  if (resultat.succes) {
+    revalidatePath("/listes");
+    revalidatePath("/comptes");
+    revalidatePath("/prospection/appel");
+  }
+  return resultat;
+}

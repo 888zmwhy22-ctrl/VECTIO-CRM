@@ -16,6 +16,8 @@ import { ActionPrincipale, Carte, EtatVide, BoutonLien, ActionEtatVide } from "@
 import { formaterDate, formaterNombre, nomComplet } from "@/lib/utils";
 import { listerListes } from "@/lib/services/listes";
 import { contexteLecture } from "@/lib/utilisateur-courant";
+import { fonctionActive } from "@/lib/interrupteurs";
+import { Badge } from "@/components/ui/badge";
 
 export const metadata: Metadata = { title: "Listes" };
 export const dynamic = "force-dynamic";
@@ -113,6 +115,22 @@ export default async function PageListes() {
                   </div>
                 </div>
 
+                {/* Lot « Listes par BM » : qui prospecte la liste, et si elle est terminée. */}
+                {fonctionActive("LISTES_PAR_BM") ? (
+                  <p className="mt-4 flex flex-wrap items-center gap-2 text-xs text-texte-doux">
+                    <span>
+                      BM :{" "}
+                      <span className="font-semibold text-texte">
+                        {liste.proprietaire
+                          ? nomComplet(liste.proprietaire.prenom, liste.proprietaire.nom)
+                          : liste.creePar
+                            ? nomComplet(liste.creePar.prenom, liste.creePar.nom)
+                            : "personne"}
+                      </span>
+                    </span>
+                    {liste.termineeLe ? <Badge ton="neutre">Terminée</Badge> : null}
+                  </p>
+                ) : null}
                 <p className="mt-4 border-t border-bordure pt-3 text-xs text-texte-faible">
                   Créée le {formaterDate(liste.creeLe)}
                   {liste.creePar

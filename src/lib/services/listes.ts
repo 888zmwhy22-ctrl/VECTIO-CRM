@@ -27,6 +27,7 @@ import { blocagesDeDemarchage } from "@/lib/services/reservations";
 import { contientTexte } from "@/lib/utils";
 import { lireTriProspection, ROLE_DEJA_RENCONTRE, ROLES_LISTE, STATUTS_CONTACT, type TriProspection } from "@/lib/referentiels";
 import { schemaAppartenanceListe, schemaDeplacementListeImport, schemaListe } from "@/lib/validations";
+import { bmDe, refusDeListeActive } from "@/lib/services/listes-actives";
 import { journaliserModification, type ClientTransaction } from "@/lib/services/journal";
 import {
   echec,
@@ -43,7 +44,9 @@ import { exigerDroitSurFiche, fichesModifiables, perimetreDe } from "@/lib/servi
 import type { Liste, Prisma } from "@/generated/prisma/client";
 
 /** Champs nécessaires au contrôle des droits : qui a créé la liste. */
-export const CHAMPS_DROITS = { id: true, creeParId: true } as const;
+// Le BM de la liste (`proprietaireId`, 16/12/2026) porte la liste comme son
+// créateur : `porteursDe` lit les deux.
+export const CHAMPS_DROITS = { id: true, creeParId: true, proprietaireId: true } as const;
 
 // -----------------------------------------------------------------------------
 //  Lectures
@@ -135,6 +138,8 @@ export async function listerListes(contexte: Contexte) {
     orderBy: { modifieLe: "desc" },
     include: {
       creePar: { select: { prenom: true, nom: true } },
+      // Lot « Listes par BM » (16/12/2026) : le BM de la liste.
+      proprietaire: { select: { prenom: true, nom: true } },
       _count: {
         select: {
           // Démarchables d'un côté, opposés de l'autre : c'est le premier
@@ -302,7 +307,8 @@ export async function creerListe(
   if (refusDroit) return refusDroit;
 
   const liste = await db.liste.create({
-    data: { ...analyse.data, creeParId: contexte.utilisateurId },
+    // Le BM d'une liste créée à la main : qui la crée (lot « Listes par BM »).
+    data: { ...analyse.data, creeParId: contexte.utilisateurId, proprietaireId: contexte.utilisateurId },
   });
   return reussite(liste);
 }
@@ -371,7 +377,10 @@ export async function basculerContactDansListe(
     return reussite({ contactId, listeId });
   }
 
-  const refusEntree = await refusDEntreeDansUneListe(contactId, contexte, maintenant);
+  const refusEntree = await refusDEntreeDansUneListe(contactId, contexte, maintenant, {
+    listeId,
+    bmId: bmDe(listeVisee),
+  });
   if (refusEntree) return refusEntree;
 
   await db.contactDansListe.upsert({
@@ -387,8 +396,14 @@ export async function basculerContactDansListe(
  * case de la fiche, l'ajout en masse, le déplacement en masse et la liste
  * créée depuis une sélection passent ici.
  */
-async function refusDEntreeDansUneListe(contactId: string, contexte: Contexte, maintenant: Date) {
-  return (await refusDEntreeEnMasse([contactId], contexte, maintenant)).get(contactId) ?? null;
+async function refusDEntreeDansUneListe(
+  contactId: string,
+  contexte: Contexte,
+  maintenant: Date,
+  visee?: { listeId: string | null; bmId: string | null },
+  sortantDe?: string | null,
+) {
+  return (await refusDEntreeEnMasse([contactId], contexte, maintenant, visee, sortantDe)).get(contactId) ?? null;
 }
 
 /** Au-delà, les identifiants partent en plusieurs requêtes : PostgreSQL plafonne les paramètres. */
@@ -403,6 +418,14 @@ export async function refusDEntreeEnMasse(
   contactIds: readonly string[],
   contexte: Contexte,
   maintenant: Date,
+  /**
+   * La liste visée et son BM (lot « Listes par BM ») : une seule liste active
+   * par contact, un compte chez un seul BM. Absente, la règle ne s'applique
+   * pas (une vérification sans liste, comme l'aperçu d'un import).
+   */
+  visee?: { listeId: string | null; bmId: string | null },
+  /** Pour un déplacement : la liste que le contact quitte ne compte pas. */
+  sortantDe?: string | null,
 ): Promise<Map<string, EchecService>> {
   const refus = new Map<string, EchecService>();
   const ids = [...new Set(contactIds)];
@@ -462,6 +485,15 @@ export async function refusDEntreeEnMasse(
           echec(`${blocage.libelle} : ce contact ne peut pas entrer dans une liste de prospection tant qu'il est suivi.`),
         );
       }
+    }
+    // LOT « LISTES PAR BM » : une seule liste active, un compte chez un seul BM.
+    if (visee) {
+      const chevauchements = await refusDeListeActive(
+        paquet.filter((id) => !refus.has(id)),
+        visee,
+        { sortantDe },
+      );
+      for (const [contactId, message] of chevauchements) refus.set(contactId, echec(message));
     }
   }
   return refus;
@@ -537,6 +569,12 @@ export async function deplacerContactsDeLImport(
     contacts.map((c) => c.compteId).filter((id): id is string => Boolean(id)),
   );
 
+  // Lot « Listes par BM » : une seule liste active, un compte chez un seul BM.
+  const chevauchements = await refusDeListeActive(
+    contacts.map((c) => c.id),
+    { listeId: versListeId, bmId: bmDe(vers) },
+    { sortantDe: depuisListeId },
+  );
   const bilan: BilanDeplacement = { retires: 0, ajoutes: 0, nonAjoutes: 0 };
   const nomVers = (await db.liste.findUniqueOrThrow({ where: { id: versListeId }, select: { nom: true } })).nom;
   const noms = (listes: string[]) => (listes.length > 0 ? [...listes].sort((a, b) => a.localeCompare(b, "fr")).join(", ") : null);
@@ -550,7 +588,8 @@ export async function deplacerContactsDeLImport(
           !contact.optOut &&
           !contact.archiveLe &&
           contact.compte?.typeCompte !== "ESN_CONCURRENT" &&
-          !(contact.compteId && fermes.has(contact.compteId));
+          !(contact.compteId && fermes.has(contact.compteId)) &&
+          !chevauchements.has(contact.id);
         await transaction.contactDansListe.deleteMany({ where: { contactId: contact.id, listeId: depuisListeId } });
         const dejaDansVers = contact.listes.some(({ liste }) => liste.id === versListeId);
         if (peutEntrer && !dejaDansVers) {
@@ -718,7 +757,7 @@ export async function sortirContactsDeListe(
     const nom = `${membre.prenom} ${membre.nom}`.trim();
     const dejaDansVers = vers ? membre.listes.some(({ liste }) => liste.id === versListeId) : false;
     if (vers && !dejaDansVers) {
-      const refus = await refusDEntreeDansUneListe(contactId, contexte, maintenant);
+      const refus = await refusDEntreeDansUneListe(contactId, contexte, maintenant, { listeId: vers.id, bmId: bmDe(vers) }, depuis.id);
       if (refus) {
         bilan.ecartes.push({ contactId, nom, raison: refus.message });
         continue;
@@ -794,7 +833,7 @@ export async function rangerDansDejaRencontre(
     // Créée à la volée ; l'index unique partiel garantit qu'il n'y en a
     // qu'une, même si deux P+ arrivent ensemble (`skipDuplicates`).
     await transaction.liste.createMany({
-      data: [{ nom: ROLES_LISTE[0].libelle, role: ROLE_DEJA_RENCONTRE, creeParId: auteurId }],
+      data: [{ nom: ROLES_LISTE[0].libelle, role: ROLE_DEJA_RENCONTRE, creeParId: auteurId, proprietaireId: auteurId }],
       skipDuplicates: true,
     });
     cible = await transaction.liste.findFirst({

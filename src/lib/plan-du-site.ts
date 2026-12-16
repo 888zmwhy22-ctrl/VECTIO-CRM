@@ -417,6 +417,19 @@ export const TUILES_ADMINISTRATION: readonly Tuile[] = [
     condition: finance("SAISIR_FINANCE"),
     ouvreLAdministration: true,
   },
+  // Lot « Listes par BM » (décision de Louis du 16/12/2026) : les contacts
+  // dans plusieurs listes actives, lus — jamais corrigés tout seuls.
+  {
+    cle: "chevauchements",
+    section: "commercial",
+    // Lue de temps en temps, pour solder les chevauchements d'avant la règle.
+    avancee: true,
+    libelle: "Chevauchements des listes",
+    description: "Les contacts présents dans plusieurs listes actives, avec leurs BM. Lecture seule.",
+    href: "/administration/chevauchements",
+    condition: fonction("LISTES_PAR_BM", permission("REPARTIR_SES_COMPTES")),
+    ouvreLAdministration: true,
+  },
   {
     cle: "aide-appel",
     section: "commercial",
@@ -863,6 +876,8 @@ export const ROUTES: Record<string, readonly PointAcces[]> = {
     lien("src/app/prospection/filtres.tsx"),
     lien("src/app/comptes/liste-contacts.tsx"),
   ],
+  // Lot « Listes par BM » (16/12/2026) : Founders seulement, depuis les deux écrans de prospection.
+  "/listes/repartir": [lien("src/app/comptes/liste-contacts.tsx"), lien("src/app/prospection/appel/page.tsx")],
   "/listes/[id]": [lien("src/app/listes/page.tsx"), lien("src/app/listes/formulaire-liste.tsx")],
   "/listes/[id]/modifier": [lien("src/app/listes/[id]/page.tsx")],
   "/besoins": [menu("besoins")],
@@ -933,6 +948,7 @@ export const ROUTES: Record<string, readonly PointAcces[]> = {
   "/direction": [menu("direction")],
   "/direction/charges": [lien("src/app/direction/page.tsx"), tuile("charges-mensuelles")],
   "/administration/aide-appel": [tuile("aide-appel")],
+  "/administration/chevauchements": [tuile("chevauchements")],
   "/administration/modeles-documents": [tuile("modeles-documents")],
   "/administration/animations": [tuile("animations")],
   "/administration/sources-candidat": [tuile("sources-candidat")],

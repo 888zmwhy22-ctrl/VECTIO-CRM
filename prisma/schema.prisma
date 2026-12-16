@@ -362,7 +362,9 @@ model Utilisateur {
   importsRealises             ImportBatch[]
   correspondancesImport       CorrespondanceResponsableImport[] @relation("CorrespondanceImportUtilisateur")
   correspondancesImportFixees CorrespondanceResponsableImport[] @relation("CorrespondanceImportAuteur")
-  listesCreees                Liste[]
+  listesCreees                Liste[]                           @relation("ListeCreee")
+  listesProspectees           Liste[]                           @relation("ProprietaireListe")
+  listesTerminees             Liste[]                           @relation("ListeTerminee")
   filtresProspection          FiltreProspection[]
   besoinsPilotes              Besoin[]                          @relation("ProprietaireBesoin")
   activitesSaisies            Activite[]
@@ -899,7 +901,27 @@ model Liste {
   couleur     String  @default("#1E5EFF")
 
   creeParId String?
-  creePar   Utilisateur? @relation(fields: [creeParId], references: [id], onDelete: SetNull)
+  creePar   Utilisateur? @relation("ListeCreee", fields: [creeParId], references: [id], onDelete: SetNull)
+
+  /// 16/12/2026 (lot « Listes par BM ») — LE BM QUI PROSPECTE CETTE LISTE,
+  /// distinct de qui l'a créée : un Founder répartit, chaque BM reçoit la
+  /// sienne. Reprise : le créateur. Il donne aussi le droit de modifier la
+  /// liste (`porteursDe`). Changer de BM se journalise (objet `LISTE`).
+  proprietaireId String?
+  proprietaire   Utilisateur? @relation("ProprietaireListe", fields: [proprietaireId], references: [id], onDelete: SetNull)
+
+  /// « Terminer la liste » : une liste terminée n'est plus ACTIVE, ses
+  /// contacts redeviennent libres (règle « une seule liste active »).
+  /// « Rouvrir » la vide. Journalisé.
+  termineeLe    DateTime?
+  termineeParId String?
+  termineePar   Utilisateur? @relation("ListeTerminee", fields: [termineeParId], references: [id], onDelete: SetNull)
+
+  /// Le nom de la RÉPARTITION qui a fait naître la liste (« Prospection
+  /// CONSULTING ») : relancer la même répartition COMPLÈTE la liste de chaque
+  /// BM au lieu d'en créer une autre. Au plus une liste par répartition et par
+  /// BM : index unique PARTIEL écrit dans la migration.
+  repartition String?
 
   /// 11/12/2026 — LE RÔLE D'UNE LISTE QUE LE CRM TIENT LUI-MÊME, jamais lu
   /// dans son nom (règle 14) : `DEJA_RENCONTRE` (`ROLES_LISTE`,
@@ -915,6 +937,7 @@ model Liste {
   /// Lot « Flunter » : la campagne d'appel de chacun qui l'a envoyée.
   campagnesFlunter CampagneFlunter[]
 
+  @@index([proprietaireId])
   @@map("listes")
 }
 

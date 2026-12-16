@@ -50,6 +50,8 @@ const ADRESSES: Record<string, string> = {
   // adresse y redirige. Une seule page, deux portes (Finance et ici).
   "charges-mensuelles": "/direction/charges",
   "aide-appel": "/administration/aide-appel",
+  // 16/12/2026 : les chevauchements des listes (lot « Listes par BM »).
+  chevauchements: "/administration/chevauchements",
   // Lot G (08/12/2026) : une 29e tuile, ajoutée à la demande de Louis.
   animations: "/administration/animations",
   // 09/12/2026 : une 30e tuile, les sources des candidats (décision de Louis).
@@ -94,6 +96,7 @@ const TUILES_AVANT: Record<string, string[]> = {
     "variables",
     "parametres-financiers",
     "charges-mensuelles",
+    "chevauchements",
     "aide-appel",
     "animations",
     "sources-candidat",
@@ -121,6 +124,7 @@ const TUILES_AVANT: Record<string, string[]> = {
     "import",
     "parametres-financiers",
     "charges-mensuelles",
+    "chevauchements",
     "aide-appel",
     "animations",
     "sources-candidat",
