@@ -20,10 +20,20 @@
 #  des codes de réponse. JAMAIS un nom, un numéro ou une adresse complète : un
 #  e-mail se lit « ***@domaine », un uuid « présent (36 car.) ».
 #
-#  CE QU'IL ÉCRIT : RIEN, sauf avec `--tester-proprietaire`, après une
-#  confirmation tapée : il RÉÉCRIT le propriétaire ACTUEL d'une campagne
-#  (même nom, même propriétaire). Rien ne change chez Flunter ; seul le code
-#  de réponse dit si notre clé en a le droit.
+#  CE QU'IL ÉCRIT : RIEN, sauf avec `--tester-proprietaire`. Il DEMANDE alors
+#  l'uuid d'une campagne DE TEST (il n'en choisit jamais une lui-même) et
+#  l'adresse du collègue à qui la confier, montre ce qu'il va faire, attend un
+#  « OUI » tapé, puis :
+#    1. confie la campagne au collègue ;
+#    2. relit la campagne : le propriétaire a-t-il VRAIMENT changé ? (Flunter
+#       IGNORE le changement, sans erreur, si la clé n'est pas celle d'un
+#       manager : seul ce relevé le dit) ;
+#    3. la rend à son propriétaire d'origine, et relit encore.
+#  Chaque PUT envoie la campagne COMPLÈTE telle que l'API permet de l'écrire :
+#  son nom ET son propriétaire (`name`, `owner.uuid`), les seuls champs que
+#  `PUT /v1/campaigns/{uuid}` accepte — et la spécification précise que seuls
+#  les champs fournis changent. Les contacts ne passent pas par ce PUT : le
+#  script les compte avant et après pour le prouver.
 # =============================================================================
 set -euo pipefail
 
@@ -71,32 +81,52 @@ if [ "${1:-}" != "--tester-proprietaire" ]; then
 fi
 
 echo
-echo "== 2. Le propriétaire d'une campagne (réécrit À L'IDENTIQUE) =="
-CAMPAGNE="$(printf '%s' "$CORPS" | jq -r '[.data.results[] | .campaign.uuid // empty][0] // empty')"
-[ -n "$CAMPAGNE" ] || { echo "Aucun des derniers appels n'a de campagne : rien à essayer."; exit 0; }
+echo "== 2. Changer le propriétaire d'une campagne DE TEST, puis le remettre =="
+read -r -p "Uuid de la campagne de test : " CAMPAGNE
+[[ "$CAMPAGNE" =~ ^[0-9a-fA-F-]{36}$ ]] || { echo "Ce n'est pas un uuid : arrêt."; exit 1; }
+read -r -p "Adresse e-mail du collègue à qui la confier le temps du test : " EMAIL_CIBLE
+[ -n "$EMAIL_CIBLE" ] || { echo "Adresse vide : arrêt."; exit 1; }
 
-DETAIL="$(lire -w '\n%{http_code}' "${API}/campaigns/${CAMPAGNE}")"
-CODE_DETAIL="$(printf '%s' "$DETAIL" | tail -n1)"
-CORPS_DETAIL="$(printf '%s' "$DETAIL" | sed '$d')"
-echo "GET /campaigns/{uuid} : ${CODE_DETAIL}"
-printf '%s' "$CORPS_DETAIL" | jq -r '(.data.campaign // .data // {}) | "Clés d'\''une campagne : \(keys | join(", "))", "owner.uuid présent : \(if (.owner.uuid // "") != "" then "oui" else "NON" end)"' || true
-NOM="$(printf '%s' "$CORPS_DETAIL" | jq -r '(.data.campaign // .data // {}).name // empty')"
-PROPRIETAIRE="$(printf '%s' "$CORPS_DETAIL" | jq -r '(.data.campaign // .data // {}).owner.uuid // empty')"
-if [ -z "$NOM" ] || [ -z "$PROPRIETAIRE" ]; then
-  echo "Nom ou propriétaire actuel illisible : je n'écris rien."
-  exit 0
-fi
+# Relit la campagne : rend « nom<TAB>propriétaire<TAB>nombre de contacts », ou échoue.
+relire() {
+  local reponse code corps
+  reponse="$(lire -w '\n%{http_code}' "${API}/campaigns/${CAMPAGNE}")"
+  code="$(printf '%s' "$reponse" | tail -n1)"
+  corps="$(printf '%s' "$reponse" | sed '$d')"
+  [ "$code" = "200" ] || { echo "GET /campaigns/{uuid} : ${code}" >&2; return 1; }
+  printf '%s' "$corps" | jq -r '(.data.campaign // .data) | [.name // "", .owner.uuid // "", ((.contacts // []) | length | tostring)] | @tsv'
+}
+ecrire() { # $1 nom, $2 uuid du propriétaire : la campagne COMPLÈTE (nom + propriétaire)
+  curl -sS -o /dev/null -w '%{http_code}' -X PUT -H "x-api-key: ${CLE}" -H "Content-Type: application/json" \
+    -d "$(jq -n --arg nom "$1" --arg proprietaire "$2" '{name: $nom, owner: {uuid: $proprietaire}}')" \
+    "${API}/campaigns/${CAMPAGNE}"
+}
 
-read -r -p "Réécrire À L'IDENTIQUE le propriétaire de cette campagne (rien ne change) ? Tapez OUI : " REPONSE_LOUIS
+AVANT="$(relire)" || exit 1
+IFS=$'\t' read -r NOM PROPRIETAIRE CONTACTS_AVANT <<< "$AVANT"
+[ -n "$NOM" ] && [ -n "$PROPRIETAIRE" ] || { echo "Nom ou propriétaire de la campagne illisible : je n'écris rien."; exit 1; }
+
+CIBLE="$(lire "${API}/users" | jq -r --arg e "$EMAIL_CIBLE" '[(.data | if type == "array" then . else (.results // .users // []) end)[] | select((.email // "" | ascii_downcase) == ($e | ascii_downcase)) | .uuid][0] // empty')"
+[ -n "$CIBLE" ] || { echo "Aucun utilisateur Flunter avec cette adresse : je n'écris rien."; exit 1; }
+[ "$CIBLE" != "$PROPRIETAIRE" ] || { echo "Ce collègue est déjà le propriétaire : choisissez quelqu'un d'autre."; exit 1; }
+
+echo "Campagne « ${NOM} » · ${CONTACTS_AVANT} contact(s)."
+echo "Le script va : la confier à ${EMAIL_CIBLE%%@*}@…, relire, puis la rendre à son propriétaire d'origine et relire."
+read -r -p "Tapez OUI pour continuer : " REPONSE_LOUIS
 [ "$REPONSE_LOUIS" = "OUI" ] || { echo "Rien n'est écrit."; exit 0; }
 
-CODE_PUT="$(curl -sS -o /dev/null -w '%{http_code}' -X PUT -H "x-api-key: ${CLE}" -H "Content-Type: application/json" \
-  -d "$(jq -n --arg nom "$NOM" --arg proprietaire "$PROPRIETAIRE" '{name: $nom, owner: {uuid: $proprietaire}}')" \
-  "${API}/campaigns/${CAMPAGNE}")"
-echo "PUT /campaigns/{uuid} (même nom, même propriétaire) : ${CODE_PUT}"
-case "$CODE_PUT" in
-  200|204) echo "→ notre clé peut changer le propriétaire d'une campagne." ;;
-  401|403) echo "→ REFUSÉ : notre clé ne peut pas changer le propriétaire (droits de la clé)." ;;
-  *) echo "→ réponse inattendue : à regarder ensemble." ;;
-esac
+CODE_1="$(ecrire "$NOM" "$CIBLE")"
+IFS=$'\t' read -r _ PROPRIETAIRE_1 CONTACTS_1 <<< "$(relire)"
+CODE_2="$(ecrire "$NOM" "$PROPRIETAIRE")"
+IFS=$'\t' read -r NOM_3 PROPRIETAIRE_3 CONTACTS_3 <<< "$(relire)"
+
+echo "PUT vers le collègue : ${CODE_1} · propriétaire relu : $([ "$PROPRIETAIRE_1" = "$CIBLE" ] && echo "LE COLLÈGUE" || echo "INCHANGÉ") · contacts ${CONTACTS_1}"
+echo "PUT de retour       : ${CODE_2} · propriétaire relu : $([ "$PROPRIETAIRE_3" = "$PROPRIETAIRE" ] && echo "D'ORIGINE" || echo "PAS D'ORIGINE — À REMETTRE À LA MAIN") · nom $([ "$NOM_3" = "$NOM" ] && echo inchangé || echo CHANGÉ) · contacts ${CONTACTS_3}"
+if [ "$PROPRIETAIRE_1" = "$CIBLE" ]; then
+  echo "→ notre clé PEUT changer le propriétaire d'une campagne."
+elif [ "$CODE_1" = "200" ]; then
+  echo "→ Flunter a répondu 200 mais N'A RIEN CHANGÉ : la clé n'est pas celle d'un manager (changement ignoré)."
+else
+  echo "→ REFUSÉ (${CODE_1}) : notre clé ne peut pas changer le propriétaire."
+fi
 unset CLE

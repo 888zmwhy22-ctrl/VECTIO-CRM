@@ -153,9 +153,13 @@ nommé) ; on ne corrige pas les chevauchements d'avant.
 lancé par Louis dans Cloud Shell (la clé Flunter ne vit qu'au coffre de
 recette). Il dit, sur les 20 derniers appels réels, si `user.uuid`,
 `user.email`, `campaign.uuid` et `createdAt` sont présents, sans afficher de
-donnée personnelle ; avec `--tester-proprietaire` et un « OUI » tapé, il
-réécrit À L'IDENTIQUE le propriétaire d'une campagne pour savoir si notre clé
-en a le droit. Résultat à relire ensemble avant de coder.
+donnée personnelle. Avec `--tester-proprietaire`, il DEMANDE l'uuid d'une
+campagne de test et l'adresse d'un collègue, attend un « OUI », confie la
+campagne au collègue, RELIT (Flunter ignore sans erreur le changement si la
+clé n'est pas celle d'un manager), la rend à son propriétaire et relit encore.
+Chaque `PUT` envoie le nom ET le propriétaire — les seuls champs que l'API
+accepte, et seuls les champs fournis changent ; les contacts sont comptés
+avant et après. Résultat à relire ensemble avant de coder.
 
 **Reste au lot 2** (envoi Flunter, après vérification en recette des champs
 de l'API) : toute sortie de liste — retirer, déplacer, P+, « Terminer »,
