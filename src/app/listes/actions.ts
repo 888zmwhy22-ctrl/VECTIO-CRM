@@ -296,16 +296,31 @@ export async function changerBmDeLaListe(listeId: string, bmId: string) {
   return resultat;
 }
 
-export async function terminerOuRouvrirListe(listeId: string, terminer: boolean): Promise<ResultatAction> {
+export async function terminerOuRouvrirListe(listeId: string, terminer: boolean) {
   const service = await import("@/lib/services/listes-par-bm");
   const resultat = await appelerService(
-    async () => (terminer ? service.terminerListe(listeId, await contexteCourant()) : service.rouvrirListe(listeId, await contexteCourant())),
+    async () =>
+      terminer
+        ? service.terminerListe(listeId, await contexteCourant()).then((r) => (r.succes ? { ...r, donnees: { id: r.donnees.id, ecartes: [] } } : r))
+        : service.rouvrirListe(listeId, await contexteCourant()),
     terminer ? "La liste n'a pas pu être terminée." : "La liste n'a pas pu être rouverte.",
   );
-  if (!resultat.succes) return resultat;
-  revalidatePath("/listes");
-  revalidatePath(`/listes/${listeId}`);
-  return { succes: true, id: listeId };
+  if (resultat.succes) {
+    revalidatePath("/listes");
+    revalidatePath(`/listes/${listeId}`);
+  }
+  return resultat;
+}
+
+/** « Terminer plusieurs listes » : l'aperçu (`ecrire: false`), puis le geste. */
+export async function terminerListesEnMasse(listeIds: string[], ecrire: boolean) {
+  const service = await import("@/lib/services/listes-par-bm");
+  const resultat = await appelerService(
+    async () => service.terminerListesEnMasse(listeIds, await contexteCourant(), { ecrire }),
+    "Les listes n'ont pas pu être terminées.",
+  );
+  if (resultat.succes && ecrire) revalidatePath("/listes");
+  return resultat;
 }
 
 export async function apercuRepartition(entree: unknown) {

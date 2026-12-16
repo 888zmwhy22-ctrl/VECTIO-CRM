@@ -15,6 +15,8 @@ import { EnTetePage } from "@/components/layout/en-tete-page";
 import { ActionPrincipale, Carte, EtatVide, BoutonLien, ActionEtatVide } from "@/components/ui/primitives";
 import { formaterDate, formaterNombre, nomComplet } from "@/lib/utils";
 import { listerListes } from "@/lib/services/listes";
+import { listesActivesATerminer } from "@/lib/services/listes-par-bm";
+import { TerminerEnMasse } from "./terminer-en-masse";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 import { fonctionActive } from "@/lib/interrupteurs";
 import { Badge } from "@/components/ui/badge";
@@ -23,7 +25,8 @@ export const metadata: Metadata = { title: "Listes" };
 export const dynamic = "force-dynamic";
 
 export default async function PageListes() {
-  const listes = await listerListes(await contexteLecture());
+  const contexte = await contexteLecture();
+  const [listes, aTerminer] = await Promise.all([listerListes(contexte), listesActivesATerminer(contexte)]);
 
   return (
     <>
@@ -40,7 +43,9 @@ export default async function PageListes() {
         }
       />
 
-      <div className="p-8">
+      <div className="space-y-6 p-8">
+        {/* Lot « Listes par BM » (16/12/2026) : Founders seulement. */}
+        {aTerminer.length > 0 ? <TerminerEnMasse listes={aTerminer} /> : null}
         {listes.length === 0 ? (
           <Carte>
             <EtatVide

@@ -38,6 +38,7 @@ export function BmDeLaListe({
   const [visee, setVisee] = useState<string>("");
   const [apercu, setApercu] = useState<Apercu | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
+  const [ecartes, setEcartes] = useState<{ contactId: string; contact: string; raison: string }[]>([]);
 
   function choisir(id: string) {
     setVisee(id);
@@ -67,6 +68,7 @@ export function BmDeLaListe({
     demarrer(async () => {
       const resultat = await terminerOuRouvrirListe(listeId, !termineeLe);
       if (!resultat.succes) setErreur(resultat.message);
+      else setEcartes(resultat.donnees.ecartes);
     });
   }
 
@@ -104,7 +106,9 @@ export function BmDeLaListe({
       </div>
       <p className="mt-2 text-xs text-texte-faible">
         Un contact n&apos;est que dans une seule liste active à la fois.{" "}
-        {termineeLe ? "Liste terminée : ses contacts sont libres pour une autre liste." : "Terminer la liste libère ses contacts."}
+        {termineeLe
+          ? "Liste terminée : ses contacts sont libres pour une autre liste. La rouvrir revérifie chaque contact."
+          : "Terminer la liste libère ses contacts."}
       </p>
 
       {apercu ? (
@@ -136,6 +140,18 @@ export function BmDeLaListe({
               Annuler
             </Bouton>
           </div>
+        </div>
+      ) : null}
+      {ecartes.length > 0 ? (
+        <div className="mt-3 rounded-lg border border-bordure bg-fond p-3 text-sm" data-ecartes-reouverture>
+          <p className="font-medium">Liste rouverte. {ecartes.length} contact(s) en sont sortis :</p>
+          <ul className="mt-1 max-h-48 list-disc overflow-auto pl-5 text-texte-doux">
+            {ecartes.map((e) => (
+              <li key={e.contactId}>
+                {e.contact} — {e.raison}
+              </li>
+            ))}
+          </ul>
         </div>
       ) : null}
       {erreur ? (

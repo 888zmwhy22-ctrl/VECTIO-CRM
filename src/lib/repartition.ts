@@ -212,3 +212,53 @@ export function planifierRepartition(
     dejaPresents,
   };
 }
+
+/* -----------------------------------------------------------------------------
+ *  Réattribuer des COMPTES entre BM (décision de Louis du 16/12/2026)
+ * -----------------------------------------------------------------------------
+ *  Préalable à « Répartir » : un compte attribué va à son BM, donc des
+ *  comptes tous portés par la même personne rendent la répartition inutile.
+ *  Ce calcul est le porteur, pas la liste : chaque compte va à UN BM choisi
+ *  rattaché à sa société, au moins chargé en contacts, du plus gros compte au
+ *  plus petit. Un compte déjà chez un BM choisi ne bouge pas.
+ * -------------------------------------------------------------------------- */
+
+export type CompteAReattribuer = { id: string; nom: string; entite: string; porteurId: string | null; contacts: number };
+export type BmReattribution = { id: string; libelle: string; societes: readonly string[]; auGroupe: boolean };
+
+export type PlanReattribution = {
+  parBm: { bm: BmReattribution; comptes: { id: string; nom: string; contacts: number }[] }[];
+  dejaChezUnBmChoisi: number;
+  ecartes: { compteId: string; nom: string; raison: string }[];
+};
+
+export function planifierReattribution(
+  comptes: readonly CompteAReattribuer[],
+  bms: readonly BmReattribution[],
+): PlanReattribution {
+  const choisis = new Set(bms.map((bm) => bm.id));
+  const charge = new Map(bms.map((bm) => [bm.id, 0]));
+  const parBm = new Map(bms.map((bm) => [bm.id, [] as { id: string; nom: string; contacts: number }[]]));
+  const ecartes: PlanReattribution["ecartes"] = [];
+  let dejaChezUnBmChoisi = 0;
+
+  const aDeplacer: CompteAReattribuer[] = [];
+  for (const compte of comptes) {
+    if (compte.porteurId && choisis.has(compte.porteurId)) {
+      dejaChezUnBmChoisi += 1;
+      charge.set(compte.porteurId, (charge.get(compte.porteurId) ?? 0) + compte.contacts);
+    } else aDeplacer.push(compte);
+  }
+  const ordonnes = [...aDeplacer].sort((a, b) => b.contacts - a.contacts || a.nom.localeCompare(b.nom, "fr"));
+  for (const compte of ordonnes) {
+    const eligibles = bms.filter((bm) => bm.auGroupe || bm.societes.includes(compte.entite));
+    if (eligibles.length === 0) {
+      ecartes.push({ compteId: compte.id, nom: compte.nom, raison: `aucun BM choisi n'est rattaché à sa société (${compte.entite})` });
+      continue;
+    }
+    const meilleur = [...eligibles].sort((a, b) => (charge.get(a.id) ?? 0) - (charge.get(b.id) ?? 0))[0];
+    parBm.get(meilleur.id)?.push({ id: compte.id, nom: compte.nom, contacts: compte.contacts });
+    charge.set(meilleur.id, (charge.get(meilleur.id) ?? 0) + compte.contacts);
+  }
+  return { parBm: bms.map((bm) => ({ bm, comptes: parBm.get(bm.id) ?? [] })), dejaChezUnBmChoisi, ecartes };
+}

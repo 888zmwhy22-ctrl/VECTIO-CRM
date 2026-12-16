@@ -877,6 +877,8 @@ export const ROUTES: Record<string, readonly PointAcces[]> = {
     lien("src/app/comptes/liste-contacts.tsx"),
   ],
   // Lot « Listes par BM » (16/12/2026) : Founders seulement, depuis les deux écrans de prospection.
+  // 16/12/2026 : qui porte quels comptes, et la réattribution en masse (Founders).
+  "/comptes/porteurs": [lien("src/app/comptes/page.tsx"), lien("src/app/listes/repartir/page.tsx")],
   "/listes/repartir": [lien("src/app/comptes/liste-contacts.tsx"), lien("src/app/prospection/appel/page.tsx")],
   "/listes/[id]": [lien("src/app/listes/page.tsx"), lien("src/app/listes/formulaire-liste.tsx")],
   "/listes/[id]/modifier": [lien("src/app/listes/[id]/page.tsx")],

@@ -4005,8 +4005,11 @@ décision, pas paraphraser le *quoi* du code.
     - **UNE LISTE ACTIVE** = ordinaire (`role` vide, donc jamais « Déjà
       rencontré ») et non terminée (`CLAUSE_LISTE_ACTIVE`,
       `services/listes-actives.ts`). « Terminer » (`termineeLe`,
-      `termineeParId`) libère ses contacts ; « Rouvrir » est REFUSÉ s'il
-      remettait un contact dans deux listes actives, les fautifs nommés.
+      `termineeParId`) libère ses contacts, aussi EN MASSE
+      (`terminerListesEnMasse`, Founders, aperçu des contacts libérés).
+      « Rouvrir » est un geste MANUEL qui revérifie chaque contact : celui
+      qui ne peut plus y être SORT de la liste, nommé et journalisé ; refusé
+      si la même répartition a déjà une liste active pour ce BM.
     - **UNE SEULE PORTE, `refusDeListeActive`** (jugement pur
       `refusDeChevauchement`, `src/lib/listes-actives.ts`), que TOUTE entrée
       dans une liste appelle : la fiche, l'ajout en masse
@@ -4038,10 +4041,19 @@ décision, pas paraphraser le *quoi* du code.
       « redistribuer » déplace, de préférence chez un autre BM. L'APERÇU
       (`apercuRepartition`) n'écrit rien ; l'exécution refait le calcul
       puis écrit BM par BM, une transaction chacun, journal compris. Chaque
-      BM a au plus une liste par répartition (index unique partiel
-      `(repartition, proprietaireId)`) : relancer le même nom COMPLÈTE ces
-      listes, n'y ajoute que les nouveaux. Elle ne change JAMAIS le porteur
-      d'un compte. Chaque écarté est NOMMÉ avec sa raison.
+      BM a au plus une liste ACTIVE par répartition (index unique partiel
+      `(repartition, proprietaireId)` sur les listes non terminées) :
+      relancer le même nom COMPLÈTE la liste active, n'y ajoute que les
+      nouveaux ; une liste terminée ne se rouvre JAMAIS ainsi, une nouvelle
+      naît (« (2) »). Elle ne change JAMAIS le porteur d'un compte. Chaque
+      écarté est NOMMÉ avec sa raison.
+    - **LES PORTEURS DES COMPTES** (`/comptes/porteurs`, Founders,
+      `services/reattribution-comptes.ts`) : la répartition par porteur, et
+      la RÉATTRIBUTION EN MASSE — porteur d'origine, recherche, BM ; calcul
+      pur `planifierReattribution` (un BM de la société du compte, le moins
+      chargé) ; aperçu, puis `attribuerComptes` par paquets (règle 29 : même
+      droit, même journal, même cascade aux contacts). Les CLIENTS ne sont
+      jamais réattribués en masse : nommés, un par un depuis leur fiche.
     - `tests/repartition.test.ts`, `tests/services/listes-par-bm.test.ts` ;
       `npm run test:ecrans` (contrôle 90).
 

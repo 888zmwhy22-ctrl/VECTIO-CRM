@@ -13,7 +13,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { EnTetePage } from "@/components/layout/en-tete-page";
-import { Carte } from "@/components/ui/primitives";
+import { BoutonLien, Carte } from "@/components/ui/primitives";
 import { STATUTS_CONTACT } from "@/lib/referentiels";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 import { bmsProposes, tousLesBm } from "@/lib/services/repartition";
@@ -45,6 +45,11 @@ export default async function PageRepartir({ searchParams }: { searchParams: Pro
         filAriane={[{ libelle: "Listes", href: "/listes" }, { libelle: "Répartir entre BM" }]}
         titre="Répartir entre BM"
         sousTitre="Chaque BM reçoit sa liste. Un compte n'est jamais coupé entre deux BM ; un compte attribué va à son BM. Le porteur des comptes ne change pas."
+        actions={
+          <BoutonLien href={`/comptes/porteurs?societe=${societe}`} data-porteurs-comptes="">
+            Porteurs des comptes
+          </BoutonLien>
+        }
       />
       <div className="p-8">
         <Carte className="overflow-visible p-6">

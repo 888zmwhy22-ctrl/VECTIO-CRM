@@ -12,8 +12,10 @@
  *  l'aperçu le montre, l'exécution le REFAIT puis l'écrit — ce qu'on a vu
  *  est ce qui s'écrit, sur les données du moment.
  *
- *  Chaque BM a au plus une liste par répartition (index unique partiel) :
- *  relancer la même répartition la COMPLÈTE (« <nom> – <BM> » sinon). Chaque
+ *  Chaque BM a au plus une liste ACTIVE par répartition (index unique
+ *  partiel) : relancer la même répartition la COMPLÈTE ; si elle a été
+ *  terminée, une NOUVELLE liste naît (« <nom> – <BM> (2) ») — jamais de
+ *  réouverture, qui reste un geste manuel (décision du 16/12/2026). Chaque
  *  entrée se journalise sur le contact (champ « Listes »), la création d'une
  *  liste sur la liste. Le lot 2 enverra les seuls nouveaux à Flunter.
  * =============================================================================
@@ -37,7 +39,7 @@ import { schemaRepartition } from "@/lib/validations";
 import { idsDesContacts } from "@/lib/services/contacts";
 import { echec, echecValidation, reussite, type Contexte, type EchecService, type ResultatService } from "@/lib/services/contexte";
 import { exigerPermission } from "@/lib/services/droits";
-import { journaliserCreation, journaliserModification, journaliserModificationsEnMasse } from "@/lib/services/journal";
+import { journaliserCreation, journaliserModificationsEnMasse } from "@/lib/services/journal";
 import { bmDe, CLAUSE_LISTE_ACTIVE, libellesDesBm, situationsDesContacts } from "@/lib/services/listes-actives";
 import { LISTE_DEPUIS_SELECTION_MAX } from "@/lib/services/listes-selection";
 import { reservationsDesContacts } from "@/lib/services/reservations";
@@ -163,7 +165,12 @@ async function preparer(entree: unknown, contexte: Contexte, maintenant: Date): 
           select: { contact: { select: { compteId: true } }, liste: { select: { nom: true, proprietaireId: true, creeParId: true } } },
         })
       : Promise.resolve([]),
-    db.liste.findMany({ where: { repartition: demande.nom, proprietaireId: { in: demande.bmIds } }, select: { id: true, proprietaireId: true } }),
+    // La liste ACTIVE du BM pour cette répartition : une liste terminée ne se
+    // rouvre jamais ici (décision de Louis du 16/12/2026), une nouvelle naît.
+    db.liste.findMany({
+      where: { repartition: demande.nom, proprietaireId: { in: demande.bmIds }, termineeLe: null },
+      select: { id: true, proprietaireId: true },
+    }),
   ]);
   const libellesHors = await libellesDesBm(horsSelection.map((m) => bmDe(m.liste)));
 
@@ -268,16 +275,14 @@ export async function executerRepartition(
       let creee = false;
       if (existante) {
         liste = await transaction.liste.findUniqueOrThrow({ where: { id: existante }, select: { id: true, nom: true } });
-        // Une liste terminée de la même répartition se ROUVRE : on la complète.
-        const terminee = await transaction.liste.findUniqueOrThrow({ where: { id: existante }, select: { termineeLe: true } });
-        if (terminee.termineeLe) {
-          await transaction.liste.update({ where: { id: existante }, data: { termineeLe: null, termineeParId: null } });
-          await journaliserModification(transaction, "LISTE", existante, { termineeLe: terminee.termineeLe }, { termineeLe: null }, contexte);
-        }
       } else {
+        // Un nom déjà pris (une liste terminée de la même répartition) reçoit
+        // un numéro : deux listes ne se confondent pas à l'écran.
+        const base = `${demande.nom} – ${bm.libelle.replace(/ \(.*\)$/, "")}`;
+        const homonymes = await transaction.liste.count({ where: { nom: { startsWith: base } } });
         liste = await transaction.liste.create({
           data: {
-            nom: `${demande.nom} – ${bm.libelle.replace(/ \(.*\)$/, "")}`,
+            nom: homonymes > 0 ? `${base} (${homonymes + 1})` : base,
             repartition: demande.nom,
             proprietaireId: bm.id,
             creeParId: contexte.utilisateurId,

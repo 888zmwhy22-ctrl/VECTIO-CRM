@@ -14,6 +14,7 @@ import { db } from "@/lib/db";
 import * as listes from "@/lib/services/listes";
 import * as parBm from "@/lib/services/listes-par-bm";
 import * as repartition from "@/lib/services/repartition";
+import * as reattribution from "@/lib/services/reattribution-comptes";
 import { attendreReussite, contexteDUn, creerCompte, creerContact, creerUtilisateur, enProduction, unique } from "../outils";
 
 let numero = 600_000;
@@ -77,7 +78,7 @@ describe("une seule liste active par contact, un compte chez un seul BM", () => 
     expect(await membres(l2.id)).toEqual([c.id]);
   });
 
-  it("« Déjà rencontré » et une liste terminée ne sont pas actives ; rouvrir est refusé s'il créerait un double", async () => {
+  it("« Déjà rencontré » et une liste terminée ne sont pas actives ; rouvrir sort et nomme le contact devenu double", async () => {
     const { aline, basile, f } = await trio();
     const c = await prospect((await creerCompte(`Libre ${unique()}`)).id);
     const rencontre = await db.liste.create({ data: { nom: "Déjà rencontré", role: "DEJA_RENCONTRE", creeParId: aline.id, proprietaireId: aline.id } });
@@ -88,9 +89,15 @@ describe("une seule liste active par contact, un compte chez un seul BM", () => 
     attendreReussite(await parBm.terminerListe(la.id, f));
     const lb = await listeDe(basile);
     attendreReussite(await mettre(c.id, lb.id, f));
-    const rouvrir = await parBm.rouvrirListe(la.id, f);
-    expect(!rouvrir.succes && rouvrir.message).toMatch(/Rouvrir remettrait 1 contact\(s\) dans deux listes actives/);
-    expect(await db.journalModification.count({ where: { objet: "LISTE", objetId: la.id, champ: "termineeLe" } })).toBe(1);
+    const rouvrir = attendreReussite(await parBm.rouvrirListe(la.id, f));
+    expect(rouvrir.ecartes.map((e) => e.contactId)).toEqual([c.id]);
+    expect(rouvrir.ecartes[0].raison).toMatch(/^Déjà dans la liste/);
+    // La liste est rouverte, le contact en est sorti, il reste dans celle de Basile.
+    expect((await db.liste.findUniqueOrThrow({ where: { id: la.id } })).termineeLe).toBeNull();
+    expect(await membres(la.id)).toEqual([]);
+    expect(await membres(lb.id)).toEqual([c.id]);
+    expect(await db.journalModification.count({ where: { objet: "LISTE", objetId: la.id, champ: "termineeLe" } })).toBe(2);
+    expect(await db.journalModification.count({ where: { objet: "CONTACT", objetId: c.id, champ: "listes" } })).toBeGreaterThan(0);
   });
 
   it("encore dans la campagne Flunter d'une liste terminée : pas redistribuable tant qu'il n'en est pas sorti", async () => {
@@ -207,5 +214,111 @@ describe("répartir entre BM, puis compléter le mois suivant", () => {
     expect(ligne?.listes.map((l) => l.id).sort()).toEqual([la.id, lb.id].sort());
     expect(await membres(la.id)).toEqual([c.id]);
     expect((await parBm.lireChevauchements(contexteDUn(aline))).succes).toBe(false);
+  });
+});
+
+describe("une répartition ne rouvre jamais une liste terminée", () => {
+  it("la liste terminée du BM reste terminée ; une NOUVELLE liste naît pour lui", async () => {
+    const { aline, f } = await trio();
+    const marque = `Neuve${unique()}`;
+    const compte = await creerCompte(`${marque} Un`);
+    await prospect(compte.id, { nom: `${marque} A` });
+    const entree = { nom: `Rep ${marque}`, requete: `societe=mistral&q=${marque}`, statuts: ["A_CONTACTER"], bmIds: [aline.id] };
+    const premiere = attendreReussite(await repartition.executerRepartition(entree, f));
+    const ancienne = premiere.listes[0].listeId;
+    attendreReussite(await parBm.terminerListe(ancienne, f));
+
+    await prospect((await creerCompte(`${marque} Deux`)).id, { nom: `${marque} B` });
+    const seconde = attendreReussite(await repartition.executerRepartition(entree, f));
+    expect(seconde.listes[0].creee).toBe(true);
+    expect(seconde.listes[0].listeId).not.toBe(ancienne);
+    expect(seconde.listes[0].nom).toBe(`Rep ${marque} – Aline Martin (2)`);
+    expect((await db.liste.findUniqueOrThrow({ where: { id: ancienne } })).termineeLe).not.toBeNull();
+    // Les contacts de la liste terminée sont libres : ils entrent dans la nouvelle.
+    expect((await membres(seconde.listes[0].listeId)).length).toBe(2);
+    // Rouvrir l'ancienne à la main : refusé, la répartition a déjà une liste active pour Aline.
+    const rouvrir = await parBm.rouvrirListe(ancienne, f);
+    expect(!rouvrir.succes && rouvrir.message).toMatch(/a déjà une liste active pour ce BM/);
+  });
+});
+
+describe("terminer plusieurs listes", () => {
+  it("l'aperçu compte les contacts libérés sans rien écrire ; la confirmation termine et journalise", async () => {
+    const { aline, basile, f } = await trio();
+    const [l1, l2, l3] = [await listeDe(aline), await listeDe(aline), await listeDe(basile)];
+    const [c1, c2, c3] = [
+      await prospect((await creerCompte(`Libre ${unique()}`)).id),
+      await prospect((await creerCompte(`Libre ${unique()}`)).id),
+      await prospect((await creerCompte(`Libre ${unique()}`)).id),
+    ];
+    await db.contactDansListe.createMany({
+      data: [
+        { contactId: c1.id, listeId: l1.id },
+        { contactId: c2.id, listeId: l2.id },
+        // c3 : dans l1 ET dans l3 (chevauchement d'avant) — pas libéré si l3 reste active.
+        { contactId: c3.id, listeId: l1.id },
+        { contactId: c3.id, listeId: l3.id },
+      ],
+    });
+    const apercu = attendreReussite(await parBm.terminerListesEnMasse([l1.id, l2.id], f, { ecrire: false }));
+    expect(apercu.liberes).toBe(2);
+    expect(apercu.listes.map((l) => l.contacts).sort()).toEqual([1, 2]);
+    expect((await db.liste.findUniqueOrThrow({ where: { id: l1.id } })).termineeLe).toBeNull();
+
+    const fait = attendreReussite(await parBm.terminerListesEnMasse([l1.id, l2.id, l1.id], f, { ecrire: true }));
+    expect(fait.ecrit).toBe(true);
+    expect(await db.liste.count({ where: { id: { in: [l1.id, l2.id] }, termineeLe: { not: null } } })).toBe(2);
+    expect(await db.journalModification.count({ where: { objet: "LISTE", objetId: { in: [l1.id, l2.id] }, champ: "termineeLe" } })).toBe(2);
+    // Refaire : déjà terminées, nommées et ignorées.
+    const encore = attendreReussite(await parBm.terminerListesEnMasse([l1.id], f, { ecrire: true }));
+    expect(encore.ignorees.map((l) => l.raison)).toEqual(["déjà terminée"]);
+    // Réservé aux Founders.
+    expect((await parBm.terminerListesEnMasse([l3.id], contexteDUn(aline), { ecrire: true })).succes).toBe(false);
+  });
+});
+
+describe("porteurs des comptes et réattribution en masse", () => {
+  it("compte par porteur ; réattribue les prospects entre BM, jamais les clients, journalisé ; Founders seulement", async () => {
+    const { fondateur, aline, basile, f } = await trio();
+    // Les deux BM rattachés à MISTRAL, comme les comptes.
+    for (const bm of [aline, basile]) {
+      await db.utilisateurSociete.upsert({
+        where: { utilisateurId_societeCode: { utilisateurId: bm.id, societeCode: "mistral" } },
+        create: { utilisateurId: bm.id, societeCode: "mistral" },
+        update: {},
+      });
+    }
+    const marque = `Porte${unique()}`;
+    const comptes = [];
+    for (let i = 0; i < 4; i++) {
+      const compte = await db.compte.create({ data: { nom: `${marque} ${i}`, entite: "mistral", proprietaireId: fondateur.id } });
+      await prospect(compte.id, { nom: `${marque} c${i}`, proprietaireId: fondateur.id });
+      comptes.push(compte);
+    }
+    const client = await db.compte.create({ data: { nom: `${marque} Client`, entite: "mistral", proprietaireId: fondateur.id, dejaClientAvantCrm: true } });
+
+    const porteurs = attendreReussite(await reattribution.lirePorteursDesComptes("mistral", f));
+    const ligne = porteurs.lignes.find((l) => l.porteurId === fondateur.id);
+    expect(ligne?.comptes).toBeGreaterThanOrEqual(5);
+    expect(ligne?.clients).toBeGreaterThanOrEqual(1);
+
+    const entree = { requete: `q=${marque}`, societe: "mistral", depuis: fondateur.id, bmIds: [aline.id, basile.id] };
+    const apercu = attendreReussite(await reattribution.apercuReattribution(entree, f));
+    expect(apercu.parBm.map((p) => p.comptes.length)).toEqual([2, 2]);
+    expect(apercu.clients.map((c) => c.compteId)).toEqual([client.id]);
+    expect((await db.compte.findUniqueOrThrow({ where: { id: comptes[0].id } })).proprietaireId).toBe(fondateur.id);
+
+    const bilan = attendreReussite(await reattribution.executerReattribution(entree, f));
+    expect(bilan.refus).toEqual([]);
+    const apres = await db.compte.findMany({ where: { id: { in: comptes.map((c) => c.id) } }, select: { proprietaireId: true } });
+    expect(apres.filter((c) => c.proprietaireId === aline.id).length).toBe(2);
+    expect(apres.filter((c) => c.proprietaireId === basile.id).length).toBe(2);
+    expect((await db.compte.findUniqueOrThrow({ where: { id: client.id } })).proprietaireId).toBe(fondateur.id);
+    expect(await db.journalModification.count({ where: { objet: "COMPTE", objetId: { in: comptes.map((c) => c.id) }, champ: "proprietaireId" } })).toBe(4);
+    // Les contacts ont suivi.
+    expect(await db.contact.count({ where: { compteId: { in: comptes.map((c) => c.id) }, proprietaireId: fondateur.id } })).toBe(0);
+
+    expect((await reattribution.apercuReattribution(entree, contexteDUn(aline))).succes).toBe(false);
+    expect((await reattribution.lirePorteursDesComptes("mistral", contexteDUn(aline))).succes).toBe(false);
   });
 });

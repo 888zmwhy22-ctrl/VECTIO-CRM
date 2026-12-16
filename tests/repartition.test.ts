@@ -5,7 +5,7 @@
  * BM ; une réservation entraîne le compte, sauf conflit, alors écartée.
  */
 import { describe, expect, it } from "vitest";
-import { planifierRepartition, type CompteARepartir, type ContactARepartir } from "@/lib/repartition";
+import { planifierReattribution, planifierRepartition, type CompteARepartir, type ContactARepartir } from "@/lib/repartition";
 
 const A = { id: "a", libelle: "Aline" };
 const B = { id: "b", libelle: "Basile" };
@@ -145,5 +145,29 @@ describe("répartir : déjà en liste, redistribuer, nombre par BM", () => {
     expect(plan.parBm.find((p) => p.bm.id === "a")?.contacts.length).toBe(2);
     expect(plan.parBm.find((p) => p.bm.id === "b")?.contacts.length).toBe(1);
     expect(plan.ecartes.map((e) => e.raison)).toEqual(["les nombres demandés par BM sont atteints"]);
+  });
+});
+
+describe("réattribuer des comptes entre BM", () => {
+  const bm = (id: string, societes: string[], auGroupe = false) => ({ id, libelle: id, societes, auGroupe });
+  it("équilibre les contacts, garde un compte déjà chez un BM choisi, écarte un compte hors des sociétés des BM", () => {
+    const plan = planifierReattribution(
+      [
+        { id: "1", nom: "Gros", entite: "mistral", porteurId: "louis", contacts: 10 },
+        { id: "2", nom: "Moyen", entite: "mistral", porteurId: "louis", contacts: 6 },
+        { id: "3", nom: "Petit", entite: "mistral", porteurId: "louis", contacts: 4 },
+        { id: "4", nom: "Déjà", entite: "mistral", porteurId: "b", contacts: 3 },
+        { id: "5", nom: "Ailleurs", entite: "consulting", porteurId: "louis", contacts: 2 },
+      ],
+      [bm("a", ["mistral"]), bm("b", ["mistral"])],
+    );
+    expect(plan.dejaChezUnBmChoisi).toBe(1);
+    expect(plan.parBm.find((p) => p.bm.id === "a")?.comptes.map((c) => c.id)).toEqual(["1"]);
+    expect(plan.parBm.find((p) => p.bm.id === "b")?.comptes.map((c) => c.id)).toEqual(["2", "3"]);
+    expect(plan.ecartes).toEqual([{ compteId: "5", nom: "Ailleurs", raison: "aucun BM choisi n'est rattaché à sa société (consulting)" }]);
+  });
+  it("une personne rattachée au Groupe reçoit les comptes de toutes les sociétés", () => {
+    const plan = planifierReattribution([{ id: "5", nom: "Ailleurs", entite: "consulting", porteurId: null, contacts: 2 }], [bm("g", [], true)]);
+    expect(plan.parBm[0].comptes.map((c) => c.id)).toEqual(["5"]);
   });
 });

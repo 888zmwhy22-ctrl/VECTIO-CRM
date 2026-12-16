@@ -13,9 +13,10 @@ ALTER TABLE "listes" ADD CONSTRAINT "listes_proprietaireId_fkey" FOREIGN KEY ("p
 ALTER TABLE "listes" ADD CONSTRAINT "listes_termineeParId_fkey" FOREIGN KEY ("termineeParId") REFERENCES "utilisateurs"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 CREATE INDEX "listes_proprietaireId_idx" ON "listes"("proprietaireId");
 
--- Au plus une liste par répartition et par BM : relancer la répartition
--- COMPLÈTE la liste du BM, elle n'en crée pas une seconde.
-CREATE UNIQUE INDEX "listes_repartition_proprietaire_unique" ON "listes"("repartition", "proprietaireId") WHERE "repartition" IS NOT NULL;
+-- Au plus une liste ACTIVE par répartition et par BM : relancer la
+-- répartition COMPLÈTE la liste active du BM. Une liste terminée ne se
+-- rouvre jamais par une répartition : une nouvelle naît à côté.
+CREATE UNIQUE INDEX "listes_repartition_proprietaire_unique" ON "listes"("repartition", "proprietaireId") WHERE "repartition" IS NOT NULL AND "termineeLe" IS NULL;
 
 -- Reprise : le BM d'une liste existante est celui qui l'a créée.
 UPDATE "listes" SET "proprietaireId" = "creeParId" WHERE "proprietaireId" IS NULL;

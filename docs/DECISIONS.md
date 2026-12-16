@@ -118,10 +118,44 @@ nommé) ; on ne corrige pas les chevauchements d'avant.
   le moins chargé : les parts sont égales en CONTACTS, à un compte près.
 - Un contact déjà dans une autre liste du MÊME BM n'est pas déplacé par
   « Répartir » (sans « redistribuer ») : il est compté « déjà en place ».
-- Relancer une répartition dont la liste d'un BM a été terminée la ROUVRE
-  pour la compléter (journalisé).
+- ~~Relancer une répartition dont la liste d'un BM a été terminée la ROUVRE~~
+  — **remplacé le 16/12/2026 par Louis** : une répartition ne rouvre JAMAIS
+  une liste terminée, elle crée une nouvelle liste pour ce BM
+  (« <nom> – <BM> (2) » ; l'index unique ne porte que sur les listes
+  actives). « Rouvrir » reste un geste manuel qui REVÉRIFIE chaque contact :
+  déjà chez un autre BM, compte attribué ailleurs ou opposé → il sort de la
+  liste, nommé avec sa raison, journalisé. Rouvrir est refusé si la même
+  répartition a déjà une liste active pour ce BM.
 - Les BM proposés sont les personnes actives de la société filtrée, profils
   non commerciaux exclus ; on peut en ajouter d'autres.
+
+**Ajouts du 16/12/2026 (demandes de Louis après les écrans)** :
+
+- **Porteurs des comptes** (`/comptes/porteurs`, Founders, depuis l'onglet
+  Comptes et la page « Répartir ») : combien de comptes, de clients et de
+  contacts porte chacun, société par société. La production ne se lit pas
+  depuis le poste (règle 40) : c'est cet écran qui donnera la répartition
+  réelle, une fois en recette puis en production.
+- **Réattribution des comptes en masse** (même page,
+  `services/reattribution-comptes.ts`) : un porteur d'origine (ou « sans
+  porteur »), une recherche facultative, des BM ; chaque compte va à un BM de
+  sa société, le moins chargé en contacts ; un compte déjà chez un BM choisi
+  ne bouge pas. Aperçu, puis écriture par `attribuerComptes` (paquets de 500,
+  journal fiche par fiche, contacts qui suivent au choix). **Choix pris** : les
+  CLIENTS ne sont jamais réattribués en masse (règle 29 : un compte ouvert
+  appartient à qui l'a ouvert) ; ils sont nommés dans l'aperçu et se
+  réattribuent un par un depuis leur fiche.
+- **Terminer plusieurs listes** (page Listes, Founders) : on coche, l'aperçu
+  dit combien de contacts seront libérés (dans aucune autre liste active),
+  puis on confirme ; une liste du CRM ou déjà terminée est nommée et ignorée.
+
+**Préalable aux lots 2 et 3** : `scripts/flunter/verifier-champs-api.sh`,
+lancé par Louis dans Cloud Shell (la clé Flunter ne vit qu'au coffre de
+recette). Il dit, sur les 20 derniers appels réels, si `user.uuid`,
+`user.email`, `campaign.uuid` et `createdAt` sont présents, sans afficher de
+donnée personnelle ; avec `--tester-proprietaire` et un « OUI » tapé, il
+réécrit À L'IDENTIQUE le propriétaire d'une campagne pour savoir si notre clé
+en a le droit. Résultat à relire ensemble avant de coder.
 
 **Reste au lot 2** (envoi Flunter, après vérification en recette des champs
 de l'API) : toute sortie de liste — retirer, déplacer, P+, « Terminer »,
@@ -141,6 +175,12 @@ liste.
       relancer le même nom n'ajoute que les nouveaux.
 - [ ] Administration › Chevauchements des listes : les doublons d'avant
       apparaissent, rien n'est corrigé.
+- [ ] Comptes & contacts › « Porteurs des comptes » : relever la répartition
+      réelle par porteur ; aperçu d'une réattribution, clients laissés.
+- [ ] Listes › « Terminer plusieurs listes » : l'aperçu annonce les contacts
+      libérés, la confirmation termine les listes.
+- [ ] Terminer la liste d'une répartition, relancer la répartition : une
+      nouvelle liste « (2) » naît, l'ancienne reste terminée.
 
 ---
 

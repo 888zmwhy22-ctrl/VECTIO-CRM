@@ -7016,7 +7016,7 @@ async function leBadgeDejaContacte(utilisateurs: Personne[]) {
  * à l'adresse tapée.
  */
 async function lesListesParBm(utilisateurs: Personne[]) {
-  titre("90. Listes par BM : BM, « Terminée », chevauchements, « Répartir » aux Founders");
+  titre("90. Listes par BM : BM, « Terminée », chevauchements, « Répartir », porteurs et « Terminer » en masse aux Founders");
   const fondatrice = await db.utilisateur.findFirst({
     orderBy: ORDRE_FIXE,
     where: { actif: true, anonymiseLe: null, habilitation: { code: "COSMIC_FOUNDER" } },
@@ -7081,6 +7081,25 @@ async function lesListesParBm(utilisateurs: Personne[]) {
       "la page « Répartir » s'ouvre pour le Founder, introuvable pour un Business Manager qui tape l'adresse",
       repartirFounder.statut === 200 && repartirFounder.html.includes("data-formulaire-repartition") && repartirBm.statut === 404,
       `Founder ${repartirFounder.statut}, BM ${repartirBm.statut}`,
+    );
+    const porteursFounder = await ouvrir("/comptes/porteurs?societe=mistral", founder);
+    const porteursBm = await ouvrir("/comptes/porteurs?societe=mistral", manager);
+    verifier(
+      "« Porteurs des comptes » : la répartition par porteur et la réattribution pour le Founder, introuvable pour un Business Manager",
+      porteursFounder.statut === 200 && porteursFounder.html.includes("data-porteur-comptes") && porteursFounder.html.includes("data-formulaire-reattribution") && porteursBm.statut === 404,
+      `Founder ${porteursFounder.statut}, BM ${porteursBm.statut}`,
+    );
+    const comptesFounder = await ouvrir("/comptes?onglet=comptes", founder);
+    const comptesBm = await ouvrir("/comptes?onglet=comptes", manager);
+    verifier(
+      "le lien « Porteurs des comptes » : pour le Founder, jamais pour un Business Manager",
+      comptesFounder.html.includes("data-porteurs-comptes") && !comptesBm.html.includes("data-porteurs-comptes"),
+    );
+    const listesFounder = await ouvrir("/listes", founder);
+    const listesBm = await ouvrir("/listes", manager);
+    verifier(
+      "« Terminer plusieurs listes » : pour le Founder, jamais pour un Business Manager",
+      listesFounder.html.includes("data-terminer-en-masse") && !listesBm.html.includes("data-terminer-en-masse"),
     );
   } finally {
     // Les listes ne s'archivent pas : on les vide et on les termine. Le contact et le compte s'archivent (règle 8).

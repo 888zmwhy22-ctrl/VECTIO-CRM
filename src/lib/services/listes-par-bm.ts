@@ -11,8 +11,9 @@
  *    le compte est attribué à un autre BM. Les résultats passés restent à
  *    leur auteur : seule la liste change de mains.
  *  · TERMINER / ROUVRIR : une liste terminée n'est plus active, ses contacts
- *    redeviennent libres. Rouvrir est refusé si cela remettrait un contact
- *    dans deux listes actives (les fautifs sont nommés).
+ *    redeviennent libres ; « Terminer » se fait aussi en masse. Rouvrir est un
+ *    geste manuel qui REVÉRIFIE chaque contact : ceux qui ne peuvent plus y
+ *    être sortent de la liste, nommés.
  *  · LES CHEVAUCHEMENTS D'AVANT : lus, jamais corrigés — Louis tranche.
  *
  *  Jamais en « voir comme » : chaque écriture passe par `exigerDroitSurFiche`
@@ -25,7 +26,7 @@ import { refusFonctionEteinte } from "@/lib/interrupteurs";
 import { nomComplet } from "@/lib/utils";
 import { echec, echecIntrouvable, reussite, type Contexte, type ResultatService } from "@/lib/services/contexte";
 import { aLaPermission, exigerPermission } from "@/lib/services/droits";
-import { journaliserModification } from "@/lib/services/journal";
+import { journaliserModification, journaliserModificationsEnMasse } from "@/lib/services/journal";
 import { CHAMPS_DROITS } from "@/lib/services/listes";
 import { bmDe, CLAUSE_LISTE_ACTIVE, libellesDesBm, refusDeListeActive } from "@/lib/services/listes-actives";
 import { exigerDroitSurFiche } from "@/lib/services/perimetre";
@@ -42,7 +43,7 @@ export type ApercuChangementBm = {
 };
 
 async function lireListe(id: string) {
-  return db.liste.findUnique({ where: { id }, select: { ...CHAMPS_DROITS, nom: true, role: true, termineeLe: true } });
+  return db.liste.findUnique({ where: { id }, select: { ...CHAMPS_DROITS, nom: true, role: true, termineeLe: true, repartition: true } });
 }
 
 /** Ce que changer le BM d'une liste signalerait, sans rien écrire. */
@@ -137,44 +138,180 @@ export async function terminerListe(listeId: string, contexte: Contexte, mainten
   return reussite({ id: listeId });
 }
 
+export type BilanReouverture = {
+  id: string;
+  /** Les contacts sortis de la liste en la rouvrant, et pourquoi. */
+  ecartes: { contactId: string; contact: string; raison: string }[];
+};
+
 /**
- * ROUVRIR une liste terminée — refusé si l'un de ses contacts est entre-temps
- * entré dans une autre liste active, ou si son compte est désormais suivi par
- * un autre BM : rouvrir le mettrait dans deux listes. Les fautifs sont nommés.
+ * ROUVRIR une liste terminée — un geste MANUEL seulement (une répartition ne
+ * rouvre jamais, décision de Louis du 16/12/2026). Chaque contact est
+ * REVÉRIFIÉ : celui qui est entre-temps entré dans une autre liste active,
+ * dont le compte est chez un autre BM ou qui est opposé au démarchage SORT de
+ * la liste, nommé avec sa raison, dans la transaction de la réouverture
+ * (journal « Listes » de chaque contact). Refusé si la même répartition a
+ * déjà une liste active pour ce BM : deux listes actives d'une répartition
+ * ne cohabitent pas.
  */
-export async function rouvrirListe(listeId: string, contexte: Contexte): Promise<ResultatService<{ id: string }>> {
+export async function rouvrirListe(listeId: string, contexte: Contexte): Promise<ResultatService<BilanReouverture>> {
   const eteinte = refusFonctionEteinte("LISTES_PAR_BM");
   if (eteinte) return eteinte;
   const liste = await lireListe(listeId);
   if (!liste) return echecIntrouvable("Cette liste n'existe plus.");
   const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "LISTE", liste);
   if (refusDroit) return refusDroit;
-  if (!liste.termineeLe) return reussite({ id: listeId });
+  if (!liste.termineeLe) return reussite({ id: listeId, ecartes: [] });
+
+  const bmId = bmDe(liste);
+  if (liste.repartition && bmId) {
+    const jumelle = await db.liste.findFirst({
+      where: { repartition: liste.repartition, proprietaireId: bmId, termineeLe: null },
+      select: { nom: true },
+    });
+    if (jumelle) {
+      return echec(
+        `La répartition « ${liste.repartition} » a déjà une liste active pour ce BM : « ${jumelle.nom} ». Terminez-la d'abord, ou complétez-la.`,
+      );
+    }
+  }
 
   const membres = await db.contactDansListe.findMany({
-    where: { listeId, contact: { is: { archiveLe: null, optOut: false } } },
-    select: { contactId: true, contact: { select: { prenom: true, nom: true } } },
+    where: { listeId, contact: { is: { archiveLe: null } } },
+    orderBy: { ajouteLe: "asc" },
+    select: { contactId: true, contact: { select: { prenom: true, nom: true, optOut: true } } },
   });
   const refus = await refusDeListeActive(
     membres.map((m) => m.contactId),
-    { listeId, bmId: bmDe(liste) },
+    { listeId, bmId },
   );
-  if (refus.size > 0) {
-    const noms = membres
-      .filter((m) => refus.has(m.contactId))
-      .slice(0, 10)
-      .map((m) => `${nomComplet(m.contact.prenom, m.contact.nom)} (${refus.get(m.contactId)})`);
-    return echec(
-      `Rouvrir remettrait ${refus.size} contact(s) dans deux listes actives — retirez-les d'abord de celle-ci : ${noms.join(" ; ")}` +
-        (refus.size > noms.length ? ` ; et ${refus.size - noms.length} autre(s).` : "."),
-    );
+  const ecartes = membres.flatMap((m) => {
+    const raison = m.contact.optOut ? "opposé au démarchage" : refus.get(m.contactId);
+    return raison ? [{ contactId: m.contactId, contact: nomComplet(m.contact.prenom, m.contact.nom), raison }] : [];
+  });
+
+  const avant = new Map<string, string[]>();
+  if (ecartes.length > 0) {
+    const appartenances = await db.contactDansListe.findMany({
+      where: { contactId: { in: ecartes.map((e) => e.contactId) } },
+      select: { contactId: true, liste: { select: { nom: true } } },
+    });
+    for (const a of appartenances) avant.set(a.contactId, [...(avant.get(a.contactId) ?? []), a.liste.nom]);
   }
+  const noms = (listes: string[]) => (listes.length > 0 ? [...listes].sort((x, y) => x.localeCompare(y, "fr")).join(", ") : null);
 
   await db.$transaction(async (transaction) => {
+    if (ecartes.length > 0) {
+      await transaction.contactDansListe.deleteMany({ where: { listeId, contactId: { in: ecartes.map((e) => e.contactId) } } });
+      await journaliserModificationsEnMasse(
+        transaction,
+        "CONTACT",
+        ecartes.map((e) => {
+          const listes = avant.get(e.contactId) ?? [];
+          const retiree = listes.indexOf(liste.nom);
+          return {
+            objetId: e.contactId,
+            avant: { listes: noms(listes) },
+            apres: { listes: noms(listes.filter((_, i) => i !== retiree)) },
+          };
+        }),
+        contexte,
+      );
+    }
     await transaction.liste.update({ where: { id: listeId }, data: { termineeLe: null, termineeParId: null } });
     await journaliserModification(transaction, "LISTE", listeId, { termineeLe: liste.termineeLe }, { termineeLe: null }, contexte);
   });
-  return reussite({ id: listeId });
+  return reussite({ id: listeId, ecartes });
+}
+
+/**
+ * TERMINER PLUSIEURS LISTES d'un geste (décision de Louis du 16/12/2026),
+ * Founders seulement. L'APERÇU (`ecrire: false`) dit, liste par liste, ses
+ * contacts, et combien seront LIBÉRÉS — dans aucune autre liste active une
+ * fois la sélection terminée. Chaque liste passe par les mêmes contrôles que
+ * « Terminer » ; une liste du CRM (« Déjà rencontré ») ou déjà terminée est
+ * nommée et ignorée.
+ */
+export type BilanTerminaison = {
+  listes: { id: string; nom: string; bm: string; contacts: number }[];
+  ignorees: { id: string; nom: string; raison: string }[];
+  /** Contacts qui ne seront (ou ne sont) plus dans aucune liste active. */
+  liberes: number;
+  ecrit: boolean;
+};
+
+export async function terminerListesEnMasse(
+  listeIds: readonly string[],
+  contexte: Contexte,
+  { ecrire }: { ecrire: boolean },
+  maintenant = new Date(),
+): Promise<ResultatService<BilanTerminaison>> {
+  const refus = refusFonctionEteinte("LISTES_PAR_BM") ?? exigerPermission(contexte, "REPARTIR_SES_COMPTES");
+  if (refus) return refus;
+  const ids = [...new Set(listeIds)].slice(0, 500);
+  if (ids.length === 0) return echec("Cochez au moins une liste.");
+
+  const listes = await db.liste.findMany({
+    where: { id: { in: ids } },
+    orderBy: { nom: "asc" },
+    select: { ...CHAMPS_DROITS, nom: true, role: true, termineeLe: true },
+  });
+  const ignorees: BilanTerminaison["ignorees"] = [];
+  const retenues: typeof listes = [];
+  for (const liste of listes) {
+    if (liste.role) ignorees.push({ id: liste.id, nom: liste.nom, raison: "liste tenue par le CRM" });
+    else if (liste.termineeLe) ignorees.push({ id: liste.id, nom: liste.nom, raison: "déjà terminée" });
+    else if (await exigerDroitSurFiche(contexte, "modifier", "LISTE", liste)) ignorees.push({ id: liste.id, nom: liste.nom, raison: "vous ne pouvez pas la modifier" });
+    else retenues.push(liste);
+  }
+  const retenuesIds = retenues.map((l) => l.id);
+  const [parListe, membres] = await Promise.all([
+    db.contactDansListe.groupBy({ by: ["listeId"], where: { listeId: { in: retenuesIds }, contact: { is: { archiveLe: null } } }, _count: { _all: true } }),
+    db.contactDansListe.findMany({ where: { listeId: { in: retenuesIds }, contact: { is: { archiveLe: null } } }, select: { contactId: true } }),
+  ]);
+  const contacts = [...new Set(membres.map((m) => m.contactId))];
+  // Libérés : dans aucune liste active HORS de la sélection.
+  const encoreAilleurs = new Set(
+    (
+      await db.contactDansListe.findMany({
+        where: { contactId: { in: contacts }, liste: { is: { ...CLAUSE_LISTE_ACTIVE, id: { notIn: retenuesIds } } } },
+        select: { contactId: true },
+      })
+    ).map((m) => m.contactId),
+  );
+  const libelles = await libellesDesBm(retenues.map((l) => bmDe(l)));
+  const bilan: BilanTerminaison = {
+    listes: retenues.map((l) => ({
+      id: l.id,
+      nom: l.nom,
+      bm: (bmDe(l) && libelles.get(bmDe(l) as string)) || "personne",
+      contacts: parListe.find((g) => g.listeId === l.id)?._count._all ?? 0,
+    })),
+    ignorees,
+    liberes: contacts.filter((id) => !encoreAilleurs.has(id)).length,
+    ecrit: false,
+  };
+  if (!ecrire || retenues.length === 0) return reussite(bilan);
+
+  await db.$transaction(async (transaction) => {
+    for (const liste of retenues) {
+      await transaction.liste.update({ where: { id: liste.id }, data: { termineeLe: maintenant, termineeParId: contexte.utilisateurId } });
+      await journaliserModification(transaction, "LISTE", liste.id, { termineeLe: null }, { termineeLe: maintenant }, contexte);
+    }
+  });
+  return reussite({ ...bilan, ecrit: true });
+}
+
+/** Les listes actives, pour la sélection de « Terminer plusieurs listes ». */
+export async function listesActivesATerminer(contexte: Contexte): Promise<{ id: string; nom: string; bm: string }[]> {
+  if (!peutRepartirLesListes(contexte) || contexte.observateur) return [];
+  const listes = await db.liste.findMany({
+    where: CLAUSE_LISTE_ACTIVE,
+    orderBy: { nom: "asc" },
+    select: { id: true, nom: true, proprietaireId: true, creeParId: true },
+  });
+  const libelles = await libellesDesBm(listes.map((l) => bmDe(l)));
+  return listes.map((l) => ({ id: l.id, nom: l.nom, bm: (bmDe(l) && libelles.get(bmDe(l) as string)) || "personne" }));
 }
 
 export type Chevauchement = {
