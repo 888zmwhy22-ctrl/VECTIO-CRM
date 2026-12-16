@@ -141,7 +141,8 @@ export function FormulairesReglages({
           <p className="text-sm font-semibold text-texte">Pas de double appel</p>
           <p className="mt-0.5 text-xs text-texte-doux">
             Un contact avec qui un collègue a échangé lui est réservé : il sort du mode appel des autres, comptés
-            depuis le dernier échange. Un contact client n&apos;est jamais dans le mode appel.
+            depuis le dernier échange. Après un vrai échange, un rendez-vous pris ou une relance prévue plus loin
+            prolonge la réservation jusqu&apos;à sa date. Un contact client n&apos;est jamais dans le mode appel.
           </p>
           <div className="mt-3 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <label className="flex flex-col gap-1.5 text-sm text-texte-doux">

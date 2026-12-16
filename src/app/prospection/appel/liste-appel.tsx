@@ -37,6 +37,11 @@ export type LigneListeAppel = {
   appeleAujourdhui: string | null;
   /** Founders (09/12/2026) : le collègue à qui ce contact est réservé. */
   reservePar: string | null;
+  /**
+   * Revenu au pool mais déjà échangé (16/12/2026) : qui, et la date (ISO) du
+   * dernier vrai échange. Vide pour un jamais-contacté.
+   */
+  dejaContacte: { par: string; le: string } | null;
   href: string;
 };
 
@@ -136,6 +141,22 @@ export function ListeAppel({
                   <span data-reserve-par={ligne.reservePar} className="mt-0.5 block">
                     <Badge petit ton="attention" title={`Réservé par ${ligne.reservePar}`}>
                       Réservé · {ligne.reservePar}
+                    </Badge>
+                  </span>
+                ) : null}
+                {ligne.dejaContacte ? (
+                  <span data-deja-contacte={ligne.dejaContacte.par} className="mt-0.5 block min-w-0">
+                    {/* Tenu dans sa cellule, sur deux lignes au besoin : la date est
+                        l'information utile, elle ne se coupe pas. */}
+                    <Badge
+                      petit
+                      ton="info"
+                      className="max-w-full rounded-lg whitespace-normal leading-snug"
+                      title={`Déjà contacté par ${ligne.dejaContacte.par} · dernier échange le ${format(new Date(ligne.dejaContacte.le), "dd/MM/yyyy")}`}
+                    >
+                      <span>
+                        Déjà contacté par {ligne.dejaContacte.par} · dernier échange le {format(new Date(ligne.dejaContacte.le), "dd/MM")}
+                      </span>
                     </Badge>
                   </span>
                 ) : null}

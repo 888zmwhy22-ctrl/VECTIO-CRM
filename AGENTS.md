@@ -2585,6 +2585,18 @@ décision, pas paraphraser le *quoi* du code.
       14 jours — réglables (`ParametresPilotage`, Réglages du pilotage). Celui
       qui suit = l'auteur du DERNIER vrai échange ; un auteur désactivé ne
       réserve plus rien. Les codes RDV / ECHANGE d'un panel ne réservent rien.
+    - **ELLE SUIT LES ÉTAPES PLANIFIÉES** (décision de Louis du 16/12/2026) :
+      après un VRAI échange, le contact reste réservé jusqu'à la plus
+      LOINTAINE de deux dates — le dernier vrai échange plus la fenêtre réglée
+      (comptée depuis sa saisie s'il est daté dans le futur), ou la plus
+      lointaine étape À VENIR du contact : un RDV pris (P+ « PRIS » à venir)
+      ou une relance ouverte (`RELANCE_OUVERTE`, `src/lib/prospection.ts`, la
+      même que la sélection) à échéance future. Une étape dépassée ne
+      prolonge rien ; une étape saisie avant une libération ne compte plus.
+      Le cas « sans réponse » ne change pas. `reservationsDesContacts` charge
+      les étapes, et les échanges plus anciens que la fenêtre des seules
+      fiches qui en ont une ; `reservationEnCours` (pur) décide.
+      `tests/services/reservation-etapes.test.ts`.
     - **UNE SEULE PORTE, `blocagesDeDemarchage`** : la sélection
       (`selectionnerProspects`, donc base, mode appel, « Ma journée », export),
       les listes (`basculerContactDansListe`), le bilan Flunter, l'ENVOI
@@ -2614,7 +2626,8 @@ décision, pas paraphraser le *quoi* du code.
       ligne `liberations_reservations` par fiche au même numéro, et une ligne
       `DECISION` au journal du contact. Elle lève les échanges SAISIS avant
       elle (`creeLe`) : un appel consigné ensuite réserve de nouveau.
-    - `npm run test:ecrans` (contrôle 34) l'éprouve dans les deux sens.
+    - `npm run test:ecrans` (contrôle 34, étapes planifiées comprises)
+      l'éprouve dans les deux sens.
 
 55. **Qui voit quoi : la qualité, l'argent et le variable** (lot 15,
     décisions de Louis du 07/12/2026, qui remplacent celles qui les
@@ -3604,9 +3617,17 @@ décision, pas paraphraser le *quoi* du code.
       `VOIR_CONTACTS_RESERVES` (les deux Founders), un contact réservé reste
       dans la liste, badge « Réservé · nom » (`Selection.reservesPar`) ; un
       client reste derrière « Comptes : clients » pour tous.
+    - **« DÉJÀ CONTACTÉ » SUR LA LIGNE** (décision de Louis du 16/12/2026) :
+      un prospect revenu au pool — réservé à personne — qui a déjà eu un VRAI
+      échange porte, sous son nom, « Déjà contacté par <prénom nom> · dernier
+      échange le JJ/MM » (`LigneAppel.dejaContacte`, `decrireLignesAppel`).
+      « Vrai échange » est celui de la réservation (`natureDeLEchange`) et
+      « réservé » sa lecture (`reservationsDesContacts`) : rien n'est jugé une
+      seconde fois. Rien pour un jamais-contacté ni pour un réservé ; le
+      panneau « Avant le numéro » ne change pas.
     - `tests/services/mode-appel-simple.test.ts`,
       `tests/services/mode-appel-suivant.test.ts` ; `npm run test:ecrans`
-      (contrôles 13, 58 et 59).
+      (contrôles 13, 58, 59 et 89).
 
 75. **Un document généré a toujours un signataire, et ne parle jamais de
     mise à disposition** (décisions de Louis du 09/12/2026,

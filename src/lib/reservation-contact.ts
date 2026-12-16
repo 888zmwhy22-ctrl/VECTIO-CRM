@@ -20,6 +20,13 @@
  *      pris ou réalisé, sauf annulé. Il réserve 90 jours (réglable) ;
  *    · appel sans réponse (répondeur, ne répond pas) ou message ENVOYÉ resté
  *      sans réponse : 14 jours (réglable) ;
+ *    · DEPUIS LE 16/12/2026, la réservation d'un VRAI échange SUIT LES ÉTAPES
+ *      PLANIFIÉES : elle court jusqu'à la plus LOINTAINE de deux dates — le
+ *      dernier vrai échange plus la fenêtre réglée, ou la plus lointaine étape
+ *      À VENIR du contact (rendez-vous pris, relance ouverte). Un RDV booké
+ *      dans six mois garde le contact six mois ; une relance dépassée ne
+ *      prolonge rien, on retombe sur la fenêtre. Le cas « sans réponse » ne
+ *      change pas ;
  *    · un auteur désactivé ne réserve plus rien ;
  *    · entre sociétés, la règle vaut sur la fiche ET sur les fiches au même
  *      numéro de téléphone — jamais sur un nom seul.
@@ -98,6 +105,14 @@ export type EchangeJuge = {
   nature: NatureEchange;
 };
 
+/**
+ * Une étape PLANIFIÉE du contact — un rendez-vous pris (P+ « PRIS ») ou une
+ * relance ouverte —, avec sa date prévue. Seules celles À VENIR prolongent
+ * la réservation ; comme un échange, une étape saisie avant une libération
+ * ne compte plus.
+ */
+export type EtapePlanifiee = { contactId: string; date: Date; consigneLe: Date };
+
 export type Reservation = {
   parId: string;
   /** Dernier jour réservé : passé cette date, le contact est libre. */
@@ -113,8 +128,9 @@ export type Reservation = {
  * `actifs` : les auteurs encore actifs (un départ libère tout ce qu'il
  * suivait, sans geste de plus).
  *
- * Le DERNIER vrai échange encore dans sa fenêtre l'emporte ; à défaut, le
- * dernier échange sans réponse encore dans la sienne.
+ * Le DERNIER vrai échange l'emporte, réservé jusqu'à la plus lointaine de sa
+ * fenêtre et des `etapes` à venir ; à défaut, le dernier échange sans réponse
+ * encore dans la sienne (sans les étapes).
  */
 export function reservationEnCours(
   echanges: readonly EchangeJuge[],
@@ -122,20 +138,34 @@ export function reservationEnCours(
   actifs: ReadonlySet<string>,
   reglages: ReglagesReservation,
   maintenant: Date,
+  etapes: readonly EtapePlanifiee[] = [],
 ): Reservation | null {
+  const apresLiberation = (fait: { contactId: string; consigneLe: Date }) => {
+    const libere = liberations.get(fait.contactId);
+    return !libere || fait.consigneLe > libere;
+  };
   const retenus = echanges
     .filter((echange) => echange.auteurId && actifs.has(echange.auteurId))
-    .filter((echange) => {
-      const libere = liberations.get(echange.contactId);
-      return !libere || echange.consigneLe > libere;
-    })
+    .filter(apresLiberation)
     .sort((a, b) => b.dateActivite.getTime() - a.dateActivite.getTime());
+  // La plus lointaine étape À VENIR : une relance dépassée ne prolonge rien.
+  const etapeLaPlusLointaine = etapes
+    .filter(apresLiberation)
+    .map((etape) => etape.date)
+    .filter((date) => date > maintenant)
+    .reduce<Date | null>((plusLoin, date) => (!plusLoin || date > plusLoin ? date : plusLoin), null);
 
   for (const nature of ["VRAI", "SANS_REPONSE"] as const) {
     const dernier = retenus.find((echange) => echange.nature === nature);
     if (!dernier?.auteurId) continue;
     const jours = nature === "VRAI" ? reglages.joursReservationEchange : reglages.joursReservationSansReponse;
-    const jusquAu = addDays(dernier.dateActivite, jours);
+    // La fenêtre part de l'échange, ou du jour où il a été SAISI s'il est daté
+    // dans le futur : un RDV pris aujourd'hui pour dans six mois réserve
+    // jusqu'à ce RDV (son étape), pas six mois plus la fenêtre.
+    const depart = dernier.dateActivite < dernier.consigneLe ? dernier.dateActivite : dernier.consigneLe;
+    const fenetre = addDays(depart, jours);
+    const jusquAu =
+      nature === "VRAI" && etapeLaPlusLointaine && etapeLaPlusLointaine > fenetre ? etapeLaPlusLointaine : fenetre;
     if (jusquAu >= maintenant) return { parId: dernier.auteurId, jusquAu, nature };
   }
   return null;

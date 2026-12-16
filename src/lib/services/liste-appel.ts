@@ -9,9 +9,15 @@
  *
  *  CE SERVICE NE CHOISIT PERSONNE : il reçoit les identifiants que la session
  *  a retenus (`lireSessionAppel`, donc `selectionnerProspects` et son
- *  périmètre — règles 17, 21 et 54) et ne fait que les décrire, en trois
+ *  périmètre — règles 17, 21 et 54) et ne fait que les décrire, en quelques
  *  requêtes quel que soit leur nombre. Une liste de deux cents contacts ne
  *  coûte pas deux cents allers-retours.
+ *
+ *  « DÉJÀ CONTACTÉ » (décision de Louis du 16/12/2026) : un prospect revenu au
+ *  pool — réservé à personne — qui a déjà eu un VRAI échange porte, sur sa
+ *  ligne, qui l'a eu et quand. « Vrai échange » est celui de la réservation
+ *  (`natureDeLEchange`), et « réservé » sa lecture (`reservationsDesContacts`) :
+ *  rien n'est jugé une seconde fois ici.
  * =============================================================================
  */
 
@@ -19,7 +25,9 @@ import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
 import { nomComplet } from "@/lib/utils";
 import { libelleResultatFlunter } from "@/lib/flunter/issues";
+import { natureDeLEchange } from "@/lib/reservation-contact";
 import { lireLibellesFlunter } from "@/lib/services/flunter-referentiels";
+import { reservationsDesContacts } from "@/lib/services/reservations";
 
 /** La source d'un appel importé de Flunter (`SOURCE_FLUNTER`, `services/flunter.ts`). */
 const SOURCE_APPEL_FLUNTER = "FLUNTER_APPEL";
@@ -46,11 +54,18 @@ export type LigneAppel = {
   relanceLe: Date | null;
   /** Appelé aujourd'hui par soi : le résultat de cet appel (la ligne est grisée). */
   appeleAujourdhui: string | null;
+  /**
+   * Revenu au pool mais déjà échangé : l'auteur et la date du DERNIER vrai
+   * échange passé. Vide pour un jamais-contacté, et pour un contact encore
+   * réservé (la réservation le dit elle-même).
+   */
+  dejaContacte: { par: string; le: Date } | null;
 };
 
 export async function decrireLignesAppel(
   restants: readonly string[],
   traites: ReadonlyMap<string, string>,
+  maintenant = new Date(),
 ): Promise<{ lignes: LigneAppel[]; tronquee: boolean }> {
   // Les restants d'abord (le contact en cours est en tête), puis les appelés
   // du jour, grisés : ce qu'on a fait reste sous les yeux sans gêner.
@@ -82,6 +97,7 @@ export async function decrireLignesAppel(
       select: { contactId: true, issueAppel: true, sourceExterne: true },
     }),
   ]);
+  const dejaContacteDe = await derniersVraisEchanges(ids, maintenant);
   const miroirs = new Map(
     (await db.contactFlunter.findMany({ where: { contactId: { in: ids } }, select: { contactId: true, issueFlunter: true } })).map((m) => [
       m.contactId,
@@ -126,8 +142,41 @@ export async function decrireLignesAppel(
         tentatives: tentativesDe.get(id) ?? 0,
         relanceLe: relanceDe.get(id) ?? null,
         appeleAujourdhui: traites.get(id) ?? null,
+        dejaContacte: dejaContacteDe.get(id) ?? null,
       },
     ];
   });
   return { lignes, tronquee: tous.length > ids.length };
+}
+
+/**
+ * Pour chaque contact libre, le dernier VRAI échange passé : qui, et quand.
+ * Deux requêtes pour toute la liste, plus la lecture des réservations des
+ * seuls contacts déjà échangés.
+ */
+async function derniersVraisEchanges(ids: readonly string[], maintenant: Date): Promise<Map<string, { par: string; le: Date }>> {
+  const activites = await db.activite.findMany({
+    where: { ...ACTIF, contactId: { in: [...ids] }, auteurId: { not: null }, dateActivite: { lte: maintenant } },
+    orderBy: [{ dateActivite: "desc" }, { creeLe: "desc" }],
+    select: {
+      contactId: true,
+      dateActivite: true,
+      type: true,
+      sens: true,
+      issueAppel: true,
+      etapeBusiness: true,
+      etatRendezVous: true,
+      auteur: { select: { prenom: true, nom: true } },
+    },
+  });
+  const derniers = new Map<string, { par: string; le: Date }>();
+  for (const activite of activites) {
+    if (!activite.contactId || derniers.has(activite.contactId) || !activite.auteur) continue;
+    if (natureDeLEchange(activite) !== "VRAI") continue;
+    derniers.set(activite.contactId, { par: nomComplet(activite.auteur.prenom, activite.auteur.nom), le: activite.dateActivite });
+  }
+  if (derniers.size === 0) return derniers;
+  // Encore réservé (à soi ou à un autre) : pas « revenu au pool ».
+  const reserves = await reservationsDesContacts([...derniers.keys()], maintenant);
+  return new Map([...derniers].filter(([id]) => !reserves.has(id)));
 }
