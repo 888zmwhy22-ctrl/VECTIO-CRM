@@ -28,6 +28,7 @@
  */
 
 import type { Prisma } from "@/generated/prisma/client";
+import { ACTIF } from "@/lib/archivage";
 import { STATUTS_MISSION } from "@/lib/referentiels";
 
 /** Statuts qui ferment un compte au démarchage à froid. */
@@ -129,3 +130,10 @@ export async function comptesFermesAuDemarchage(
 export function refusDeProspection(nomDuCompte: string): string {
   return `« ${nomDuCompte} » est un compte client : ses contacts ne se démarchent plus à froid. Passez par un échange ou un rendez-vous plutôt que par une liste de prospection.`;
 }
+
+/**
+ * Une relance OUVERTE : à faire, non archivée. Une seule définition, que lisent
+ * la sélection du mode appel (« Aujourd'hui », « À relancer ») et la
+ * réservation (une relance à venir prolonge le suivi, règle 54).
+ */
+export const RELANCE_OUVERTE = { ...ACTIF, statut: "A_FAIRE" } as const;

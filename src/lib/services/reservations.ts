@@ -29,7 +29,7 @@ import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
 import { cleTelephone } from "@/lib/dedoublonnage";
 import { ascendantsDe } from "@/lib/point-hebdo";
-import { CLAUSE_COMPTE_CLIENT } from "@/lib/prospection";
+import { CLAUSE_COMPTE_CLIENT, RELANCE_OUVERTE } from "@/lib/prospection";
 import {
   libelleReservation,
   natureDeLEchange,
@@ -37,6 +37,7 @@ import {
   reservationEnCours,
   reserveAUnAutre,
   type EchangeJuge,
+  type EtapePlanifiee,
   type ReglagesReservation,
   type Reservation,
 } from "@/lib/reservation-contact";
@@ -117,9 +118,37 @@ export async function reservationsDesContacts(
   const tous = [...new Set([...groupes.values()].flat())];
   const plusLong = Math.max(reglages.joursReservationEchange, reglages.joursReservationSansReponse);
 
+  // Les étapes À VENIR (règle 54, 16/12/2026) : un RDV pris et une relance
+  // ouverte prolongent le suivi jusqu'à leur date. Une étape passée ne compte
+  // pas, inutile de la lire.
+  const [rendezVousPris, relances] = await Promise.all([
+    db.activite.findMany({
+      where: { ...ACTIF, contactId: { in: tous }, etapeBusiness: "P_PLUS", etatRendezVous: "PRIS", dateActivite: { gt: maintenant } },
+      select: { contactId: true, dateActivite: true, creeLe: true },
+    }),
+    db.tache.findMany({
+      where: { ...RELANCE_OUVERTE, contactId: { in: tous }, echeanceLe: { gt: maintenant } },
+      select: { contactId: true, echeanceLe: true, creeLe: true },
+    }),
+  ]);
+  const etapes: EtapePlanifiee[] = [
+    ...rendezVousPris.map((r) => ({ contactId: r.contactId, date: r.dateActivite, consigneLe: r.creeLe })),
+    ...relances.map((t) => ({ contactId: t.contactId, date: t.echeanceLe, consigneLe: t.creeLe })),
+  ].filter((etape): etape is EtapePlanifiee => !!etape.contactId);
+  // Une fiche qui a une étape à venir peut être suivie depuis un échange plus
+  // ancien que la fenêtre : ses échanges se lisent sans borne de date.
+  const avecEtape = [...new Set(etapes.map((etape) => etape.contactId))];
+
   const [activites, liberations] = await Promise.all([
     db.activite.findMany({
-      where: { ...ACTIF, contactId: { in: tous }, auteurId: { not: null }, dateActivite: { gte: addDays(maintenant, -plusLong) } },
+      where: {
+        ...ACTIF,
+        auteurId: { not: null },
+        OR: [
+          { contactId: { in: tous }, dateActivite: { gte: addDays(maintenant, -plusLong) } },
+          ...(avecEtape.length > 0 ? [{ contactId: { in: avecEtape } }] : []),
+        ],
+      },
       select: {
         contactId: true,
         auteurId: true,
@@ -167,7 +196,8 @@ export async function reservationsDesContacts(
 
   for (const [contactId, membres] of groupes) {
     const echanges = membres.flatMap((id) => echangesParContact.get(id) ?? []);
-    const reservation = reservationEnCours(echanges, libereLe, actifs, reglages, maintenant);
+    const etapesDuGroupe = etapes.filter((etape) => membres.includes(etape.contactId));
+    const reservation = reservationEnCours(echanges, libereLe, actifs, reglages, maintenant, etapesDuGroupe);
     if (reservation) resultat.set(contactId, { ...reservation, parNom: noms.get(reservation.parId) ?? "un collègue" });
   }
   return resultat;

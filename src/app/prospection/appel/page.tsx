@@ -255,6 +255,7 @@ export default async function ModeAppelPage({ searchParams }: { searchParams: Pr
               lignes={session.lignes.map((ligne) => ({
                 ...ligne,
                 relanceLe: ligne.relanceLe ? ligne.relanceLe.toISOString() : null,
+                dejaContacte: ligne.dejaContacte ? { par: ligne.dejaContacte.par, le: ligne.dejaContacte.le.toISOString() } : null,
                 reservePar: session.reservesPar[ligne.id] ?? null,
                 href: adresseContact(ligne.id),
               }))}

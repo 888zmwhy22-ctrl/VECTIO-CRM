@@ -2837,6 +2837,9 @@ async function uneIdentiteNonInviteeNEntrePas(utilisateurs: Personne[]) {
  *   · avant l'appel, le Manager ET son responsable l'ont dans leur mode appel ;
  *   · après l'appel du Manager, il sort du mode appel du responsable (la base
  *     l'affiche « Suivi par … », la fiche aussi) et reste dans celui du Manager ;
+ *   · les étapes planifiées (16/12/2026) : un échange de 100 jours le rend au
+ *     pool, un RDV pris dans six mois ou une relance dans quatre mois le
+ *     réservent de nouveau, une relance dépassée ne prolonge rien ;
  *   · le compte devient client : il sort du mode appel de TOUS, Manager compris.
  * Sans le premier temps, un mode appel qui ne montrerait plus rien passerait.
  */
@@ -2921,11 +2924,50 @@ async function pasDeDoubleAppel(utilisateurs: Personne[]) {
       `Statut ${fiche.statut}.`,
     );
 
+    // LES ÉTAPES PLANIFIÉES (16/12/2026) : la réservation court jusqu'à la plus
+    // lointaine de la fenêtre et des étapes À VENIR. Chaque temps se lit chez
+    // le responsable : réservé = absent de son mode appel, ou (Founder) présent
+    // avec le badge « Réservé ».
+    const reserveChezLeResponsable = async () => {
+      const depuis = encodeURIComponent(new Date().toISOString());
+      const page = await ouvrir(`/prospection/appel?${criteres}&depuis=${depuis}`, responsable, societe);
+      const present = page.html.includes(`data-ligne-appel="${contact.id}"`);
+      return voitLesReserves ? present && page.html.includes("data-reserve-par") : !present;
+    };
+    const jour = 86_400_000;
+    await db.activite.updateMany({
+      where: { contactId: contact.id },
+      data: { dateActivite: new Date(Date.now() - 100 * jour), creeLe: new Date(Date.now() - 100 * jour) },
+    });
+    verifier("un échange vieux de 100 jours, sans étape à venir : le contact revient au pool", !(await reserveChezLeResponsable()));
+    const rdv = await db.activite.create({
+      data: {
+        type: "RDV",
+        sujet: "RDV",
+        contactId: contact.id,
+        compteId: compte.id,
+        auteurId: appelant.id,
+        etapeBusiness: "P_PLUS",
+        etatRendezVous: "PRIS",
+        dateActivite: new Date(Date.now() + 180 * jour),
+        creeLe: new Date(Date.now() - 100 * jour),
+      },
+    });
+    verifier("un RDV pris dans six mois le garde réservé au Manager", await reserveChezLeResponsable());
+    await db.activite.update({ where: { id: rdv.id }, data: { archiveLe: new Date() } });
+    const relance = await db.tache.create({
+      data: { titre: "Relancer", echeanceLe: new Date(Date.now() + 120 * jour), contactId: contact.id, assigneAId: appelant.id },
+    });
+    verifier("une relance prévue dans quatre mois le garde réservé", await reserveChezLeResponsable());
+    await db.tache.update({ where: { id: relance.id }, data: { echeanceLe: new Date(Date.now() - 5 * jour) } });
+    verifier("une relance dépassée ne prolonge rien : il revient au pool", !(await reserveChezLeResponsable()));
+
     await db.compte.update({ where: { id: compte.id }, data: { dejaClientAvantCrm: true } });
     verifier("chez un client, il sort du mode appel du Manager aussi", !(await dansLeModeAppel(appelant)));
     verifier("et de celui de son responsable", !(await dansLeModeAppel(responsable)));
   } finally {
     // Archivés, jamais supprimés (règle 8) : la démonstration ne les montre plus.
+    await db.tache.updateMany({ where: { contactId: contact.id }, data: { archiveLe: new Date() } });
     await db.contact.update({ where: { id: contact.id }, data: { archiveLe: new Date() } });
     await db.compte.update({ where: { id: compte.id }, data: { archiveLe: new Date() } });
   }
@@ -4853,6 +4895,7 @@ async function main() {
     await lEntrepriseEnSaisieManuelle(utilisateurs);
     await lesRendezVous(utilisateurs);
     await laRechercheComptesEtContacts(utilisateurs);
+    await leBadgeDejaContacte(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
@@ -6897,5 +6940,70 @@ async function laRechercheComptesEtContacts(utilisateurs: Personne[]) {
     const maintenant = new Date();
     await db.contact.updateMany({ where: { id: { in: [jean.id, cache.id] } }, data: { archiveLe: maintenant } });
     await db.compte.updateMany({ where: { id: { in: [compte.id, compteAutre.id] } }, data: { archiveLe: maintenant } });
+  }
+}
+
+/**
+ * 89. « DÉJÀ CONTACTÉ » SUR LA LIGNE DU MODE APPEL (16/12/2026, décision de
+ * Louis, règle 74). Trois contacts neufs d'un même prospect, sous les yeux du
+ * Manager qui les porte :
+ *   · revenu au pool après un vrai échange de 100 jours : badge « Déjà
+ *     contacté par <lui> · dernier échange le JJ/MM » sur SA ligne ;
+ *   · jamais contacté : aucune mention (et la ligne est bien là) ;
+ *   · encore réservé (appel d'il y a une minute) : pas de badge non plus.
+ */
+async function leBadgeDejaContacte(utilisateurs: Personne[]) {
+  titre("89. Mode appel : « Déjà contacté par … » sur la ligne");
+  const managers = await db.utilisateur.findMany({
+    orderBy: ORDRE_FIXE,
+    where: { actif: true, anonymiseLe: null, habilitation: { code: "MANAGER" } },
+    select: { id: true, prenom: true, nom: true, societes: { select: { societeCode: true }, orderBy: { societeCode: "asc" } } },
+  });
+  const choisi = managers.find((m) => m.societes.some((x) => x.societeCode !== "groupe"));
+  const moi = utilisateurs.find((u) => u.id === choisi?.id);
+  if (!choisi || !moi) return verifier("un Business Manager existe dans le jeu de démonstration", false);
+  const societe = choisi.societes.find((x) => x.societeCode !== "groupe")!.societeCode;
+  const marque = `Ondine${Date.now().toString(36)}`;
+  const compte = await db.compte.create({ data: { nom: `Prospect ${marque}`, entite: societe, proprietaireId: moi.id } });
+  const nouveau = (prenom: string) =>
+    db.contact.create({
+      data: { prenom, nom: marque, compteId: compte.id, proprietaireId: moi.id, entite: societe, telephone: numeroDeControle(), societes: { create: [{ societeCode: societe }] } },
+    });
+  const revenu = await nouveau("Revenu");
+  const jamais = await nouveau("Jamais");
+  const reserve = await nouveau("Reserve");
+  const ilYa = (minutes: number) => new Date(Date.now() - minutes * 60_000);
+  const appel = (contactId: string, quand: Date) =>
+    db.activite.create({
+      data: { type: "APPEL", sens: "SORTANT", sujet: "Appel", issueAppel: "RAPPELER", contactId, compteId: compte.id, auteurId: moi.id, dateActivite: quand, creeLe: quand },
+    });
+  const ancien = ilYa(100 * 24 * 60);
+  await appel(revenu.id, ancien);
+  await appel(reserve.id, ilYa(1));
+  try {
+    const depuis = encodeURIComponent(new Date().toISOString());
+    const page = await ouvrir(`/prospection/appel?statut=TOUS&q=${marque}&depuis=${depuis}`, moi, societe);
+    // La ligne de chaque contact, du `<tr data-ligne-appel>` au suivant.
+    const ligneDe = (id: string) => {
+      const debut = page.html.indexOf(`data-ligne-appel="${id}"`);
+      if (debut < 0) return null;
+      const fin = page.html.indexOf("data-ligne-appel=", debut + 20);
+      return page.html.slice(debut, fin < 0 ? undefined : fin);
+    };
+    const [ligneRevenu, ligneJamais, ligneReserve] = [ligneDe(revenu.id), ligneDe(jamais.id), ligneDe(reserve.id)];
+    const date = ancien.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit", timeZone: "Europe/Paris" });
+    const nom = `${choisi.prenom} ${choisi.nom}`;
+    const texteRevenu = (ligneRevenu ?? "").replace(/<[^>]+>/g, "").replace(/\s+/g, " ");
+    verifier(
+      "revenu au pool après un vrai échange : « Déjà contacté par … · dernier échange le JJ/MM » sur sa ligne",
+      page.statut === 200 && !!ligneRevenu && ligneRevenu.includes("data-deja-contacte") && texteRevenu.includes(`Déjà contacté par ${nom} · dernier échange le ${date}`),
+      `Statut ${page.statut}, ligne : ${texteRevenu.slice(0, 200)}`,
+    );
+    verifier("jamais contacté : la ligne est là, sans mention", !!ligneJamais && !ligneJamais.includes("data-deja-contacte"));
+    verifier("encore réservé : la ligne est là, sans badge « Déjà contacté »", !!ligneReserve && !ligneReserve.includes("data-deja-contacte"));
+  } finally {
+    // Archivés, jamais supprimés (règle 8).
+    await db.contact.updateMany({ where: { id: { in: [revenu.id, jamais.id, reserve.id] } }, data: { archiveLe: new Date() } });
+    await db.compte.update({ where: { id: compte.id }, data: { archiveLe: new Date() } });
   }
 }

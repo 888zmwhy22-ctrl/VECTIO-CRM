@@ -69,7 +69,7 @@ import { perimetreDe } from "@/lib/services/perimetre";
 import { aLaPermission } from "@/lib/services/droits";
 import { decrireCompteAilleurs } from "@/lib/services/societes";
 import { blocagesDeDemarchage, type Blocage } from "@/lib/services/reservations";
-import { CLAUSE_COMPTE_CLIENT, CLAUSE_CONTACT_LIBRE, comptesLibres } from "@/lib/prospection";
+import { CLAUSE_COMPTE_CLIENT, CLAUSE_CONTACT_LIBRE, comptesLibres, RELANCE_OUVERTE } from "@/lib/prospection";
 import type { Prisma } from "@/generated/prisma/client";
 
 /**
@@ -117,8 +117,6 @@ const METIERS_TECHNIQUES: readonly string[] = ["DATA_IA", "CLOUD_INFRA", "DEV", 
 /** Comptes affichés par page de la base. */
 export const COMPTES_PAR_PAGE = 20;
 
-/** Une relance ouverte : à faire, non archivée. */
-const RELANCE_OUVERTE = { ...ACTIF, statut: "A_FAIRE" } as const;
 
 /** Clause : le compte est client — un D+, ou déclaré client avant le CRM. */
 const COMPTE_CLIENT: Prisma.CompteWhereInput = {
@@ -1098,7 +1096,7 @@ export async function lireSessionAppel(
   const [courant, liste] = await Promise.all([
     courantId ? lireProspect(courantId, contexte, maintenant) : Promise.resolve(null),
     // La liste « comme un tableau Excel », dans le même ordre (09/12/2026).
-    decrireLignesAppel(restants, traites),
+    decrireLignesAppel(restants, traites, maintenant),
   ]);
 
   const issues = [...traites.values()];
