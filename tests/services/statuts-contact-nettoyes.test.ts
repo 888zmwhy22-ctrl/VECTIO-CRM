@@ -51,7 +51,7 @@ describe("les libellés changent, les valeurs restent (règle 14)", () => {
       ["INJOIGNABLE", "Injoignable"],
     ]);
     expect(lireReferentiel(STATUTS_CONTACT, "EN_DISCUSSION").aide).toBe("On a échangé, pas fermé, pas encore de RDV — à rappeler.");
-    expect(lireReferentiel(STATUTS_CONTACT, "INTERESSE").aide).toBe("RDV pris ou réalisé.");
+    expect(lireReferentiel(STATUTS_CONTACT, "INTERESSE").aide).toBe("Rendez-vous réalisé.");
   });
 
   it("le panel d'import suit : RDV → Rencontré, ECHANGE → À relancer, CHAOTIQUE → Contacté, X → Pas intéressé", () => {
@@ -71,7 +71,9 @@ describe("« Besoin détecté » : relu, plus proposé", () => {
     expect(libelle(ISSUES_APPEL, "BESOIN")).toBe("Besoin détecté");
   });
 
-  it("« RDV pris » pose « Rencontré », « Rappeler » pose « À relancer »", async () => {
+  // 16/12/2026 : un RDV PRIS ne fait plus « Rencontré » — seul un RDV réalisé
+  // le pose (tests/services/rdv-rencontre.test.ts).
+  it("« RDV pris » laisse « Contacté », « Rappeler » pose « À relancer »", async () => {
     const { utilisateur, contexte } = await unBusinessManager();
     const compte = await creerCompte("Statuts Lumen");
     const rdv = await creerContact({ compteId: compte.id, proprietaireId: utilisateur.id });
@@ -84,7 +86,7 @@ describe("« Besoin détecté » : relu, plus proposé", () => {
       await appels.enregistrerResultatAppel({ contactId: rappel.id, issue: "RAPPELER", rappelLe: "2026-12-16T09:00" }, contexte, MAINTENANT),
     );
     const statutDe = async (id: string) => (await db.contact.findUniqueOrThrow({ where: { id } })).statut;
-    expect(libelle(STATUTS_CONTACT, await statutDe(rdv.id))).toBe("Rencontré");
+    expect(libelle(STATUTS_CONTACT, await statutDe(rdv.id))).toBe("Contacté");
     expect(libelle(STATUTS_CONTACT, await statutDe(rappel.id))).toBe("À relancer");
   });
 
@@ -152,8 +154,8 @@ describe("le besoin se crée toujours sur le compte, et se compte", () => {
   });
 });
 
-describe("Flunter : un lead chaud est « À relancer », un rendez-vous « Rencontré » (défaut du code)", () => {
-  it("Warm lead, Hot lead, Intéressé → EN_DISCUSSION ; RDV, meeting, gagné → INTERESSE", () => {
+describe("Flunter : un lead chaud est « À relancer », un rendez-vous pris « Contacté » (défaut du code)", () => {
+  it("Warm lead, Hot lead, Intéressé → EN_DISCUSSION ; RDV, meeting → CONTACTE ; gagné → INTERESSE", () => {
     for (const [cle, libelleLead] of [
       ["warm_lead", "Warm lead"],
       ["hot_lead", "Hot lead"],
@@ -167,10 +169,11 @@ describe("Flunter : un lead chaud est « À relancer », un rendez-vous « Renco
       ["custom_3", "RDV pris"],
       ["meeting_booked", null],
       ["custom_4", "Rendez-vous pris"],
-      ["won", null],
     ] as const) {
-      expect(statutParDefaut(cle, libelleLead), `${cle} ${libelleLead}`).toBe("INTERESSE");
+      // 16/12/2026 : un rendez-vous PRIS n'est pas une rencontre.
+      expect(statutParDefaut(cle, libelleLead), `${cle} ${libelleLead}`).toBe("CONTACTE");
     }
+    expect(statutParDefaut("won")).toBe("INTERESSE");
     // « Pas intéressé » reste un refus, jamais « À relancer ».
     expect(statutParDefaut("not_interested")).toBe("PAS_INTERESSE");
     expect(statutParDefaut("custom_5", "Pas intéressé")).toBe("PAS_INTERESSE");

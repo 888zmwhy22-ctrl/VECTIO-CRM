@@ -174,7 +174,8 @@ export async function enregistrerResultatAppel(
     const actuel = await transaction.contact.findUniqueOrThrow({ where: { id: contact.id } });
     const information = donnees.information === undefined ? actuel.notes : donnees.information.trim() || null;
     const modifications = {
-      ...(issue.statutContact !== actuel.statut ? { statut: issue.statutContact } : {}),
+      // Une issue sans statut (« RDV pris ») laisse celui que l'appel a posé.
+      ...(issue.statutContact && issue.statutContact !== actuel.statut ? { statut: issue.statutContact } : {}),
       ...(information !== actuel.notes ? { notes: information } : {}),
     };
     if (Object.keys(modifications).length > 0) {

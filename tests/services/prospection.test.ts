@@ -249,7 +249,8 @@ describe("« RDV pris » crée un P+", () => {
     expect(appel).toMatchObject({ type: "APPEL", etapeBusiness: "COLD_CALL", issueAppel: "RDV_PRIS", compteId: compte.id });
 
     const apres = await db.contact.findUniqueOrThrow({ where: { id: contact.id } });
-    expect(apres.statut).toBe("INTERESSE");
+    // 16/12/2026 : un RDV PRIS laisse « Contacté » ; « Rencontré » attend le RDV réalisé.
+    expect(apres.statut).toBe("CONTACTE");
     expect(apres.notes).toBe("Chantier IA en 2027");
     const journal = await db.journalModification.findMany({ where: { objetId: contact.id } });
     expect(journal.some((ligne) => ligne.champ === "notes")).toBe(true);

@@ -80,6 +80,7 @@ export function ConclusionRendezVous({
           className={taille}
           disabled={enCours}
           onClick={() => enregistrer("REALISE")}
+          data-conclure-rdv={activiteId}
         >
           <Check className="size-3.5" />
           Réalisé

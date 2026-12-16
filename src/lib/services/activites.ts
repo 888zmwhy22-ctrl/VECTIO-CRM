@@ -25,6 +25,7 @@ import {
   exigeCompteRenduEtAction,
   PROCHAINE_ACTION_PAR_DEFAUT,
   natureDuCompte,
+  statutApresRendezVousRealise,
 } from "@/lib/business";
 import {
   ETATS_RENDEZ_VOUS,
@@ -420,13 +421,22 @@ export async function preparerCreationActivite(
       // Si l'activité concerne un contact encore « à contacter », son statut
       // n'est plus vrai : on le fait avancer automatiquement. Consigner un
       // appel et devoir ensuite changer le statut à la main serait une corvée.
-      const aFaireAvancer = contact?.statut === "A_CONTACTER";
+      // 16/12/2026 : un rendez-vous saisi d'emblée RÉALISÉ fait « Rencontré »
+      // (`statutApresRendezVousRealise`) ; un rendez-vous PRIS, jamais.
+      const statutVise = !contact
+        ? null
+        : etatRendezVous === "REALISE"
+          ? statutApresRendezVousRealise(contact.statut)
+          : contact.statut === "A_CONTACTER"
+            ? "CONTACTE"
+            : null;
+      const aFaireAvancer = statutVise !== null;
 
       if (contact && (aFaireAvancer || !reculerait)) {
         const avance = await transaction.contact.update({
           where: { id: contact.id },
           data: {
-            ...(aFaireAvancer ? { statut: "CONTACTE" } : {}),
+            ...(statutVise ? { statut: statutVise } : {}),
             ...(reculerait ? {} : { dernierContactLe: champs.dateActivite }),
           },
         });
@@ -546,6 +556,19 @@ export async function conclureRendezVous(
         actuelle.auteurId ?? contexte.utilisateurId,
         contexte,
       );
+    }
+
+    // 16/12/2026 (décision de Louis) : c'est ICI, à la confirmation, que le
+    // contact devient « Rencontré » — jamais à la prise du rendez-vous. Non
+    // honoré ou annulé ne change rien ; le statut ne fait que monter. La fiche
+    // est relue DANS la transaction : c'est elle que le journal compare.
+    if (issue === "REALISE" && actuelle.contactId) {
+      const contact = await transaction.contact.findUnique({ where: { id: actuelle.contactId } });
+      const statut = contact && !contact.archiveLe ? statutApresRendezVousRealise(contact.statut) : null;
+      if (contact && statut) {
+        const rencontre = await transaction.contact.update({ where: { id: contact.id }, data: { statut } });
+        await journaliserModification(transaction, "CONTACT", contact.id, contact, rencontre, contexte);
+      }
     }
     return modifiee;
   });

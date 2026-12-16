@@ -1155,8 +1155,10 @@ décision, pas paraphraser le *quoi* du code.
       **UN LEAD CHAUD EST « À RELANCER »** (décision de Louis du 14/12/2026,
       `statutParDefaut`) : sans réglage, « Warm lead », « Hot lead » et
       « Intéressé » rangent en `EN_DISCUSSION` (« À relancer ») ; seul un
-      statut qui dit un rendez-vous ou un succès (RDV, meeting, gagné,
-      qualifié) range en `INTERESSE` (« Rencontré »).
+      statut qui dit un succès (gagné, qualifié) range en `INTERESSE`
+      (« Rencontré »). Depuis le 16/12/2026, un statut qui dit un
+      rendez-vous PRIS (RDV, meeting) range en `CONTACTE` : « Rencontré »
+      attend le RDV réalisé (règle 85).
       **LE LIBELLÉ EXACT, JAMAIS UN NUMÉRO** (10/12/2026) : résultats et
       statuts de lead sont gardés dans `referentiels_flunter`
       (`services/flunter-referentiels.ts`, copie technique), relus à chaque
@@ -3909,6 +3911,40 @@ décision, pas paraphraser le *quoi* du code.
     il se place sous ou sur la bulle selon la place. La bulle garde son rôle,
     son libellé et une aide (`aria-describedby`). `tests/position-bulle.test.ts` ;
     `npm run test:ecrans` (contrôle 81) ; le glissé se vérifie au navigateur.
+85. **« Rencontré » se pose au RDV RÉALISÉ, et « Mes RDV » les montre tous**
+    (décisions de Louis du 16/12/2026). Un rendez-vous PRIS laisse le contact
+    « Contacté » : le résultat d'appel « RDV pris » ne pose plus de statut
+    (`ISSUES_APPEL`, `statutContact` vide — l'appel fait « À contacter » →
+    « Contacté »), et Flunter « RDV pris » / « meeting » range en `CONTACTE`
+    (`statutParDefaut`). SEUL UN RDV RÉALISÉ fait « Rencontré » (`INTERESSE`) :
+    `conclureRendezVous` avec « Réalisé », ou `creerActivite` d'un P+ passé
+    saisi réalisé — dans LEUR transaction, journalisé ; « Non honoré » et
+    « Annulé » ne changent rien. Le statut ne fait que MONTER
+    (`statutApresRendezVousRealise`, `business.ts`, pur) : « Rencontré » reste
+    tel quel, un « Pas intéressé » reste un refus. Un RDV se conclut depuis
+    l'historique de la fiche contact (`ConclusionRendezVous`, « Ce
+    rendez-vous a-t-il eu lieu ? », dès que son heure est passée) comme depuis
+    Ma journée (`listerRendezVousAConclure`, inchangé). Le code RDV d'un panel
+    d'import (règle 5) n'a pas changé.
+    - **« MES RDV »**, onglet du Tableau de bord (`?onglet=rdv`,
+      `ONGLETS_TABLEAU_DE_BORD` ; aucune entrée de menu, règle 34) :
+      `lireMesRendezVous` (`services/mes-rendez-vous.ts`), seul lecteur — les
+      P+ dont l'AUTEUR est moi (« Moi », par défaut) ou ma descendance (« Mon
+      équipe », `descendanceDe` : la pyramide, jamais la portée), chacun LU
+      COMME SON CONTACT (`filtreContacts`, sinon son compte). Colonnes Date ·
+      Client (et sa maison-mère) · Contact · Fonction · Statut · Information
+      (le compte rendu) · Action (la relance OUVERTE la plus proche du contact
+      — une tâche n'est pas liée à l'échange qui l'a fait naître). Aucun
+      chiffre financier. Libellés par état dans `ETATS_MES_RENDEZ_VOUS`
+      (`referentiels.ts`, mêmes valeurs que `ETATS_RENDEZ_VOUS`) : Prévu,
+      Effectué, No-show, Annulé — aucun « Reporté ». Chaque ligne est teintée
+      par jeton (`bg-succes-doux`, `bg-danger-doux`, couples AA ajoutés). Les
+      « Prévu » à venir d'abord, du plus proche ; puis le passé, du plus
+      récent. Filtre d'état et de portée dans l'adresse (`schemaMesRendezVous`,
+      une valeur inconnue retombe sur le défaut) ; `LIGNES_MES_RDV_MAX` (50)
+      lignes, « Voir plus » en ajoute autant. Rien n'est stocké (règle 20).
+    - `tests/services/rdv-rencontre.test.ts`, `tests/services/mes-rendez-vous.test.ts` ;
+      `npm run test:ecrans` (contrôle 87).
 
 ## Avant de livrer
 

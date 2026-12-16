@@ -125,7 +125,7 @@ export async function refleterEtatFlunter(
       estLePlusRecent && !issue && dernier.issue !== null && !correspondancesIssues.reglees.has(dernier.issue) && libelleIssue
         ? statutParDefaut(libelleIssue)
         : null;
-    const parLIssue = issue ? (ISSUES_APPEL.find((entree) => entree.valeur === issue)?.statutContact ?? null) : parLibelle;
+    const parLIssue = issue ? (ISSUES_APPEL.find((entree) => entree.valeur === issue)?.statutContact || null) : parLibelle;
     // LE PLUS PRÉCIS L'EMPORTE (10/12/2026) : un statut de lead parlant
     // (« Warm lead », « Perdu ») prime ; un statut qui ne dit qu'« on a
     // appelé » (« En cours » → Contacté) cède au résultat du dernier appel —

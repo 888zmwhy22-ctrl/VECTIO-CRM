@@ -28,6 +28,7 @@ import { MaJournee } from "@/components/journee/ma-journee";
 import { OngletActivite } from "@/app/tableau-de-bord/onglets/activite";
 import { OngletVariable } from "@/app/tableau-de-bord/onglets/variable";
 import { OngletAlertes } from "@/app/tableau-de-bord/onglets/alertes";
+import { OngletRendezVous } from "@/app/tableau-de-bord/onglets/rendez-vous";
 import { fonctionsActives } from "@/lib/interrupteurs";
 import { aUnVariableAVoir } from "@/lib/services/variables";
 import {
@@ -126,5 +127,7 @@ export default async function PageTableauDeBord({ searchParams }: { searchParams
       return <OngletVariable parametres={simples} onglets={onglets} />;
     case "alertes":
       return <OngletAlertes parametres={simples} onglets={onglets} />;
+    case "rdv":
+      return <OngletRendezVous parametres={simples} onglets={onglets} />;
   }
 }

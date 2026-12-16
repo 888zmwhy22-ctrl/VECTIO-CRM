@@ -1620,6 +1620,13 @@ describe("lot 11a — aucune couleur hors de globals.css, et l'AA dans les quatr
     ["fond", "succes"],
     ["fond", "danger"],
     ["fond", "focus"],
+    // « Mes RDV » (16/12/2026) : une ligne teintée par son état garde son texte
+    // et ses liens lisibles.
+    ...["succes-doux", "danger-doux"].flatMap((f): [string, string][] => [
+      ["texte", f],
+      ["texte-doux", f],
+      ["marque-texte", f],
+    ]),
     // Les cases de la grille d'activité et du point hebdo.
     ["texte", "case-atteint"],
     ["texte", "case-en-voie"],

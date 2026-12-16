@@ -202,6 +202,9 @@ export const ONGLETS_TABLEAU_DE_BORD = [
   // indicateurs ISO 9001 y sont une section, pour qui les lit. L'ancienne
   // adresse `?onglet=qualite` y ramène (`page.tsx`).
   { valeur: "alertes", libelle: "Alertes", condition: TOUJOURS },
+  // 16/12/2026 (décision de Louis) : mes rendez-vous business, ou ceux de mon
+  // équipe, dans un tableau teinté par état. Aucune entrée de menu (règle 34).
+  { valeur: "rdv", libelle: "Mes RDV", condition: TOUJOURS },
   // Lot E (décision de Louis du 08/12/2026) : les onglets « Business » et
   // « Recrutement », fondus dans « Tableau de bord » depuis le lot S6, sont
   // SUPPRIMÉS. Leurs adresses (`?onglet=business`, `?onglet=recrutement`)
