@@ -155,3 +155,24 @@ export function domaineLisible(url: string | null | undefined): string | null {
 export function contientTexte(valeur: string) {
   return { contains: valeur, mode: "insensitive" } as const;
 }
+
+/**
+ * LES MOTS D'UNE SAISIE DE RECHERCHE (16/12/2026) : séparés par les blancs,
+ * les vides ignorés. « Jean Dupont » donne deux mots.
+ */
+export function motsDeRecherche(saisie: string | null | undefined): string[] {
+  return (saisie ?? "").split(/\s+/).filter((mot) => mot.length > 0);
+}
+
+/**
+ * UNE RECHERCHE PAR MOTS, ÉCRITE UNE FOIS (décision de Louis du 16/12/2026).
+ * Chercher la saisie ENTIÈRE dans un seul champ ne trouvait pas « Jean
+ * Dupont » : ni le prénom ni le nom ne contiennent les deux mots. Ici, CHAQUE
+ * mot doit se trouver dans au moins un des champs — un ET sur les mots, un OU
+ * sur les champs —, donc l'ordre ne compte pas. `champs` rend, pour un mot,
+ * les conditions à essayer, écrites avec `contientTexte` (règle 2). Le
+ * résultat se pose sous `AND`, jamais à la place d'un `AND` existant.
+ */
+export function clausesRechercheMots<T>(saisie: string | null | undefined, champs: (mot: string) => T[]): { OR: T[] }[] {
+  return motsDeRecherche(saisie).map((mot) => ({ OR: champs(mot) }));
+}

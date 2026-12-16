@@ -54,7 +54,10 @@ décision, pas paraphraser le *quoi* du code.
    portable : c'est cette discipline qui a réduit la bascule à une ligne. Les
    listes de valeurs vont dans `src/lib/referentiels.ts`. Une recherche
    textuelle passe par `contientTexte()` (`src/lib/utils.ts`), jamais par un
-   `{ contains }` écrit à la main : PostgreSQL tient compte de la casse.
+   `{ contains }` écrit à la main : PostgreSQL tient compte de la casse. Une
+   saisie de plusieurs mots passe par `clausesRechercheMots` (même fichier,
+   16/12/2026) : CHAQUE mot dans au moins un champ, ordre indifférent —
+   « Jean Dupont » trouve Jean Dupont. Son résultat se pose sous `AND`.
 
 3. **Toute donnée entrante est revalidée côté serveur** via Zod
    (`src/lib/validations.ts`), qu'elle vienne d'un formulaire ou d'un fichier.
@@ -3945,6 +3948,24 @@ décision, pas paraphraser le *quoi* du code.
       lignes, « Voir plus » en ajoute autant. Rien n'est stocké (règle 20).
     - `tests/services/rdv-rencontre.test.ts`, `tests/services/mes-rendez-vous.test.ts` ;
       `npm run test:ecrans` (contrôle 87).
+86. **« Comptes & contacts » : une recherche, deux sections** (décision de
+    Louis du 16/12/2026). Remplie, la recherche du haut (`/comptes?q=…`, sans
+    onglet choisi ni filtre de statut, de type ou d'archives) montre
+    « Comptes (N) » puis « Contacts (N) », chaque ligne vers sa fiche
+    (`RechercheCombinee`, `src/app/comptes/recherche-combinee.tsx`). Tout vient
+    de `rechercherComptesEtContacts` (`services/recherche-comptes-contacts.ts`),
+    qui rappelle `listerComptes` et `listerContacts` avec la MÊME saisie
+    (règle 21) — aucune troisième requête, donc le même périmètre et les mêmes
+    sociétés (règles 17, 32, 81) ; les contacts avec les défauts de l'onglet
+    (`filtresContactsDeLAdresse`). `RESULTATS_PAR_SECTION` (10) lignes, « Voir
+    les N » ouvre l'onglet (`onglet=comptes|contacts&q=…`), qui garde sa
+    liste filtrée, ses filtres, ses vues partagées et l'export. Les comptes
+    ARCHIVÉS qui répondent se disent en nombre (« Voir les archivés (n) »,
+    règle 70). Vide : les onglets. Les deux listes cherchent PAR MOTS (`clausesRechercheMots`,
+    règle 2) ; `listerComptes` pose sa clause et le filtre de prospection
+    sous `AND`, jamais étalés. ⌘K n'a pas changé.
+    `tests/services/recherche-comptes-contacts.test.ts` ; `npm run test:ecrans`
+    (contrôle 88).
 
 ## Avant de livrer
 

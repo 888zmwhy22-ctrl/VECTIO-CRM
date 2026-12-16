@@ -48,6 +48,8 @@ import { contexteLecture } from "@/lib/utilisateur-courant";
 import { OngletsPage } from "@/components/ui/onglets-page";
 import { ListeContacts } from "@/app/comptes/liste-contacts";
 import { OuverturesRecentes } from "@/app/comptes/ouvertures-recentes";
+import { PLACEHOLDER_RECHERCHE_COMBINEE, RechercheCombinee } from "@/app/comptes/recherche-combinee";
+import { rechercherComptesEtContacts } from "@/lib/services/recherche-comptes-contacts";
 
 export async function generateMetadata({ searchParams }: { searchParams: Promise<ParametresRecherche> }): Promise<Metadata> {
   return { title: (await searchParams).onglet === "contacts" ? "Contacts" : "Comptes" };
@@ -73,18 +75,30 @@ export default async function PageComptes({
 }) {
   const parametres = await searchParams;
   const onglet = parametres.onglet === "contacts" ? "contacts" : "comptes";
-  const onglets = (
+  const ongletsAvec = (actif: string) => (
     <OngletsPage
       libelle="Comptes & contacts"
-      actif={onglet}
+      actif={actif}
       onglets={[
         { cle: "comptes", libelle: "Comptes", href: "/comptes" },
         { cle: "contacts", libelle: "Contacts", href: "/comptes?onglet=contacts" },
       ]}
     />
   );
+  const onglets = ongletsAvec(onglet);
   if (onglet === "contacts") return <ListeContacts parametres={parametres} onglets={onglets} />;
   if (parametres.filtre === "ouverts") return <OuverturesRecentes parametres={parametres} onglets={onglets} />;
+
+  // UNE RECHERCHE, DEUX SECTIONS (16/12/2026, décision de Louis) : la
+  // recherche du haut, remplie, montre les comptes ET les contacts. Un onglet
+  // CHOISI (« Voir les N comptes », un filtre de statut ou de type, les
+  // archives) garde sa liste filtrée, avec sa pagination. Vide : les onglets.
+  const rechercheCombinee =
+    !parametres.onglet && !parametres.statut && !parametres.type && !parametres.archives
+      ? await rechercherComptesEtContacts(parametres.q, await contexteLecture())
+      : null;
+  // Ni l'un ni l'autre onglet : la recherche montre les deux.
+  if (rechercheCombinee) return <RechercheCombinee resultat={rechercheCombinee} onglets={ongletsAvec("recherche")} />;
 
   const page = Math.max(1, Number(parametres.page) || 1);
 
@@ -157,7 +171,10 @@ export default async function PageComptes({
         }
       >
         <BarreFiltres
-          placeholderRecherche="Rechercher une entreprise, un secteur, une ville, un SIREN…"
+          // Sans onglet choisi, ce champ cherche aussi les contacts (16/12/2026).
+          placeholderRecherche={
+            parametres.onglet ? "Rechercher une entreprise, un secteur, une ville, un SIREN…" : PLACEHOLDER_RECHERCHE_COMBINEE
+          }
           filtres={[
             { parametre: "statut", libelle: "Statut", options: STATUTS_COMPTE },
             { parametre: "type", libelle: "Type", options: TYPES_COMPTE },

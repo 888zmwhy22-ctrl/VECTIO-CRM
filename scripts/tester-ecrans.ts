@@ -4568,8 +4568,14 @@ async function laSuppressionDefinitive(utilisateurs: Personne[]) {
   const ficheBm = await ouvrir(`/comptes/${libre.id}`, bm);
   verifier("un Business Manager n'a pas le bouton", !ficheBm.html.includes("data-supprimer-definitivement"));
 
-  const liste = await ouvrir(`/comptes?q=${encodeURIComponent(nom)}`, fondateur);
+  // L'onglet Comptes, choisi : sans lui, la recherche montre comptes ET contacts (contrôle 88).
+  const liste = await ouvrir(`/comptes?onglet=comptes&q=${encodeURIComponent(nom)}`, fondateur);
   verifier("la liste ne montre que les actifs, et offre « Voir les archivés (n) »", !liste.texte.includes(nom) && liste.html.includes('data-lien-archives="archives"'));
+  const combinee = await ouvrir(`/comptes?q=${encodeURIComponent(nom)}`, fondateur);
+  verifier(
+    "la recherche combinée n'affiche pas le compte archivé, et offre « Voir les archivés (n) »",
+    combinee.html.includes("data-recherche-combinee") && !combinee.html.includes(`data-resultat-compte="${libre.id}"`) && combinee.html.includes('data-lien-archives="archives"'),
+  );
   const archives = await ouvrir(`/comptes?archives=archives&q=${encodeURIComponent(nom)}`, fondateur);
   verifier("« Voir les archivés » montre le compte archivé", archives.texte.includes(nom) && archives.html.includes('data-lien-archives="actifs"'));
 
@@ -4846,6 +4852,7 @@ async function main() {
     await aRecontacter(utilisateurs);
     await lEntrepriseEnSaisieManuelle(utilisateurs);
     await lesRendezVous(utilisateurs);
+    await laRechercheComptesEtContacts(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
@@ -6810,5 +6817,85 @@ async function lesRendezVous(utilisateurs: Personne[]) {
     await db.tache.updateMany({ where: { contactId: { in: contacts } }, data: { archiveLe: maintenant } });
     await db.contact.updateMany({ where: { id: { in: contacts } }, data: { archiveLe: maintenant } });
     await db.compte.updateMany({ where: { id: { in: [compteChef.id, compteMembre.id, comptePair.id] } }, data: { archiveLe: maintenant } });
+  }
+}
+
+/**
+ * 88. « COMPTES & CONTACTS » : UNE RECHERCHE, DEUX SECTIONS (16/12/2026,
+ * décision de Louis).
+ *   · une saisie qui touche un compte ET un contact montre « Comptes (N) » et
+ *     « Contacts (N) », chaque ligne vers sa fiche ;
+ *   · « prénom nom » trouve le contact (la recherche se fait par mots) ;
+ *   · rien hors de vue : ni le compte ni le contact d'un collègue ;
+ *   · une saisie vide ramène les onglets.
+ */
+async function laRechercheComptesEtContacts(utilisateurs: Personne[]) {
+  titre("88. Comptes & contacts : une recherche, deux sections, « prénom nom »");
+  const managers = await db.utilisateur.findMany({
+    orderBy: ORDRE_FIXE,
+    where: { actif: true, anonymiseLe: null, habilitation: { code: "MANAGER" } },
+    select: { id: true, responsableId: true, societes: { select: { societeCode: true }, orderBy: { societeCode: "asc" } } },
+  });
+  const societeDe = (m: (typeof managers)[number]) => m.societes.find((x) => x.societeCode !== "groupe")?.societeCode;
+  const tous = await db.utilisateur.findMany({ orderBy: ORDRE_FIXE, select: { id: true, responsableId: true } });
+  const sousLui = (chefId: string, id: string): boolean => {
+    for (let courant = tous.find((u) => u.id === id)?.responsableId, pas = 0; courant && pas < 20; pas += 1) {
+      if (courant === chefId) return true;
+      courant = tous.find((u) => u.id === courant)?.responsableId;
+    }
+    return false;
+  };
+  // Un pair : même société, ni lui ni sous lui — sa fiche ne lui est pas ouverte.
+  const pairDe = (m: (typeof managers)[number]) =>
+    managers.find((n) => n.id !== m.id && !sousLui(m.id, n.id) && societeDe(n) && societeDe(n) === societeDe(m));
+  const moiFiche = managers.find((m) => societeDe(m) && pairDe(m));
+  const pair = moiFiche ? pairDe(moiFiche) : undefined;
+  const moi = utilisateurs.find((u) => u.id === moiFiche?.id);
+  if (!moiFiche || !pair || !moi) return verifier("un Business Manager et un pair de la même société existent", false);
+  const societe = societeDe(moiFiche)!;
+  const marque = `Quasar${Date.now().toString(36)}`;
+  const compte = await db.compte.create({ data: { nom: `${marque} Industries`, entite: societe, proprietaireId: moi.id } });
+  const compteAutre = await db.compte.create({ data: { nom: `Autre ${marque}`, entite: societe, proprietaireId: pair.id } });
+  const contactDe = (compteId: string, proprietaireId: string) =>
+    db.contact.create({
+      data: { prenom: "Jean", nom: `Dupont${marque}`, compteId, proprietaireId, entite: societe, societes: { create: [{ societeCode: societe }] } },
+    });
+  const jean = await contactDe(compte.id, moi.id);
+  const cache = await contactDe(compteAutre.id, pair.id);
+  try {
+    const combinee = await ouvrir(`/comptes?q=${encodeURIComponent(marque)}`, moi, societe);
+    verifier(
+      "une saisie qui touche un compte et un contact montre les deux sections, chaque ligne vers sa fiche",
+      combinee.statut === 200 &&
+        combinee.html.includes("data-recherche-combinee") &&
+        combinee.html.includes("data-section-comptes") &&
+        combinee.html.includes("data-section-contacts") &&
+        combinee.html.includes(`data-resultat-compte="${compte.id}"`) &&
+        combinee.html.includes(`href="/comptes/${compte.id}"`) &&
+        combinee.html.includes(`data-resultat-contact="${jean.id}"`) &&
+        combinee.html.includes(`href="/contacts/${jean.id}"`),
+      `Statut ${combinee.statut}.`,
+    );
+    // Les sections sont lues (le compte et Jean y sont) : « absent » ne passe pas à vide.
+    const lue = combinee.html.includes(`data-resultat-contact="${jean.id}"`);
+    verifier(
+      "rien hors de vue : ni le compte ni le contact d'un collègue",
+      lue && !combinee.html.includes(`data-resultat-contact="${cache.id}"`) && !combinee.html.includes(`data-resultat-compte="${compteAutre.id}"`),
+    );
+    for (const saisie of [`Jean Dupont${marque}`, `Dupont${marque} Jean`]) {
+      const page = await ouvrir(`/comptes?q=${encodeURIComponent(saisie)}`, moi, societe);
+      verifier(`« ${saisie.replace(marque, "…")} » trouve le contact`, page.statut === 200 && page.html.includes(`data-resultat-contact="${jean.id}"`), `Statut ${page.statut}.`);
+    }
+    const vide = await ouvrir("/comptes", moi, societe);
+    verifier(
+      "une saisie vide ramène les onglets (la liste des comptes, sans sections)",
+      vide.statut === 200 && !vide.html.includes("data-recherche-combinee") && vide.html.includes('href="/comptes/nouveau"'),
+      `Statut ${vide.statut}.`,
+    );
+  } finally {
+    // Archivés, jamais supprimés (règle 8).
+    const maintenant = new Date();
+    await db.contact.updateMany({ where: { id: { in: [jean.id, cache.id] } }, data: { archiveLe: maintenant } });
+    await db.compte.updateMany({ where: { id: { in: [compte.id, compteAutre.id] } }, data: { archiveLe: maintenant } });
   }
 }
