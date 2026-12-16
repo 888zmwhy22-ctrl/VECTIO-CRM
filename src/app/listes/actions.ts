@@ -296,6 +296,17 @@ export async function changerBmDeLaListe(listeId: string, bmId: string) {
   return resultat;
 }
 
+/** Lot « Listes par BM » 2 : retirer de Flunter, tout de suite, les contacts sortis de la liste. */
+export async function retirerSortisDeFlunter(listeId: string) {
+  const service = await import("@/lib/services/listes-par-bm");
+  const resultat = await appelerService(
+    async () => service.retirerLesSortisDeFlunter(listeId, await contexteCourant()),
+    "Le retrait des contacts de la campagne Flunter n'a pas abouti.",
+  );
+  if (resultat.succes) revalidatePath(`/listes/${listeId}`);
+  return resultat;
+}
+
 export async function terminerOuRouvrirListe(listeId: string, terminer: boolean) {
   const service = await import("@/lib/services/listes-par-bm");
   const resultat = await appelerService(

@@ -237,6 +237,8 @@ export default async function DetailListe({
             peutChangerBm={bmDeLaListe.peutChangerBm}
             peutTerminer={bmDeLaListe.peutTerminer}
             choix={bmDeLaListe.choix}
+            flunter={bmDeLaListe.flunter}
+            sortiesFlunter={bmDeLaListe.sortiesFlunter}
           />
         ) : null}
         {envoiFlunter.possible ? <EnvoiFlunter listeId={liste.id} dernierEnvoiLe={envoiFlunter.dernierEnvoiLe} /> : null}

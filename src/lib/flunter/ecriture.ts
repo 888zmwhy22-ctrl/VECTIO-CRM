@@ -105,6 +105,25 @@ export async function creerCampagneFlunter(lire: LecteurFlunter, cle: string, no
   return uuid ? { succes: true, donnees: uuid } : { succes: false, statut: null, message: "Réponse de Flunter illisible (campagne sans identifiant)." };
 }
 
+/**
+ * Lot « Listes par BM » 2 (16/12/2026) : confier une campagne à un autre
+ * appelant (le BM de la liste). `PUT /v1/campaigns/{uuid}` n'accepte que le
+ * nom et le propriétaire, et ne change que ce qu'on lui donne : on envoie les
+ * DEUX, le nom tel qu'il est, pour ne rien laisser au hasard. Flunter IGNORE
+ * le propriétaire, sans erreur, si la clé n'est pas celle d'un manager : seule
+ * une relecture (`lireCampagneFlunter`) dit si c'est fait.
+ */
+export async function changerProprietaireCampagne(
+  lire: LecteurFlunter,
+  cle: string,
+  campagne: string,
+  nom: string,
+  proprietaireUuid: string,
+): Promise<Ecrit<null>> {
+  const ecrit = await ecrire(lire, cle, "PUT", `/campaigns/${encodeURIComponent(campagne)}`, { name: nom, owner: { uuid: proprietaireUuid } });
+  return ecrit.succes ? { succes: true, donnees: null } : ecrit;
+}
+
 const cheminMembre = (campagne: string, contact: string) =>
   `/campaigns/${encodeURIComponent(campagne)}/contacts/${encodeURIComponent(contact)}`;
 

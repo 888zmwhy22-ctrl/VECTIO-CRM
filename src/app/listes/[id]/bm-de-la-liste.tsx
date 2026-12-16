@@ -13,7 +13,7 @@ import { Loader2, UserRound } from "lucide-react";
 import { Bouton } from "@/components/ui/primitives";
 import { Badge } from "@/components/ui/badge";
 import { ListeChoix } from "@/components/ui/liste-choix";
-import { apercuChangementBm, changerBmDeLaListe, terminerOuRouvrirListe } from "@/app/listes/actions";
+import { apercuChangementBm, changerBmDeLaListe, retirerSortisDeFlunter, terminerOuRouvrirListe } from "@/app/listes/actions";
 import { formaterDate } from "@/lib/utils";
 
 type Choix = { id: string; libelle: string };
@@ -26,6 +26,8 @@ export function BmDeLaListe({
   peutChangerBm,
   peutTerminer,
   choix,
+  flunter = null,
+  sortiesFlunter = 0,
 }: {
   listeId: string;
   bm: Choix | null;
@@ -33,12 +35,29 @@ export function BmDeLaListe({
   peutChangerBm: boolean;
   peutTerminer: boolean;
   choix: Choix[];
+  /** Lot 2 : la campagne Flunter de la liste, et les contacts qui attendent d'en sortir. */
+  flunter?: { bm: string; aligne: boolean; nom: string } | null;
+  sortiesFlunter?: number;
 }) {
   const [enCours, demarrer] = useTransition();
   const [visee, setVisee] = useState<string>("");
   const [apercu, setApercu] = useState<Apercu | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
   const [ecartes, setEcartes] = useState<{ contactId: string; contact: string; raison: string }[]>([]);
+  const [consigne, setConsigne] = useState<string | null>(null);
+  const [retrait, setRetrait] = useState<string | null>(null);
+
+  function retirerMaintenant() {
+    setErreur(null);
+    demarrer(async () => {
+      const resultat = await retirerSortisDeFlunter(listeId);
+      if (!resultat.succes) setErreur(resultat.message);
+      else
+        setRetrait(
+          `${resultat.donnees.retires} retiré(s) de Flunter${resultat.donnees.restants > 0 ? `, ${resultat.donnees.restants} encore à retirer` : ""}${resultat.donnees.arret ? ` — ${resultat.donnees.arret}` : "."}`,
+        );
+    });
+  }
 
   function choisir(id: string) {
     setVisee(id);
@@ -59,6 +78,7 @@ export function BmDeLaListe({
       else {
         setApercu(null);
         setVisee("");
+        setConsigne(resultat.donnees.consigneFlunter ?? null);
       }
     });
   }
@@ -110,6 +130,41 @@ export function BmDeLaListe({
           ? "Liste terminée : ses contacts sont libres pour une autre liste. La rouvrir revérifie chaque contact."
           : "Terminer la liste libère ses contacts."}
       </p>
+
+      {flunter ? (
+        <p className="mt-2 text-sm text-texte-doux" data-campagne-flunter-bm={flunter.aligne ? "alignee" : "a-confirmer"}>
+          Campagne Flunter « {flunter.nom} » :{" "}
+          {flunter.aligne ? (
+            <>propriétaire {flunter.bm}, confirmé par Flunter.</>
+          ) : (
+            <span className="text-attention">
+              propriétaire pas encore confirmé — dans Flunter, campagne « {flunter.nom} » → Propriétaire : {flunter.bm}. Le prochain envoi réessaie.
+            </span>
+          )}
+        </p>
+      ) : null}
+      {consigne ? (
+        <p role="status" className="mt-2 text-sm text-attention" data-consigne-flunter>
+          {consigne}
+        </p>
+      ) : null}
+      {sortiesFlunter > 0 ? (
+        <div className="mt-2 flex flex-wrap items-center gap-3" data-sorties-flunter={sortiesFlunter}>
+          <span className="text-sm text-attention">
+            {sortiesFlunter} contact(s) sorti(s) de la liste sont encore dans sa campagne Flunter.
+          </span>
+          {peutTerminer ? (
+            <Bouton variante="secondaire" onClick={retirerMaintenant} disabled={enCours}>
+              Les retirer maintenant
+            </Bouton>
+          ) : null}
+        </div>
+      ) : null}
+      {retrait ? (
+        <p role="status" className="mt-1 text-sm text-texte-doux">
+          {retrait}
+        </p>
+      ) : null}
 
       {apercu ? (
         <div className="mt-3 space-y-2 rounded-lg border border-bordure bg-fond p-3" data-apercu-bm>

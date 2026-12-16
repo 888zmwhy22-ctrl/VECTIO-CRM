@@ -41,6 +41,7 @@ import {
 import { exigerDroit } from "@/lib/services/droits";
 import { bornesPage, liste as pageDeListe } from "@/lib/services/liste";
 import { exigerDroitSurFiche, fichesModifiables, perimetreDe } from "@/lib/services/perimetre";
+import { retirerDeFlunterApresSortie, viderLesCampagnesDeLaListe } from "@/lib/services/flunter-sorties";
 import type { Liste, Prisma } from "@/generated/prisma/client";
 
 /** Champs nécessaires au contrôle des droits : qui a créé la liste. */
@@ -341,6 +342,16 @@ export async function supprimerListe(
   const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "LISTE", actuelle);
   if (refusDroit) return refusDroit;
 
+  // Lot « Listes par BM » 2 : ses campagnes Flunter partent avec elle (en
+  // cascade) — ses contacts en sortent d'abord, sinon ils y resteraient sans
+  // que le CRM le sache. Rien interrupteur éteint.
+  const restent = await viderLesCampagnesDeLaListe(id);
+  if (restent > 0) {
+    return echec(
+      `${restent} contact(s) sont encore dans la campagne Flunter de cette liste (Flunter n'a pas répondu) : réessayez dans quelques minutes, ou terminez la liste plutôt.`,
+    );
+  }
+
   // La table de liaison est en `onDelete: Cascade` : seuls les rattachements
   // disparaissent. Les contacts eux-mêmes ne sont jamais touchés.
   await db.liste.delete({ where: { id } });
@@ -374,6 +385,8 @@ export async function basculerContactDansListe(
 
   if (!present) {
     await db.contactDansListe.deleteMany({ where: { contactId, listeId } });
+    // Lot « Listes par BM » 2 : il sort aussi de la campagne Flunter (rien éteint).
+    await retirerDeFlunterApresSortie([contactId]);
     return reussite({ contactId, listeId });
   }
 
@@ -775,6 +788,9 @@ export async function sortirContactsDeListe(
     });
     bilan.traites += 1;
   }
+  // Lot « Listes par BM » 2 : ils sortent aussi de la campagne Flunter de la
+  // liste quittée (rien interrupteur éteint).
+  await retirerDeFlunterApresSortie(ids);
   return reussite(bilan);
 }
 

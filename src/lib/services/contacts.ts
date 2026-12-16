@@ -267,6 +267,8 @@ export async function lireFicheContact(
             auteur: { select: { prenom: true, nom: true } },
             contact: { select: { id: true, prenom: true, nom: true } },
             besoin: { select: { id: true, titre: true, proprietaireId: true, entite: true, compteId: true } },
+            // Lot « Listes par BM » 3 : d'où vient un appel Flunter (liste et BM au moment de l'appel).
+            provenanceFlunter: { select: { listeNom: true, bm: { select: { prenom: true, nom: true } } } },
           },
         },
         taches: {

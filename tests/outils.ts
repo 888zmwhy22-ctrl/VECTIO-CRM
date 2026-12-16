@@ -501,6 +501,26 @@ export async function enProduction<T>(geste: () => Promise<T>): Promise<T> {
 }
 
 /**
+ * ÉTEINT, le temps d'un fichier de tests, une fonction allumée sur le poste —
+ * pour éprouver le comportement de PRODUCTION tant qu'elle y est éteinte
+ * (lot « Listes par BM » : les tests Flunter d'avant décrivent ce qui tourne
+ * en production). `beforeAll` / `afterAll` rendent le catalogue tel qu'il était.
+ */
+export function eteindrePendantCeFichier(...cles: string[]) {
+  const catalogue = INTERRUPTEURS as Record<string, { misDeCote?: true }>;
+  const avant = new Map(cles.map((cle) => [cle, catalogue[cle].misDeCote]));
+  beforeAll(() => {
+    for (const cle of cles) catalogue[cle].misDeCote = true;
+  });
+  afterAll(() => {
+    for (const [cle, valeur] of avant) {
+      if (valeur) catalogue[cle].misDeCote = valeur;
+      else delete catalogue[cle].misDeCote;
+    }
+  });
+}
+
+/**
  * Rallume, le temps d'un fichier de tests, une fonction MISE DE CÔTÉ
  * (`misDeCote`, éteinte partout, poste compris) : son code reste, et ses tests
  * doivent rester justes pour le jour où elle revient. À appeler au niveau du

@@ -686,6 +686,9 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     nom: texte("Nom"),
     parametres: texte("Filtres"),
   },
+  CORRESPONDANCE_FLUNTER: {
+    utilisateurId: lien("Utilisateur du CRM", "utilisateur"),
+  },
   STATUT_FLUNTER: {
     libelleFlunter: texte("Statut Flunter"),
     statutContact: texte("Statut du CRM"),

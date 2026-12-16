@@ -4630,14 +4630,14 @@ async function laSuppressionDefinitive(utilisateurs: Personne[]) {
 }
 
 async function lAdministrationRegroupee(utilisateurs: Personne[]) {
-  titre("46. Administration regroupée : les 33 pages s'ouvrent toujours pour qui y avait droit");
+  titre("46. Administration regroupée : les 34 pages s'ouvrent toujours pour qui y avait droit");
   const parCode = new Map<string, Personne>();
   for (const personne of utilisateurs) {
     if (personne.habilitation && !parCode.has(personne.habilitation)) parCode.set(personne.habilitation, personne);
   }
   // Les connexions comptées ALLUMÉES : leur page existe, seule sa tuile attend Qonto ou Payfit.
   const avecConnexions = new Set([...fonctionsActives(), "CONNEXION_QONTO", "CONNEXION_PAYFIT"]);
-  verifier("les 33 tuiles sont toutes décrites", TUILES_ADMINISTRATION.length === 33, `${TUILES_ADMINISTRATION.length} tuile(s).`);
+  verifier("les 34 tuiles sont toutes décrites", TUILES_ADMINISTRATION.length === 34, `${TUILES_ADMINISTRATION.length} tuile(s).`);
   for (const code of ["COSMIC_FOUNDER", "FOUNDER", "MANAGER"]) {
     const personne = parCode.get(code);
     if (!personne) {
@@ -4897,6 +4897,7 @@ async function main() {
     await laRechercheComptesEtContacts(utilisateurs);
     await leBadgeDejaContacte(utilisateurs);
     await lesListesParBm(utilisateurs);
+    await lesAppelsFlunterDeLEquipe(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
@@ -7105,6 +7106,86 @@ async function lesListesParBm(utilisateurs: Personne[]) {
     // Les listes ne s'archivent pas : on les vide et on les termine. Le contact et le compte s'archivent (règle 8).
     await db.contactDansListe.deleteMany({ where: { contactId: contact.id } });
     await db.liste.updateMany({ where: { id: { in: [active.id, autre.id, terminee.id] } }, data: { termineeLe: new Date() } });
+    await db.contact.update({ where: { id: contact.id }, data: { archiveLe: new Date() } });
+    await db.compte.update({ where: { id: compte.id }, data: { archiveLe: new Date() } });
+  }
+}
+
+/**
+ * 91. Lot « Listes par BM » 2 et 3 (16/12/2026) : « Appels Flunter de
+ * l'équipe » n'existe que pour les Founders — un appel à auteur à confirmer y
+ * attend, jamais compté comme un échange ; la correspondance Flunter ↔ CRM se
+ * règle dans Aide à l'appel ; la fiche contact dit de quelle liste, et de quel
+ * BM, venait un appel Flunter.
+ */
+async function lesAppelsFlunterDeLEquipe(utilisateurs: Personne[]) {
+  titre("91. Flunter par BM : appels de l'équipe aux Founders, auteur à confirmer, correspondances, provenance");
+  const fondatrice = await db.utilisateur.findFirst({
+    orderBy: ORDRE_FIXE,
+    where: { actif: true, anonymiseLe: null, habilitation: { code: "COSMIC_FOUNDER" } },
+    select: { id: true, prenom: true, nom: true },
+  });
+  const bm = await db.utilisateur.findFirst({
+    orderBy: ORDRE_FIXE,
+    where: { actif: true, anonymiseLe: null, habilitation: { code: "MANAGER" }, societes: { some: { societeCode: "mistral" } } },
+    select: { id: true, prenom: true, nom: true },
+  });
+  const founder = utilisateurs.find((u) => u.id === fondatrice?.id);
+  const manager = utilisateurs.find((u) => u.id === bm?.id);
+  if (!fondatrice || !bm || !founder || !manager) return verifier("un COSMIC FOUNDER et un Business Manager MISTRAL existent", false);
+
+  const marque = `Ondine${Date.now().toString(36)}`;
+  const compte = await db.compte.create({ data: { nom: `Prospect ${marque}`, entite: "mistral", proprietaireId: bm.id } });
+  const contact = await db.contact.create({
+    data: { prenom: "Appelee", nom: marque, compteId: compte.id, entite: "mistral", proprietaireId: bm.id, telephone: numeroDeControle(), societes: { create: [{ societeCode: "mistral" }] } },
+  });
+  const liste = await db.liste.create({ data: { nom: `Campagne ${marque}`, creeParId: fondatrice.id, proprietaireId: bm.id } });
+  const appelUuid = `controle-91-${marque}`;
+  const sansAuteur = await db.appelFlunterSansAuteur.create({
+    data: { appelUuid, le: new Date(), dureeSecondes: 42, flunterUserNom: `Appelant ${marque}`, contactId: contact.id },
+  });
+  const activite = await db.activite.create({
+    data: {
+      type: "APPEL", sens: "SORTANT", sujet: "Appel Flunter (1 min)", dateActivite: new Date(), contactId: contact.id, compteId: compte.id,
+      auteurId: bm.id, sourceExterne: "FLUNTER_APPEL", sourceExterneId: `flunter:${appelUuid}-consigne`,
+    },
+  });
+  await db.provenanceAppelFlunter.create({ data: { activiteId: activite.id, listeId: liste.id, listeNom: liste.nom, bmId: bm.id } });
+  try {
+    const pageFounder = await ouvrir("/administration/appels-equipe", founder);
+    const pageBm = await ouvrir("/administration/appels-equipe", manager);
+    verifier(
+      "« Appels Flunter de l'équipe » : le bouton de relecture pour le Founder, introuvable pour un Business Manager qui tape l'adresse",
+      pageFounder.statut === 200 && pageFounder.html.includes("data-relecture-equipe") && pageBm.statut === 404,
+      `Founder ${pageFounder.statut}, BM ${pageBm.statut}`,
+    );
+    verifier(
+      "l'appel dont l'auteur n'est pas reconnu attend sa confirmation, avec son appelant Flunter et son contact",
+      pageFounder.html.includes("data-appels-a-confirmer") && pageFounder.html.includes(`Appelant ${marque}`) && pageFounder.html.includes(`/contacts/${contact.id}`),
+    );
+    const echanges = await db.activite.count({ where: { sourceExterneId: `flunter:${appelUuid}` } });
+    verifier("…et il n'est compté comme aucun échange tant que son auteur n'est pas confirmé", echanges === 0);
+
+    const admin = await ouvrir("/administration", founder);
+    const adminBm = await ouvrir("/administration", manager);
+    verifier(
+      "la tuile « Appels Flunter de l'équipe » : pour le Founder, jamais pour un Business Manager",
+      admin.html.includes("/administration/appels-equipe") && !adminBm.html.includes("/administration/appels-equipe"),
+    );
+    const aide = await ouvrir("/administration/aide-appel", founder);
+    verifier("Aide à l'appel règle la correspondance des utilisateurs Flunter", aide.statut === 200 && aide.html.includes("data-correspondances-flunter"), `Statut ${aide.statut}`);
+
+    const fiche = await ouvrir(`/contacts/${contact.id}`, founder);
+    const texte = fiche.html.replace(/<[^>]+>/g, "").replace(/\s+/g, " ");
+    verifier(
+      "la fiche contact dit de quelle liste et de quel BM venait l'appel Flunter",
+      fiche.html.includes(`data-provenance-flunter="${activite.id}"`) && texte.includes(`Campagne ${marque}`) && texte.includes(`BM ${bm.prenom} ${bm.nom}`),
+      `Statut ${fiche.statut}`,
+    );
+  } finally {
+    await db.appelFlunterSansAuteur.update({ where: { id: sansAuteur.id }, data: { traiteLe: new Date(), ignore: true } });
+    await db.activite.update({ where: { id: activite.id }, data: { archiveLe: new Date() } });
+    await db.liste.update({ where: { id: liste.id }, data: { termineeLe: new Date() } });
     await db.contact.update({ where: { id: contact.id }, data: { archiveLe: new Date() } });
     await db.compte.update({ where: { id: compte.id }, data: { archiveLe: new Date() } });
   }

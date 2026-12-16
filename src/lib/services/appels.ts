@@ -34,6 +34,7 @@ import { db } from "@/lib/db";
 import { SOCIETES_DU_CONTACT } from "@/lib/perimetre";
 import { ISSUES_APPEL } from "@/lib/referentiels";
 import { signalerActivite } from "@/lib/signaux-activite";
+import { retirerDeFlunterApresSortie } from "@/lib/services/flunter-sorties";
 import { nomComplet } from "@/lib/utils";
 import { schemaResultatAppel } from "@/lib/validations";
 import { preparerCreationActivite } from "@/lib/services/activites";
@@ -194,5 +195,8 @@ export async function enregistrerResultatAppel(
   // Après le commit, jamais dedans (règle 30) : un cold call ou un P+
   // changent les indicateurs du tableau de bord.
   signalerActivite();
+  // Lot « Listes par BM » 2 : un RDV pris sort le contact de ses listes, donc
+  // de leurs campagnes Flunter (rien interrupteur éteint).
+  if (resultat.rendezVousId) await retirerDeFlunterApresSortie([contact.id]);
   return reussite(resultat);
 }

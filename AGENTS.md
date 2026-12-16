@@ -4054,6 +4054,30 @@ décision, pas paraphraser le *quoi* du code.
       chargé) ; aperçu, puis `attribuerComptes` par paquets (règle 29 : même
       droit, même journal, même cascade aux contacts). Les CLIENTS ne sont
       jamais réattribués en masse : nommés, un par un depuis leur fiche.
+    - **FLUNTER PAR BM** (lots 2 et 3, 16/12/2026, même interrupteur,
+      `docs/DECISIONS.md`). ÉTEINT = STRICTEMENT COMME AVANT : prouvé par
+      l'instantané de `tests/services/flunter-sans-listes-par-bm.test.ts`
+      (requêtes à l'API et écritures) — un écart, c'est le code qui a tort.
+      Allumé : la campagne d'une liste est au BM de la liste
+      (`alignerCampagneSurLeBm`, `services/flunter-campagne-bm.ts` : la
+      sienne, sinon la plus récente confiée ; les autres « remplacées » et
+      vidées, jamais supprimées chez Flunter ; propriétaire relu, changé,
+      relu — sinon la consigne « Dans Flunter, campagne X → Propriétaire :
+      Y »). TOUTE sortie d'une liste (retirer, déplacer, P+, terminer,
+      rouvrir, supprimer) passe par `services/flunter-sorties.ts` : retrait
+      immédiat borné, le reste « à faire », rattrapé à chaque envoi et
+      relecture ; une suppression est refusée tant que ses membres restent
+      chez Flunter. « Appels Flunter de l'équipe » (Founders, au bouton,
+      `services/flunter-equipe.ts`) consigne chaque appel à son AUTEUR RÉEL
+      (correspondance `correspondances_flunter`, sinon l'adresse), JAMAIS par
+      défaut : inconnu = mis de côté (`appels_flunter_sans_auteur`), aucun
+      échange jusqu'à confirmation ; un résultat qui DIT « ne plus appeler »
+      (`libelleDitOpposition`, `src/lib/flunter/opposition.ts`) pose
+      l'opposition tout de suite ; la provenance (liste, BM) se garde
+      (`provenances_appels_flunter`) et se lit sur la fiche contact. La clé
+      de production doit être celle d'un MANAGER Flunter.
+      `tests/services/listes-par-bm-flunter.test.ts` ; `npm run test:ecrans`
+      (contrôle 91).
     - `tests/repartition.test.ts`, `tests/services/listes-par-bm.test.ts` ;
       `npm run test:ecrans` (contrôle 90).
 

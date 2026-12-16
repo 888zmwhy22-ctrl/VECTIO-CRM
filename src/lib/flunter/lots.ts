@@ -25,6 +25,8 @@ export type BilanDeLot = {
   contextesEcrits: number;
   champsCrees: string[];
   messageContexte: string | null;
+  /** Lot « Listes par BM » 2 : absent interrupteur éteint. */
+  campagneDuBm?: { bm: string; consigne: string | null };
 };
 
 /** Ajoute un lot au compte rendu des précédents (`null` au premier). */
@@ -44,6 +46,7 @@ export function cumulerLots(avant: BilanDeLot | null, lot: BilanDeLot): BilanDeL
     contextesEcrits: avant.contextesEcrits + lot.contextesEcrits,
     champsCrees: [...new Set([...avant.champsCrees, ...lot.champsCrees])],
     messageContexte: lot.messageContexte ?? avant.messageContexte,
+    ...(lot.campagneDuBm || avant.campagneDuBm ? { campagneDuBm: lot.campagneDuBm ?? avant.campagneDuBm } : {}),
   };
 }
 

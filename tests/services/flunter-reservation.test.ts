@@ -15,7 +15,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { db } from "@/lib/db";
 import type { LecteurFlunter } from "@/lib/flunter/appels";
 import { envoyerListeAFlunter, retirerLesReservesDesCampagnes } from "@/lib/services/flunter-envoi";
-import { attendreReussite, contexteDUn, creerCompte, creerUtilisateur } from "../outils";
+import { eteindrePendantCeFichier, attendreReussite, contexteDUn, creerCompte, creerUtilisateur } from "../outils";
+
+// Le comportement de PRODUCTION, où « Listes par BM » est éteint : le mode
+// allumé a ses propres tests (`listes-par-bm-flunter.test.ts`).
+eteindrePendantCeFichier("LISTES_PAR_BM");
 
 afterEach(() => vi.unstubAllEnvs());
 

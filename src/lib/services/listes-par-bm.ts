@@ -21,6 +21,14 @@
  * =============================================================================
  */
 
+import { alignerCampagneSurLeBm, lireCampagneDuBm } from "@/lib/services/flunter-campagne-bm";
+import {
+  compterSortiesAFaire,
+  RETRAITS_IMMEDIATS,
+  retirerDeFlunterApresSortie,
+  retirerLesSortisDesCampagnes,
+  type BilanSorties,
+} from "@/lib/services/flunter-sorties";
 import { db } from "@/lib/db";
 import { refusFonctionEteinte } from "@/lib/interrupteurs";
 import { nomComplet } from "@/lib/utils";
@@ -101,7 +109,7 @@ export async function changerBmDeLaListe(
   listeId: string,
   nouveauBmId: string,
   contexte: Contexte,
-): Promise<ResultatService<ApercuChangementBm & { id: string }>> {
+): Promise<ResultatService<ApercuChangementBm & { id: string; consigneFlunter?: string | null }>> {
   const apercu = await apercuChangementDeBm(listeId, nouveauBmId, contexte);
   if (!apercu.succes) return apercu;
   const liste = await lireListe(listeId);
@@ -116,6 +124,11 @@ export async function changerBmDeLaListe(
       await transaction.liste.update({ where: { id: listeId }, data: { proprietaireId: nouveauBmId } });
       await journaliserModification(transaction, "LISTE", listeId, { proprietaireId: avant }, { proprietaireId: nouveauBmId }, contexte);
     });
+    // Lot « Listes par BM » 2 : la campagne Flunter suit le BM. Si Flunter ne
+    // confirme pas, l'écran donne la consigne à suivre à la main.
+    const etat = await alignerCampagneSurLeBm(listeId);
+    if (etat?.remplacees) await retirerLesSortisDesCampagnes({ listeId, max: RETRAITS_IMMEDIATS });
+    return reussite({ ...apercu.donnees, id: listeId, consigneFlunter: etat?.consigne ?? null });
   }
   return reussite({ ...apercu.donnees, id: listeId });
 }
@@ -135,6 +148,8 @@ export async function terminerListe(listeId: string, contexte: Contexte, mainten
     await transaction.liste.update({ where: { id: listeId }, data: { termineeLe: maintenant, termineeParId: contexte.utilisateurId } });
     await journaliserModification(transaction, "LISTE", listeId, { termineeLe: null }, { termineeLe: maintenant }, contexte);
   });
+  // Lot 2 : ses contacts quittent sa campagne Flunter (le reste au prochain passage).
+  await retirerLesSortisDesCampagnes({ listeId, max: RETRAITS_IMMEDIATS });
   return reussite({ id: listeId });
 }
 
@@ -221,6 +236,8 @@ export async function rouvrirListe(listeId: string, contexte: Contexte): Promise
     await transaction.liste.update({ where: { id: listeId }, data: { termineeLe: null, termineeParId: null } });
     await journaliserModification(transaction, "LISTE", listeId, { termineeLe: liste.termineeLe }, { termineeLe: null }, contexte);
   });
+  // Lot 2 : les contacts sortis en rouvrant quittent aussi sa campagne Flunter.
+  await retirerDeFlunterApresSortie(ecartes.map((e) => e.contactId));
   return reussite({ id: listeId, ecartes });
 }
 
@@ -299,6 +316,8 @@ export async function terminerListesEnMasse(
       await journaliserModification(transaction, "LISTE", liste.id, { termineeLe: null }, { termineeLe: maintenant }, contexte);
     }
   });
+  // Lot 2 : leurs contacts quittent leurs campagnes Flunter (le reste au prochain passage).
+  await retirerLesSortisDesCampagnes({ max: RETRAITS_IMMEDIATS });
   return reussite({ ...bilan, ecrit: true });
 }
 
@@ -375,11 +394,15 @@ export type BmDeLaListe = {
   peutTerminer: boolean;
   /** Les BM qu'on peut choisir : les personnes actives, hors profils non commerciaux. */
   choix: { id: string; libelle: string }[];
+  /** Lot 2 : la campagne Flunter de la liste (celle de son BM), si elle existe. */
+  flunter: { bm: string; aligne: boolean; nom: string } | null;
+  /** Lot 2 : contacts sortis de la liste encore dans une de ses campagnes. */
+  sortiesFlunter: number;
 };
 
 /** Ce que la page d'une liste montre du BM et de sa fin — la décision du service. */
 export async function lireBmDeLaListe(listeId: string, contexte: Contexte): Promise<BmDeLaListe> {
-  const vide: BmDeLaListe = { actif: false, bm: null, termineeLe: null, peutChangerBm: false, peutTerminer: false, choix: [] };
+  const vide: BmDeLaListe = { actif: false, bm: null, termineeLe: null, peutChangerBm: false, peutTerminer: false, choix: [], flunter: null, sortiesFlunter: 0 };
   if (refusFonctionEteinte("LISTES_PAR_BM")) return vide;
   const liste = await lireListe(listeId);
   if (!liste) return vide;
@@ -404,5 +427,24 @@ export async function lireBmDeLaListe(listeId: string, contexte: Contexte): Prom
     peutChangerBm,
     peutTerminer: peutModifier,
     choix,
+    // Lot 2 : la campagne Flunter de la liste et ce qui attend d'en sortir.
+    flunter: await lireCampagneDuBm(listeId),
+    sortiesFlunter: await compterSortiesAFaire(listeId),
   };
+}
+
+/**
+ * Lot « Listes par BM » 2 : retirer TOUT DE SUITE de la campagne Flunter les
+ * contacts sortis de la liste (le bouton « Les retirer maintenant »). Le droit
+ * de modifier la liste ; jamais en « voir comme ». Un passage borné : le reste
+ * se fait au suivant.
+ */
+export async function retirerLesSortisDeFlunter(listeId: string, contexte: Contexte): Promise<ResultatService<BilanSorties>> {
+  const eteinte = refusFonctionEteinte("LISTES_PAR_BM");
+  if (eteinte) return eteinte;
+  const liste = await lireListe(listeId);
+  if (!liste) return echecIntrouvable("Cette liste n'existe plus.");
+  const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "LISTE", liste);
+  if (refusDroit) return refusDroit;
+  return reussite(await retirerLesSortisDesCampagnes({ listeId }));
 }

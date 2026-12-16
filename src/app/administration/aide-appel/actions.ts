@@ -65,3 +65,26 @@ export async function enregistrerStatutsFlunter(_etatPrecedent: ResultatAction |
     message: resultat.donnees.modifiees > 0 ? `${resultat.donnees.modifiees} correspondance(s) enregistrée(s).` : "Rien n'a changé.",
   };
 }
+
+/**
+ * Lot « Listes par BM » 3 : la correspondance d'UN utilisateur Flunter avec un
+ * utilisateur du CRM (l'auteur réel des appels relus pour l'équipe).
+ */
+export async function enregistrerCorrespondanceFlunter(_etatPrecedent: ResultatAction | null, donnees: FormData): Promise<ResultatAction> {
+  const service = await import("@/lib/services/flunter-equipe");
+  const texte = (cle: string) => {
+    const valeur = donnees.get(cle);
+    return typeof valeur === "string" && valeur.trim() ? valeur.trim() : null;
+  };
+  const resultat = await appelerService(
+    async () =>
+      service.enregistrerCorrespondanceFlunter(
+        { flunterUuid: texte("flunterUuid") ?? "", utilisateurId: texte("utilisateurId"), email: texte("email"), nom: texte("nom") },
+        await contexteCourant(),
+      ),
+    "La correspondance n'a pas pu être enregistrée.",
+  );
+  if (!resultat.succes) return { succes: false, message: resultat.message };
+  revalidatePath("/administration/aide-appel");
+  return { succes: true, message: "Enregistré." };
+}

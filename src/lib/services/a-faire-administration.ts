@@ -55,7 +55,7 @@ export async function lireAFaireAdministration(
   maintenant: Date = new Date(),
 ): Promise<ChoseAFaire[]> {
   const moisClos = decalerMois(moisDe(maintenant), -1);
-  const [rgpd, acces, signalements, variable, coordonnees, parametres, charges] = await Promise.all([
+  const [rgpd, acces, signalements, variable, coordonnees, parametres, charges, appelsSansAuteur] = await Promise.all([
     tuiles.has("rgpd") ? conservationEchue(contexte, maintenant) : null,
     tuiles.has("acces") ? compterDemandesEnAttente(contexte) : 0,
     tuiles.has("signalements") ? compterSignalementsATraiter(contexte) : null,
@@ -63,6 +63,8 @@ export async function lireAFaireAdministration(
     tuiles.has("organigramme") ? societesSansCoordonnees() : [],
     tuiles.has("parametres-financiers") ? lireVersionsParametresFinanciers().then((versions) => versions.length === 0) : false,
     tuiles.has("charges-mensuelles") ? societesSansCharges(contexte, moisClos) : [],
+    // Lot « Listes par BM » 3 : la tuile n'est visible qu'aux Founders, interrupteur allumé.
+    tuiles.has("appels-equipe") ? db.appelFlunterSansAuteur.count({ where: { traiteLe: null } }) : 0,
   ]);
 
   const liste: ChoseAFaire[] = [];
@@ -89,6 +91,15 @@ export async function lireAFaireAdministration(
       libelle: `${pluriel(signalements, "problème signalé", "problèmes signalés")} à traiter`,
       bouton: "Traiter",
       href: "/administration/signalements",
+    });
+  }
+  if (appelsSansAuteur > 0) {
+    liste.push({
+      cle: "appels-equipe",
+      libelle: `${pluriel(appelsSansAuteur, "appel Flunter attend", "appels Flunter attendent")} la confirmation de son auteur`,
+      detail: "Ils ne comptent dans aucune statistique tant que l'auteur n'est pas confirmé.",
+      bouton: "Confirmer",
+      href: "/administration/appels-equipe",
     });
   }
   if (variable) {
