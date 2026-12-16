@@ -39,6 +39,7 @@ import { schemaRepartition } from "@/lib/validations";
 import { idsDesContacts } from "@/lib/services/contacts";
 import { echec, echecValidation, reussite, type Contexte, type EchecService, type ResultatService } from "@/lib/services/contexte";
 import { exigerPermission } from "@/lib/services/droits";
+import { gardeSonEquipe, refusHorsEquipe } from "@/lib/services/perimetre";
 import { journaliserCreation, journaliserModificationsEnMasse } from "@/lib/services/journal";
 import { bmDe, CLAUSE_LISTE_ACTIVE, libellesDesBm, situationsDesContacts } from "@/lib/services/listes-actives";
 import { LISTE_DEPUIS_SELECTION_MAX } from "@/lib/services/listes-selection";
@@ -73,8 +74,10 @@ export async function bmsProposes(requete: string, contexte: Contexte): Promise<
     orderBy: [{ prenom: "asc" }, { nom: "asc" }],
     select: { id: true },
   });
-  const libelles = await libellesDesBm(personnes.map((p) => p.id));
-  return reussite(personnes.map((p) => ({ id: p.id, libelle: libelles.get(p.id) ?? p.id })));
+  // Le menu ne propose que ce que le service accepterait (règle 15).
+  const equipe = await gardeSonEquipe(contexte, personnes);
+  const libelles = await libellesDesBm(equipe.map((p) => p.id));
+  return reussite(equipe.map((p) => ({ id: p.id, libelle: libelles.get(p.id) ?? p.id })));
 }
 
 /** Tous les BM qu'on peut choisir : les personnes actives, hors profils non commerciaux. */
@@ -86,8 +89,9 @@ export async function tousLesBm(contexte: Contexte): Promise<ResultatService<BmC
     orderBy: [{ prenom: "asc" }, { nom: "asc" }],
     select: { id: true },
   });
-  const libelles = await libellesDesBm(personnes.map((p) => p.id));
-  return reussite(personnes.map((p) => ({ id: p.id, libelle: libelles.get(p.id) ?? p.id })));
+  const equipe = await gardeSonEquipe(contexte, personnes);
+  const libelles = await libellesDesBm(equipe.map((p) => p.id));
+  return reussite(equipe.map((p) => ({ id: p.id, libelle: libelles.get(p.id) ?? p.id })));
 }
 
 export type ApercuRepartition = PlanRepartition & {
@@ -112,6 +116,10 @@ async function preparer(entree: unknown, contexte: Contexte, maintenant: Date): 
   const analyse = schemaRepartition.safeParse(entree);
   if (!analyse.success) return { echec: echecValidation(analyse.error) };
   const demande = analyse.data;
+  // LA CASCADE (règle 29) : on ne confie qu'à quelqu'un de son équipe —
+  // la vérification même d'`attribuerComptes`, nommée à l'écran.
+  const horsEquipe = await refusHorsEquipe(contexte, demande.bmIds);
+  if (horsEquipe) return { echec: horsEquipe };
 
   const filtres = filtresContactsDeLAdresse(brutDeLaRequete(demande.requete));
   const statuts = demande.statuts.length > 0 ? demande.statuts : statutsDeLaRequete(demande.requete);

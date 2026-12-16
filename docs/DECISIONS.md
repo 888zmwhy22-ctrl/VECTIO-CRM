@@ -168,6 +168,23 @@ refusée, donc **Flunter ne marche probablement pas en recette aujourd'hui**
 des lectures DÉFENSIVES (ci-dessous), à vérifier en recette quand la clé
 sera remplacée.
 
+## Listes par BM — la répartition suit la cascade (correctif du 16/12/2026)
+
+Demande de Louis : vérifier que « Répartir » et « Changer le BM d'une liste »
+ne décident pas sur le nom « Founder ». Constat : ils passaient bien par
+`REPARTIR_SES_COMPTES`, mais le BM CHOISI n'était borné nulle part — tout
+utilisateur actif était proposé et accepté. Sans effet pour les Founders
+(périmètre total), faux pour un manager qui recevrait la permission.
+Corrigé : les trois gestes (changer le BM, Répartir, Réattribuer) et leurs
+menus passent par `estDeSonEquipe`, la règle d'`attribuerComptes`, écrite
+une fois ; la réattribution lit le rattachement au Groupe par
+`SELECTION_RATTACHEMENT`. Aucune migration.
+
+**Reste, hors de ce correctif** : la même règle est encore recopiée à la
+main dans `transfererPortefeuille` (`services/perimetre.ts`), le départ
+d'un utilisateur, les challenges et un indicateur — même résultat, à
+ramener sur `estDeSonEquipe` un jour.
+
 ## Listes par BM — lots 2 et 3 : Flunter (16/12/2026)
 
 Consignes de Louis : Flunter tourne en production, **interrupteur éteint =

@@ -4025,6 +4025,17 @@ décision, pas paraphraser le *quoi* du code.
       restent refusés comme avant (règle 4). Interrupteur éteint : aucune
       de ces règles ne s'applique. « Déjà rencontré » (règle 79) ne passe
       pas par elle.
+    - **UNE PERMISSION, ET LA CASCADE** (correctif du 16/12/2026) : changer
+      le BM d'une liste, « Répartir » et « Réattribuer les comptes » se
+      décident sur `REPARTIR_SES_COMPTES`, jamais sur le nom d'une
+      habilitation (règle 15), et ne confient qu'à une personne active DE SON
+      ÉQUIPE : `estDeSonEquipe` (`src/lib/perimetre.ts`), la vérification
+      même d'`attribuerComptes`, lue par `refusHorsEquipe` (refus qui NOMME :
+      « X n'est pas dans votre équipe ») et `gardeSonEquipe` (les menus de BM
+      n'offrent que ce que le service accepte), `services/perimetre.ts`. Un
+      manager qui reçoit la permission répartit son équipe sans une ligne de
+      code ; un Founder (périmètre total) garde tout.
+      `tests/services/repartition-perimetre.test.ts`.
     - **LES CHEVAUCHEMENTS D'AVANT** ne sont jamais corrigés tout seuls :
       Administration › Chevauchements des listes (`lireChevauchements`,
       Founders) les montre, contact par contact, avec chaque liste et son

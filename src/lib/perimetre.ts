@@ -82,6 +82,17 @@ export const PERIMETRE_VIDE: Perimetre = {
 };
 
 /**
+ * LA CASCADE (règle 29) : peut-on CONFIER quelque chose — un compte, une
+ * liste, des contacts — à cette personne ? Soi ou quelqu'un de son équipe, à
+ * n'importe quelle profondeur ; tout le monde pour un périmètre total. Écrite
+ * UNE fois (règle 21) : `attribuerComptes`, « Répartir », « Changer le BM
+ * d'une liste », « Réattribuer les comptes » et leurs menus la relisent.
+ */
+export function estDeSonEquipe(perimetre: Perimetre, personneId: string | null): boolean {
+  return perimetre.total || (personneId !== null && perimetre.utilisateurIds.includes(personneId));
+}
+
+/**
  * Un périmètre de pyramide seule, toutes sociétés : sert aux restrictions
  * qu'on CROISE ensuite avec le périmètre réel (`intersection`, pilotage), et
  * aux tests. Il n'ajoute aucune société ni aucun accès : il en retire.
