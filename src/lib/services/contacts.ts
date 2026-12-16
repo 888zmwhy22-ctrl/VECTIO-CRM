@@ -24,7 +24,7 @@ import { contactVisible, estConnecte, etiquetteBesoin, filtreContactsProspection
 import { comptesLibres } from "@/lib/prospection";
 import { societeDuFiltre } from "@/lib/filtres-contacts";
 import type { VueArchives } from "@/lib/referentiels";
-import { contientTexte, nomComplet } from "@/lib/utils";
+import { clausesRechercheMots, contientTexte, nomComplet } from "@/lib/utils";
 import { cleLinkedin, cleTelephone } from "@/lib/dedoublonnage";
 import {
   schemaChampContactSurPlace,
@@ -95,29 +95,30 @@ function clauseContacts(filtres: FiltresContacts, societeActive: string): Prisma
   const societe = societeDuFiltre(filtres.societe, societeActive);
   if (societe) clause.societes = { some: { societeCode: societe } };
 
-  if (filtres.recherche) {
-    // `contientTexte` porte le `mode: "insensitive"` qu'exige PostgreSQL :
-    // chercher « durand » doit retrouver « DURAND » (voir `src/lib/utils.ts`).
-    clause.OR = [
-      { prenom: contientTexte(filtres.recherche) },
-      { nom: contientTexte(filtres.recherche) },
-      { email: contientTexte(filtres.recherche) },
-      { intitulePoste: contientTexte(filtres.recherche) },
-      { compte: { is: { nom: contientTexte(filtres.recherche) } } },
-    ];
-  }
+  // LA RECHERCHE PAR MOTS (16/12/2026) : « Jean Dupont » comme « Dupont
+  // Jean » — chaque mot dans le prénom, le nom, l'email, le poste ou
+  // l'entreprise (`clausesRechercheMots`). `contientTexte` porte le
+  // `mode: "insensitive"` qu'exige PostgreSQL (règle 2).
+  const et: Prisma.ContactWhereInput[] = clausesRechercheMots(filtres.recherche, (mot) => [
+    { prenom: contientTexte(mot) },
+    { nom: contientTexte(mot) },
+    { email: contientTexte(mot) },
+    { intitulePoste: contientTexte(mot) },
+    { compte: { is: { nom: contientTexte(mot) } } },
+  ]);
   if (filtres.statut) clause.statut = filtres.statut;
   if (filtres.seniorite) clause.seniorite = filtres.seniorite;
   if (filtres.source) clause.source = filtres.source;
   if (filtres.compteId) clause.compteId = filtres.compteId;
   if (filtres.optOutSeulement) clause.optOut = true;
   if (filtres.sansTelephone) {
-    clause.AND = [
+    et.push(
       { optOut: false },
       { OR: [{ mobile: null }, { mobile: "" }] },
       { OR: [{ telephone: null }, { telephone: "" }] },
-    ];
+    );
   }
+  if (et.length > 0) clause.AND = et;
 
   return clause;
 }

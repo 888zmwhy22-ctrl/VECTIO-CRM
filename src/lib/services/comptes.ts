@@ -34,7 +34,7 @@ import { finQuiFaitFoi, STATUTS_MISSION_ACTIFS } from "@/lib/missions";
 import { masquerChiffres } from "@/lib/services/missions";
 import { lireChiffresFinanciers, SANS_ACTIVITE } from "@/lib/services/pilotage";
 import type { VueArchives } from "@/lib/referentiels";
-import { contientTexte, nomComplet } from "@/lib/utils";
+import { clausesRechercheMots, contientTexte, nomComplet } from "@/lib/utils";
 import {
   schemaAttributionComptes,
   schemaClientHistorique,
@@ -91,14 +91,15 @@ export type FiltresComptes = {
 function clauseComptes(filtres: FiltresComptes): Prisma.CompteWhereInput {
   const clause: Prisma.CompteWhereInput = { ...filtreArchives(filtres.vue ?? "actifs") };
 
-  if (filtres.recherche) {
-    clause.OR = [
-      { nom: contientTexte(filtres.recherche) },
-      { secteur: contientTexte(filtres.recherche) },
-      { ville: contientTexte(filtres.recherche) },
-      { siren: contientTexte(filtres.recherche) },
-    ];
-  }
+  // PAR MOTS (16/12/2026) : chaque mot dans le nom, le secteur, la ville ou
+  // le SIREN (`clausesRechercheMots`), dans n'importe quel ordre.
+  const mots = clausesRechercheMots(filtres.recherche, (mot): Prisma.CompteWhereInput[] => [
+    { nom: contientTexte(mot) },
+    { secteur: contientTexte(mot) },
+    { ville: contientTexte(mot) },
+    { siren: contientTexte(mot) },
+  ]);
+  if (mots.length > 0) clause.AND = mots;
   if (filtres.statut) clause.statut = filtres.statut;
   if (filtres.typeCompte) clause.typeCompte = filtres.typeCompte;
 
@@ -131,7 +132,9 @@ export async function listerComptes(filtres: FiltresComptes, contexte: Contexte)
   // `OR` de la recherche. DEPUIS LE 08/12/2026 (décision de Louis), la liste
   // ne montre plus toute la société : les siens, ceux de sa descendance, ceux
   // d'un accès partagé, et les comptes LIBRES de tout le groupe.
-  const clause = { ...clauseComptes(filtres), ...filtreComptesProspection(perimetre) };
+  // Sous `AND`, jamais étalés l'un dans l'autre : la recherche par mots et
+  // le filtre de prospection portent chacun leur `AND` (16/12/2026).
+  const clause: Prisma.CompteWhereInput = { AND: [clauseComptes(filtres), filtreComptesProspection(perimetre)] };
 
   const [total, comptes, ailleurs] = await Promise.all([
     db.compte.count({ where: clause }),
