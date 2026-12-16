@@ -11,6 +11,7 @@
  * =============================================================================
  */
 
+import { retirerDeFlunterApresSortie } from "@/lib/services/flunter-sorties";
 import { signalerActivite } from "@/lib/signaux-activite";
 import { db } from "@/lib/db";
 import { exigerAccesAuCompte } from "@/lib/services/societes";
@@ -274,6 +275,9 @@ export async function creerActivite(
   if (!preparation.succes) return preparation;
   const activite = await db.$transaction(preparation.donnees);
   signalerActivite();
+  // Lot « Listes par BM » 2 : un P+ sort le contact de ses listes, donc de
+  // leurs campagnes Flunter (rien interrupteur éteint).
+  if (activite.etapeBusiness === "P_PLUS" && activite.contactId) await retirerDeFlunterApresSortie([activite.contactId]);
   return reussite(activite);
 }
 

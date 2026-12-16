@@ -65,6 +65,16 @@ export type Environnement = Partial<Record<string, string | undefined>>;
  *   if (eteinte) return eteinte;
  */
 export const INTERRUPTEURS = {
+  // Lot « Listes par BM » (16/12/2026, décisions de Louis) : un BM par liste,
+  // une seule liste ACTIVE par contact (et un compte chez un seul BM), le
+  // bouton « Répartir » des Founders. Éteint en production jusqu'à sa
+  // validation en recette.
+  LISTES_PAR_BM: {
+    libelle: "Listes par BM : une seule liste active par contact, répartition entre BM",
+    chantier: "Lot « Listes par BM »",
+    recette: true,
+    production: false,
+  },
   // NETTOYAGE DU 10/12/2026 (décision de Louis) : les fonctions terminées et
   // allumées partout ont perdu leur interrupteur (règle 40). Restent les
   // COUPE-CIRCUITS d'un appel externe ou payant — Annuaire, Qonto, Payfit,

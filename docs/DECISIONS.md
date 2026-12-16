@@ -102,6 +102,180 @@ Aucune n'est urgente. Elles sont ici pour ne pas être réinventées.
 
 ---
 
+## Listes par BM — lot 1 sur 3 (16/12/2026)
+
+Règle 87. Décisions de Louis du 16/12/2026 : liste active = liste ordinaire
+non terminée ; Répartir ne change jamais le porteur d'un compte et reste aux
+Founders ; un contact réservé par B va chez B sauf conflit (alors écarté et
+nommé) ; on ne corrige pas les chevauchements d'avant.
+
+**Choix pris en codant** (chacun se défait en un commit) :
+
+- Une liste sans BM écrit (lignes d'avant la migration, ou créées sans) a
+  pour BM celle ou celui qui l'a créée (`bmDe`) ; la migration recopie déjà
+  `creeParId` dans `proprietaireId`.
+- « Répartir » range les comptes libres du plus gros au plus petit chez le BM
+  le moins chargé : les parts sont égales en CONTACTS, à un compte près.
+- Un contact déjà dans une autre liste du MÊME BM n'est pas déplacé par
+  « Répartir » (sans « redistribuer ») : il est compté « déjà en place ».
+- ~~Relancer une répartition dont la liste d'un BM a été terminée la ROUVRE~~
+  — **remplacé le 16/12/2026 par Louis** : une répartition ne rouvre JAMAIS
+  une liste terminée, elle crée une nouvelle liste pour ce BM
+  (« <nom> – <BM> (2) » ; l'index unique ne porte que sur les listes
+  actives). « Rouvrir » reste un geste manuel qui REVÉRIFIE chaque contact :
+  déjà chez un autre BM, compte attribué ailleurs ou opposé → il sort de la
+  liste, nommé avec sa raison, journalisé. Rouvrir est refusé si la même
+  répartition a déjà une liste active pour ce BM.
+- Les BM proposés sont les personnes actives de la société filtrée, profils
+  non commerciaux exclus ; on peut en ajouter d'autres.
+
+**Ajouts du 16/12/2026 (demandes de Louis après les écrans)** :
+
+- **Porteurs des comptes** (`/comptes/porteurs`, Founders, depuis l'onglet
+  Comptes et la page « Répartir ») : combien de comptes, de clients et de
+  contacts porte chacun, société par société. La production ne se lit pas
+  depuis le poste (règle 40) : c'est cet écran qui donnera la répartition
+  réelle, une fois en recette puis en production.
+- **Réattribution des comptes en masse** (même page,
+  `services/reattribution-comptes.ts`) : un porteur d'origine (ou « sans
+  porteur »), une recherche facultative, des BM ; chaque compte va à un BM de
+  sa société, le moins chargé en contacts ; un compte déjà chez un BM choisi
+  ne bouge pas. Aperçu, puis écriture par `attribuerComptes` (paquets de 500,
+  journal fiche par fiche, contacts qui suivent au choix). **Choix pris** : les
+  CLIENTS ne sont jamais réattribués en masse (règle 29 : un compte ouvert
+  appartient à qui l'a ouvert) ; ils sont nommés dans l'aperçu et se
+  réattribuent un par un depuis leur fiche.
+- **Terminer plusieurs listes** (page Listes, Founders) : on coche, l'aperçu
+  dit combien de contacts seront libérés (dans aucune autre liste active),
+  puis on confirme ; une liste du CRM ou déjà terminée est nommée et ignorée.
+
+**Préalable aux lots 2 et 3** : `scripts/flunter/verifier-champs-api.sh`,
+lancé par Louis dans Cloud Shell (la clé Flunter ne vit qu'au coffre de
+recette). Il dit, sur les 20 derniers appels réels, si `user.uuid`,
+`user.email`, `campaign.uuid` et `createdAt` sont présents, sans afficher de
+donnée personnelle. Avec `--tester-proprietaire`, il DEMANDE l'uuid d'une
+campagne de test et l'adresse d'un collègue, attend un « OUI », confie la
+campagne au collègue, RELIT (Flunter ignore sans erreur le changement si la
+clé n'est pas celle d'un manager), la rend à son propriétaire et relit encore.
+Chaque `PUT` envoie le nom ET le propriétaire — les seuls champs que l'API
+accepte, et seuls les champs fournis changent ; les contacts sont comptés
+avant et après. Résultat à relire ensemble avant de coder.
+
+**Résultat de la vérification (16/12/2026)** : Flunter a répondu **401** à
+la clé de recette (`flunter-cle-api`, `kv-vectio-crm-recette`) — la clé est
+refusée, donc **Flunter ne marche probablement pas en recette aujourd'hui**
+(envoi, import). Louis a décidé de ne pas attendre : lots 2 et 3 codés avec
+des lectures DÉFENSIVES (ci-dessous), à vérifier en recette quand la clé
+sera remplacée.
+
+## Listes par BM — lots 2 et 3 : Flunter (16/12/2026)
+
+Consignes de Louis : Flunter tourne en production, **interrupteur éteint =
+strictement comme avant** ; aucune migration ne touche aux données Flunter
+existantes ; aucun test ni script sur le compte Flunter de production.
+
+**La preuve « éteint = comme avant »** :
+`tests/services/flunter-sans-listes-par-bm.test.ts` rejoue un parcours
+complet (envoi, retrait, déplacement, P+, renvoi, opposé, import, relecture
+automatique, suppression) sur un faux Flunter, interrupteur éteint, et
+compare à un INSTANTANÉ pris sur le code de `main` d'avant les lots (vérifié
+identique sur `main` dans une copie de travail à part) : chaque requête à
+l'API Flunter et chaque écriture en base. Un appel réseau réel fait échouer
+le test. `flunter-envoi.test.ts` et `flunter-reservation.test.ts` tournent
+aussi interrupteur éteint ; le mode allumé est dans
+`listes-par-bm-flunter.test.ts`.
+
+**Migration** `20261231320000_listes_par_bm_flunter`, additive : deux
+colonnes vides sur `campagnes_flunter` (`remplaceeLe`,
+`proprietaireAligneLe`) et trois tables neuves (`correspondances_flunter`,
+`appels_flunter_sans_auteur`, `provenances_appels_flunter`). Aucune ligne
+existante n'est modifiée ni remplie.
+
+**Lot 2, choix pris** :
+
+- **Une campagne par liste, au BM de la liste**, quel que soit qui envoie.
+  Liste qui a déjà PLUSIEURS campagnes (une par personne qui l'a envoyée) :
+  on GARDE celle du BM, sinon la plus récemment envoyée, qui lui est
+  confiée ; les autres sont marquées « remplacées » et VIDÉES des contacts de
+  la liste (retrait de chaque membre, jamais de suppression de campagne chez
+  Flunter). Supprimer une campagne chez Flunter attend l'accord de Louis.
+- **Propriétaire chez Flunter** : relu, changé (`PUT` nom + propriétaire),
+  relu encore. Flunter ignore sans erreur ce changement si la clé n'est pas
+  celle d'un MANAGER : la page de la liste dit alors « Dans Flunter,
+  campagne X → Propriétaire : Y », et le prochain envoi réessaie.
+- **Sortir d'une liste retire de sa campagne tout de suite** : retirer,
+  déplacer, P+ (fiche et Mode appel), « Terminer », « Terminer » en masse,
+  contacts sortis en rouvrant. Au plus 20 retraits dans le geste ; le reste,
+  ou un refus de Flunter, reste « à faire » et se rattrape à chaque envoi et
+  à chaque relecture des appels (`retirerLesSortisDesCampagnes`). La page de
+  la liste compte ce qui attend et offre « Les retirer maintenant ».
+- **Supprimer une liste** retire d'abord tous ses contacts de ses campagnes ;
+  si Flunter ne répond pas, la suppression est REFUSÉE (sinon les membres
+  resteraient chez Flunter sans trace au CRM).
+- Les réservations (règle 54) se jugent du point de vue du BM de la liste.
+
+**Lot 3, choix pris** :
+
+- « Relire les appels de l'équipe » : Administration › Appels Flunter de
+  l'équipe, Founders (`REPARTIR_SES_COMPTES`), au bouton, deux derniers
+  jours, toute l'organisation Flunter. Même clé `flunter:<uuid>` que
+  l'import de chacun : jamais en double.
+- **Auteur** : la correspondance réglée (Administration › Aide à l'appel,
+  carte « Utilisateurs Flunter », pré-remplie par l'adresse e-mail), sinon
+  l'adresse de l'utilisateur Flunter. Jamais par défaut. Introuvable :
+  l'appel est mis de côté (`appels_flunter_sans_auteur`), aucun échange,
+  « N appel(s) à auteur à confirmer » ; confirmer crée l'échange à son nom,
+  « retenir pour ses prochains appels » règle la correspondance (journalisée,
+  objet `CORRESPONDANCE_FLUNTER`). « Écarter » ne consigne rien.
+- **Opposition** : un résultat dont le libellé DIT « ne plus appeler »
+  (`libelleDitOpposition` : « ne plus appeler », « do not call », « opposé
+  au démarchage », « Bloctel »…) pose l'opposition tout de suite, journalisée,
+  même auteur inconnu. « Pas intéressé » et « ne pas rappeler » n'en sont pas.
+- **RDV pris** : inchangé — l'alerte « RDV pris via Flunter à confirmer »
+  va à l'AUTEUR de l'échange, désormais l'auteur réel.
+- **Provenance** : chaque échange relu (et, interrupteur allumé, chaque appel
+  importé par son auteur) garde campagne, liste et BM de la liste à
+  l'instant de l'appel ; la fiche contact l'affiche (« liste « X » (BM Y) »)
+  à côté de l'auteur, de la mention Flunter et de l'heure.
+- **Champs de l'API non confirmés** (`user`, `campaign` d'un appel,
+  `owner` d'une campagne, `/users`) : lus défensivement. Absents, l'auteur
+  est « à confirmer » et la provenance vide — rien n'est deviné.
+
+**Clé de production** : elle doit être celle d'un **MANAGER** Flunter —
+sans elle, `/users` (auteurs, correspondances, propriétaire) est refusé et
+le propriétaire d'une campagne ne change pas (consigne affichée).
+
+**À vérifier en recette** (interrupteur allumé en recette) :
+
+- [ ] Liste › BM : « Changer de BM… » (Founder) montre l'aperçu des comptes
+      attribués ailleurs, puis « Confirmer » change le BM.
+- [ ] Ajouter à une liste de B un contact déjà dans une liste active de A :
+      refus qui nomme la liste, A et sa société.
+- [ ] « Terminer la liste », puis ajouter ses contacts ailleurs ; « Rouvrir »
+      refusé et les contacts nommés.
+- [ ] Comptes & contacts › « Répartir entre BM » : aperçu, puis Répartir ;
+      relancer le même nom n'ajoute que les nouveaux.
+- [ ] Administration › Chevauchements des listes : les doublons d'avant
+      apparaissent, rien n'est corrigé.
+- [ ] Comptes & contacts › « Porteurs des comptes » : relever la répartition
+      réelle par porteur ; aperçu d'une réattribution, clients laissés.
+- [ ] Listes › « Terminer plusieurs listes » : l'aperçu annonce les contacts
+      libérés, la confirmation termine les listes.
+- [ ] Terminer la liste d'une répartition, relancer la répartition : une
+      nouvelle liste « (2) » naît, l'ancienne reste terminée.
+- [ ] (Flunter, une fois la clé de recette remplacée) Un Founder envoie la
+      liste d'un BM : dans Flunter, la campagne appartient au BM ; sinon la
+      page de la liste donne la consigne.
+- [ ] Retirer un contact de la liste : il disparaît de la campagne Flunter.
+- [ ] Changer le BM d'une liste envoyée : la campagne suit (ou consigne).
+- [ ] Administration › Aide à l'appel › Utilisateurs Flunter : chacun
+      proposé par son adresse ; corriger une ligne.
+- [ ] Administration › Appels Flunter de l'équipe › Relire : les appels
+      d'un BM qui n'a pas ouvert le CRM arrivent à son nom ; un appelant
+      inconnu attend sa confirmation ; relancer n'ajoute rien.
+
+---
+
 ## Série du 08/12/2026 (lots 0 à G) — choix pris sans attendre
 
 > Consigne de Louis : plan court, code sans attendre, choix notés ici. Chacun

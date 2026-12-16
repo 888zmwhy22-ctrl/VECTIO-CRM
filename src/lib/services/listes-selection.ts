@@ -41,6 +41,7 @@ import { exigerDroit } from "@/lib/services/droits";
 import { exigerDroitSurFiche } from "@/lib/services/perimetre";
 import { journaliserCreation, journaliserModificationsEnMasse } from "@/lib/services/journal";
 import { CHAMPS_DROITS, refusDEntreeEnMasse, type BilanAjoutEnMasse } from "@/lib/services/listes";
+import { bmDeLaListe, refusDeListeActive } from "@/lib/services/listes-actives";
 import { selectionnerProspects } from "@/lib/services/prospection";
 import { idsDesContacts } from "@/lib/services/contacts";
 import { brutDeLaRequete, filtresContactsDeLAdresse } from "@/lib/filtres-contacts";
@@ -209,6 +210,16 @@ async function ecrireDansLaListe(
   refus: Map<string, { message: string }>,
   contexte: Contexte,
 ): Promise<ResultatService<BilanListeDepuisSelection>> {
+  // Lot « Listes par BM » : une seule liste active par contact, un compte chez
+  // un seul BM — la même porte que la case et l'ajout en masse. Une liste à
+  // créer a pour BM qui la crée.
+  const listeVisee =
+    "liste" in cible
+      ? (await bmDeLaListe(cible.liste.id)) ?? { listeId: cible.liste.id, bmId: null }
+      : { listeId: null, bmId: contexte.utilisateurId };
+  for (const [contactId, message] of await refusDeListeActive(ids.filter((id) => !refus.has(id)), listeVisee)) {
+    refus.set(contactId, { message });
+  }
   const contacts = await db.contact.findMany({
     where: { id: { in: ids } },
     select: { id: true, prenom: true, nom: true, listes: { select: { liste: { select: { id: true, nom: true } } } } },
@@ -239,7 +250,7 @@ async function ecrireDansLaListe(
       let creee: { id: string; nom: string };
       if ("creer" in cible) {
         creee = await transaction.liste.create({
-          data: { ...cible.creer, creeParId: contexte.utilisateurId },
+          data: { ...cible.creer, creeParId: contexte.utilisateurId, proprietaireId: contexte.utilisateurId },
           select: { id: true, nom: true },
         });
         await journaliserCreation(transaction, "LISTE", creee.id, contexte);

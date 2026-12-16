@@ -3566,3 +3566,32 @@ export const schemaMoisDeCharges = z.object({
   entite: z.string().trim().min(1, "Société manquante."),
   mois: MOIS_AAAA_MM,
 });
+
+/**
+ * « Répartir » des prospects entre BM (lot « Listes par BM », 16/12/2026).
+ * La sélection est l'adresse de l'onglet Contacts (`requete`), plusieurs
+ * statuts permis ; le mode, des parts égales ou un nombre par BM.
+ */
+export const schemaRepartition = z.object({
+  nom: z.string().trim().min(1, "Donnez un nom à la répartition.").max(80, "80 caractères au plus."),
+  requete: z.string().max(4_000).default(""),
+  statuts: z.array(z.string()).default([]),
+  bmIds: z.array(z.string().min(1)).min(1, "Choisissez au moins un BM."),
+  mode: z.enum(["EGAL", "NOMBRE"]).default("EGAL"),
+  parBm: z.record(z.string(), z.coerce.number().int().min(0).max(20_000)).default({}),
+  redistribuer: z.boolean().default(false),
+});
+
+/**
+ * Réattribuer des comptes entre BM, en masse (16/12/2026). La sélection est
+ * celle de l'onglet Comptes (`requete` : q, statut, type), restreinte à une
+ * société et, au choix, à un porteur d'origine (`depuis` : un identifiant,
+ * « sans » pour les comptes libres, vide pour tous).
+ */
+export const schemaReattributionComptes = z.object({
+  requete: z.string().max(4_000).default(""),
+  societe: z.string().trim().min(1, "Choisissez la société des comptes."),
+  depuis: z.string().max(64).default(""),
+  bmIds: z.array(z.string().min(1)).min(1, "Choisissez au moins un BM."),
+  avecContacts: z.boolean().default(true),
+});

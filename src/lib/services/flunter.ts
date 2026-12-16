@@ -28,6 +28,7 @@
  * =============================================================================
  */
 
+import { listesParBmActives } from "@/lib/services/listes-actives";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
@@ -78,14 +79,14 @@ export type BilanFlunter = {
 };
 
 /** Statuts Flunter d'un appel encore en cours : 0 créé, 1 lancé, 2 sonne. */
-const EN_COURS = new Set([0, 1, 2]);
+export const EN_COURS = new Set([0, 1, 2]);
 
 const schemaImport = z.object({
   jours: z.coerce.number().int().min(1).max(90).default(7),
 });
 
 export const SOURCE_FLUNTER = "FLUNTER_APPEL" as const;
-const cleAppel = (uuid: string) => `flunter:${uuid}`;
+export const cleAppel = (uuid: string) => `flunter:${uuid}`;
 
 export async function lireEtatFlunter(contexte: Contexte): Promise<ResultatService<EtatFlunter>> {
   const eteinte = refusFonctionEteinte("CONNEXION_FLUNTER");
@@ -99,10 +100,10 @@ export async function lireEtatFlunter(contexte: Contexte): Promise<ResultatServi
   return reussite({ configure: secretDeLEnvironnement("FLUNTER_CLE_API") !== null, dernierAppelImporteLe: dernier?.dateActivite ?? null });
 }
 
-type ContactAppele = { id: string; compteId: string | null; optOut: boolean; nom: string };
+export type ContactAppele = { id: string; compteId: string | null; optOut: boolean; nom: string };
 
 /** Les contacts actifs, par email et par numéro — un numéro partagé n'est pas une clé. */
-async function annuaire() {
+export async function annuaire() {
   const contacts = await db.contact.findMany({
     where: { ...ACTIF },
     select: { id: true, compteId: true, optOut: true, prenom: true, nom: true, email: true, emailPerso: true, telephone: true, mobile: true, mobilePerso: true },
@@ -120,7 +121,7 @@ async function annuaire() {
   return { parEmail, parNumero };
 }
 
-function duree(secondes: number): string {
+export function duree(secondes: number): string {
   const minutes = Math.floor(secondes / 60);
   return minutes > 0 ? `${minutes} min ${String(secondes % 60).padStart(2, "0")} s` : `${secondes} s`;
 }
@@ -131,7 +132,7 @@ function duree(secondes: number): string {
  * seulement si un appel porte une issue qui n'est pas réglée. Une panne de
  * cette lecture n'arrête rien : l'issue reste alors vide, jamais inventée.
  */
-async function correspondancesIssues(appels: readonly AppelFlunter[], lire: LecteurFlunter, cle: string, maintenant: Date) {
+export async function correspondancesIssues(appels: readonly AppelFlunter[], lire: LecteurFlunter, cle: string, maintenant: Date) {
   const reglees = new Map((await db.issueFlunter.findMany()).map((ligne) => [ligne.valeurFlunter, ligne.issueAppel]));
   const libelles = new Map<number, string>();
   if (appels.some((appel) => appel.issue !== null && !reglees.has(appel.issue))) {
@@ -151,7 +152,7 @@ async function correspondancesIssues(appels: readonly AppelFlunter[], lire: Lect
  * la base (`appelUuid` unique) ; le contact Flunter n'est lu que pour un
  * appel encore jamais gardé.
  */
-async function garderAppelInconnu(
+export async function garderAppelInconnu(
   appel: AppelFlunter,
   issue: string | null,
   utilisateurId: string,
@@ -181,6 +182,37 @@ async function garderAppelInconnu(
     ],
     skipDuplicates: true,
   });
+}
+
+/**
+ * Le contact du CRM qu'un appel a joint : par son email, sinon par le numéro
+ * appelé (ou ceux du contact Flunter). « PLUSIEURS » quand ce numéro est
+ * partagé — on ne choisit pas. Écrit une fois, pour l'import de ses appels et
+ * la relecture de l'équipe (lot « Listes par BM » 3).
+ */
+export async function contactDeLAppel(
+  appel: AppelFlunter,
+  { parEmail, parNumero }: Awaited<ReturnType<typeof annuaire>>,
+  lire: LecteurFlunter,
+  cle: string,
+): Promise<ContactAppele | "PLUSIEURS" | null> {
+  let contact: ContactAppele | "PLUSIEURS" | null = appel.contactEmail ? (parEmail.get(appel.contactEmail.toLowerCase()) ?? null) : null;
+  if (!contact) {
+    const numeros = appel.numero
+      ? [appel.numero]
+      : appel.contactUuid
+        ? ((await lireContactFlunter(lire, cle, appel.contactUuid))?.telephones ?? [])
+        : [];
+    for (const numero of numeros) {
+      const cleNumero = cleTelephone(numero);
+      const trouve = cleNumero ? parNumero.get(cleNumero) : undefined;
+      if (trouve) {
+        contact = trouve;
+        break;
+      }
+    }
+  }
+  return contact;
 }
 
 /** Ce qu'il faut savoir d'un appel déjà importé pour juger si son résultat a changé. */
@@ -363,22 +395,7 @@ export async function importerAppelsFlunter(
       continue;
     }
 
-    let contact: ContactAppele | "PLUSIEURS" | null = appel.contactEmail ? (parEmail.get(appel.contactEmail.toLowerCase()) ?? null) : null;
-    if (!contact) {
-      const numeros = appel.numero
-        ? [appel.numero]
-        : appel.contactUuid
-          ? ((await lireContactFlunter(lire, cle, appel.contactUuid))?.telephones ?? [])
-          : [];
-      for (const numero of numeros) {
-        const cleNumero = cleTelephone(numero);
-        const trouve = cleNumero ? parNumero.get(cleNumero) : undefined;
-        if (trouve) {
-          contact = trouve;
-          break;
-        }
-      }
-    }
+    const contact = await contactDeLAppel(appel, { parEmail, parNumero }, lire, cle);
     if (contact === "PLUSIEURS") {
       bilan.ecartes.push({ repere, motif: "Ce numéro appartient à plusieurs contacts du CRM : à consigner à la main sur le bon." });
       continue;
@@ -439,6 +456,9 @@ export async function importerAppelsFlunter(
       },
     );
     if (resultat.succes) {
+      // Lot « Listes par BM » 3 : la liste et son BM au moment de l'appel.
+      // Rien interrupteur éteint : l'import reste celui d'avant le lot.
+      if (listesParBmActives() && appel.campagneUuid) await noterProvenanceFlunter(resultat.donnees.id, appel.campagneUuid);
       bilan.consignes += 1;
       appelsParContact.set(contact.id, [...(appelsParContact.get(contact.id) ?? []), appel]);
       const blocage = blocages.get(contact.id);
@@ -457,4 +477,28 @@ export async function importerAppelsFlunter(
     source: SOURCE_FLUNTER,
   });
   return reussite(bilan);
+}
+
+/**
+ * Lot « Listes par BM » 3 : d'où vient un appel importé — la campagne, sa
+ * liste et le BM de la liste À CET INSTANT. Une ligne technique, jamais
+ * réécrite (l'histoire de la liste ne la change pas).
+ */
+export async function noterProvenanceFlunter(activiteId: string, campagneUuid: string): Promise<void> {
+  const campagne = await db.campagneFlunter.findFirst({
+    where: { campagneUuid },
+    select: { listeId: true, liste: { select: { nom: true, proprietaireId: true, creeParId: true } } },
+  });
+  await db.provenanceAppelFlunter.createMany({
+    data: [
+      {
+        activiteId,
+        campagneUuid,
+        listeId: campagne?.listeId ?? null,
+        listeNom: campagne?.liste.nom ?? null,
+        bmId: campagne ? (campagne.liste.proprietaireId ?? campagne.liste.creeParId ?? null) : null,
+      },
+    ],
+    skipDuplicates: true,
+  });
 }

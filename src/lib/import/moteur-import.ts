@@ -24,6 +24,7 @@
  */
 
 import { db } from "@/lib/db";
+import { bmDeLaListe, refusDeListeActive } from "@/lib/services/listes-actives";
 import { SOCIETES_DU_CONTACT } from "@/lib/perimetre";
 import { comptesFermesAuDemarchage } from "@/lib/prospection";
 import { normaliser } from "@/lib/utils";
@@ -260,6 +261,18 @@ export async function executerImport({
   const comptesFermes = new Map<string, string>();
   const comptesDejaJuges = new Set<string>();
   const comptesIgnoresPourLaListe = new Set<string>();
+  // Lot « Listes par BM » : un contact déjà dans une autre liste active, ou
+  // d'un compte suivi par un autre BM, n'entre pas — sa fiche est quand même
+  // créée ou complétée, et le compte rendu le NOMME.
+  const contactsHorsListe: string[] = [];
+  const bmDeLaListeImportee = listeId ? ((await bmDeLaListe(listeId))?.bmId ?? null) : null;
+  async function sansChevauchement(contactId: string, nomAffiche: string): Promise<boolean> {
+    if (!listeId) return true;
+    const refus = (await refusDeListeActive([contactId], { listeId, bmId: bmDeLaListeImportee })).get(contactId);
+    if (!refus) return true;
+    contactsHorsListe.push(`${nomAffiche} — ${refus}`);
+    return false;
+  }
 
   /** Vrai si ce compte est fermé au démarchage ; retient la réponse. */
   async function fermeAuDemarchage(compteIdAJuger: string): Promise<boolean> {
@@ -870,7 +883,12 @@ export async function executerImport({
         // — y compris celle que CE fichier vient de poser —, jamais non plus
         // chez un compte qu'on ne démarche plus (lot 9b).
         const opposeDesormais = existant.optOut || Boolean(effet?.opposition);
-        if (listeId && !opposeDesormais && (await rattachableALaListe(compteId ?? null))) {
+        if (
+          listeId &&
+          !opposeDesormais &&
+          (await rattachableALaListe(compteId ?? null)) &&
+          (await sansChevauchement(existant.id, `${prenom ?? ""} ${nom ?? ""}`.trim()))
+        ) {
           await db.contactDansListe.upsert({
             where: { contactId_listeId: { contactId: existant.id, listeId } },
             create: { contactId: existant.id, listeId },
@@ -917,7 +935,12 @@ export async function executerImport({
           }
         }
 
-        if (listeId && !effet?.opposition && (await rattachableALaListe(compteId ?? null))) {
+        if (
+          listeId &&
+          !effet?.opposition &&
+          (await rattachableALaListe(compteId ?? null)) &&
+          (await sansChevauchement(cree.id, `${prenom ?? ""} ${nom ?? ""}`.trim()))
+        ) {
           await db.contactDansListe.create({
             data: { contactId: cree.id, listeId },
           });
@@ -951,6 +974,12 @@ export async function executerImport({
     // complète, et la campagne part avec un trou que personne ne cherche.
     resultat.avertissements.push(
       `Non ajoutés à la liste de prospection, car ce sont des comptes clients : ${[...comptesIgnoresPourLaListe].join(", ")}. Leurs fiches ont bien été créées ou complétées.`,
+    );
+  }
+
+  if (contactsHorsListe.length > 0) {
+    resultat.avertissements.push(
+      `Non ajoutés à la liste de prospection (une seule liste active par contact, un compte chez un seul BM) : ${contactsHorsListe.join(" ; ")}. Leurs fiches ont bien été créées ou complétées.`,
     );
   }
 

@@ -72,6 +72,8 @@ import { modifierChampContactSurPlace } from "@/app/contacts/actions";
 import { GestesLigne } from "./gestes-ligne";
 import { EnvoiFlunter } from "./envoi-flunter";
 import { lireEnvoiFlunter } from "@/lib/services/flunter-envoi";
+import { lireBmDeLaListe } from "@/lib/services/listes-par-bm";
+import { BmDeLaListe } from "./bm-de-la-liste";
 
 export const dynamic = "force-dynamic";
 
@@ -120,7 +122,7 @@ export default async function DetailListe({
   const page = Math.max(1, Number(parametres.page) || 1);
   const contexte = await contexteLecture();
 
-  const [resultat, envoiFlunter, choixSocietes] = await Promise.all([
+  const [resultat, envoiFlunter, choixSocietes, bmDeLaListe] = await Promise.all([
     lireFicheListe(
       id,
       {
@@ -138,6 +140,8 @@ export default async function DetailListe({
     lireEnvoiFlunter(id, contexte),
     // 11/12/2026 : les sociétés d'un contact se changent aussi d'ici.
     lireChoixSocietesContact(contexte),
+    // Lot « Listes par BM » (16/12/2026) : le BM, la fin de la liste.
+    lireBmDeLaListe(id, contexte),
   ]);
   if (!resultat.succes) notFound();
 
@@ -225,6 +229,18 @@ export default async function DetailListe({
       />
 
       <div className="space-y-6 p-8">
+        {bmDeLaListe.actif ? (
+          <BmDeLaListe
+            listeId={liste.id}
+            bm={bmDeLaListe.bm}
+            termineeLe={bmDeLaListe.termineeLe}
+            peutChangerBm={bmDeLaListe.peutChangerBm}
+            peutTerminer={bmDeLaListe.peutTerminer}
+            choix={bmDeLaListe.choix}
+            flunter={bmDeLaListe.flunter}
+            sortiesFlunter={bmDeLaListe.sortiesFlunter}
+          />
+        ) : null}
         {envoiFlunter.possible ? <EnvoiFlunter listeId={liste.id} dernierEnvoiLe={envoiFlunter.dernierEnvoiLe} /> : null}
         {liste.description ? (
           <p className="max-w-3xl text-sm leading-relaxed text-texte-doux">

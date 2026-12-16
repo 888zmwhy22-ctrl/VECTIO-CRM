@@ -192,6 +192,9 @@ export async function anonymiserUtilisateur(
     });
 
     await transaction.connexionMicrosoft.deleteMany({ where: { utilisateurId: id } });
+    // Lot « Listes par BM » 3 : la correspondance Flunter garde son adresse et
+    // son nom tels que Flunter les donnait — vidés, la ligne (technique) reste.
+    await transaction.correspondanceFlunter.updateMany({ where: { utilisateurId: id }, data: { email: null, nom: null } });
     await journaliserAnonymisation(transaction, "UTILISATEUR", id, contexte);
     return suivant;
   });

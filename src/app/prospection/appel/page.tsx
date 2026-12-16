@@ -62,6 +62,7 @@ import { fichesModifiables } from "@/lib/services/perimetre";
 import { modifierChampContactSurPlace } from "@/app/contacts/actions";
 import { FiltresProspection } from "../filtres";
 import { ListeDepuisSelection } from "../liste-depuis-selection";
+import { peutRepartirLesListes } from "@/lib/services/listes-par-bm";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Mode appel" };
@@ -206,8 +207,21 @@ export default async function ModeAppelPage({ searchParams }: { searchParams: Pr
           {/* 11/12/2026 : les critères en cours deviennent une liste, d'un clic.
               Rien en « voir comme » — le service le refuserait de toute façon. */}
           {contexte.observateur || !contexte.utilisateurId ? null : (
-            <div className="mt-2">
+            <div className="mt-2 flex flex-wrap items-center gap-2">
               <ListeDepuisSelection requete={requete} />
+              {/* Lot « Listes par BM » (16/12/2026) : répartir entre BM, avec
+                  la recherche et la société en cours. Founders seulement. */}
+              {peutRepartirLesListes(contexte) ? (
+                <BoutonLien
+                  href={`/listes/repartir?${new URLSearchParams({
+                    ...(filtres.recherche ? { q: filtres.recherche } : {}),
+                    ...(filtres.societe ? { societe: filtres.societe } : {}),
+                  }).toString()}`}
+                  data-repartir-entre-bm=""
+                >
+                  Répartir entre BM
+                </BoutonLien>
+              ) : null}
             </div>
           )}
         </section>

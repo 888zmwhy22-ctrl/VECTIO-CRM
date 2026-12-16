@@ -88,6 +88,8 @@ export type ActiviteAffichee = {
   /** La transcription d'un appel Flunter et son résumé (15/12/2026, règle 25). */
   transcriptFlunter?: string | null;
   resumeTranscriptFlunter?: string | null;
+  /** Lot « Listes par BM » 3 : la liste et son BM au moment d'un appel Flunter. */
+  provenanceFlunter?: { listeNom: string | null; bm: { prenom: string; nom: string } | null } | null;
 };
 
 /** Rattachements de l'écran courant, transmis au formulaire. */
@@ -383,6 +385,12 @@ function LigneActivite({
           <span>{formaterDateHeure(activite.dateActivite)}</span>
           {activite.auteur ? (
             <span>· {nomComplet(activite.auteur.prenom, activite.auteur.nom)}</span>
+          ) : null}
+          {activite.provenanceFlunter?.listeNom ? (
+            <span data-provenance-flunter={activite.id}>
+              · liste « {activite.provenanceFlunter.listeNom} »
+              {activite.provenanceFlunter.bm ? ` (BM ${nomComplet(activite.provenanceFlunter.bm.prenom, activite.provenanceFlunter.bm.nom)})` : ""}
+            </span>
           ) : null}
           {activite.contact ? (
             <Link

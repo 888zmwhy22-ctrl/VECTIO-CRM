@@ -95,6 +95,8 @@ export const REFERENCES_A_UN_UTILISATEUR: readonly Reference[] = [
   { modele: "Mission", colonne: "proprietaireId", libelle: "mission(s)", compter: (id) => db.mission.count({ where: { proprietaireId: id } }) },
   { modele: "Tache", colonne: "assigneAId", libelle: "tâche(s)", compter: (id) => db.tache.count({ where: { assigneAId: id } }) },
   { modele: "Liste", colonne: "creeParId", libelle: "liste(s) créée(s)", compter: (id) => db.liste.count({ where: { creeParId: id } }) },
+  { modele: "Liste", colonne: "proprietaireId", libelle: "liste(s) à prospecter", compter: (id) => db.liste.count({ where: { proprietaireId: id } }) },
+  { modele: "Liste", colonne: "termineeParId", libelle: "liste(s) terminée(s)", compter: (id) => db.liste.count({ where: { termineeParId: id } }) },
   { modele: "FiltreProspection", colonne: "auteurId", libelle: "filtre(s) de prospection enregistré(s)", compter: (id) => db.filtreProspection.count({ where: { auteurId: id } }) },
   // Ce qu'elle a fait.
   { modele: "Activite", colonne: "auteurId", libelle: "échange(s) saisi(s)", compter: (id) => db.activite.count({ where: { auteurId: id } }) },
@@ -283,6 +285,13 @@ export const REFERENCES_A_UN_UTILISATEUR: readonly Reference[] = [
   { modele: "LectureFlunter", colonne: "utilisateurId", libelle: "relecture Flunter", personnelle: true, compter: (id) => db.lectureFlunter.count({ where: { utilisateurId: id } }) },
   { modele: "AppelFlunterInconnu", colonne: "utilisateurId", libelle: "appel(s) Flunter à rattacher", personnelle: true, compter: (id) => db.appelFlunterInconnu.count({ where: { utilisateurId: id } }) },
   { modele: "CampagneFlunter", colonne: "utilisateurId", libelle: "campagne(s) Flunter", personnelle: true, compter: (id) => db.campagneFlunter.count({ where: { utilisateurId: id } }) },
+  // Lot « Listes par BM » 3 (16/12/2026) : à qui correspondent ses appels
+  // Flunter — un réglage qui part avec lui ; les appels relus pour l'équipe et
+  // leur provenance, eux, sont des faits.
+  { modele: "CorrespondanceFlunter", colonne: "utilisateurId", libelle: "correspondance Flunter", personnelle: true, compter: (id) => db.correspondanceFlunter.count({ where: { utilisateurId: id } }) },
+  { modele: "AppelFlunterSansAuteur", colonne: "traiteParId", libelle: "appel(s) Flunter dont il a confirmé l'auteur", compter: (id) => db.appelFlunterSansAuteur.count({ where: { traiteParId: id } }) },
+  { modele: "AppelFlunterSansAuteur", colonne: "auteurId", libelle: "appel(s) Flunter dont il est l'auteur confirmé", compter: (id) => db.appelFlunterSansAuteur.count({ where: { auteurId: id } }) },
+  { modele: "ProvenanceAppelFlunter", colonne: "bmId", libelle: "appel(s) Flunter passés sur une de ses listes", compter: (id) => db.provenanceAppelFlunter.count({ where: { bmId: id } }) },
 ];
 
 /**
@@ -510,6 +519,7 @@ export async function supprimerUtilisateur(
     await transaction.lectureFlunter.deleteMany({ where: { utilisateurId: id } });
     await transaction.appelFlunterInconnu.deleteMany({ where: { utilisateurId: id } });
     await transaction.campagneFlunter.deleteMany({ where: { utilisateurId: id } });
+    await transaction.correspondanceFlunter.updateMany({ where: { utilisateurId: id }, data: { utilisateurId: null } });
     await transaction.utilisateur.delete({ where: { id } });
     await journaliserSuppression(
       transaction,

@@ -77,6 +77,9 @@ import { exigerDroit } from "@/lib/services/droits";
 import { perimetreDe } from "@/lib/services/perimetre";
 import { blocagesDeDemarchage, reservationsDesContacts } from "@/lib/services/reservations";
 import { reserveAUnAutre } from "@/lib/reservation-contact";
+import { bmDe, listesParBmActives } from "@/lib/services/listes-actives";
+import { alignerCampagneSurLeBm, type EtatCampagneDuBm } from "@/lib/services/flunter-campagne-bm";
+import { retirerLesSortisDesCampagnes } from "@/lib/services/flunter-sorties";
 
 /**
  * L'ENVOI PAR LOTS (correctif du 14/12/2026, incident WJ4N3DHG). Envoyer une
@@ -135,6 +138,12 @@ export type BilanEnvoiFlunter = {
   contextesEcrits: number;
   champsCrees: string[];
   messageContexte: string | null;
+  /**
+   * Lot « Listes par BM » 2 : la campagne appartient au BM de la liste — son
+   * nom, et la consigne à suivre si Flunter n'a pas confirmé le propriétaire.
+   * ABSENT interrupteur éteint.
+   */
+  campagneDuBm?: { bm: string; consigne: string | null };
 };
 
 /**
@@ -166,8 +175,11 @@ export async function lireEnvoiFlunter(
   if (refusFonctionEteinte("ENVOI_FLUNTER") || !contexte.utilisateurId || contexte.observateur || !secretDeLEnvironnement("FLUNTER_CLE_API")) {
     return { possible: false, dernierEnvoiLe: null };
   }
+  // Lot « Listes par BM » 2 : la campagne de la liste est celle de son BM.
+  const liste = listesParBmActives() ? await db.liste.findUnique({ where: { id: listeId }, select: { proprietaireId: true, creeParId: true } }) : null;
+  const proprietaireId = (liste && bmDe(liste)) || contexte.utilisateurId;
   const campagne = await db.campagneFlunter.findUnique({
-    where: { listeId_utilisateurId: { listeId, utilisateurId: contexte.utilisateurId } },
+    where: { listeId_utilisateurId: { listeId, utilisateurId: proprietaireId } },
     select: { dernierEnvoiLe: true },
   });
   return { possible: true, dernierEnvoiLe: campagne?.dernierEnvoiLe ?? null };
@@ -224,6 +236,9 @@ export async function signalerOppositionsAFlunter(options: Options = {}): Promis
   }
   // 14/12/2026 : le même rattrapage, PAR CAMPAGNE, pour la réservation.
   await retirerLesReservesDesCampagnes({ lire, maintenant, pause });
+  // Lot « Listes par BM » 2 : les contacts sortis d'une liste quittent sa
+  // campagne. Ne fait RIEN interrupteur éteint.
+  await retirerLesSortisDesCampagnes({ lire, maintenant, pause });
   return signales;
 }
 
@@ -305,11 +320,22 @@ export async function envoyerListeAFlunter(
   const cle = secretDeLEnvironnement("FLUNTER_CLE_API");
   if (!cle) return echec("Flunter n'est pas configuré : la clé FLUNTER-CLE-API n'est pas au coffre.");
 
-  const liste = await db.liste.findUnique({ where: { id: listeId }, select: { id: true, nom: true } });
+  const liste = await db.liste.findUnique({ where: { id: listeId }, select: { id: true, nom: true, proprietaireId: true, creeParId: true } });
   if (!liste) return echecIntrouvable("Cette liste n'existe plus.");
 
-  const moi = await db.utilisateur.findUnique({ where: { id: contexte.utilisateurId }, select: { email: true } });
-  if (!moi?.email) return echec("Votre fiche n'a pas d'adresse : impossible de vous retrouver dans Flunter.");
+  // Lot « Listes par BM » 2 : interrupteur allumé, la campagne appartient au
+  // BM de la liste, quelle que soit la personne qui envoie. Éteint : à qui
+  // envoie, comme avant.
+  const parBm = listesParBmActives();
+  const proprietaireId = (parBm && bmDe(liste)) || contexte.utilisateurId;
+  const moi = await db.utilisateur.findUnique({ where: { id: proprietaireId }, select: { email: true } });
+  if (!moi?.email) {
+    return echec(
+      proprietaireId === contexte.utilisateurId
+        ? "Votre fiche n'a pas d'adresse : impossible de vous retrouver dans Flunter."
+        : "La fiche du BM de la liste n'a pas d'adresse : impossible de le retrouver dans Flunter.",
+    );
+  }
 
   const { lire, maintenant, pause } = ouvert(options);
   const depuis = Math.max(0, Math.floor(options.depuis ?? 0));
@@ -325,6 +351,10 @@ export async function envoyerListeAFlunter(
   // D'abord la protection : un contact devenu opposé quitte les campagnes
   // AVANT qu'on en remplisse une. Une fois par envoi, au premier lot.
   if (premierLot) await signalerOppositionsAFlunter({ lire, maintenant, pause });
+  // Lot « Listes par BM » 2 : les campagnes de la liste se rangent autour de
+  // celle du BM, confiée à lui chez Flunter (une fois par envoi).
+  let etatBm: EtatCampagneDuBm | null = null;
+  if (parBm && premierLot) etatBm = await alignerCampagneSurLeBm(listeId, { lire, maintenant, pause });
 
   // La liste à envoyer se relit à CHAQUE lot, dans un ordre STABLE (date
   // d'entrée, puis identifiant) : le rang `depuis` désigne le même contact
@@ -377,7 +407,7 @@ export async function envoyerListeAFlunter(
 
   // La campagne : la sienne pour cette liste, créée au premier envoi.
   let campagne = await db.campagneFlunter.findUnique({
-    where: { listeId_utilisateurId: { listeId, utilisateurId: contexte.utilisateurId } },
+    where: { listeId_utilisateurId: { listeId, utilisateurId: proprietaireId } },
     select: { id: true, campagneUuid: true },
   });
   if (!campagne) {
@@ -385,11 +415,14 @@ export async function envoyerListeAFlunter(
     await attendre(pause);
     if (!creee.succes) return echec(creee.message);
     campagne = await db.campagneFlunter.create({
-      data: { listeId, utilisateurId: contexte.utilisateurId, campagneUuid: creee.donnees, creeLe: maintenant, dernierEnvoiLe: maintenant },
+      data: { listeId, utilisateurId: proprietaireId, campagneUuid: creee.donnees, creeLe: maintenant, dernierEnvoiLe: maintenant },
       select: { id: true, campagneUuid: true },
     });
     bilan.campagneCreee = true;
+    // Créée au nom du BM : on vérifie que Flunter l'a bien prise.
+    if (parBm) etatBm = await alignerCampagneSurLeBm(listeId, { lire, maintenant, pause });
   }
+  if (parBm && etatBm) bilan.campagneDuBm = { bm: etatBm.bm, consigne: etatBm.consigne };
 
   // Interrompre garde le rang : le renvoi (ou « Reprendre ») repart de là.
   const interrompre = (rang: number, arret: string) => reussite({ ...bilan, interrompu: true, arret, suivant: rang });
@@ -421,9 +454,13 @@ export async function envoyerListeAFlunter(
   // Il garde son RANG (il est sauté, pas retiré de `partants`) : une
   // réservation posée entre deux lots ne décale pas la reprise. Les clients
   // restent appelables (`clientsAppelables`) : seule la réservation écarte.
+  // Lot « Listes par BM » 2 : la réservation se juge du point de vue du
+  // PROPRIÉTAIRE de la campagne (le BM) — comme la synchro vivante. Éteint :
+  // celui de qui envoie, comme avant (c'est le même).
+  const pointDeVue = proprietaireId === contexte.utilisateurId ? contexte : { ...contexte, utilisateurId: proprietaireId };
   const reservesDuLot = await blocagesDeDemarchage(
     lot.map((c) => c.id),
-    contexte,
+    pointDeVue,
     maintenant,
     { clientsAppelables: true },
   );
@@ -508,7 +545,7 @@ export async function envoyerListeAFlunter(
   const gardes = new Set(partants.map((c) => c.id));
   const reservesPresents = await blocagesDeDemarchage(
     [...dansLaCampagne].filter((id) => gardes.has(id)),
-    contexte,
+    pointDeVue,
     maintenant,
     { clientsAppelables: true },
   );
@@ -530,6 +567,10 @@ export async function envoyerListeAFlunter(
       bilan.retires += 1;
     }
   }
+
+  // Lot « Listes par BM » 2 : les campagnes remplacées de la liste rendent
+  // leurs contacts (rien d'autre n'y est touché chez Flunter).
+  if (parBm) await retirerLesSortisDesCampagnes({ lire, maintenant, pause, listeId });
 
   await db.campagneFlunter.update({ where: { id: campagne.id }, data: { dernierEnvoiLe: maintenant } });
   return reussite(bilan);

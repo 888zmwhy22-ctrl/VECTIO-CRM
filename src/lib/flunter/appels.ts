@@ -52,6 +52,16 @@ export type AppelFlunter = {
   transcription: string | null;
   /** Son résumé par Flunter. */
   resumeTranscription: string | null;
+  /**
+   * Lot « Listes par BM » 3 (16/12/2026) : l'appelant tel que Flunter le
+   * nomme, et la campagne de l'appel. NON CONFIRMÉS sur un vrai appel : lus
+   * avec prudence, `null` quand ils manquent — l'auteur est alors à confirmer,
+   * jamais deviné. Le reste du CRM ne les lit pas.
+   */
+  auteurUuid: string | null;
+  auteurEmail: string | null;
+  auteurNom: string | null;
+  campagneUuid: string | null;
 };
 
 export type EchecFlunter = { succes: false; statut: number | null; message: string };
@@ -115,16 +125,24 @@ function lireAppel(brut: unknown): AppelFlunter | null {
     issue: entier(appel.callOutcome),
     transcription: texte(appel.transcript),
     resumeTranscription: texte(appel.transcriptResume),
+    auteurUuid: texte(objet(appel.user)?.uuid),
+    auteurEmail: texte(objet(appel.user)?.email),
+    auteurNom: texte(objet(appel.user)?.name),
+    campagneUuid: texte(objet(appel.campaign)?.uuid),
   };
 }
 
 const jourIso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
-/** Les appels SORTANTS d'une personne sur une période (bornes incluses), toutes pages. */
+/**
+ * Les appels SORTANTS d'une personne sur une période (bornes incluses), toutes
+ * pages. `utilisateurUuid` à `null` (lot « Listes par BM » 3) : ceux de TOUTE
+ * l'organisation — la seule différence est l'absence du filtre par appelant.
+ */
 export async function lireAppels(
   lire: LecteurFlunter,
   cle: string,
-  utilisateurUuid: string,
+  utilisateurUuid: string | null,
   du: Date,
   au: Date,
 ): Promise<Lu<{ appels: AppelFlunter[]; illisibles: number }>> {
@@ -133,7 +151,7 @@ export async function lireAppels(
   // Un plafond : 50 pages de 1 000 appels suffisent largement à une période.
   for (let page = 1; page <= 50; page++) {
     const requete = new URLSearchParams({
-      "search[user][]": utilisateurUuid,
+      ...(utilisateurUuid !== null ? { "search[user][]": utilisateurUuid } : {}),
       "search[dateRange][from]": jourIso(du),
       "search[dateRange][to]": jourIso(au),
       "search[isIncoming]": "false",
@@ -253,4 +271,41 @@ export async function lireIssuesFlunter(
     .filter((issue): issue is { valeur: number; libelle: string; active: boolean } => issue.valeur !== null && issue.libelle !== null)
     .sort((a, b) => a.valeur - b.valeur);
   return { succes: true, donnees: issues };
+}
+
+/** Lot « Listes par BM » 3 : un utilisateur de l'organisation Flunter. */
+export type UtilisateurFlunter = { uuid: string; email: string | null; nom: string | null };
+
+/** Tous les utilisateurs Flunter (clé de manager ou d'administrateur). */
+export async function lireUtilisateursFlunter(lire: LecteurFlunter, cle: string): Promise<Lu<UtilisateurFlunter[]>> {
+  const liste = await lireJson(lire, cle, "/users");
+  if (!liste.succes) return liste;
+  if (!Array.isArray(liste.donnees.data)) return { succes: false, statut: null, message: "Réponse de Flunter illisible (utilisateurs)." };
+  const utilisateurs: UtilisateurFlunter[] = [];
+  for (const brut of liste.donnees.data) {
+    const u = objet(brut);
+    const uuid = texte(u?.uuid);
+    if (!uuid) continue;
+    const nom = texte(u?.name) ?? ([texte(u?.firstName), texte(u?.lastName)].filter(Boolean).join(" ") || null);
+    utilisateurs.push({ uuid, email: texte(u?.email), nom });
+  }
+  return { succes: true, donnees: utilisateurs };
+}
+
+/**
+ * Lot « Listes par BM » 2 : le nom et le propriétaire ACTUELS d'une campagne
+ * (`GET /v1/campaigns/{uuid}`), pour vérifier qu'un changement de
+ * propriétaire a bien été pris. `null` si la réponse ne se lit pas.
+ */
+export async function lireCampagneFlunter(
+  lire: LecteurFlunter,
+  cle: string,
+  uuid: string,
+): Promise<Lu<{ nom: string | null; proprietaireUuid: string | null } | null>> {
+  const lu = await lireJson(lire, cle, `/campaigns/${encodeURIComponent(uuid)}`);
+  if (!lu.succes) return lu;
+  const data = objet(lu.donnees.data);
+  const campagne = objet(data?.campaign) ?? data;
+  if (!campagne) return { succes: true, donnees: null };
+  return { succes: true, donnees: { nom: texte(campagne.name), proprietaireUuid: texte(objet(campagne.owner)?.uuid) } };
 }

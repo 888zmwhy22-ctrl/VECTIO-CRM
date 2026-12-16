@@ -13,7 +13,11 @@ import {
   relireAppelsFlunterSiDu,
   signalerOppositionsAFlunter,
 } from "@/lib/services/flunter-envoi";
-import { attendreEchec, attendreReussite, contexteDUn, creerCompte, creerContact, creerUtilisateur } from "../outils";
+import { eteindrePendantCeFichier, attendreEchec, attendreReussite, contexteDUn, creerCompte, creerContact, creerUtilisateur } from "../outils";
+
+// Le comportement de PRODUCTION, où « Listes par BM » est éteint : le mode
+// allumé a ses propres tests (`listes-par-bm-flunter.test.ts`).
+eteindrePendantCeFichier("LISTES_PAR_BM");
 
 const MAINTENANT = new Date(2026, 11, 8, 10, 0);
 let numero = 0;

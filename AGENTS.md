@@ -3824,6 +3824,10 @@ décision, pas paraphraser le *quoi* du code.
     n'est ni dupliqué ni journalisé, compté à part (`dejaPresents`).
     `tests/services/liste-depuis-selection.test.ts` ;
     `npm run test:ecrans` (contrôle 77).
+    **DEPUIS LE 16/12/2026, `LISTES_PAR_BM` allumé** (règle 87) : toutes ces
+    portes passent aussi par `refusDeListeActive` — un contact déjà dans la
+    liste active d'un autre BM, ou dont le compte est chez un autre BM, est
+    écarté et nommé.
 81. **Un contact appartient à une OU PLUSIEURS sociétés, et c'est par elles
     qu'il se voit** (décisions de Louis du 11/12/2026, migration additive
     `20261231270000_contacts_societes`). SEUL le contact : compte, besoin,
@@ -3987,6 +3991,95 @@ décision, pas paraphraser le *quoi* du code.
     sous `AND`, jamais étalés. ⌘K n'a pas changé.
     `tests/services/recherche-comptes-contacts.test.ts` ; `npm run test:ecrans`
     (contrôle 88).
+87. **Une liste a un BM ; un contact n'est que dans UNE liste active ; un
+    compte chez un seul BM** (lot « Listes par BM », décisions de Louis du
+    16/12/2026, interrupteur `LISTES_PAR_BM`, éteint en production).
+    - **LE BM D'UNE LISTE** : `Liste.proprietaireId` (à défaut, qui l'a
+      créée — `bmDe`, reprise de la migration additive
+      `20261231310000_listes_par_bm`). Il se change d'un clic par un Founder
+      (`REPARTIR_SES_COMPTES`) qui peut modifier la liste
+      (`changerBmDeLaListe`, `services/listes-par-bm.ts`), jamais en « voir
+      comme », journalisé (« BM de la liste ») ; l'aperçu
+      (`apercuChangementDeBm`) NOMME d'abord les contacts dont le compte est
+      attribué à un autre BM. Les résultats passés restent à leur auteur.
+    - **UNE LISTE ACTIVE** = ordinaire (`role` vide, donc jamais « Déjà
+      rencontré ») et non terminée (`CLAUSE_LISTE_ACTIVE`,
+      `services/listes-actives.ts`). « Terminer » (`termineeLe`,
+      `termineeParId`) libère ses contacts, aussi EN MASSE
+      (`terminerListesEnMasse`, Founders, aperçu des contacts libérés).
+      « Rouvrir » est un geste MANUEL qui revérifie chaque contact : celui
+      qui ne peut plus y être SORT de la liste, nommé et journalisé ; refusé
+      si la même répartition a déjà une liste active pour ce BM.
+    - **UNE SEULE PORTE, `refusDeListeActive`** (jugement pur
+      `refusDeChevauchement`, `src/lib/listes-actives.ts`), que TOUTE entrée
+      dans une liste appelle : la fiche, l'ajout en masse
+      (`refusDEntreeEnMasse`), le déplacement (la liste quittée ne compte
+      pas), « Nouvelle liste avec ces filtres » et l'ajout depuis la base,
+      l'import (non ajoutés NOMMÉS au bilan), la répartition. Elle refuse :
+      un contact déjà dans la liste active d'un autre — le message nomme la
+      liste, le BM ET ses sociétés (« une seule société le prospecte à un
+      instant donné ») ; un compte ATTRIBUÉ à un autre BM que celui de la
+      liste ; un compte libre dont un autre contact est déjà chez un autre
+      BM ; un contact encore dans la campagne Flunter d'une liste qu'il a
+      quittée (`membres_campagnes_flunter.retireLe` vide). Les opposés
+      restent refusés comme avant (règle 4). Interrupteur éteint : aucune
+      de ces règles ne s'applique. « Déjà rencontré » (règle 79) ne passe
+      pas par elle.
+    - **LES CHEVAUCHEMENTS D'AVANT** ne sont jamais corrigés tout seuls :
+      Administration › Chevauchements des listes (`lireChevauchements`,
+      Founders) les montre, contact par contact, avec chaque liste et son
+      BM.
+    - **« RÉPARTIR ENTRE BM »** (`/listes/repartir`, depuis Comptes &
+      contacts et le Mode appel, Founders seulement, jamais en « voir
+      comme ») : la sélection de l'onglet Contacts (`idsDesContacts`,
+      plusieurs statuts permis), des BM, parts égales ou un nombre par BM.
+      Le calcul est PUR (`planifierRepartition`, `src/lib/repartition.ts`) :
+      un compte n'est JAMAIS coupé, un compte attribué va à son BM, un
+      compte déjà en liste reste chez ce BM, une réservation (règle 54)
+      entraîne le compte chez qui la tient sauf conflit — alors écartée et
+      nommée. Par défaut, seuls les contacts hors de toute liste active ;
+      « redistribuer » déplace, de préférence chez un autre BM. L'APERÇU
+      (`apercuRepartition`) n'écrit rien ; l'exécution refait le calcul
+      puis écrit BM par BM, une transaction chacun, journal compris. Chaque
+      BM a au plus une liste ACTIVE par répartition (index unique partiel
+      `(repartition, proprietaireId)` sur les listes non terminées) :
+      relancer le même nom COMPLÈTE la liste active, n'y ajoute que les
+      nouveaux ; une liste terminée ne se rouvre JAMAIS ainsi, une nouvelle
+      naît (« (2) »). Elle ne change JAMAIS le porteur d'un compte. Chaque
+      écarté est NOMMÉ avec sa raison.
+    - **LES PORTEURS DES COMPTES** (`/comptes/porteurs`, Founders,
+      `services/reattribution-comptes.ts`) : la répartition par porteur, et
+      la RÉATTRIBUTION EN MASSE — porteur d'origine, recherche, BM ; calcul
+      pur `planifierReattribution` (un BM de la société du compte, le moins
+      chargé) ; aperçu, puis `attribuerComptes` par paquets (règle 29 : même
+      droit, même journal, même cascade aux contacts). Les CLIENTS ne sont
+      jamais réattribués en masse : nommés, un par un depuis leur fiche.
+    - **FLUNTER PAR BM** (lots 2 et 3, 16/12/2026, même interrupteur,
+      `docs/DECISIONS.md`). ÉTEINT = STRICTEMENT COMME AVANT : prouvé par
+      l'instantané de `tests/services/flunter-sans-listes-par-bm.test.ts`
+      (requêtes à l'API et écritures) — un écart, c'est le code qui a tort.
+      Allumé : la campagne d'une liste est au BM de la liste
+      (`alignerCampagneSurLeBm`, `services/flunter-campagne-bm.ts` : la
+      sienne, sinon la plus récente confiée ; les autres « remplacées » et
+      vidées, jamais supprimées chez Flunter ; propriétaire relu, changé,
+      relu — sinon la consigne « Dans Flunter, campagne X → Propriétaire :
+      Y »). TOUTE sortie d'une liste (retirer, déplacer, P+, terminer,
+      rouvrir, supprimer) passe par `services/flunter-sorties.ts` : retrait
+      immédiat borné, le reste « à faire », rattrapé à chaque envoi et
+      relecture ; une suppression est refusée tant que ses membres restent
+      chez Flunter. « Appels Flunter de l'équipe » (Founders, au bouton,
+      `services/flunter-equipe.ts`) consigne chaque appel à son AUTEUR RÉEL
+      (correspondance `correspondances_flunter`, sinon l'adresse), JAMAIS par
+      défaut : inconnu = mis de côté (`appels_flunter_sans_auteur`), aucun
+      échange jusqu'à confirmation ; un résultat qui DIT « ne plus appeler »
+      (`libelleDitOpposition`, `src/lib/flunter/opposition.ts`) pose
+      l'opposition tout de suite ; la provenance (liste, BM) se garde
+      (`provenances_appels_flunter`) et se lit sur la fiche contact. La clé
+      de production doit être celle d'un MANAGER Flunter.
+      `tests/services/listes-par-bm-flunter.test.ts` ; `npm run test:ecrans`
+      (contrôle 91).
+    - `tests/repartition.test.ts`, `tests/services/listes-par-bm.test.ts` ;
+      `npm run test:ecrans` (contrôle 90).
 
 ## Avant de livrer
 

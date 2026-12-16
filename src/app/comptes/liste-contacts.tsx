@@ -13,6 +13,7 @@ import { peutExporter } from "@/lib/services/exports";
 import Link from "next/link";
 import { Download, Users, ShieldOff } from "lucide-react";
 import { requeteSansPage } from "@/lib/exports";
+import { peutRepartirLesListes } from "@/lib/services/listes-par-bm";
 import { IconeLinkedin } from "@/components/ui/icone-linkedin";
 import type { ReactNode } from "react";
 import { EnTetePage } from "@/components/layout/en-tete-page";
@@ -180,6 +181,13 @@ export async function ListeContacts({
                 de prospection se créent et s'ouvrent d'ici et du Mode appel. */}
             <BoutonLien href="/listes">Listes</BoutonLien>
             <BoutonLien href="/listes/nouveau">Nouvelle liste</BoutonLien>
+            {/* Lot « Listes par BM » (16/12/2026) : les Founders répartissent
+                les contacts filtrés entre BM. Le service revérifie tout. */}
+            {peutRepartirLesListes(contexte) && !contexte.observateur ? (
+              <BoutonLien href={`/listes/repartir?${requeteSansPage(parametres)}`} data-repartir-entre-bm="">
+                Répartir entre BM
+              </BoutonLien>
+            ) : null}
             <BoutonLien href="/import">Importer</BoutonLien>
             <BoutonLien href="/contacts/nouveau" variante="principal">
               Nouveau contact

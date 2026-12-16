@@ -19,6 +19,8 @@ import { IssuesFlunter } from "@/app/administration/aide-appel/issues-flunter";
 import { lireReglageIssuesFlunter } from "@/lib/services/flunter-issues";
 import { StatutsFlunter } from "@/app/administration/aide-appel/statuts-flunter";
 import { lireReglageStatutsFlunter } from "@/lib/services/flunter-statuts";
+import { CorrespondancesFlunter } from "@/app/administration/aide-appel/correspondances-flunter";
+import { lireCorrespondancesFlunter } from "@/lib/services/flunter-equipe";
 
 export const metadata: Metadata = { title: "Aide à l'appel" };
 export const dynamic = "force-dynamic";
@@ -30,6 +32,8 @@ export default async function PageAideAppel() {
   // Lot « Flunter » : absent si la connexion Flunter est éteinte.
   const issues = await lireReglageIssuesFlunter(contexte);
   const statuts = await lireReglageStatutsFlunter(contexte);
+  // Lot « Listes par BM » 3 : absent tant que LISTES_PAR_BM est éteint.
+  const correspondances = await lireCorrespondancesFlunter(contexte);
   return (
     <>
       <EnTetePage
@@ -57,6 +61,15 @@ export default async function PageAideAppel() {
               sousTitre="Le statut d'un lead chez Flunter devient celui du contact dans le CRM, à chaque import d'appels. « Ne rien changer » garde le statut du CRM."
             />
             <StatutsFlunter reglage={statuts.donnees} />
+          </Carte>
+        ) : null}
+        {correspondances.succes ? (
+          <Carte>
+            <EnTeteCarte
+              titre="Utilisateurs Flunter"
+              sousTitre="Qui, dans le CRM, a passé les appels de chaque utilisateur Flunter. Proposé par l'adresse e-mail ; un appel dont l'auteur n'est pas reconnu est mis de côté, jamais attribué par défaut."
+            />
+            <CorrespondancesFlunter {...correspondances.donnees} />
           </Carte>
         ) : null}
       </div>

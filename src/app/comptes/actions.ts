@@ -285,3 +285,22 @@ export async function restaurerVueContacts(id: string) {
   revalidatePath("/comptes");
   return { succes: true as const };
 }
+
+/* Porteurs des comptes et réattribution en masse (16/12/2026) : transport seulement. */
+export async function apercuReattributionComptes(entree: unknown) {
+  const service = await import("@/lib/services/reattribution-comptes");
+  return appelerService(async () => service.apercuReattribution(entree, await contexteCourant()), "L'aperçu n'a pas abouti.");
+}
+
+export async function executerReattributionComptes(entree: unknown) {
+  const service = await import("@/lib/services/reattribution-comptes");
+  const resultat = await appelerService(
+    async () => service.executerReattribution(entree, await contexteCourant()),
+    "La réattribution n'a pas abouti.",
+  );
+  if (resultat.succes) {
+    revalidatePath("/comptes");
+    revalidatePath("/comptes/porteurs");
+  }
+  return resultat;
+}

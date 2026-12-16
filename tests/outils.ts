@@ -35,7 +35,7 @@ export function jourLocal(date: Date): string {
 }
 
 /** Suffixe unique, pour que deux créations dans un même test ne se heurtent pas. */
-function unique(): string {
+export function unique(): string {
   compteur += 1;
   return `${Date.now()}-${compteur}`;
 }
@@ -498,6 +498,26 @@ export async function enProduction<T>(geste: () => Promise<T>): Promise<T> {
     if (avant === undefined) delete process.env.ENVIRONNEMENT;
     else process.env.ENVIRONNEMENT = avant;
   }
+}
+
+/**
+ * ÉTEINT, le temps d'un fichier de tests, une fonction allumée sur le poste —
+ * pour éprouver le comportement de PRODUCTION tant qu'elle y est éteinte
+ * (lot « Listes par BM » : les tests Flunter d'avant décrivent ce qui tourne
+ * en production). `beforeAll` / `afterAll` rendent le catalogue tel qu'il était.
+ */
+export function eteindrePendantCeFichier(...cles: string[]) {
+  const catalogue = INTERRUPTEURS as Record<string, { misDeCote?: true }>;
+  const avant = new Map(cles.map((cle) => [cle, catalogue[cle].misDeCote]));
+  beforeAll(() => {
+    for (const cle of cles) catalogue[cle].misDeCote = true;
+  });
+  afterAll(() => {
+    for (const [cle, valeur] of avant) {
+      if (valeur) catalogue[cle].misDeCote = valeur;
+      else delete catalogue[cle].misDeCote;
+    }
+  });
 }
 
 /**

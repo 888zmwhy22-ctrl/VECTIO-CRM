@@ -45,6 +45,7 @@ import {
   FournisseurSelection,
 } from "@/app/comptes/selection";
 import { contexteLecture } from "@/lib/utilisateur-courant";
+import { peutRepartirLesListes } from "@/lib/services/listes-par-bm";
 import { OngletsPage } from "@/components/ui/onglets-page";
 import { ListeContacts } from "@/app/comptes/liste-contacts";
 import { OuverturesRecentes } from "@/app/comptes/ouvertures-recentes";
@@ -162,6 +163,12 @@ export default async function PageComptes({
               <BoutonLien href={`/exports/comptes?${requeteSansPage(parametres)}`} prefetch={false}>
                 <Download aria-hidden className="size-4" />
                 Excel
+              </BoutonLien>
+            ) : null}
+            {/* 16/12/2026 : qui porte quels comptes, et la réattribution en masse (Founders). */}
+            {peutRepartirLesListes(contexte) && !contexte.observateur ? (
+              <BoutonLien href="/comptes/porteurs" data-porteurs-comptes="">
+                Porteurs des comptes
               </BoutonLien>
             ) : null}
             <ActionPrincipale href="/comptes/nouveau">

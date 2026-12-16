@@ -351,7 +351,7 @@ model Utilisateur {
   /// base. Tant qu'elle est vraie, personne d'autre que ce compte ne le
   /// modifie (`refusSurLeCreateur`, `utilisateurs.ts`), et lui seul donne,
   /// retire ou modifie l'habilitation Admin CRM (`refusSurAdminCrm`).
-  createurDuCrm                    Boolean                 @default(false)
+  createurDuCrm Boolean @default(false)
 
   creeLe    DateTime @default(now())
   modifieLe DateTime @updatedAt
@@ -362,7 +362,9 @@ model Utilisateur {
   importsRealises             ImportBatch[]
   correspondancesImport       CorrespondanceResponsableImport[] @relation("CorrespondanceImportUtilisateur")
   correspondancesImportFixees CorrespondanceResponsableImport[] @relation("CorrespondanceImportAuteur")
-  listesCreees                Liste[]
+  listesCreees                Liste[]                           @relation("ListeCreee")
+  listesProspectees           Liste[]                           @relation("ProprietaireListe")
+  listesTerminees             Liste[]                           @relation("ListeTerminee")
   filtresProspection          FiltreProspection[]
   besoinsPilotes              Besoin[]                          @relation("ProprietaireBesoin")
   activitesSaisies            Activite[]
@@ -425,24 +427,24 @@ model Utilisateur {
 
   /// Lot 10a : ses objectifs, ceux qu'elle a fixés, ceux qu'elle a retirés,
   /// et le réglage général qu'elle a modifié en dernier.
-  objectifs                  Objectif[]              @relation("ObjectifDe")
-  objectifsFixes             Objectif[]              @relation("ObjectifFixePar")
-  objectifsArchives          Objectif[]              @relation("ArchivageObjectif")
-  parametresModifies         ParametresPilotage[]    @relation("ParametresModifiesPar")
-  objectifsAnnuels           ObjectifAnnuel[]        @relation("ObjectifAnnuelDe")
-  rythmesFixes               RythmeObjectif[]        @relation("RythmeFixePar")
-  objectifsMensuelsFixes     ObjectifMensuel[]       @relation("ObjectifMensuelFixePar")
-  objectifsHebdoFixes        ObjectifHebdomadaire[]  @relation("ObjectifHebdomadaireFixePar")
-  partsPersoMensuellesFixees ObjectifMensuel[]       @relation("ObjectifMensuelPartPersoFixeePar")
-  partsPersoHebdoFixees      ObjectifHebdomadaire[]  @relation("ObjectifHebdomadairePartPersoFixeePar")
-  objectifsSocietesFixes     ObjectifSociete[]       @relation("ObjectifSocieteFixePar")
+  objectifs                      Objectif[]               @relation("ObjectifDe")
+  objectifsFixes                 Objectif[]               @relation("ObjectifFixePar")
+  objectifsArchives              Objectif[]               @relation("ArchivageObjectif")
+  parametresModifies             ParametresPilotage[]     @relation("ParametresModifiesPar")
+  objectifsAnnuels               ObjectifAnnuel[]         @relation("ObjectifAnnuelDe")
+  rythmesFixes                   RythmeObjectif[]         @relation("RythmeFixePar")
+  objectifsMensuelsFixes         ObjectifMensuel[]        @relation("ObjectifMensuelFixePar")
+  objectifsHebdoFixes            ObjectifHebdomadaire[]   @relation("ObjectifHebdomadaireFixePar")
+  partsPersoMensuellesFixees     ObjectifMensuel[]        @relation("ObjectifMensuelPartPersoFixeePar")
+  partsPersoHebdoFixees          ObjectifHebdomadaire[]   @relation("ObjectifHebdomadairePartPersoFixeePar")
+  objectifsSocietesFixes         ObjectifSociete[]        @relation("ObjectifSocieteFixePar")
   objectifsSocietesPeriodesFixes ObjectifSocietePeriode[] @relation("ObjectifSocietePeriodeFixePar")
-  tauxEntonnoirFixes         TauxEntonnoir[]         @relation("TauxEntonnoirFixePar")
-  chargesMensuellesSaisies   ChargesMensuelles[]     @relation("ChargesMensuellesSaisiesPar")
-  postesChargesCrees         PosteCharge[]           @relation("PosteChargeCreePar")
-  montantsChargesSaisis      MontantCharge[]         @relation("MontantChargeSaisiPar")
-  calendriersModifies        CalendrierAnnee[]       @relation("CalendrierModifiePar")
-  modelesRgpdModifies        ModeleInformationRgpd[] @relation("ModeleRgpdModifiePar")
+  tauxEntonnoirFixes             TauxEntonnoir[]          @relation("TauxEntonnoirFixePar")
+  chargesMensuellesSaisies       ChargesMensuelles[]      @relation("ChargesMensuellesSaisiesPar")
+  postesChargesCrees             PosteCharge[]            @relation("PosteChargeCreePar")
+  montantsChargesSaisis          MontantCharge[]          @relation("MontantChargeSaisiPar")
+  calendriersModifies            CalendrierAnnee[]        @relation("CalendrierModifiePar")
+  modelesRgpdModifies            ModeleInformationRgpd[]  @relation("ModeleRgpdModifiePar")
 
   /// Lot 10f : ses points hebdo, et les gestes faits sur ceux des autres.
   pointsHebdo                PointHebdo[] @relation("PointHebdoDe")
@@ -514,13 +516,18 @@ model Utilisateur {
   piecesDossierIsoModifiees    PieceDossierIso[]       @relation("PieceDossierIsoModifieePar")
   piecesDossierIsoArchivees    PieceDossierIso[]       @relation("ArchivagePieceDossierIso")
 
-  documentsCollaborateur Document[]            @relation("DocumentCollaborateur")
+  documentsCollaborateur    Document[]               @relation("DocumentCollaborateur")
   /// Lot A : les HNO saisies.
-  hnoSaisies             HnoMensuel[]          @relation("HnoMensuelSaisiPar")
+  hnoSaisies                HnoMensuel[]             @relation("HnoMensuelSaisiPar")
   /// Lot « Flunter » : sa dernière relecture d'appels, ses campagnes.
-  lectureFlunter         LectureFlunter?
-  campagnesFlunter       CampagneFlunter[]
-  appelsFlunterInconnus  AppelFlunterInconnu[]
+  lectureFlunter            LectureFlunter?
+  campagnesFlunter          CampagneFlunter[]
+  appelsFlunterInconnus     AppelFlunterInconnu[]
+  // Lot « Listes par BM » 2 et 3 (16/12/2026).
+  correspondancesFlunter    CorrespondanceFlunter[]
+  appelsSansAuteurTraites   AppelFlunterSansAuteur[] @relation("AppelSansAuteurTraitePar")
+  appelsSansAuteurAttribues AppelFlunterSansAuteur[] @relation("AppelSansAuteurAuteur")
+  provenancesAppelsBm       ProvenanceAppelFlunter[]
 
   /// Lot I : qui a mis un positionnement à son étape, qui a lancé une recherche
   /// de profils ou une rédaction de dossier par Claude.
@@ -740,8 +747,8 @@ model Contact {
   /// remplie que pour le NOT NULL (la société « primaire » à la création) et
   /// n'est PLUS JAMAIS LUE pour le cloisonnement. À retirer dans un lot
   /// destructif ultérieur (`-- destructif-assume`), après une sauvegarde.
-  entite  String  @default("mistral")
-  societe Societe @relation("SocieteContact", fields: [entite], references: [code], onDelete: Restrict)
+  entite   String           @default("mistral")
+  societe  Societe          @relation("SocieteContact", fields: [entite], references: [code], onDelete: Restrict)
   /// Les sociétés du contact (11/12/2026) : la SOURCE DE VÉRITÉ, une au moins.
   societes ContactSociete[]
 
@@ -828,11 +835,11 @@ model Contact {
 
   activites               Activite[]
   taches                  Tache[]
-  besoinsDemandes         Besoin[]                @relation("DemandeurDuBesoin")
-  missionsSuivies         Mission[]               @relation("ContactMission")
+  besoinsDemandes         Besoin[]                 @relation("DemandeurDuBesoin")
+  missionsSuivies         Mission[]                @relation("ContactMission")
   /// Q2 : points de suivi et enquêtes où ce contact était l'interlocuteur.
-  pointsSuivi             PointSuivi[]            @relation("ContactPointSuivi")
-  enquetes                EnqueteSatisfaction[]   @relation("ContactEnquete")
+  pointsSuivi             PointSuivi[]             @relation("ContactPointSuivi")
+  enquetes                EnqueteSatisfaction[]    @relation("ContactEnquete")
   reunionsTeams           ReunionTeams[]
   /// Lot « Intelligence de compte » : les expériences où ce contact est
   /// l'interlocuteur CITÉ par un candidat (ancien manager).
@@ -842,6 +849,7 @@ model Contact {
   rdvFlunterTraite        RdvFlunterTraite?
   membresCampagnesFlunter MembreCampagneFlunter[]
   appelsFlunterInconnus   AppelFlunterInconnu[]
+  appelsFlunterSansAuteur AppelFlunterSansAuteur[]
 
   // Un même email ne peut pas exister deux fois : c'est le garde-fou anti-doublon
   // le plus important quand on importe plusieurs fichiers Evaboot qui se recoupent.
@@ -899,7 +907,27 @@ model Liste {
   couleur     String  @default("#1E5EFF")
 
   creeParId String?
-  creePar   Utilisateur? @relation(fields: [creeParId], references: [id], onDelete: SetNull)
+  creePar   Utilisateur? @relation("ListeCreee", fields: [creeParId], references: [id], onDelete: SetNull)
+
+  /// 16/12/2026 (lot « Listes par BM ») — LE BM QUI PROSPECTE CETTE LISTE,
+  /// distinct de qui l'a créée : un Founder répartit, chaque BM reçoit la
+  /// sienne. Reprise : le créateur. Il donne aussi le droit de modifier la
+  /// liste (`porteursDe`). Changer de BM se journalise (objet `LISTE`).
+  proprietaireId String?
+  proprietaire   Utilisateur? @relation("ProprietaireListe", fields: [proprietaireId], references: [id], onDelete: SetNull)
+
+  /// « Terminer la liste » : une liste terminée n'est plus ACTIVE, ses
+  /// contacts redeviennent libres (règle « une seule liste active »).
+  /// « Rouvrir » la vide. Journalisé.
+  termineeLe    DateTime?
+  termineeParId String?
+  termineePar   Utilisateur? @relation("ListeTerminee", fields: [termineeParId], references: [id], onDelete: SetNull)
+
+  /// Le nom de la RÉPARTITION qui a fait naître la liste (« Prospection
+  /// CONSULTING ») : relancer la même répartition COMPLÈTE la liste de chaque
+  /// BM au lieu d'en créer une autre. Au plus une liste par répartition et par
+  /// BM : index unique PARTIEL écrit dans la migration.
+  repartition String?
 
   /// 11/12/2026 — LE RÔLE D'UNE LISTE QUE LE CRM TIENT LUI-MÊME, jamais lu
   /// dans son nom (règle 14) : `DEJA_RENCONTRE` (`ROLES_LISTE`,
@@ -915,6 +943,7 @@ model Liste {
   /// Lot « Flunter » : la campagne d'appel de chacun qui l'a envoyée.
   campagnesFlunter CampagneFlunter[]
 
+  @@index([proprietaireId])
   @@map("listes")
 }
 
@@ -944,16 +973,16 @@ model ContactDansListe {
 /// Une préférence de travail, pas une donnée métier : ni archivée ni
 /// journalisée, son auteur la supprime — comme une liste de prospection.
 model FiltreProspection {
-  id         String @id @default(cuid())
+  id         String    @id @default(cuid())
   nom        String
   parametres String
   /// PRIVE | SOCIETES (`PARTAGES_FILTRE`) : pour soi, ou pour toutes les
   /// personnes de ses sociétés.
-  partage    String @default("PRIVE")
+  partage    String    @default("PRIVE")
   /// 14/12/2026 : PROSPECTION (un filtre du Mode appel, une préférence de
   /// son auteur) ou CONTACTS (une VUE PARTAGÉE de l'onglet Contacts, gérée
   /// par `GERER_VUES_CONTACTS`, journalisée, archivée — jamais supprimée).
-  ecran      String @default("PROSPECTION")
+  ecran      String    @default("PROSPECTION")
   /// Une vue partagée archivée ne se propose plus ; rien ne se supprime.
   archiveLe  DateTime?
 
@@ -1785,7 +1814,7 @@ model Mission {
 
   /// Où se déroule la mission : un texte libre (« Lyon, site client »),
   /// corrections terrain V1, point 7.
-  lieu String?
+  lieu        String?
   /// AUCUN | PARTIEL | HYBRIDE | TOTAL — ce qui se vit en mission (audit
   /// « moins de clics », ligne 12). Le besoin garde ce qui était demandé.
   teletravail String?
@@ -2009,12 +2038,14 @@ model Activite {
   modifieLe DateTime @updatedAt
 
   // --- Archivage (voir en tête de fichier) ---
-  archiveLe    DateTime?
+  archiveLe         DateTime?
   // Suppression définitive (lot J) : la ligne reste, cachée PARTOUT ;
   // qui l'a supprimée est au journal (action SUPPRESSION).
-  supprimeLe   DateTime?
-  archiveParId String?
-  archivePar   Utilisateur? @relation("ArchivageActivite", fields: [archiveParId], references: [id], onDelete: SetNull)
+  supprimeLe        DateTime?
+  archiveParId      String?
+  archivePar        Utilisateur?            @relation("ArchivageActivite", fields: [archiveParId], references: [id], onDelete: SetNull)
+  /// Lot « Listes par BM » 3 : la campagne et la liste d'un appel Flunter.
+  provenanceFlunter ProvenanceAppelFlunter?
 
   @@index([dateActivite])
   @@index([contactId])
@@ -3085,21 +3116,21 @@ model Societe {
   creeLe    DateTime @default(now())
   modifieLe DateTime @updatedAt
 
-  utilisateurs       UtilisateurSociete[]
-  referents          SocieteReferent[]
-  agences            Agence[]                  @relation("SocieteAgence")
-  comptes            Compte[]                  @relation("SocieteCompte")
-  contacts           Contact[]                 @relation("SocieteContact")
-  contactsRattaches  ContactSociete[]
-  besoins            Besoin[]                  @relation("SocieteBesoin")
-  missions           Mission[]                 @relation("SocieteMission")
-  candidats          Candidat[]                @relation("SocieteCandidat")
-  modelesDocuments   ModeleDocument[]          @relation("SocieteModeleDocument")
-  enquetesInternes   EnqueteInterne[]          @relation("SocieteEnqueteInterne")
-  saisiesIndicateurs SaisieIndicateurQualite[] @relation("SocieteSaisieIndicateur")
-  objectifsSociete   ObjectifSociete[]         @relation("SocieteObjectif")
-  objectifsSocietePeriodes ObjectifSocietePeriode[] @relation("SocieteObjectifPeriode")
-  tauxEntonnoir      TauxEntonnoir[]           @relation("SocieteTauxEntonnoir")
+  utilisateurs             UtilisateurSociete[]
+  referents                SocieteReferent[]
+  agences                  Agence[]                  @relation("SocieteAgence")
+  comptes                  Compte[]                  @relation("SocieteCompte")
+  contacts                 Contact[]                 @relation("SocieteContact")
+  contactsRattaches        ContactSociete[]
+  besoins                  Besoin[]                  @relation("SocieteBesoin")
+  missions                 Mission[]                 @relation("SocieteMission")
+  candidats                Candidat[]                @relation("SocieteCandidat")
+  modelesDocuments         ModeleDocument[]          @relation("SocieteModeleDocument")
+  enquetesInternes         EnqueteInterne[]          @relation("SocieteEnqueteInterne")
+  saisiesIndicateurs       SaisieIndicateurQualite[] @relation("SocieteSaisieIndicateur")
+  objectifsSociete         ObjectifSociete[]         @relation("SocieteObjectif")
+  objectifsSocietePeriodes ObjectifSocietePeriode[]  @relation("SocieteObjectifPeriode")
+  tauxEntonnoir            TauxEntonnoir[]           @relation("SocieteTauxEntonnoir")
 
   @@map("societes")
 }
@@ -5531,14 +5562,21 @@ model RdvFlunterTraite {
 /// Flunter (la campagne appartient à un appelant). Deux personnes qui
 /// envoient la même liste ont chacune la leur.
 model CampagneFlunter {
-  id             String      @id @default(cuid())
-  listeId        String
-  liste          Liste       @relation(fields: [listeId], references: [id], onDelete: Cascade)
-  utilisateurId  String
-  utilisateur    Utilisateur @relation(fields: [utilisateurId], references: [id], onDelete: Restrict)
-  campagneUuid   String
-  creeLe         DateTime    @default(now())
-  dernierEnvoiLe DateTime    @default(now())
+  id                   String      @id @default(cuid())
+  listeId              String
+  liste                Liste       @relation(fields: [listeId], references: [id], onDelete: Cascade)
+  utilisateurId        String
+  utilisateur          Utilisateur @relation(fields: [utilisateurId], references: [id], onDelete: Restrict)
+  campagneUuid         String
+  creeLe               DateTime    @default(now())
+  dernierEnvoiLe       DateTime    @default(now())
+  /// Lot « Listes par BM » 2 (16/12/2026) : une autre campagne de la liste est
+  /// devenue LA campagne (celle de son BM). Celle-ci reste chez Flunter — rien
+  /// n'y est supprimé — mais le CRM en retire les contacts de la liste.
+  remplaceeLe          DateTime?
+  /// Le propriétaire VÉRIFIÉ chez Flunter (relu après un changement) ; vide
+  /// tant que Flunter n'a pas confirmé : l'écran donne alors la consigne.
+  proprietaireAligneLe DateTime?
 
   membres MembreCampagneFlunter[]
 
@@ -6022,4 +6060,72 @@ model SaisieIndicateurQualite {
   @@unique([code, societe, mois])
   @@index([mois])
   @@map("saisies_indicateurs_qualite")
+}
+
+/// Lot « Listes par BM » 3 (16/12/2026) — LA CORRESPONDANCE DES UTILISATEURS
+/// FLUNTER avec ceux du CRM : qui est l'AUTEUR réel d'un appel relu pour toute
+/// l'équipe. Pré-remplie par l'adresse e-mail (sans ligne, l'adresse décide),
+/// réglée dans Administration › Aide à l'appel et journalisée (objet
+/// `CORRESPONDANCE_FLUNTER`). `utilisateurId` vide = « personne du CRM » : ses
+/// appels sont mis de côté, jamais attribués par défaut.
+model CorrespondanceFlunter {
+  flunterUuid   String       @id
+  email         String?
+  nom           String?
+  utilisateurId String?
+  utilisateur   Utilisateur? @relation(fields: [utilisateurId], references: [id], onDelete: Restrict)
+  modifieLe     DateTime     @updatedAt
+
+  @@index([utilisateurId])
+  @@map("correspondances_flunter")
+}
+
+/// Lot « Listes par BM » 3 : un appel relu pour l'équipe dont l'AUTEUR est
+/// introuvable dans le CRM. Mis de côté SANS créer d'échange (hors des
+/// statistiques) ; un Founder confirme l'auteur, et l'échange naît alors,
+/// journalisé. Modèle TECHNIQUE (ni archivé, ni journalisé lui-même). Aucune
+/// donnée du contact appelé n'y est copiée : il est désigné par sa fiche.
+model AppelFlunterSansAuteur {
+  id                String       @id @default(cuid())
+  appelUuid         String       @unique
+  le                DateTime
+  dureeSecondes     Int          @default(0)
+  issueFlunter      Int?
+  /// Ce que Flunter dit de l'appelant (un collègue, pas un tiers).
+  flunterUserUuid   String?
+  flunterUserEmail  String?
+  flunterUserNom    String?
+  campagneUuid      String?
+  contactId         String?
+  contact           Contact?     @relation(fields: [contactId], references: [id], onDelete: Restrict)
+  /// L'opposition au démarchage posée tout de suite, sans attendre l'auteur.
+  oppositionPoseeLe DateTime?
+  creeLe            DateTime     @default(now())
+  traiteLe          DateTime?
+  traiteParId       String?
+  traitePar         Utilisateur? @relation("AppelSansAuteurTraitePar", fields: [traiteParId], references: [id], onDelete: Restrict)
+  auteurId          String?
+  auteur            Utilisateur? @relation("AppelSansAuteurAuteur", fields: [auteurId], references: [id], onDelete: Restrict)
+  ignore            Boolean      @default(false)
+  activiteId        String?
+
+  @@index([traiteLe])
+  @@map("appels_flunter_sans_auteur")
+}
+
+/// Lot « Listes par BM » 3 : d'où vient un appel Flunter — sa campagne, la
+/// liste du CRM qu'elle porte et le BM de cette liste AU MOMENT DE L'APPEL
+/// (figé : changer le BM ensuite ne réécrit pas l'histoire). Modèle
+/// TECHNIQUE, écrit une fois avec l'échange.
+model ProvenanceAppelFlunter {
+  activiteId   String       @id
+  activite     Activite     @relation(fields: [activiteId], references: [id], onDelete: Restrict)
+  campagneUuid String?
+  listeId      String?
+  listeNom     String?
+  bmId         String?
+  bm           Utilisateur? @relation(fields: [bmId], references: [id], onDelete: Restrict)
+
+  @@index([bmId])
+  @@map("provenances_appels_flunter")
 }

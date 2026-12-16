@@ -4630,14 +4630,14 @@ async function laSuppressionDefinitive(utilisateurs: Personne[]) {
 }
 
 async function lAdministrationRegroupee(utilisateurs: Personne[]) {
-  titre("46. Administration regroupée : les 32 pages s'ouvrent toujours pour qui y avait droit");
+  titre("46. Administration regroupée : les 34 pages s'ouvrent toujours pour qui y avait droit");
   const parCode = new Map<string, Personne>();
   for (const personne of utilisateurs) {
     if (personne.habilitation && !parCode.has(personne.habilitation)) parCode.set(personne.habilitation, personne);
   }
   // Les connexions comptées ALLUMÉES : leur page existe, seule sa tuile attend Qonto ou Payfit.
   const avecConnexions = new Set([...fonctionsActives(), "CONNEXION_QONTO", "CONNEXION_PAYFIT"]);
-  verifier("les 32 tuiles sont toutes décrites", TUILES_ADMINISTRATION.length === 32, `${TUILES_ADMINISTRATION.length} tuile(s).`);
+  verifier("les 34 tuiles sont toutes décrites", TUILES_ADMINISTRATION.length === 34, `${TUILES_ADMINISTRATION.length} tuile(s).`);
   for (const code of ["COSMIC_FOUNDER", "FOUNDER", "MANAGER"]) {
     const personne = parCode.get(code);
     if (!personne) {
@@ -4896,6 +4896,8 @@ async function main() {
     await lesRendezVous(utilisateurs);
     await laRechercheComptesEtContacts(utilisateurs);
     await leBadgeDejaContacte(utilisateurs);
+    await lesListesParBm(utilisateurs);
+    await lesAppelsFlunterDeLEquipe(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
@@ -7004,6 +7006,187 @@ async function leBadgeDejaContacte(utilisateurs: Personne[]) {
   } finally {
     // Archivés, jamais supprimés (règle 8).
     await db.contact.updateMany({ where: { id: { in: [revenu.id, jamais.id, reserve.id] } }, data: { archiveLe: new Date() } });
+    await db.compte.update({ where: { id: compte.id }, data: { archiveLe: new Date() } });
+  }
+}
+
+/**
+ * 90. Lot « Listes par BM » (16/12/2026) : le BM se lit sur la liste, une
+ * liste terminée le dit, les chevauchements d'avant se lisent sans être
+ * corrigés, et « Répartir » n'existe que pour les Founders — à l'écran comme
+ * à l'adresse tapée.
+ */
+async function lesListesParBm(utilisateurs: Personne[]) {
+  titre("90. Listes par BM : BM, « Terminée », chevauchements, « Répartir », porteurs et « Terminer » en masse aux Founders");
+  const fondatrice = await db.utilisateur.findFirst({
+    orderBy: ORDRE_FIXE,
+    where: { actif: true, anonymiseLe: null, habilitation: { code: "COSMIC_FOUNDER" } },
+    select: { id: true, prenom: true, nom: true },
+  });
+  const bm = await db.utilisateur.findFirst({
+    orderBy: ORDRE_FIXE,
+    where: { actif: true, anonymiseLe: null, habilitation: { code: "MANAGER" }, societes: { some: { societeCode: "mistral" } } },
+    select: { id: true, prenom: true, nom: true },
+  });
+  const founder = utilisateurs.find((u) => u.id === fondatrice?.id);
+  const manager = utilisateurs.find((u) => u.id === bm?.id);
+  if (!fondatrice || !bm || !founder || !manager) return verifier("un COSMIC FOUNDER et un Business Manager MISTRAL existent", false);
+
+  const marque = `Ondin${Date.now().toString(36)}`;
+  const compte = await db.compte.create({ data: { nom: `Prospect ${marque}`, entite: "mistral" } });
+  const contact = await db.contact.create({
+    data: { prenom: "Double", nom: marque, compteId: compte.id, entite: "mistral", telephone: numeroDeControle(), societes: { create: [{ societeCode: "mistral" }] } },
+  });
+  const active = await db.liste.create({ data: { nom: `Active ${marque}`, creeParId: fondatrice.id, proprietaireId: bm.id } });
+  const autre = await db.liste.create({ data: { nom: `Autre ${marque}`, creeParId: fondatrice.id, proprietaireId: fondatrice.id } });
+  const terminee = await db.liste.create({
+    data: { nom: `Finie ${marque}`, creeParId: fondatrice.id, proprietaireId: bm.id, termineeLe: new Date(), termineeParId: fondatrice.id },
+  });
+  // Un chevauchement « d'avant la règle », écrit à la main.
+  await db.contactDansListe.createMany({ data: [{ contactId: contact.id, listeId: active.id }, { contactId: contact.id, listeId: autre.id }] });
+  try {
+    const fiche = await ouvrir(`/listes/${active.id}`, founder);
+    const texte = fiche.html.replace(/<[^>]+>/g, "").replace(/\s+/g, " ");
+    verifier(
+      "la page d'une liste nomme son BM, et offre « Changer de BM » et « Terminer » au Founder",
+      fiche.statut === 200 && fiche.html.includes("data-bm-liste") && texte.includes(`${bm.prenom} ${bm.nom}`) && texte.includes("Changer de BM") && fiche.html.includes("data-terminer-liste"),
+      `Statut ${fiche.statut}`,
+    );
+    const finie = await ouvrir(`/listes/${terminee.id}`, founder);
+    verifier("une liste terminée le dit, et propose de la rouvrir", finie.html.replace(/<[^>]+>/g, "").includes("Terminée le") && finie.html.includes("Rouvrir la liste"));
+    const vueBm = await ouvrir(`/listes/${active.id}`, manager);
+    verifier("un Business Manager lit le BM sans pouvoir le changer", vueBm.statut === 200 && vueBm.html.includes("data-bm-liste") && !vueBm.html.replace(/<[^>]+>/g, "").includes("Changer de BM"));
+
+    const chevauchements = await ouvrir("/administration/chevauchements", founder);
+    verifier(
+      "Chevauchements : le contact présent dans deux listes actives est listé, avec ses deux listes",
+      chevauchements.statut === 200 && chevauchements.html.includes(`data-chevauchement="${contact.id}"`) && chevauchements.html.includes(`Active ${marque}`) && chevauchements.html.includes(`Autre ${marque}`),
+      `Statut ${chevauchements.statut}`,
+    );
+    const resteLa = await db.contactDansListe.count({ where: { contactId: contact.id } });
+    verifier("…et rien n'est corrigé tout seul", resteLa === 2);
+    const chevauchementsBm = await ouvrir("/administration/chevauchements", manager);
+    verifier("Chevauchements : introuvable pour un Business Manager", chevauchementsBm.statut === 404, `Statut ${chevauchementsBm.statut}`);
+
+    const contactsFounder = await ouvrir("/comptes?onglet=contacts", founder);
+    const contactsBm = await ouvrir("/comptes?onglet=contacts", manager);
+    verifier(
+      "« Répartir entre BM » dans Comptes & contacts : pour le Founder, jamais pour un Business Manager",
+      contactsFounder.html.includes("data-repartir-entre-bm") && !contactsBm.html.includes("data-repartir-entre-bm"),
+    );
+    const appelFounder = await ouvrir(`/prospection/appel?statut=TOUS&depuis=${encodeURIComponent(new Date().toISOString())}`, founder);
+    verifier("« Répartir entre BM » aussi dans le Mode appel, pour le Founder", appelFounder.html.includes("data-repartir-entre-bm"));
+    const repartirFounder = await ouvrir(`/listes/repartir?q=${marque}`, founder);
+    const repartirBm = await ouvrir(`/listes/repartir?q=${marque}`, manager);
+    verifier(
+      "la page « Répartir » s'ouvre pour le Founder, introuvable pour un Business Manager qui tape l'adresse",
+      repartirFounder.statut === 200 && repartirFounder.html.includes("data-formulaire-repartition") && repartirBm.statut === 404,
+      `Founder ${repartirFounder.statut}, BM ${repartirBm.statut}`,
+    );
+    const porteursFounder = await ouvrir("/comptes/porteurs?societe=mistral", founder);
+    const porteursBm = await ouvrir("/comptes/porteurs?societe=mistral", manager);
+    verifier(
+      "« Porteurs des comptes » : la répartition par porteur et la réattribution pour le Founder, introuvable pour un Business Manager",
+      porteursFounder.statut === 200 && porteursFounder.html.includes("data-porteur-comptes") && porteursFounder.html.includes("data-formulaire-reattribution") && porteursBm.statut === 404,
+      `Founder ${porteursFounder.statut}, BM ${porteursBm.statut}`,
+    );
+    const comptesFounder = await ouvrir("/comptes?onglet=comptes", founder);
+    const comptesBm = await ouvrir("/comptes?onglet=comptes", manager);
+    verifier(
+      "le lien « Porteurs des comptes » : pour le Founder, jamais pour un Business Manager",
+      comptesFounder.html.includes("data-porteurs-comptes") && !comptesBm.html.includes("data-porteurs-comptes"),
+    );
+    const listesFounder = await ouvrir("/listes", founder);
+    const listesBm = await ouvrir("/listes", manager);
+    verifier(
+      "« Terminer plusieurs listes » : pour le Founder, jamais pour un Business Manager",
+      listesFounder.html.includes("data-terminer-en-masse") && !listesBm.html.includes("data-terminer-en-masse"),
+    );
+  } finally {
+    // Les listes ne s'archivent pas : on les vide et on les termine. Le contact et le compte s'archivent (règle 8).
+    await db.contactDansListe.deleteMany({ where: { contactId: contact.id } });
+    await db.liste.updateMany({ where: { id: { in: [active.id, autre.id, terminee.id] } }, data: { termineeLe: new Date() } });
+    await db.contact.update({ where: { id: contact.id }, data: { archiveLe: new Date() } });
+    await db.compte.update({ where: { id: compte.id }, data: { archiveLe: new Date() } });
+  }
+}
+
+/**
+ * 91. Lot « Listes par BM » 2 et 3 (16/12/2026) : « Appels Flunter de
+ * l'équipe » n'existe que pour les Founders — un appel à auteur à confirmer y
+ * attend, jamais compté comme un échange ; la correspondance Flunter ↔ CRM se
+ * règle dans Aide à l'appel ; la fiche contact dit de quelle liste, et de quel
+ * BM, venait un appel Flunter.
+ */
+async function lesAppelsFlunterDeLEquipe(utilisateurs: Personne[]) {
+  titre("91. Flunter par BM : appels de l'équipe aux Founders, auteur à confirmer, correspondances, provenance");
+  const fondatrice = await db.utilisateur.findFirst({
+    orderBy: ORDRE_FIXE,
+    where: { actif: true, anonymiseLe: null, habilitation: { code: "COSMIC_FOUNDER" } },
+    select: { id: true, prenom: true, nom: true },
+  });
+  const bm = await db.utilisateur.findFirst({
+    orderBy: ORDRE_FIXE,
+    where: { actif: true, anonymiseLe: null, habilitation: { code: "MANAGER" }, societes: { some: { societeCode: "mistral" } } },
+    select: { id: true, prenom: true, nom: true },
+  });
+  const founder = utilisateurs.find((u) => u.id === fondatrice?.id);
+  const manager = utilisateurs.find((u) => u.id === bm?.id);
+  if (!fondatrice || !bm || !founder || !manager) return verifier("un COSMIC FOUNDER et un Business Manager MISTRAL existent", false);
+
+  const marque = `Ondine${Date.now().toString(36)}`;
+  const compte = await db.compte.create({ data: { nom: `Prospect ${marque}`, entite: "mistral", proprietaireId: bm.id } });
+  const contact = await db.contact.create({
+    data: { prenom: "Appelee", nom: marque, compteId: compte.id, entite: "mistral", proprietaireId: bm.id, telephone: numeroDeControle(), societes: { create: [{ societeCode: "mistral" }] } },
+  });
+  const liste = await db.liste.create({ data: { nom: `Campagne ${marque}`, creeParId: fondatrice.id, proprietaireId: bm.id } });
+  const appelUuid = `controle-91-${marque}`;
+  const sansAuteur = await db.appelFlunterSansAuteur.create({
+    data: { appelUuid, le: new Date(), dureeSecondes: 42, flunterUserNom: `Appelant ${marque}`, contactId: contact.id },
+  });
+  const activite = await db.activite.create({
+    data: {
+      type: "APPEL", sens: "SORTANT", sujet: "Appel Flunter (1 min)", dateActivite: new Date(), contactId: contact.id, compteId: compte.id,
+      auteurId: bm.id, sourceExterne: "FLUNTER_APPEL", sourceExterneId: `flunter:${appelUuid}-consigne`,
+    },
+  });
+  await db.provenanceAppelFlunter.create({ data: { activiteId: activite.id, listeId: liste.id, listeNom: liste.nom, bmId: bm.id } });
+  try {
+    const pageFounder = await ouvrir("/administration/appels-equipe", founder);
+    const pageBm = await ouvrir("/administration/appels-equipe", manager);
+    verifier(
+      "« Appels Flunter de l'équipe » : le bouton de relecture pour le Founder, introuvable pour un Business Manager qui tape l'adresse",
+      pageFounder.statut === 200 && pageFounder.html.includes("data-relecture-equipe") && pageBm.statut === 404,
+      `Founder ${pageFounder.statut}, BM ${pageBm.statut}`,
+    );
+    verifier(
+      "l'appel dont l'auteur n'est pas reconnu attend sa confirmation, avec son appelant Flunter et son contact",
+      pageFounder.html.includes("data-appels-a-confirmer") && pageFounder.html.includes(`Appelant ${marque}`) && pageFounder.html.includes(`/contacts/${contact.id}`),
+    );
+    const echanges = await db.activite.count({ where: { sourceExterneId: `flunter:${appelUuid}` } });
+    verifier("…et il n'est compté comme aucun échange tant que son auteur n'est pas confirmé", echanges === 0);
+
+    const admin = await ouvrir("/administration", founder);
+    const adminBm = await ouvrir("/administration", manager);
+    verifier(
+      "la tuile « Appels Flunter de l'équipe » : pour le Founder, jamais pour un Business Manager",
+      admin.html.includes("/administration/appels-equipe") && !adminBm.html.includes("/administration/appels-equipe"),
+    );
+    const aide = await ouvrir("/administration/aide-appel", founder);
+    verifier("Aide à l'appel règle la correspondance des utilisateurs Flunter", aide.statut === 200 && aide.html.includes("data-correspondances-flunter"), `Statut ${aide.statut}`);
+
+    const fiche = await ouvrir(`/contacts/${contact.id}`, founder);
+    const texte = fiche.html.replace(/<[^>]+>/g, "").replace(/\s+/g, " ");
+    verifier(
+      "la fiche contact dit de quelle liste et de quel BM venait l'appel Flunter",
+      fiche.html.includes(`data-provenance-flunter="${activite.id}"`) && texte.includes(`Campagne ${marque}`) && texte.includes(`BM ${bm.prenom} ${bm.nom}`),
+      `Statut ${fiche.statut}`,
+    );
+  } finally {
+    await db.appelFlunterSansAuteur.update({ where: { id: sansAuteur.id }, data: { traiteLe: new Date(), ignore: true } });
+    await db.activite.update({ where: { id: activite.id }, data: { archiveLe: new Date() } });
+    await db.liste.update({ where: { id: liste.id }, data: { termineeLe: new Date() } });
+    await db.contact.update({ where: { id: contact.id }, data: { archiveLe: new Date() } });
     await db.compte.update({ where: { id: compte.id }, data: { archiveLe: new Date() } });
   }
 }

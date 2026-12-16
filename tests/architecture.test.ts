@@ -225,6 +225,14 @@ describe("règle 15 — les droits sont vérifiés dans la couche de services", 
     // aucune fiche, seulement ce que Flunter dit de ses propres libellés.
     // Hors du catalogue d'API (aucune fonction ne reçoit de contexte).
     "flunter-referentiels.ts",
+    // Lot « Listes par BM » 2 (16/12/2026) : des PROTECTIONS, comme le
+    // rattrapage des opposés — un contact sorti d'une liste sort de sa
+    // campagne Flunter, une campagne suit le BM de sa liste. Elles n'écrivent
+    // que des colonnes techniques des campagnes (`retireLe`, `remplaceeLe`,
+    // propriétaire), et ne sont appelées que par des gestes qui ont déjà
+    // vérifié leur droit. Hors du catalogue d'API (aucun contexte reçu).
+    "flunter-sorties.ts",
+    "flunter-campagne-bm.ts",
   ]);
 
   const SERVICES = fichiersSource("src/lib/services");
@@ -468,6 +476,10 @@ describe("l'heure réelle ne se lit qu'aux points d'entrée des services", () =>
     "flunter-envoi.ts": {
       nombre: 1,
       raison: "CHRONOMÈTRE — un lot d'envoi à Flunter s'arrête après BUDGET_LOT_MS, bien sous la coupure d'Azure (14/12/2026).",
+    },
+    "flunter-sorties.ts": {
+      nombre: 1,
+      raison: "CHRONOMÈTRE — un passage de retraits Flunter s'arrête après son budget, bien sous la coupure d'Azure (lot « Listes par BM » 2).",
     },
     "connexions.ts": { nombre: 2, raison: "HORODATAGE — connecteLe, revoqueeLe d'une connexion Microsoft." },
     "contacts.ts": { nombre: 1, raison: "HORODATAGE — optOutLe à la création." },

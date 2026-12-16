@@ -88,7 +88,7 @@ export type FiltresComptes = {
   parPage?: number | null;
 };
 
-function clauseComptes(filtres: FiltresComptes): Prisma.CompteWhereInput {
+export function clauseComptes(filtres: FiltresComptes): Prisma.CompteWhereInput {
   const clause: Prisma.CompteWhereInput = { ...filtreArchives(filtres.vue ?? "actifs") };
 
   // PAR MOTS (16/12/2026) : chaque mot dans le nom, le secteur, la ville ou
