@@ -80,6 +80,22 @@ export function etapeBusinessDe(echange: {
 }
 
 /**
+ * LE STATUT QUE POSE UN RENDEZ-VOUS RÉALISÉ (décision de Louis du 16/12/2026).
+ *
+ * « Rencontré » (INTERESSE) veut dire qu'on s'est VU : un rendez-vous pris ne
+ * le pose plus, seul un rendez-vous réalisé le fait — conclu après coup
+ * (`conclureRendezVous`) ou saisi d'emblée réalisé (`creerActivite`).
+ *
+ * LE STATUT NE FAIT QUE MONTER : « Rencontré » reste tel quel, et un refus
+ * (« Pas intéressé ») reste un refus — on ne fait pas dire à un rendez-vous
+ * ce que la personne a dit ensuite. `null` = ne rien changer.
+ */
+export function statutApresRendezVousRealise(statut: string): "INTERESSE" | null {
+  if (statut === "INTERESSE" || statut === "PAS_INTERESSE") return null;
+  return "INTERESSE";
+}
+
+/**
  * L'état d'un rendez-vous qu'on vient de saisir.
  *
  * À VENIR, il est forcément PRIS : il n'a pas pu avoir lieu. PASSÉ, il est

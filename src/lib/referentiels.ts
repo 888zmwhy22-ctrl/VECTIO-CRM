@@ -177,7 +177,8 @@ export const STATUTS_CONTACT = [
     // 14/12/2026 (décision de Louis) : « Intéressé » se lit « Rencontré ».
     libelle: "Rencontré",
     ton: "succes",
-    aide: "RDV pris ou réalisé.",
+    // 16/12/2026 : un RDV PRIS ne le pose plus, seul un RDV réalisé.
+    aide: "Rendez-vous réalisé.",
   },
   {
     valeur: "NRP",
@@ -1417,6 +1418,19 @@ export const ETATS_RENDEZ_VOUS = [
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 export type EtatRendezVous = (typeof ETATS_RENDEZ_VOUS)[number]["valeur"];
+
+/**
+ * L'ÉTAT D'UN RENDEZ-VOUS DANS « MES RDV » (Tableau de bord, décision de Louis
+ * du 16/12/2026). Mêmes valeurs que `ETATS_RENDEZ_VOUS` — seul le LIBELLÉ
+ * change, celui que l'équipe emploie (règle 14). Aucun état « Reporté » : un
+ * rendez-vous déplacé garde son état et change de date.
+ */
+export const ETATS_MES_RENDEZ_VOUS = [
+  { valeur: "PRIS", libelle: "Prévu", ton: "neutre" },
+  { valeur: "REALISE", libelle: "Effectué", ton: "succes" },
+  { valeur: "NON_HONORE", libelle: "No-show", ton: "danger" },
+  { valeur: "ANNULE", libelle: "Annulé", ton: "danger" },
+] as const satisfies readonly (EntreeReferentiel<string> & { valeur: EtatRendezVous })[];
 
 /** Les issues d'un rendez-vous pris, que la relance propose. */
 export const ISSUES_RENDEZ_VOUS = ["REALISE", "ANNULE", "NON_HONORE"] as const;
@@ -2932,7 +2946,10 @@ export const ISSUES_APPEL = [
   { valeur: "NRP", libelle: "Ne répond pas", ton: "neutre", decroche: false, statutContact: "NRP" },
   { valeur: "PAS_INTERESSE", libelle: "Pas intéressé", ton: "danger", decroche: true, statutContact: "PAS_INTERESSE" },
   { valeur: "RAPPELER", libelle: "Rappeler le…", ton: "attention", decroche: true, statutContact: "EN_DISCUSSION" },
-  { valeur: "RDV_PRIS", libelle: "RDV pris", ton: "succes", decroche: true, statutContact: "INTERESSE" },
+  // 16/12/2026 (décision de Louis) : un RDV PRIS ne fait plus « Rencontré » —
+  // seul un RDV RÉALISÉ le pose (`statutApresRendezVousRealise`, `business.ts`).
+  // L'appel lui-même fait passer « À contacter » à « Contacté ».
+  { valeur: "RDV_PRIS", libelle: "RDV pris", ton: "succes", decroche: true, statutContact: "" },
   // RETIRÉ DES CHOIX le 14/12/2026 (décision de Louis) : un besoin se crée
   // depuis un rendez-vous ou sur le compte, plus comme résultat d'un appel.
   // La valeur reste RECONNUE — les appels passés qui la portent s'affichent

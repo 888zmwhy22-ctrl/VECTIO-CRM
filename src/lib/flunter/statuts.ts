@@ -59,12 +59,15 @@ export function statutParDefaut(cle: string, libelle: string | null = null): Sta
   if (/\bnot interested\b|\bpas interesse|\bnon interesse|\blost\b|\bperdu\b|\brefus/.test(t)) return "PAS_INTERESSE";
   if (/\bwrong (number|contact)\b|\binvalide?\b|\binjoignable\b|\bmauvais (numero|contact)\b|\bleft company\b/.test(t)) return "INJOIGNABLE";
   if (/\bno answer\b|\bunreachable\b|\bne repond|\bnrp\b/.test(t)) return "NRP";
-  // 14/12/2026 (décision de Louis) : INTERESSE se lit « Rencontré » — RDV pris
-  // ou réalisé. Seul un statut qui dit un rendez-vous ou un succès y mène. Un
-  // lead chaud, tiède ou « intéressé » a échangé sans forcément de RDV : il
-  // tombe sur « À relancer » (EN_DISCUSSION). Réglable dans Administration ›
-  // Aide à l'appel ; c'est ici le défaut.
-  if (/\bmeeting\b|\brdv\b|\brendez vous\b|\bwon\b|\bgagne\b|\bqualified\b|\bqualifie/.test(t)) return "INTERESSE";
+  // 14/12/2026 (décision de Louis) : INTERESSE se lit « Rencontré ». Depuis
+  // le 16/12/2026, un rendez-vous PRIS n'y mène plus — seul un RDV RÉALISÉ,
+  // confirmé dans le CRM, fait « Rencontré » : « RDV pris », « meeting » font
+  // « Contacté ». Un succès (gagné, qualifié) reste « Rencontré ». Un lead
+  // chaud, tiède ou « intéressé » a échangé sans forcément de RDV : il tombe
+  // sur « À relancer » (EN_DISCUSSION). Réglable dans Administration › Aide à
+  // l'appel ; c'est ici le défaut.
+  if (/\bwon\b|\bgagne\b|\bqualified\b|\bqualifie/.test(t)) return "INTERESSE";
+  if (/\bmeeting\b|\brdv\b|\brendez vous\b/.test(t)) return "CONTACTE";
   if (/\bhot\b|\bwarm\b|\bchaud\b|\btiede\b|\binterested\b|\binteresse\b|\bcall ?back\b|\bfollow ?up\b|\brappel|\brelance|\bnegociation\b|\bdiscussion\b/.test(t)) return "EN_DISCUSSION";
   if (/\bin progress\b|\ben cours\b|\bcontacted\b|\bcontacte\b|\bcold\b|\bfroid\b/.test(t)) return "CONTACTE";
   // « new », « do not call » et l'inconnu : on ne change rien.

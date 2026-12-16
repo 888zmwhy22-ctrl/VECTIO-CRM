@@ -4845,6 +4845,7 @@ async function main() {
     await laTranscriptionFlunter(utilisateurs);
     await aRecontacter(utilisateurs);
     await lEntrepriseEnSaisieManuelle(utilisateurs);
+    await lesRendezVous(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
@@ -6654,5 +6655,160 @@ async function lEntrepriseEnSaisieManuelle(utilisateurs: Personne[]) {
     // Archivés, jamais supprimés (règle 8) : la démonstration ne les montre plus.
     await db.contact.updateMany({ where: { nom: marque }, data: { archiveLe: new Date() } });
     await db.compte.updateMany({ where: { id: { in: crees } }, data: { archiveLe: new Date() } });
+  }
+}
+
+/**
+ * 87. « MES RDV » ET « RENCONTRÉ » À LA CONFIRMATION (16/12/2026, décision de
+ * Louis, lot « RDV »).
+ *   · l'onglet « Mes RDV » montre MES rendez-vous, teintés par état — rien
+ *     pour un « Prévu », `bg-succes-doux` pour un « Effectué »,
+ *     `bg-danger-doux` pour un « No-show » —, les « Prévu » à venir d'abord ;
+ *   · « Mon équipe » ajoute ma descendance ; un rendez-vous chez un contact
+ *     hors de mon périmètre n'apparaît jamais ;
+ *   · le filtre « No-show » ne garde que lui ; les deux sélecteurs sont là ;
+ *   · sur la fiche contact, « Réalisé » (l'action ordinaire) conclut le RDV
+ *     et fait passer le contact « Rencontré » — un RDV pris ne l'avait pas fait.
+ */
+async function lesRendezVous(utilisateurs: Personne[]) {
+  titre("87. « Mes RDV » au Tableau de bord, et « Rencontré » au RDV réalisé");
+  const managers = await db.utilisateur.findMany({
+    orderBy: ORDRE_FIXE,
+    where: { actif: true, anonymiseLe: null, habilitation: { code: "MANAGER" } },
+    select: {
+      id: true,
+      responsableId: true,
+      societes: { select: { societeCode: true }, orderBy: { societeCode: "asc" } },
+    },
+  });
+  const societeDe = (m: (typeof managers)[number]) => m.societes.find((s) => s.societeCode !== "groupe")?.societeCode;
+  const chef = managers.find((m) => societeDe(m) && managers.some((n) => n.responsableId === m.id && societeDe(n) === societeDe(m)));
+  const membre = chef ? managers.find((n) => n.responsableId === chef.id && societeDe(n) === societeDe(chef)) : undefined;
+  // Un pair : ni moi, ni sous moi à aucune profondeur (sa fiche ne m'est pas ouverte).
+  const tous = await db.utilisateur.findMany({ orderBy: ORDRE_FIXE, select: { id: true, responsableId: true } });
+  const sousLeChef = (id: string): boolean => {
+    for (let courant = tous.find((u) => u.id === id)?.responsableId, pas = 0; courant && pas < 20; pas += 1) {
+      if (courant === chef?.id) return true;
+      courant = tous.find((u) => u.id === courant)?.responsableId;
+    }
+    return false;
+  };
+  const pair = chef ? managers.find((n) => n.id !== chef.id && !sousLeChef(n.id)) : undefined;
+  const moi = utilisateurs.find((u) => u.id === chef?.id);
+  if (!chef || !membre || !pair || !moi) return verifier("un Business Manager avec un N-1 de sa société, et un pair, existent", false);
+  const societe = societeDe(chef)!;
+  const marque = `MesRdv${Date.now().toString(36)}`;
+
+  const compteDe = (proprietaireId: string) =>
+    db.compte.create({ data: { nom: `Compte ${marque} ${proprietaireId.slice(-4)}`, entite: societe, proprietaireId } });
+  const [compteChef, compteMembre, comptePair] = await Promise.all([compteDe(chef.id), compteDe(membre.id), compteDe(pair.id)]);
+  const contactDe = (prenom: string, compteId: string, proprietaireId: string, statut = "CONTACTE") =>
+    db.contact.create({
+      data: {
+        prenom,
+        nom: marque,
+        statut,
+        compteId,
+        proprietaireId,
+        entite: societe,
+        intitulePoste: "DSI",
+        societes: { create: [{ societeCode: societe }] },
+      },
+    });
+  const chezChef = await contactDe("Chef", compteChef.id, chef.id);
+  const aConclure = await contactDe("Conclure", compteChef.id, chef.id);
+  const chezMembre = await contactDe("Membre", compteMembre.id, membre.id);
+  const horsChamp = await contactDe("Ailleurs", comptePair.id, pair.id);
+  const jour = (decalage: number) => new Date(Date.now() + decalage * 86_400_000);
+  const rdv = (auteurId: string, contact: { id: string; compteId: string | null }, date: Date, etat: string) =>
+    db.activite.create({
+      data: {
+        type: "RDV",
+        sujet: `RDV ${marque}`,
+        dateActivite: date,
+        contactId: contact.id,
+        compteId: contact.compteId,
+        auteurId,
+        etapeBusiness: "P_PLUS",
+        etatRendezVous: etat,
+        compteRendu: etat === "REALISE" ? `Compte rendu ${marque}` : null,
+      },
+    });
+  const prevu = await rdv(chef.id, chezChef, jour(3), "PRIS");
+  const loin = await rdv(chef.id, chezChef, jour(8), "PRIS");
+  const effectue = await rdv(chef.id, chezChef, jour(-4), "REALISE");
+  const noShow = await rdv(chef.id, chezChef, jour(-6), "NON_HONORE");
+  const duMembre = await rdv(membre.id, chezMembre, jour(2), "PRIS");
+  const cache = await rdv(chef.id, horsChamp, jour(4), "PRIS");
+  const pris = await rdv(chef.id, aConclure, jour(-1), "PRIS");
+  const crees = [prevu, loin, effectue, noShow, duMembre, cache, pris].map((a) => a.id);
+
+  try {
+    const tag = (html: string, id: string) => html.match(new RegExp(`<tr[^>]*data-rdv="${id}"[^>]*>`))?.[0] ?? "";
+    const moiSeul = await ouvrir("/tableau-de-bord?onglet=rdv&portee=moi", moi, societe);
+    const lignes = [...moiSeul.html.matchAll(/data-rdv="([^"]+)"/g)].map((m) => m[1]);
+    verifier(
+      "« Moi » montre mes RDV, teintés par état (Prévu sans teinte, Effectué vert, No-show rouge)",
+      moiSeul.statut === 200 &&
+        tag(moiSeul.html, prevu.id) !== "" &&
+        !/bg-(succes|danger)-doux/.test(tag(moiSeul.html, prevu.id)) &&
+        tag(moiSeul.html, effectue.id).includes("bg-succes-doux") &&
+        tag(moiSeul.html, noShow.id).includes("bg-danger-doux") &&
+        moiSeul.texte.includes(`Compte rendu ${marque}`),
+      `Statut ${moiSeul.statut}.`,
+    );
+    verifier(
+      "les « Prévu » à venir d'abord, puis le passé du plus récent au plus ancien",
+      [prevu, loin, pris, effectue, noShow].every((a, rang, tous) => lignes.indexOf(a.id) >= 0 && (rang === 0 || lignes.indexOf(tous[rang - 1].id) < lignes.indexOf(a.id))),
+    );
+    // La liste est lue (le RDV prévu y est) : sans quoi « absent » passerait à vide.
+    const lue = lignes.includes(prevu.id);
+    verifier("« Moi » ne montre pas le RDV de mon N-1", lue && !lignes.includes(duMembre.id));
+    verifier("un RDV chez un contact hors de mon périmètre n'apparaît pas", lue && !lignes.includes(cache.id));
+    verifier(
+      "les sélecteurs « Moi | Mon équipe » et « Tous | Prévu | Effectué | No-show | Annulé » sont là",
+      moiSeul.html.includes("data-portee-rdv") && moiSeul.html.includes("data-statut-rdv") && moiSeul.texte.includes("Mon équipe") && moiSeul.texte.includes("No-show"),
+    );
+
+    const equipe = await ouvrir("/tableau-de-bord?onglet=rdv&portee=equipe", moi, societe);
+    verifier(
+      "« Mon équipe » ajoute le RDV de mon N-1, jamais celui hors périmètre",
+      equipe.statut === 200 && equipe.html.includes(`data-rdv="${duMembre.id}"`) && equipe.html.includes(`data-rdv="${prevu.id}"`) && !equipe.html.includes(`data-rdv="${cache.id}"`),
+      `Statut ${equipe.statut}.`,
+    );
+    const filtre = await ouvrir("/tableau-de-bord?onglet=rdv&statut=NON_HONORE", moi, societe);
+    verifier(
+      "le filtre « No-show » ne garde que lui",
+      filtre.statut === 200 && filtre.html.includes(`data-rdv="${noShow.id}"`) && !filtre.html.includes(`data-rdv="${prevu.id}"`) && !filtre.html.includes(`data-rdv="${effectue.id}"`),
+    );
+
+    // Partie A : la fiche contact conclut le RDV passé, et le contact devient « Rencontré ».
+    const fiche = await ouvrir(`/contacts/${aConclure.id}`, moi, societe);
+    verifier("la fiche contact propose « Réalisé » sur le RDV pris passé", fiche.statut === 200 && fiche.html.includes(`data-conclure-rdv="${pris.id}"`), `Statut ${fiche.statut}.`);
+    const id = idActionServeur("src/app/activites/actions.ts", "conclureRendezVous");
+    if (!id) return verifier("l'action « conclureRendezVous » est au manifeste de Next", false);
+    const reponse = await fetch(`${BASE}/contacts/${aConclure.id}`, {
+      method: "POST",
+      headers: { ...enTetesDe(moi, societe), "next-action": id, accept: "text/x-component", "content-type": "text/plain;charset=UTF-8" },
+      body: JSON.stringify([pris.id, { issue: "REALISE" }]),
+      redirect: "manual",
+    });
+    const [apres, conclu] = await Promise.all([
+      db.contact.findUniqueOrThrow({ where: { id: aConclure.id }, select: { statut: true } }),
+      db.activite.findUniqueOrThrow({ where: { id: pris.id }, select: { etatRendezVous: true } }),
+    ]);
+    verifier(
+      "« Réalisé » depuis la fiche conclut le RDV et fait passer le contact « Rencontré »",
+      reponse.status === 200 && conclu.etatRendezVous === "REALISE" && apres.statut === "INTERESSE",
+      `Statut ${reponse.status}, RDV ${conclu.etatRendezVous}, contact ${apres.statut}.`,
+    );
+  } finally {
+    // Archivés, jamais supprimés (règle 8) : la démonstration ne les montre plus.
+    const maintenant = new Date();
+    const contacts = [chezChef.id, aConclure.id, chezMembre.id, horsChamp.id];
+    await db.activite.updateMany({ where: { id: { in: crees } }, data: { archiveLe: maintenant } });
+    await db.tache.updateMany({ where: { contactId: { in: contacts } }, data: { archiveLe: maintenant } });
+    await db.contact.updateMany({ where: { id: { in: contacts } }, data: { archiveLe: maintenant } });
+    await db.compte.updateMany({ where: { id: { in: [compteChef.id, compteMembre.id, comptePair.id] } }, data: { archiveLe: maintenant } });
   }
 }

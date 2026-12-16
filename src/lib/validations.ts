@@ -64,6 +64,7 @@ import {
   CALCULS_EQUIPE_CHALLENGE,
   MOTIFS_ABANDON_BESOIN,
   ISSUES_RENDEZ_VOUS,
+  ETATS_MES_RENDEZ_VOUS,
   PERIODICITES_OBJECTIF,
   PERIODICITES_FRAIS,
   INDICATEURS_OBJECTIF,
@@ -682,6 +683,21 @@ export const schemaIssueRendezVous = z.object({
   dateActivite: dateHeureOptionnelle,
   prochaineActionTitre: texteOptionnel,
   prochaineActionEcheanceLe: dateHeureOptionnelle,
+});
+
+/**
+ * « MES RDV » (Tableau de bord, 16/12/2026) : la portée, l'état demandé et le
+ * nombre de lignes. Une valeur inconnue venue de l'adresse retombe sur le
+ * défaut plutôt que de refuser l'écran : c'est un filtre, pas une saisie.
+ */
+export const PORTEES_MES_RENDEZ_VOUS = ["moi", "equipe"] as const;
+export const schemaMesRendezVous = z.object({
+  portee: z.enum(PORTEES_MES_RENDEZ_VOUS).catch("moi").default("moi"),
+  statut: z
+    .enum(ETATS_MES_RENDEZ_VOUS.map((etat) => etat.valeur) as [string, ...string[]])
+    .optional()
+    .catch(undefined),
+  nombre: z.coerce.number().int().min(1).max(1000).optional().catch(undefined),
 });
 
 /**
