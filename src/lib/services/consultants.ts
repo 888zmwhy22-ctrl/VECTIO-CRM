@@ -118,30 +118,89 @@ export type FiltresConsultants = {
  */
 export async function listerConsultants(filtres: FiltresConsultants, contexte: Contexte, maintenant = new Date()) {
   const perimetre = await perimetreDe(contexte);
-  const clause: Prisma.CandidatWhereInput = {
+  const et: Prisma.CandidatWhereInput[] = [filtreVivier(perimetre)];
+  if (filtres.recherche) {
+    et.push({
+      OR: [
+        { nom: contientTexte(filtres.recherche) },
+        { prenom: contientTexte(filtres.recherche) },
+        { titre: contientTexte(filtres.recherche) },
+        { competences: contientTexte(filtres.recherche) },
+      ],
+    });
+  }
+  const avecOccupation = await consultantsAvecOccupation(
+    { ...clauseConsultants(filtres.societe), AND: et },
+    maintenant,
+  );
+  return filtres.intercontratSeulement
+    ? avecOccupation.filter(compteEnIntercontrat)
+    : avecOccupation;
+}
+
+/**
+ * Qui est consultant. Un consultant reste consultant, même entre deux
+ * missions : c'est le statut qui le dit, pas la présence d'une mission en
+ * cours.
+ */
+function clauseConsultants(societe: string | null | undefined): Prisma.CandidatWhereInput {
+  return {
     ...ACTIF,
     anonymiseLe: null,
-    // Un consultant reste consultant, même entre deux missions : c'est le
-    // statut qui le dit, pas la présence d'une mission en cours.
     OR: [{ statut: "CONSULTANT" }, { missions: { some: ACTIF } }],
-    ...(filtres.societe ? { entite: filtres.societe } : {}),
-    AND: [filtreVivier(perimetre)],
+    ...(societe ? { entite: societe } : {}),
   };
+}
 
-  if (filtres.recherche) {
-    clause.AND = [
-      filtreVivier(perimetre),
-      {
-        OR: [
-          { nom: contientTexte(filtres.recherche) },
-          { prenom: contientTexte(filtres.recherche) },
-          { titre: contientTexte(filtres.recherche) },
-          { competences: contientTexte(filtres.recherche) },
-        ],
-      },
-    ];
-  }
+/**
+ * LES CHIFFRES DE LA PAGE CONSULTANTS, LES MÊMES POUR TOUS (décision de Louis
+ * du 17/12/2026, règle 19). Les LIGNES suivent la visibilité du vivier ; le
+ * nombre de consultants, ceux en mission, ceux en intercontrat et le taux se
+ * calculent sur TOUT le groupe — un Business Manager ne doit pas lire un taux
+ * faussé par ce qu'on lui cache. Ce sont des nombres : aucun nom, aucun
+ * client ne sort par eux.
+ *
+ * Même calcul que la liste (`consultantsAvecOccupation`, `compteEnIntercontrat`),
+ * sans le filtre du vivier : il n'existe pas de second calcul (règle 21).
+ * Seul le filtre « Société », un choix d'affichage identique pour tous, les
+ * restreint ; ni la recherche ni « intercontrat seulement » n'y touchent.
+ * Personne de connecté : rien.
+ */
+export async function lireEffectifConsultants(
+  filtres: Pick<FiltresConsultants, "societe">,
+  contexte: Contexte,
+  maintenant = new Date(),
+): Promise<EffectifConsultants> {
+  if (!contexte.utilisateurId) return effectifDe([]);
+  return effectifDe(await consultantsAvecOccupation(clauseConsultants(filtres.societe), maintenant));
+}
 
+export type EffectifConsultants = {
+  consultants: number;
+  enMission: number;
+  enIntercontrat: number;
+  /** Le taux porte sur les SALARIÉS : un freelance sans mission ne coûte rien. */
+  salaries: number;
+  tauxIntercontrat: number;
+};
+
+/** Fonction pure : ce que la page affiche, à partir des situations calculées. */
+export function effectifDe(
+  consultants: readonly { situation: SituationConsultant; auTjm: boolean }[],
+): EffectifConsultants {
+  const enIntercontrat = consultants.filter(compteEnIntercontrat).length;
+  const salaries = consultants.filter((consultant) => !consultant.auTjm).length;
+  return {
+    consultants: consultants.length,
+    enMission: consultants.filter((consultant) => consultant.situation === "EN_MISSION").length,
+    enIntercontrat,
+    salaries,
+    tauxIntercontrat: salaries === 0 ? 0 : Math.round((enIntercontrat / salaries) * 100),
+  };
+}
+
+/** L'occupation du jour des consultants qu'une clause désigne : le seul calcul. */
+async function consultantsAvecOccupation(clause: Prisma.CandidatWhereInput, maintenant: Date) {
   const consultants = await db.candidat.findMany({
     where: clause,
     orderBy: [{ nom: "asc" }, { prenom: "asc" }],
@@ -179,7 +238,7 @@ export async function listerConsultants(filtres: FiltresConsultants, contexte: C
   });
   const dernieres = await dernieresMissions(consultants.map((consultant) => consultant.id));
 
-  const avecOccupation = consultants.map(({ missions, proprietaire, sourcePar, ...consultant }) => {
+  return consultants.map(({ missions, proprietaire, sourcePar, ...consultant }) => {
     const occupations = missions.map(occupationDe);
     const occupe = estOccupeLe(occupations, maintenant);
     const intercontrats = calculerIntercontrats(occupations, maintenant);
@@ -234,10 +293,6 @@ export async function listerConsultants(filtres: FiltresConsultants, contexte: C
       ...origines(proprietaire, missions, dernieres.get(consultant.id) ?? null, sourcePar),
     };
   });
-
-  return filtres.intercontratSeulement
-    ? avecOccupation.filter(compteEnIntercontrat)
-    : avecOccupation;
 }
 
 /**

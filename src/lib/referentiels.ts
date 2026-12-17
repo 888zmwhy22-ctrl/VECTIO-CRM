@@ -1261,6 +1261,9 @@ export const MOTIFS_ANNULATION_MISSION = [
   { valeur: "PROJET_GELE", libelle: "Projet gelé ou reporté", ton: "neutre" },
   { valeur: "BUDGET_ANNULE", libelle: "Budget annulé", ton: "danger" },
   { valeur: "AUTRE_PRESTATAIRE", libelle: "Le client a retenu un autre prestataire", ton: "danger" },
+  // 17/12/2026 (décision de Louis) : un R+ posé par un mauvais clic se défait
+  // par le retour arrière R+ → RT, qui annule la mission avec ce motif.
+  { valeur: "ERREUR_SAISIE", libelle: "Erreur de saisie", ton: "neutre" },
   { valeur: "AUTRE", libelle: "Autre", ton: "neutre" },
 ] as const satisfies readonly EntreeReferentiel<string>[];
 

@@ -16,7 +16,9 @@
 import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { filtreVivier } from "@/lib/perimetre";
-import { listerConsultants, lireFicheConsultant, lireNomConsultant } from "@/lib/services/consultants";
+import { lireEffectifConsultants, listerConsultants, lireFicheConsultant, lireNomConsultant } from "@/lib/services/consultants";
+import { MOTIFS_ANNULATION_MISSION } from "@/lib/referentiels";
+import { schemaAnnulationMission } from "@/lib/validations";
 import { perimetreDe } from "@/lib/services/perimetre";
 import { ficheFinanciereDe, personneVisible, visibiliteFinanciereDe } from "@/lib/services/visibilite";
 import {
@@ -218,5 +220,42 @@ describe("le titre de la page ne nomme pas un consultant qu'on ne voit pas", () 
 
     expect(await lireNomConsultant(pris.id, contexteDUn(bmA))).toContain("Secret");
     expect(await lireNomConsultant(pris.id, contexteDUn(tiers))).toBeNull();
+  });
+});
+
+/**
+ * AJUSTEMENT DU 17/12/2026 (décision de Louis) : les LIGNES suivent la
+ * visibilité, les CHIFFRES de la page (consultants, en mission, intercontrat,
+ * taux) se calculent sur tout le groupe — un BM ne lit pas un taux faussé par
+ * ce qu'on lui cache.
+ */
+describe("les chiffres de la page Consultants ne dépendent pas de qui regarde", () => {
+  it("un BM et un Founder lisent le même effectif et le même taux, la liste du BM restant cloisonnée", async () => {
+    const { bmA, tiers, founder } = await organisation();
+    const pris = await consultant(bmA.id, "PrisEffectif");
+    const mission = await mettreEnMission(pris.id, bmA.id);
+    // « En mission » seulement après le D+ (26/11/2026) : la date réelle compte.
+    await db.mission.update({ where: { id: mission.id }, data: { demarrageReelLe: new Date("2026-11-02T00:00:00") } });
+    const libre = await consultant(bmA.id, "LibreEffectif");
+
+    const pourLeBm = await lireEffectifConsultants({}, contexteDUn(tiers), MAINTENANT);
+    const pourLeFounder = await lireEffectifConsultants({}, contexteDUn(founder), MAINTENANT);
+    expect(pourLeBm).toEqual(pourLeFounder);
+    expect(pourLeBm.consultants).toBeGreaterThanOrEqual(2);
+    expect(pourLeBm.enMission).toBeGreaterThanOrEqual(1);
+
+    const vus = await idsVusPar(tiers);
+    expect(vus).toContain(libre.id);
+    expect(vus).not.toContain(pris.id);
+    // Ce que le BM voit ne suffit pas à refaire ces chiffres : c'est voulu.
+    expect(vus.length).toBeLessThan(pourLeBm.consultants);
+  });
+});
+
+describe("le retour arrière d'un mauvais clic a son motif", () => {
+  it("« Erreur de saisie » est proposé et accepté comme motif d'annulation", () => {
+    const motif = MOTIFS_ANNULATION_MISSION.find((entree) => entree.libelle === "Erreur de saisie");
+    expect(motif?.valeur).toBe("ERREUR_SAISIE");
+    expect(schemaAnnulationMission.safeParse({ motifAnnulation: "ERREUR_SAISIE" }).success).toBe(true);
   });
 });

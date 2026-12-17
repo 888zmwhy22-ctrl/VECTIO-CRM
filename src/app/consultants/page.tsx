@@ -29,7 +29,7 @@ import {
   Td,
   Th,
 } from "@/components/ui/tableau";
-import { compteEnIntercontrat, listerConsultants } from "@/lib/services/consultants";
+import { lireEffectifConsultants, listerConsultants } from "@/lib/services/consultants";
 import { listerSocietes } from "@/lib/services/societes";
 import { fichesModifiables } from "@/lib/services/perimetre";
 import { contexteLecture } from "@/lib/utilisateur-courant";
@@ -58,25 +58,25 @@ export default async function PageConsultants({
   const contexte = await contexteLecture();
   // 17/12/2026 : la liste suit la règle du vivier — un consultant en mission
   // ne se voit que de ceux qui le suivent.
-  const consultants = await listerConsultants(
-    {
-      recherche: parametres.q,
-      intercontratSeulement: parametres.disponibilite === "intercontrat",
-      societe: societes.some((societe) => societe.code === parametres.societe) ? parametres.societe : null,
-    },
-    contexte,
-  );
+  const societe = societes.some((choix) => choix.code === parametres.societe) ? parametres.societe : null;
+  // Les LIGNES suivent la visibilité ; les CHIFFRES du haut sont ceux de tout
+  // le groupe, les mêmes pour tous (décision de Louis du 17/12/2026, règle 19).
+  const [consultants, effectif] = await Promise.all([
+    listerConsultants(
+      { recherche: parametres.q, intercontratSeulement: parametres.disponibilite === "intercontrat", societe },
+      contexte,
+    ),
+    lireEffectifConsultants({ societe }, contexte),
+  ]);
 
   // DÉPOSER UNE PIÈCE DEPUIS LA LIGNE (audit « moins de clics », ligne 15) :
   // seulement sur une fiche que l'on peut modifier, jamais en « voir comme ».
   const deposables = await fichesModifiables(contexte, "CANDIDAT", consultants);
 
-  const enIntercontrat = consultants.filter(compteEnIntercontrat);
   // Le taux d'intercontrat est l'indicateur que la direction regarde en
-  // premier : c'est de la marge qui ne rentre pas. Il porte sur les SALARIÉS :
-  // un freelance sans mission ne coûte rien (corrections terrain V1).
-  const salaries = consultants.filter((consultant) => !consultant.auTjm);
-  const taux = salaries.length === 0 ? 0 : Math.round((enIntercontrat.length / salaries.length) * 100);
+  // premier : c'est de la marge qui ne rentre pas. Il porte sur les SALARIÉS
+  // (corrections terrain V1) — calculé par `lireEffectifConsultants`.
+  const taux = effectif.tauxIntercontrat;
 
   return (
     <>
@@ -104,22 +104,25 @@ export default async function PageConsultants({
       </EnTetePage>
 
       <div className="space-y-6 p-8">
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <div
+          className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3"
+          data-effectif-consultants={`${effectif.consultants}·${effectif.enMission}·${effectif.enIntercontrat}·${effectif.tauxIntercontrat}`}
+        >
           <Indicateur
             icone={UserCheck}
             libelle="Consultants"
-            valeur={consultants.length}
-            precision={`${consultants.filter((consultant) => consultant.situation === "EN_MISSION").length} en mission`}
+            valeur={effectif.consultants}
+            precision={`${effectif.enMission} en mission, dans tout le groupe`}
             href="/consultants"
             ton="marque"
           />
           <Indicateur
             icone={UserMinus}
             libelle="En intercontrat"
-            valeur={enIntercontrat.length}
+            valeur={effectif.enIntercontrat}
             precision="salariés sans mission en cours aujourd'hui"
             href="/consultants?disponibilite=intercontrat"
-            ton={enIntercontrat.length > 0 ? "attention" : "succes"}
+            ton={effectif.enIntercontrat > 0 ? "attention" : "succes"}
           />
           <Indicateur
             icone={UserMinus}

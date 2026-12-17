@@ -187,10 +187,19 @@ qu'une direction à portée groupe, hors du Groupe, voit par
 `personneVisible` (règle 17 : une fiche sans porteur revient à la
 direction). La clause SQL passe par `clausePyramide`, comme le verdict.
 
-**Conséquence assumée** : le nombre de consultants et le taux
-d'intercontrat de la page Consultants dépendent désormais de qui regarde
-(un BM voit le taux de ce qu'il voit). Les indicateurs de direction lisent
-leurs propres calculs, inchangés.
+**Les chiffres restent globaux** (ajustement de Louis, même jour) : les
+lignes suivent la visibilité, mais le nombre de consultants, ceux en
+mission, en intercontrat et le taux d'intercontrat de la page se calculent
+sur TOUT le groupe, les mêmes pour un BM et un Founder
+(`lireEffectifConsultants`) — un taux calculé sur ce qu'on voit serait
+faussé par ce qu'on cache. Même calcul que la liste, sans le filtre du
+vivier ; le filtre « Société » les restreint (un choix d'affichage, le même
+pour tous), ni la recherche ni « intercontrat seulement ». Ce sont des
+nombres : aucun nom ni client n'en sort.
+
+**Motif « Erreur de saisie »** ajouté aux motifs d'annulation d'une mission
+(`ERREUR_SAISIE`) : un R+ posé par un mauvais clic se défait par le retour
+arrière avec ce motif. Les anciens motifs ne changent pas.
 
 **Retour arrière.** La consigne supposait que `changerEtapePositionnement`
 annulait la mission née du R+ : il REFUSE et demande de l'annuler d'abord ;

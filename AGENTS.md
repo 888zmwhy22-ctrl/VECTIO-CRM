@@ -645,9 +645,13 @@ décision, pas paraphraser le *quoi* du code.
       visibles est annoncé plutôt que passé sous silence. **DEPUIS LE
       17/12/2026, L'OCCUPATION NE SE PARTAGE PLUS AVEC L'EXTÉRIEUR**
       (décision de Louis, règle 17) : un consultant en mission hors de ceux
-      qui le suivent n'apparaît plus du tout — le nombre de consultants et le
-      taux d'intercontrat de la page Consultants dépendent donc de qui
-      regarde, et c'est voulu.
+      qui le suivent n'apparaît plus, ligne par ligne. **MAIS LES CHIFFRES
+      RH RESTENT GLOBAUX** (ajustement du même jour) : nombre de consultants,
+      en mission, en intercontrat et taux d'intercontrat de la page
+      Consultants se calculent sur TOUT le groupe, les mêmes pour tous
+      (`lireEffectifConsultants`, le même calcul que la liste sans le filtre
+      du vivier — `consultantsAvecOccupation`, `effectifDe`) ; seul le filtre
+      « Société » les restreint. Des nombres, jamais un nom ni un client.
     - **`salaireAnnuel` est la donnée réservée du CRM**, et depuis le lot 8 sa
       visibilité tient à DEUX conditions, jamais à une seule : la permission
       « voir les salaires et les TJM d'achat » ET le périmètre. Un responsable

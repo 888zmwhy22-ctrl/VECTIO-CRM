@@ -7288,6 +7288,12 @@ async function laVisibiliteDesConsultantsEtLeRetourArriere(utilisateurs: Personn
       "la fondatrice, qui le suit, le voit dans la liste, rattachement compris",
       pourLaFondatrice.html.includes(`data-rattachement-consultant="${pris.id}"`),
     );
+    const effectifDe = (html: string) => /data-effectif-consultants="([^"]+)"/.exec(html)?.[1] ?? null;
+    verifier(
+      "les chiffres du haut (consultants, en mission, intercontrat, taux) sont les mêmes pour le BM et la fondatrice",
+      effectifDe(pourLeBm.html) !== null && effectifDe(pourLeBm.html) === effectifDe(pourLaFondatrice.html),
+      `BM ${effectifDe(pourLeBm.html)}, fondatrice ${effectifDe(pourLaFondatrice.html)}.`,
+    );
     const ficheVue = await ouvrir(`/consultants/${pris.id}`, founder);
     verifier("… et ouvre sa fiche, qui dit qui le suit", ficheVue.statut === 200 && ficheVue.html.includes(`data-rattachement-consultant="${pris.id}"`), `Statut ${ficheVue.statut}.`);
 
@@ -7326,8 +7332,9 @@ async function laVisibiliteDesConsultantsEtLeRetourArriere(utilisateurs: Personn
     // R+ → RT : sans annuler la mission d'abord, refusé ; après, accepté.
     await etape(posRPlus.id, "RT");
     verifier("tant que la mission « à démarrer » vit, le retour R+ → RT est refusé", (await etapeDe(posRPlus.id)) === "R_PLUS");
+    // Le mauvais clic se défait avec son motif (17/12/2026).
     const corps = new FormData();
-    corps.append("_1_motifAnnulation", "PROJET_GELE");
+    corps.append("_1_motifAnnulation", "ERREUR_SAISIE");
     corps.append("0", JSON.stringify([missionRPlus.id, "$K1"]));
     await fetch(`${BASE}/besoins`, {
       method: "POST",
@@ -7337,14 +7344,14 @@ async function laVisibiliteDesConsultantsEtLeRetourArriere(utilisateurs: Personn
     });
     await etape(posRPlus.id, "RT");
     const [missionApres, besoinApres, trace] = await Promise.all([
-      db.mission.findUniqueOrThrow({ where: { id: missionRPlus.id }, select: { statut: true } }),
+      db.mission.findUniqueOrThrow({ where: { id: missionRPlus.id }, select: { statut: true, motifAnnulation: true } }),
       db.besoin.findUniqueOrThrow({ where: { id: besoinB.id }, select: { statut: true } }),
       db.journalModification.count({ where: { objet: "POSITIONNEMENT", objetId: posRPlus.id, champ: "etape", ancienneValeur: "R_PLUS", nouvelleValeur: "RT" } }),
     ]);
     verifier(
-      "mission annulée (motif), le candidat revient en RT, le besoin est recalculé et le retour journalisé",
-      missionApres.statut === "ANNULEE_AVANT_DEMARRAGE" && (await etapeDe(posRPlus.id)) === "RT" && besoinApres.statut === "RT" && trace === 1,
-      `Mission ${missionApres.statut}, étape ${await etapeDe(posRPlus.id)}, besoin ${besoinApres.statut}, journal ${trace}.`,
+      "mission annulée pour « Erreur de saisie », le candidat revient en RT, le besoin est recalculé et le retour journalisé",
+      missionApres.statut === "ANNULEE_AVANT_DEMARRAGE" && missionApres.motifAnnulation === "ERREUR_SAISIE" && (await etapeDe(posRPlus.id)) === "RT" && besoinApres.statut === "RT" && trace === 1,
+      `Mission ${missionApres.statut} (${missionApres.motifAnnulation}), étape ${await etapeDe(posRPlus.id)}, besoin ${besoinApres.statut}, journal ${trace}.`,
     );
   } finally {
     // Archivés, jamais supprimés (règle 8) : la démonstration ne les montre plus.
