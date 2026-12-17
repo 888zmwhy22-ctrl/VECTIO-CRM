@@ -394,8 +394,12 @@ export async function changerEtapePositionnement(
     demarragePrevuLe = demarragePrevuLe ?? defauts.demarragePrevuLe;
   }
 
-  if (etape === "SHOOTE" && actuel.etape !== "SHOOTE") {
-    return echec("Ce candidat est déjà passé en RT : on ne revient pas au simple envoi de CV.");
+  // RETOUR ARRIÈRE RT → SHOOTÉ (décision de Louis du 17/12/2026), pour
+  // corriger une erreur : permis depuis le RT seulement — un R+ revient
+  // d'abord en RT (sa mission annulée), un refus se corrige par une étape.
+  // La date du RT reste : elle dit ce qui a eu lieu, comme celle du R+.
+  if (etape === "SHOOTE" && actuel.etape !== "SHOOTE" && actuel.etape !== "RT") {
+    return echec("On ne revient au simple envoi de CV que depuis le RT : ramenez d'abord ce candidat en RT.");
   }
 
   if (etape === "R_PLUS") {
@@ -727,8 +731,10 @@ const BONUS_INTERCONTRAT = 4;
  * (règle 19) : pas de mission en cours ni à démarrer, et payé au salaire —
  * un freelance sans mission n'est pas en intercontrat.
  */
-async function consultantsEnIntercontrat(maintenant: Date): Promise<Map<string, Date | null>> {
-  const consultants = await listerConsultants({}, maintenant);
+async function consultantsEnIntercontrat(contexte: Contexte, maintenant: Date): Promise<Map<string, Date | null>> {
+  // Un consultant en intercontrat est au vivier commun : la règle du vivier
+  // (17/12/2026) ne lui retire personne, elle ne fait que le lire pareil.
+  const consultants = await listerConsultants({}, contexte, maintenant);
   return new Map(
     consultants
       // Ni occupé aujourd'hui, ni pris plus tard : libre, vraiment.
@@ -785,7 +791,7 @@ export async function lireCorrespondances(
   // (règle 17), et le proposer serait le placer deux fois (règle 19).
   const avecIntercontrat = fonctionActive("CORRESPONDANCE_BESOIN");
   const intercontrats = avecIntercontrat
-    ? (options.intercontrats ?? (await consultantsEnIntercontrat(maintenant)))
+    ? (options.intercontrats ?? (await consultantsEnIntercontrat(contexte, maintenant)))
     : new Map<string, Date | null>();
 
   // QUI PEUT ÊTRE PROPOSÉ, écrit une fois : les règles et le hors-règles
@@ -980,7 +986,7 @@ export async function compterCorrespondances(
 ): Promise<Map<string, number>> {
   const resultat = new Map<string, number>();
   if (besoinIds.length === 0 || !fonctionActive("CORRESPONDANCE_BESOIN")) return resultat;
-  const intercontrats = await consultantsEnIntercontrat(maintenant);
+  const intercontrats = await consultantsEnIntercontrat(contexte, maintenant);
   for (const id of besoinIds) {
     const lu = await lireCorrespondances(id, contexte, maintenant, { intercontrats });
     resultat.set(id, lu.succes ? lu.donnees.total : 0);

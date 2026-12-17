@@ -6,9 +6,10 @@
  *  staffing : la colonne qui compte est « Libre le », parce que c'est elle
  *  qui dit à qui l'on peut penser pour le prochain besoin.
  *
- *  LISTE NON CLOISONNÉE, à dessein : savoir qu'un consultant est pris n'est
- *  pas une information commerciale, c'est ce qui empêche de le proposer deux
- *  fois. Le détail de ses missions, lui, suit le périmètre (règle 17).
+ *  LA LISTE SUIT LA RÈGLE DU VIVIER (17/12/2026, décision de Louis) : un
+ *  consultant disponible se voit de tous ; EN MISSION, seulement de ceux qui
+ *  le suivent — son porteur, le porteur de sa mission, leur ligne, et les
+ *  Founders. Chaque ligne dit à qui il est rattaché.
  * =============================================================================
  */
 
@@ -28,7 +29,7 @@ import {
   Td,
   Th,
 } from "@/components/ui/tableau";
-import { compteEnIntercontrat, listerConsultants } from "@/lib/services/consultants";
+import { lireEffectifConsultants, listerConsultants } from "@/lib/services/consultants";
 import { listerSocietes } from "@/lib/services/societes";
 import { fichesModifiables } from "@/lib/services/perimetre";
 import { contexteLecture } from "@/lib/utilisateur-courant";
@@ -54,22 +55,28 @@ export default async function PageConsultants({
   // 11/12/2026 : le filtre société est FACULTATIF (règle 17 : le vivier
   // reste ouvert à tous) — il ne fait que restreindre l'affichage.
   const societes = (await listerSocietes()).filter((societe) => !societe.couvreLeGroupe);
-  const consultants = await listerConsultants({
-    recherche: parametres.q,
-    intercontratSeulement: parametres.disponibilite === "intercontrat",
-    societe: societes.some((societe) => societe.code === parametres.societe) ? parametres.societe : null,
-  });
+  const contexte = await contexteLecture();
+  // 17/12/2026 : la liste suit la règle du vivier — un consultant en mission
+  // ne se voit que de ceux qui le suivent.
+  const societe = societes.some((choix) => choix.code === parametres.societe) ? parametres.societe : null;
+  // Les LIGNES suivent la visibilité ; les CHIFFRES du haut sont ceux de tout
+  // le groupe, les mêmes pour tous (décision de Louis du 17/12/2026, règle 19).
+  const [consultants, effectif] = await Promise.all([
+    listerConsultants(
+      { recherche: parametres.q, intercontratSeulement: parametres.disponibilite === "intercontrat", societe },
+      contexte,
+    ),
+    lireEffectifConsultants({ societe }, contexte),
+  ]);
 
   // DÉPOSER UNE PIÈCE DEPUIS LA LIGNE (audit « moins de clics », ligne 15) :
   // seulement sur une fiche que l'on peut modifier, jamais en « voir comme ».
-  const deposables = await fichesModifiables(await contexteLecture(), "CANDIDAT", consultants);
+  const deposables = await fichesModifiables(contexte, "CANDIDAT", consultants);
 
-  const enIntercontrat = consultants.filter(compteEnIntercontrat);
   // Le taux d'intercontrat est l'indicateur que la direction regarde en
-  // premier : c'est de la marge qui ne rentre pas. Il porte sur les SALARIÉS :
-  // un freelance sans mission ne coûte rien (corrections terrain V1).
-  const salaries = consultants.filter((consultant) => !consultant.auTjm);
-  const taux = salaries.length === 0 ? 0 : Math.round((enIntercontrat.length / salaries.length) * 100);
+  // premier : c'est de la marge qui ne rentre pas. Il porte sur les SALARIÉS
+  // (corrections terrain V1) — calculé par `lireEffectifConsultants`.
+  const taux = effectif.tauxIntercontrat;
 
   return (
     <>
@@ -97,22 +104,25 @@ export default async function PageConsultants({
       </EnTetePage>
 
       <div className="space-y-6 p-8">
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <div
+          className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3"
+          data-effectif-consultants={`${effectif.consultants}·${effectif.enMission}·${effectif.enIntercontrat}·${effectif.tauxIntercontrat}`}
+        >
           <Indicateur
             icone={UserCheck}
             libelle="Consultants"
-            valeur={consultants.length}
-            precision={`${consultants.filter((consultant) => consultant.situation === "EN_MISSION").length} en mission`}
+            valeur={effectif.consultants}
+            precision={`${effectif.enMission} en mission, dans tout le groupe`}
             href="/consultants"
             ton="marque"
           />
           <Indicateur
             icone={UserMinus}
             libelle="En intercontrat"
-            valeur={enIntercontrat.length}
+            valeur={effectif.enIntercontrat}
             precision="salariés sans mission en cours aujourd'hui"
             href="/consultants?disponibilite=intercontrat"
-            ton={enIntercontrat.length > 0 ? "attention" : "succes"}
+            ton={effectif.enIntercontrat > 0 ? "attention" : "succes"}
           />
           <Indicateur
             icone={UserMinus}
@@ -127,8 +137,8 @@ export default async function PageConsultants({
 
         <Carte className="overflow-hidden">
           <EnTeteCarte
-            titre="Tout le monde"
-            sousTitre="Un consultant reste consultant entre deux missions."
+            titre="Les consultants que vous voyez"
+            sousTitre="Disponibles : tout le groupe. En mission : ceux que vous suivez, vous ou votre équipe."
           />
           {consultants.length === 0 ? (
             <EtatVide
@@ -174,6 +184,14 @@ export default async function PageConsultants({
                         </p>
                         <p className="text-xs text-texte-faible" data-societe-consultant={consultant.entite}>
                           {consultant.societe.nom}
+                        </p>
+                        {/* À qui il est rattaché (17/12/2026) : qui le suit, et son manager. */}
+                        <p className="text-xs text-texte-doux" data-rattachement-consultant={consultant.id}>
+                          {consultant.rattachement.suiviPar
+                            ? `Suivi par ${consultant.rattachement.suiviPar}${
+                                consultant.rattachement.manager ? ` · manager ${consultant.rattachement.manager}` : ""
+                              }`
+                            : "Sans porteur"}
                         </p>
                       </Td>
                       <Td libelle="Contrat" className="text-texte-doux">

@@ -107,12 +107,20 @@ describe("le statut suit les positionnements", () => {
     expect(traces.map((ligne) => ligne.nouvelleValeur)).toEqual(["SHOOTE", "RT", "SHOOTE"]);
   });
 
-  it("on ne revient pas d'un RT à un simple envoi de CV", async () => {
+  it("un RT revient au simple envoi de CV pour corriger une erreur (17/12/2026), pas un refus", async () => {
     const [besoin, candidat] = await Promise.all([besoinNeuf(), candidatAvecCv()]);
     const positionnement = attendreReussite(
       await positionnements.positionnerCandidat({ besoinId: besoin.id, candidatId: candidat.id }, contexte),
     );
 
+    attendreReussite(
+      await positionnements.changerEtapePositionnement(positionnement.id, { etape: "SHOOTE" }, contexte),
+    );
+    expect(await statutDe(besoin.id)).toBe("SHOOTE");
+
+    attendreReussite(
+      await positionnements.changerEtapePositionnement(positionnement.id, { etape: "REFUSE", motifRefus: "TARIF" }, contexte),
+    );
     attendreEchec(
       await positionnements.changerEtapePositionnement(positionnement.id, { etape: "SHOOTE" }, contexte),
     );

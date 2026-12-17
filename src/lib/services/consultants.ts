@@ -10,11 +10,14 @@
  *  DEUX CLOISONNEMENTS QUI NE SE RESSEMBLENT PAS, et c'est tout l'intérêt de
  *  ce fichier :
  *
- *    1. L'OCCUPATION est partagée. Savoir qu'un consultant est pris jusqu'en
- *       mars n'est pas une information commerciale : c'est ce qui empêche de
- *       le proposer deux fois. La cacher produirait exactement le défaut que
- *       la lecture partagée des candidats évite déjà — deux équipes qui
- *       promettent la même personne au même moment.
+ *    1. QUI VOIT LE CONSULTANT est la règle du vivier (17/12/2026, décision
+ *       de Louis) : disponible ou en intercontrat, tout le monde ; EN
+ *       MISSION, seulement ceux qui le suivent — son porteur, le porteur de
+ *       sa mission, leur ligne, et les Founders (`filtreVivier`,
+ *       `refusSurPersonne`). Pour un consultant VISIBLE, l'occupation se
+ *       calcule sur TOUTES ses missions (règle 19) : un intercontrat juste,
+ *       quel que soit le lecteur. Hors de ce périmètre, il n'apparaît plus
+ *       du tout — l'occupation ne se partage plus avec l'extérieur.
  *    2. LE DÉTAIL COMMERCIAL est cloisonné (règle 17) : quel client, quel
  *       TJM, quelle marge. Un ingénieur d'affaires ne voit que les missions
  *       de son périmètre.
@@ -35,7 +38,7 @@ import {
   joursEntre,
   type Occupation,
 } from "@/lib/missions";
-import { filtreMissions } from "@/lib/perimetre";
+import { filtreMissions, filtreVivier } from "@/lib/perimetre";
 import { masquerChiffres } from "@/lib/services/missions";
 import { contientTexte, nomComplet } from "@/lib/utils";
 import { remunerationDe } from "@/lib/referentiels";
@@ -50,7 +53,13 @@ import {
 } from "@/lib/services/contexte";
 import { echecFicheArchivee } from "@/lib/services/archivage";
 import { aLaPermission } from "@/lib/services/droits";
-import { ficheFinanciereDe, visibiliteFinanciereDe, voitLaFinanceDesMissions } from "@/lib/services/visibilite";
+import {
+  ficheFinanciereDe,
+  MISSIONS_QUI_OCCUPENT,
+  refusSurPersonne,
+  visibiliteFinanciereDe,
+  voitLaFinanceDesMissions,
+} from "@/lib/services/visibilite";
 import { lireTableDesCouts } from "@/lib/services/couts-consultants";
 import { journaliserCreation, journaliserModification, tracerConsultationSalaire } from "@/lib/services/journal";
 import { exigerDroitSurFiche, perimetreDe } from "@/lib/services/perimetre";
@@ -100,34 +109,98 @@ export type FiltresConsultants = {
 };
 
 /**
- * Les consultants du groupe, avec leur occupation du jour.
+ * Les consultants que l'on voit, avec leur occupation du jour.
  *
- * LISTE NON CLOISONNÉE, comme celle des candidats : c'est une liste de
- * personnes, pas d'affaires. Le détail de leurs missions, lui, l'est.
+ * LA LISTE SUIT LE VIVIER (17/12/2026) : un consultant disponible se voit de
+ * tous, un consultant EN MISSION seulement de ceux qui le suivent
+ * (`filtreVivier`, la règle même des candidats — règle 17). Le détail de ses
+ * missions reste cloisonné sur sa fiche.
  */
-export async function listerConsultants(filtres: FiltresConsultants, maintenant = new Date()) {
-  const clause: Prisma.CandidatWhereInput = {
+export async function listerConsultants(filtres: FiltresConsultants, contexte: Contexte, maintenant = new Date()) {
+  const perimetre = await perimetreDe(contexte);
+  const et: Prisma.CandidatWhereInput[] = [filtreVivier(perimetre)];
+  if (filtres.recherche) {
+    et.push({
+      OR: [
+        { nom: contientTexte(filtres.recherche) },
+        { prenom: contientTexte(filtres.recherche) },
+        { titre: contientTexte(filtres.recherche) },
+        { competences: contientTexte(filtres.recherche) },
+      ],
+    });
+  }
+  const avecOccupation = await consultantsAvecOccupation(
+    { ...clauseConsultants(filtres.societe), AND: et },
+    maintenant,
+  );
+  return filtres.intercontratSeulement
+    ? avecOccupation.filter(compteEnIntercontrat)
+    : avecOccupation;
+}
+
+/**
+ * Qui est consultant. Un consultant reste consultant, même entre deux
+ * missions : c'est le statut qui le dit, pas la présence d'une mission en
+ * cours.
+ */
+function clauseConsultants(societe: string | null | undefined): Prisma.CandidatWhereInput {
+  return {
     ...ACTIF,
     anonymiseLe: null,
-    // Un consultant reste consultant, même entre deux missions : c'est le
-    // statut qui le dit, pas la présence d'une mission en cours.
     OR: [{ statut: "CONSULTANT" }, { missions: { some: ACTIF } }],
-    ...(filtres.societe ? { entite: filtres.societe } : {}),
+    ...(societe ? { entite: societe } : {}),
   };
+}
 
-  if (filtres.recherche) {
-    clause.AND = [
-      {
-        OR: [
-          { nom: contientTexte(filtres.recherche) },
-          { prenom: contientTexte(filtres.recherche) },
-          { titre: contientTexte(filtres.recherche) },
-          { competences: contientTexte(filtres.recherche) },
-        ],
-      },
-    ];
-  }
+/**
+ * LES CHIFFRES DE LA PAGE CONSULTANTS, LES MÊMES POUR TOUS (décision de Louis
+ * du 17/12/2026, règle 19). Les LIGNES suivent la visibilité du vivier ; le
+ * nombre de consultants, ceux en mission, ceux en intercontrat et le taux se
+ * calculent sur TOUT le groupe — un Business Manager ne doit pas lire un taux
+ * faussé par ce qu'on lui cache. Ce sont des nombres : aucun nom, aucun
+ * client ne sort par eux.
+ *
+ * Même calcul que la liste (`consultantsAvecOccupation`, `compteEnIntercontrat`),
+ * sans le filtre du vivier : il n'existe pas de second calcul (règle 21).
+ * Seul le filtre « Société », un choix d'affichage identique pour tous, les
+ * restreint ; ni la recherche ni « intercontrat seulement » n'y touchent.
+ * Personne de connecté : rien.
+ */
+export async function lireEffectifConsultants(
+  filtres: Pick<FiltresConsultants, "societe">,
+  contexte: Contexte,
+  maintenant = new Date(),
+): Promise<EffectifConsultants> {
+  if (!contexte.utilisateurId) return effectifDe([]);
+  return effectifDe(await consultantsAvecOccupation(clauseConsultants(filtres.societe), maintenant));
+}
 
+export type EffectifConsultants = {
+  consultants: number;
+  enMission: number;
+  enIntercontrat: number;
+  /** Le taux porte sur les SALARIÉS : un freelance sans mission ne coûte rien. */
+  salaries: number;
+  tauxIntercontrat: number;
+};
+
+/** Fonction pure : ce que la page affiche, à partir des situations calculées. */
+export function effectifDe(
+  consultants: readonly { situation: SituationConsultant; auTjm: boolean }[],
+): EffectifConsultants {
+  const enIntercontrat = consultants.filter(compteEnIntercontrat).length;
+  const salaries = consultants.filter((consultant) => !consultant.auTjm).length;
+  return {
+    consultants: consultants.length,
+    enMission: consultants.filter((consultant) => consultant.situation === "EN_MISSION").length,
+    enIntercontrat,
+    salaries,
+    tauxIntercontrat: salaries === 0 ? 0 : Math.round((enIntercontrat / salaries) * 100),
+  };
+}
+
+/** L'occupation du jour des consultants qu'une clause désigne : le seul calcul. */
+async function consultantsAvecOccupation(clause: Prisma.CandidatWhereInput, maintenant: Date) {
   const consultants = await db.candidat.findMany({
     where: clause,
     orderBy: [{ nom: "asc" }, { prenom: "asc" }],
@@ -147,7 +220,7 @@ export async function listerConsultants(filtres: FiltresConsultants, maintenant 
       // Pour décider, ligne par ligne, qui peut y DÉPOSER une pièce (audit
       // « moins de clics », ligne 15) : la décision même du service.
       proprietaireId: true,
-      proprietaire: { select: { prenom: true, nom: true } },
+      proprietaire: { select: { prenom: true, nom: true, ...MANAGER_DU_PORTEUR } },
       sourcePar: { select: { prenom: true, nom: true } },
       missions: {
         where: { ...ACTIF, statut: { in: [...STATUTS_OCCUPANTS] } },
@@ -165,7 +238,7 @@ export async function listerConsultants(filtres: FiltresConsultants, maintenant 
   });
   const dernieres = await dernieresMissions(consultants.map((consultant) => consultant.id));
 
-  const avecOccupation = consultants.map(({ missions, proprietaire, sourcePar, ...consultant }) => {
+  return consultants.map(({ missions, proprietaire, sourcePar, ...consultant }) => {
     const occupations = missions.map(occupationDe);
     const occupe = estOccupeLe(occupations, maintenant);
     const intercontrats = calculerIntercontrats(occupations, maintenant);
@@ -216,13 +289,10 @@ export async function listerConsultants(filtres: FiltresConsultants, maintenant 
       /** Payé au TJM : sans mission, il ne coûte rien — jamais en intercontrat. */
       auTjm: remunerationDe(consultant.propositionContrat ?? consultant.typeContrat) === "TJM",
       nbMissions: missions.length,
+      rattachement: rattachementDe(proprietaire),
       ...origines(proprietaire, missions, dernieres.get(consultant.id) ?? null, sourcePar),
     };
   });
-
-  return filtres.intercontratSeulement
-    ? avecOccupation.filter(compteEnIntercontrat)
-    : avecOccupation;
 }
 
 /**
@@ -297,17 +367,23 @@ function finLaPlusLointaine(occupations: readonly Occupation[]): Date | null {
  * de missions non visibles est annoncé plutôt que passé sous silence.
  */
 export async function lireFicheConsultant(id: string, contexte: Contexte, maintenant = new Date()) {
-  const consultant = await db.candidat.findUnique({
+  const lu = await db.candidat.findUnique({
     where: { id },
     include: {
-      proprietaire: { select: { id: true, prenom: true, nom: true } },
+      proprietaire: { select: { id: true, prenom: true, nom: true, ...MANAGER_DU_PORTEUR } },
       leviers: { select: { levier: true } },
+      missions: MISSIONS_QUI_OCCUPENT,
     },
   });
-  if (!consultant) return echecIntrouvable("Ce consultant n'existe plus.");
-  if (consultant.anonymiseLe) return echec("Cette fiche a été anonymisée.");
+  if (!lu) return echecIntrouvable("Ce consultant n'existe plus.");
+  if (lu.anonymiseLe) return echec("Cette fiche a été anonymisée.");
 
   const perimetre = await perimetreDe(contexte);
+  // LA RÈGLE DU VIVIER (17/12/2026) : en mission hors de ceux qui le suivent,
+  // la fiche se refuse — sans nommer ni le client, ni la fin de la mission.
+  const refus = refusSurPersonne(contexte, perimetre, lu);
+  if (refus) return refus;
+  const { missions: _occupent, ...consultant } = lu;
 
   const [toutes, visibles] = await Promise.all([
     // TOUTES les missions, réduites à leurs dates : c'est ce qui rend le
@@ -374,6 +450,8 @@ export async function lireFicheConsultant(id: string, contexte: Contexte, mainte
       salaireAnnuel: null,
     },
     salaireVisible,
+    /** À qui il est rattaché : qui le suit, et le manager de celui-ci. */
+    rattachement: rattachementDe(consultant.proprietaire),
     /**
      * VOIR N'EST PAS SAISIR (décision de Louis du 02/12/2026) : le porteur de
      * la mission voit le salaire, il ne le saisit pas. Saisir demande la
@@ -419,6 +497,21 @@ export async function lireFicheConsultant(id: string, contexte: Contexte, mainte
      */
     missionsHorsPerimetre: toutes.filter((mission) => !visiblesIds.has(mission.id)).length,
   });
+}
+
+/**
+ * Le nom d'un consultant, pour le titre de sa page : sous la MÊME règle que
+ * sa fiche (`refusSurPersonne`). Un consultant en mission hors de ceux qui le
+ * suivent ne se nomme pas, même dans l'onglet du navigateur.
+ */
+export async function lireNomConsultant(id: string, contexte: Contexte): Promise<string | null> {
+  const lu = await db.candidat.findUnique({
+    where: { id },
+    select: { prenom: true, nom: true, anonymiseLe: true, proprietaireId: true, missions: MISSIONS_QUI_OCCUPENT },
+  });
+  if (!lu || lu.anonymiseLe) return null;
+  if (refusSurPersonne(contexte, await perimetreDe(contexte), lu)) return null;
+  return nomComplet(lu.prenom, lu.nom);
 }
 
 export type FicheConsultant = Extract<
@@ -548,6 +641,24 @@ export async function dernieresMissions(candidatIds: string[]) {
 }
 
 type Porteur = { prenom: string; nom: string } | null;
+
+/** Le manager du porteur : ce qu'il faut relire pour `rattachementDe`. */
+const MANAGER_DU_PORTEUR = { responsable: { select: { prenom: true, nom: true } } } as const;
+
+/**
+ * À QUI EST RATTACHÉ UN CONSULTANT (17/12/2026) : qui le suit, et le manager
+ * de celui-ci — les deux personnes à qui parler. Des noms, jamais une affaire.
+ */
+export function rattachementDe(
+  proprietaire: { prenom: string; nom: string; responsable: Porteur } | null,
+): { suiviPar: string | null; manager: string | null } {
+  return {
+    suiviPar: proprietaire ? nomComplet(proprietaire.prenom, proprietaire.nom) : null,
+    manager: proprietaire?.responsable
+      ? nomComplet(proprietaire.responsable.prenom, proprietaire.responsable.nom)
+      : null,
+  };
+}
 type MissionPortee = { proprietaire: Porteur; societe: { nom: string } };
 
 /**

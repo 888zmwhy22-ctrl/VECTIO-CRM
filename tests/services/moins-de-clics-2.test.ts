@@ -17,6 +17,7 @@ import type { Contexte } from "@/lib/services/contexte";
 import {
   attendreEchec,
   attendreReussite,
+  contexteDe,
   contexteDUn,
   creerAgenceEnBase,
   creerBesoinEnBase,
@@ -295,7 +296,7 @@ describe("consultants : déposer une pièce depuis la ligne", () => {
     const collegue = await creerUtilisateur("MANAGER");
     const consultant = await creerCandidatEnBase({ proprietaireId: bm.id, statut: "CONSULTANT" });
 
-    const lus = await listerConsultants({});
+    const lus = await listerConsultants({}, contexteDe(null));
     const ligne = lus.find((c) => c.id === consultant.id);
     expect(ligne?.proprietaireId).toBe(bm.id);
     expect((await fichesModifiables(contexteDUn(bm), "CANDIDAT", [ligne!])).has(consultant.id)).toBe(true);
