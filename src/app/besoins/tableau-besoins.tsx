@@ -12,9 +12,16 @@
  *  déjà. Le service refuse ce qui manque et dit quoi ; la fenêtre reste alors
  *  ouverte avec son message. Annuler remet la carte à sa place.
  *
- *  LE CLAVIER ET LE TACTILE ont le même chemin : → avance d'une colonne, ×
- *  envoie vers « Perdu / abandonné ». Le glisser natif du navigateur ne
- *  fonctionne pas au doigt ; les deux boutons, si.
+ *  LE CLAVIER ET LE TACTILE ont le même chemin : → avance d'une colonne, ←
+ *  recule d'une, × envoie vers « Perdu / abandonné ». Le glisser natif du
+ *  navigateur ne fonctionne pas au doigt ; les boutons, si.
+ *
+ *  LE RETOUR ARRIÈRE (décision de Louis du 17/12/2026), pour corriger une
+ *  erreur : R+ → RT et RT → Shooté, une colonne à la fois. Aucune mécanique
+ *  nouvelle — R+ → RT annule la mission « à démarrer » avec son motif
+ *  (`annulerMission`), puis ramène le candidat en RT
+ *  (`changerEtapePositionnement`) ; RT → Shooté n'appelle que le second. UN
+ *  D+ VERROUILLE : une mission démarrée ne se défait pas en glissant.
  *
  *  LA FENÊTRE N'EST PAS UN `<dialog>` MODAL : `showModal()` rend inerte tout
  *  ce qui est hors de lui, y compris le portail où `Flottant` ouvre les listes
@@ -31,12 +38,13 @@ import { useEffect, useRef, useState, useTransition, type DragEvent, type ReactN
 import { useRouter, useSearchParams } from "next/navigation";
 import { PARAM_REPRENDRE } from "@/lib/reprise";
 import { useReprise, type ValeursBrouillon } from "@/components/manques/brouillon";
-import { ArrowRight, Loader2, RotateCcw, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Loader2, RotateCcw, X } from "lucide-react";
 import { Bouton, Champ } from "@/components/ui/primitives";
 import { ListeChoix } from "@/components/ui/liste-choix";
-import { MOTIFS_ABANDON_BESOIN, MOTIFS_PERTE_BESOIN } from "@/lib/referentiels";
+import { MOTIFS_ABANDON_BESOIN, MOTIFS_ANNULATION_MISSION, MOTIFS_PERTE_BESOIN } from "@/lib/referentiels";
 import { cn, formaterNombre } from "@/lib/utils";
 import { changerStatutBesoin } from "@/app/besoins/actions";
+import { annuler as annulerMission } from "@/app/missions/actions";
 import {
   changerEtapePositionnement,
   positionnerCandidat,
@@ -53,7 +61,7 @@ import type { CarteBesoin, ColonneBesoins, ColonneDuTableau } from "@/lib/servic
  * à UNE écriture d'un service existant ; un saut que deux écritures seulement
  * feraient (Ouvert → R+) n'est pas proposé — on enverrait un CV et on
  * retiendrait le candidat d'un même geste, sans RT ni retour client. Revenir
- * en arrière non plus : on corrige depuis la fiche du besoin.
+ * en arrière se fait d'UNE colonne (`PRECEDENTE`), jamais au-delà.
  *
  * Ce n'est pas une règle de passage : les règles vivent dans les services, et
  * c'est eux qui refusent. C'est un aiguillage.
@@ -74,6 +82,16 @@ const SUIVANTE: Partial<Record<ColonneBesoins, ColonneBesoins>> = {
   R_PLUS: "D_PLUS",
 };
 
+/**
+ * Le retour arrière (17/12/2026) : d'une colonne, pour corriger une erreur.
+ * Pas depuis le D+ — une mission démarrée ne se défait pas en glissant —, ni
+ * depuis Shooté — retirer un CV envoyé, c'est refuser ou archiver.
+ */
+const PRECEDENTE: Partial<Record<ColonneBesoins, ColonneBesoins>> = {
+  RT: "SHOOTE",
+  R_PLUS: "RT",
+};
+
 /** Les tons de colonne, en jetons de la charte (règle 1). */
 const TONS: Record<ColonneBesoins, string> = {
   OUVERT: "bg-marque-doux text-marque-texte-fort",
@@ -84,7 +102,7 @@ const TONS: Record<ColonneBesoins, string> = {
   CLOS: "bg-danger-doux text-danger",
 };
 
-type Passage = { carte: CarteBesoin; cible: ColonneBesoins };
+type Passage = { carte: CarteBesoin; cible: ColonneBesoins; arriere?: boolean };
 
 export function TableauBesoins({ colonnes }: { colonnes: ColonneDuTableau[] }) {
   const router = useRouter();
@@ -117,14 +135,18 @@ export function TableauBesoins({ colonnes }: { colonnes: ColonneDuTableau[] }) {
       setMessage(`${carte.reference} est archivé : restaurez-le depuis sa fiche avant de le faire avancer.`);
       return;
     }
+    if (PRECEDENTE[carte.colonne] === cible) {
+      setPassage({ carte, cible, arriere: true });
+      return;
+    }
     if (!PASSAGES[carte.colonne].includes(cible)) {
       setMessage(
         carte.colonne === "D_PLUS"
-          ? `${carte.reference} a démarré : l'affaire est faite. Une fin de mission se gère depuis la mission.`
+          ? `${carte.reference} a démarré (D+) : le retour arrière est verrouillé. Une fin de mission se gère depuis la mission.`
           : carte.colonne === "CLOS"
             ? `${carte.reference} est clos : rouvrez-le d'abord, il reprendra l'étape que ses candidats lui donnent.`
             : COLONNES_ORDRE.indexOf(cible) < COLONNES_ORDRE.indexOf(carte.colonne)
-              ? `Un besoin ne recule pas d'une colonne : corrigez le positionnement depuis la fiche de ${carte.reference}.`
+              ? `Un besoin ne recule que d'une colonne à la fois, et jamais avant le CV envoyé.`
               : `De « ${libelleColonne(colonnes, carte.colonne)} » à « ${libelleColonne(colonnes, cible)} », il y a une étape entre les deux : faites-la d'abord.`,
       );
       return;
@@ -220,6 +242,10 @@ export function TableauBesoins({ colonnes }: { colonnes: ColonneDuTableau[] }) {
                       const suivante = SUIVANTE[carte.colonne];
                       if (suivante) proposer(carte, suivante);
                     }}
+                    surPrecedente={() => {
+                      const precedente = PRECEDENTE[carte.colonne];
+                      if (precedente) proposer(carte, precedente);
+                    }}
                     surPerdre={() => proposer(carte, "CLOS")}
                     surRouvrir={() => rouvrir(carte)}
                     rouvertureEnCours={enCours}
@@ -288,6 +314,7 @@ function CarteDeBesoin({
   surGlisser,
   surFinGlisser,
   surSuivante,
+  surPrecedente,
   surPerdre,
   surRouvrir,
   rouvertureEnCours,
@@ -297,6 +324,7 @@ function CarteDeBesoin({
   surGlisser: (evenement: DragEvent) => void;
   surFinGlisser: () => void;
   surSuivante: () => void;
+  surPrecedente: () => void;
   surPerdre: () => void;
   surRouvrir: () => void;
   rouvertureEnCours: boolean;
@@ -357,6 +385,18 @@ function CarteDeBesoin({
         </span>
         {mobile ? (
           <>
+            {PRECEDENTE[carte.colonne] ? (
+              <button
+                type="button"
+                onClick={surPrecedente}
+                aria-label={`Ramener ${carte.reference} à l'étape précédente`}
+                title="Revenir à l'étape précédente (corriger une erreur)"
+                data-retour-arriere={carte.id}
+                className="flex size-7 shrink-0 items-center justify-center rounded-md border border-bordure bg-surface-haute text-texte-doux hover:border-marque hover:text-texte"
+              >
+                <ArrowLeft className="size-4" />
+              </button>
+            ) : null}
             <button
               type="button"
               onClick={surPerdre}
@@ -417,7 +457,7 @@ function FenetrePassage({
   surAnnuler: () => void;
   surReussite: () => void;
 }) {
-  const { carte, cible } = passage;
+  const { carte, cible, arriere = false } = passage;
   const fenetre = useRef<HTMLDivElement>(null);
   const [enCours, demarrerTransition] = useTransition();
   const [erreur, setErreur] = useState<string | null>(null);
@@ -429,9 +469,24 @@ function FenetrePassage({
   // Ce que chaque passage demande. Un seul état par champ, lu selon la cible.
   const candidatsEnvoyes = carte.positionnements.filter((p) => p.etape === "SHOOTE");
   const retenables = carte.positionnements.filter((p) => p.etape === "SHOOTE" || p.etape === "RT");
+  // Le retour arrière choisit parmi les candidats de la colonne quittée.
+  const aRamener = arriere ? carte.positionnements.filter((p) => p.etape === carte.colonne) : [];
   const [positionnementId, setPositionnementId] = useState<string>(() =>
-    cible === "RT" ? (candidatsEnvoyes[0]?.id ?? "") : cible === "R_PLUS" ? (retenables.find((p) => p.etape === "RT")?.id ?? retenables[0]?.id ?? "") : "",
+    arriere
+      ? (aRamener[0]?.id ?? "")
+      : cible === "RT"
+        ? (candidatsEnvoyes[0]?.id ?? "")
+        : cible === "R_PLUS"
+          ? (retenables.find((p) => p.etape === "RT")?.id ?? retenables[0]?.id ?? "")
+          : "",
   );
+  // R+ → RT : la mission « à démarrer » née de ce R+, à annuler d'abord.
+  const missionARetirer = arriere
+    ? (carte.missionsADemarrer.find((m) => m.positionnementId === positionnementId) ?? null)
+    : null;
+  // Une annulation déjà faite ne se refait pas si le retour en RT échoue
+  // ensuite : on ne relance que la seconde écriture.
+  const [missionsAnnulees, setMissionsAnnulees] = useState<ReadonlySet<string>>(new Set());
   const [candidat, setCandidat] = useState<CandidatTrouve | null>(null);
   const [tjmVendu, setTjmVendu] = useState(carte.tarif ? String(carte.tarif) : "");
   const [demarragePrevu, setDemarragePrevu] = useState("");
@@ -464,9 +519,10 @@ function FenetrePassage({
       } else if (resultat) {
         // Lot K : le R+ a sa célébration, montrée à l'auteur tout de suite et
         // diffusée à toute l'équipe par le flux.
-        if (cible === "R_PLUS" && "annonceRPlus" in resultat) annoncerRPlusLocalement(resultat.annonceRPlus as AnnonceRPlus | null);
-        // Lot I : le RT a aussi son animation, si Louis en a créé une.
-        if (cible === "RT") celebrer({ evenement: "RT", titre: "RT !", detail: `${carte.titre} · ${carte.compte.nom}` });
+        if (!arriere && cible === "R_PLUS" && "annonceRPlus" in resultat) annoncerRPlusLocalement(resultat.annonceRPlus as AnnonceRPlus | null);
+        // Lot I : le RT a aussi son animation, si Louis en a créé une — pas un
+        // retour arrière, qui corrige une erreur.
+        if (!arriere && cible === "RT") celebrer({ evenement: "RT", titre: "RT !", detail: `${carte.titre} · ${carte.compte.nom}` });
         surReussite();
       }
     });
@@ -474,6 +530,7 @@ function FenetrePassage({
 
   /** Une écriture, par l'action qui existait déjà. Rien n'est décidé ici. */
   async function executer() {
+    if (arriere) return reculer();
     switch (cible) {
       case "SHOOTE":
         if (!candidat) return { succes: false as const, message: "Choisissez le candidat dont le CV part chez le client." };
@@ -503,9 +560,60 @@ function FenetrePassage({
     }
   }
 
+  /**
+   * Le retour arrière : annuler la mission « à démarrer » (motif exigé par le
+   * service), puis ramener le candidat d'une étape. Deux services existants,
+   * qui revérifient tout — dont le verrou du D+.
+   */
+  async function reculer() {
+    if (!positionnementId) return { succes: false as const, message: "Choisissez le candidat à ramener." };
+    if (missionARetirer && !missionsAnnulees.has(missionARetirer.id)) {
+      // Le service exige le motif (règle 62) ; on le dit en clair avant lui.
+      if (!motif) return { succes: false as const, message: "Choisissez pourquoi la mission n'aura pas lieu." };
+      const donnees = new FormData();
+      donnees.set("motifAnnulation", motif);
+      if (commentaire) donnees.set("commentaireFin", commentaire);
+      const annulation = await annulerMission(missionARetirer.id, donnees);
+      if (!annulation.succes) return annulation;
+      setMissionsAnnulees((avant) => new Set([...avant, missionARetirer.id]));
+    }
+    return changerEtapePositionnement(positionnementId, cible);
+  }
+
   let texte: string;
   let corps: ReactNode;
-  switch (cible) {
+  if (arriere) {
+    texte =
+      cible === "RT"
+        ? "Pour corriger une erreur : le candidat revient en RT. La mission « à démarrer » née de ce R+ est annulée, avec son motif. La date du R+ reste dans l'historique."
+        : "Pour corriger une erreur : le candidat revient au simple CV envoyé. La date du RT reste dans l'historique.";
+    corps = (
+      <>
+        <ChoixPositionnement
+          legende="Candidat à ramener"
+          options={aRamener.map((p) => ({ valeur: p.id, libelle: p.candidat, detail: p.positionnePar ? `par ${p.positionnePar}` : null }))}
+          valeur={positionnementId}
+          surChoix={setPositionnementId}
+        />
+        {missionARetirer && !missionsAnnulees.has(missionARetirer.id) ? (
+          <>
+            <ChampEtiquete libelle="Motif d'annulation de la mission">
+              <ListeChoix
+                aria-label="Motif d'annulation de la mission"
+                options={MOTIFS_ANNULATION_MISSION}
+                valeur={motif}
+                surChangement={setMotif}
+                placeholder="Pourquoi la mission n'aura pas lieu ?"
+              />
+            </ChampEtiquete>
+            <ChampEtiquete libelle="Précision (facultatif)">
+              <Champ value={commentaire} onChange={(e) => setCommentaire(e.target.value)} />
+            </ChampEtiquete>
+          </>
+        ) : null}
+      </>
+    );
+  } else switch (cible) {
     case "SHOOTE":
       texte = "Le CV d'un candidat part chez le client. Il faut que sa fiche porte un CV.";
       corps = <RechercheCandidat besoinId={carte.id} choisi={candidat} surChoix={setCandidat} />;
@@ -613,7 +721,9 @@ function FenetrePassage({
         aria-labelledby="titre-passage"
         className="flex max-h-[90vh] w-[460px] max-w-full flex-col gap-3.5 overflow-y-auto rounded-2xl border border-bordure-forte bg-surface p-5 shadow-2xl"
       >
-        <span className="text-xs font-bold tracking-wider text-marque-texte">{TITRES[cible]}</span>
+        <span className="text-xs font-bold tracking-wider text-marque-texte">
+          {arriere ? (cible === "RT" ? "RETOUR EN RT" : "RETOUR AU CV ENVOYÉ") : TITRES[cible]}
+        </span>
         <h2 id="titre-passage" className="text-lg font-extrabold text-texte">
           {carte.titre} · {carte.compte.nom}
         </h2>
@@ -638,7 +748,7 @@ function FenetrePassage({
           </Bouton>
           <Bouton type="button" variante="principal" onClick={valider} disabled={enCours}>
             {enCours ? <Loader2 className="size-4 animate-spin" /> : null}
-            Valider le passage
+            {arriere ? "Revenir en arrière" : "Valider le passage"}
           </Bouton>
         </div>
       </div>

@@ -6,9 +6,10 @@
  *  staffing : la colonne qui compte est « Libre le », parce que c'est elle
  *  qui dit à qui l'on peut penser pour le prochain besoin.
  *
- *  LISTE NON CLOISONNÉE, à dessein : savoir qu'un consultant est pris n'est
- *  pas une information commerciale, c'est ce qui empêche de le proposer deux
- *  fois. Le détail de ses missions, lui, suit le périmètre (règle 17).
+ *  LA LISTE SUIT LA RÈGLE DU VIVIER (17/12/2026, décision de Louis) : un
+ *  consultant disponible se voit de tous ; EN MISSION, seulement de ceux qui
+ *  le suivent — son porteur, le porteur de sa mission, leur ligne, et les
+ *  Founders. Chaque ligne dit à qui il est rattaché.
  * =============================================================================
  */
 
@@ -54,15 +55,21 @@ export default async function PageConsultants({
   // 11/12/2026 : le filtre société est FACULTATIF (règle 17 : le vivier
   // reste ouvert à tous) — il ne fait que restreindre l'affichage.
   const societes = (await listerSocietes()).filter((societe) => !societe.couvreLeGroupe);
-  const consultants = await listerConsultants({
-    recherche: parametres.q,
-    intercontratSeulement: parametres.disponibilite === "intercontrat",
-    societe: societes.some((societe) => societe.code === parametres.societe) ? parametres.societe : null,
-  });
+  const contexte = await contexteLecture();
+  // 17/12/2026 : la liste suit la règle du vivier — un consultant en mission
+  // ne se voit que de ceux qui le suivent.
+  const consultants = await listerConsultants(
+    {
+      recherche: parametres.q,
+      intercontratSeulement: parametres.disponibilite === "intercontrat",
+      societe: societes.some((societe) => societe.code === parametres.societe) ? parametres.societe : null,
+    },
+    contexte,
+  );
 
   // DÉPOSER UNE PIÈCE DEPUIS LA LIGNE (audit « moins de clics », ligne 15) :
   // seulement sur une fiche que l'on peut modifier, jamais en « voir comme ».
-  const deposables = await fichesModifiables(await contexteLecture(), "CANDIDAT", consultants);
+  const deposables = await fichesModifiables(contexte, "CANDIDAT", consultants);
 
   const enIntercontrat = consultants.filter(compteEnIntercontrat);
   // Le taux d'intercontrat est l'indicateur que la direction regarde en
@@ -127,8 +134,8 @@ export default async function PageConsultants({
 
         <Carte className="overflow-hidden">
           <EnTeteCarte
-            titre="Tout le monde"
-            sousTitre="Un consultant reste consultant entre deux missions."
+            titre="Les consultants que vous voyez"
+            sousTitre="Disponibles : tout le groupe. En mission : ceux que vous suivez, vous ou votre équipe."
           />
           {consultants.length === 0 ? (
             <EtatVide
@@ -174,6 +181,14 @@ export default async function PageConsultants({
                         </p>
                         <p className="text-xs text-texte-faible" data-societe-consultant={consultant.entite}>
                           {consultant.societe.nom}
+                        </p>
+                        {/* À qui il est rattaché (17/12/2026) : qui le suit, et son manager. */}
+                        <p className="text-xs text-texte-doux" data-rattachement-consultant={consultant.id}>
+                          {consultant.rattachement.suiviPar
+                            ? `Suivi par ${consultant.rattachement.suiviPar}${
+                                consultant.rattachement.manager ? ` · manager ${consultant.rattachement.manager}` : ""
+                              }`
+                            : "Sans porteur"}
                         </p>
                       </Td>
                       <Td libelle="Contrat" className="text-texte-doux">

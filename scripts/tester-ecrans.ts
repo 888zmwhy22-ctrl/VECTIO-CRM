@@ -41,6 +41,7 @@ import { fonctionsActives } from "../src/lib/interrupteurs";
 import { encoderPrincipal } from "../src/lib/principal-client";
 import { cleJour } from "../src/lib/periodes";
 import { ACTIF } from "../src/lib/archivage";
+import { cleNom } from "../src/lib/dedoublonnage";
 import { estPermission } from "../src/lib/permissions";
 import { TYPES_DOCUMENT_DEPOSABLES, estIndicateurQualite } from "../src/lib/referentiels";
 import {
@@ -4898,6 +4899,7 @@ async function main() {
     await leBadgeDejaContacte(utilisateurs);
     await lesListesParBm(utilisateurs);
     await lesAppelsFlunterDeLEquipe(utilisateurs);
+    await laVisibiliteDesConsultantsEtLeRetourArriere(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
@@ -7188,5 +7190,169 @@ async function lesAppelsFlunterDeLEquipe(utilisateurs: Personne[]) {
     await db.liste.update({ where: { id: liste.id }, data: { termineeLe: new Date() } });
     await db.contact.update({ where: { id: contact.id }, data: { archiveLe: new Date() } });
     await db.compte.update({ where: { id: compte.id }, data: { archiveLe: new Date() } });
+  }
+}
+
+/**
+ * 92. VISIBILITÉ DES CONSULTANTS ET RETOUR ARRIÈRE DANS BESOIN & RT
+ * (17/12/2026, décisions de Louis).
+ *   · un consultant EN MISSION ne se voit que de ceux qui le suivent : un
+ *     Business Manager hors de ce périmètre ne le trouve ni dans la liste ni
+ *     par l'adresse de sa fiche ; le Founder le voit ;
+ *   · un consultant DISPONIBLE se voit de tous ;
+ *   · chaque ligne dit à qui il est rattaché (« Suivi par … ») ;
+ *   · une carte en RT offre le retour arrière ; l'action ramène RT → Shooté,
+ *     et R+ → RT après l'annulation de la mission « à démarrer » ;
+ *   · un D+ le verrouille : l'action refuse, rien ne bouge.
+ * Éprouvé dans les deux sens.
+ */
+async function laVisibiliteDesConsultantsEtLeRetourArriere(utilisateurs: Personne[]) {
+  titre("92. Consultants : en mission, visibles de ceux qui les suivent ; Besoin & RT : retour arrière, verrouillé par le D+");
+  const fondatrice = await db.utilisateur.findFirst({
+    orderBy: ORDRE_FIXE,
+    where: { actif: true, anonymiseLe: null, habilitation: { code: "COSMIC_FOUNDER" } },
+    select: { id: true },
+  });
+  const bm = await db.utilisateur.findFirst({
+    orderBy: ORDRE_FIXE,
+    where: { actif: true, anonymiseLe: null, habilitation: { code: "MANAGER" }, societes: { some: { societeCode: "mistral" } } },
+    select: { id: true },
+  });
+  const founder = utilisateurs.find((u) => u.id === fondatrice?.id);
+  const manager = utilisateurs.find((u) => u.id === bm?.id);
+  if (!founder || !manager) return verifier("un COSMIC FOUNDER et un Business Manager MISTRAL existent", false);
+
+  const marque = `Visib${Date.now().toString(36)}`;
+  const maintenant = new Date();
+  const personne = (nom: string, proprietaireId: string) =>
+    db.candidat.create({
+      data: { prenom: "Conso", nom, proprietaireId, statut: "CONSULTANT", source: "SAISIE_MANUELLE", cleNom: cleNom("Conso", nom), entite: "mistral" },
+      select: { id: true },
+    });
+  // Partie A : deux consultants suivis par la fondatrice, l'un en mission chez
+  // elle, l'autre disponible. Le Business Manager n'est pas dans sa ligne.
+  const compteA = await db.compte.create({ data: { nom: `Client ${marque}`, entite: "mistral", proprietaireId: founder.id } });
+  const besoinA = await db.besoin.create({ data: { titre: `Mission ${marque}`, compteId: compteA.id, entite: "mistral", proprietaireId: founder.id, statut: "D_PLUS" } });
+  const pris = await personne(`Pris${marque}`, founder.id);
+  const libre = await personne(`Libre${marque}`, founder.id);
+  const missionA = await db.mission.create({
+    data: {
+      candidatId: pris.id, compteId: compteA.id, besoinId: besoinA.id, proprietaireId: founder.id, entite: "mistral",
+      tjmVendu: 600, demarragePrevuLe: new Date("2026-11-02T00:00:00"), demarrageReelLe: new Date("2026-11-02T00:00:00"),
+      finPrevueLe: new Date("2027-11-02T00:00:00"), statut: "EN_COURS",
+    },
+  });
+
+  // Partie B : un besoin du Business Manager, un candidat en RT, un autre en
+  // R+ (mission « à démarrer »), un troisième en R+ DÉMARRÉ.
+  const compteB = await db.compte.create({ data: { nom: `Prospect ${marque}`, entite: "mistral", proprietaireId: manager.id } });
+  const besoinB = await db.besoin.create({ data: { titre: `Retour ${marque}`, compteId: compteB.id, entite: "mistral", proprietaireId: manager.id, statut: "RT" } });
+  const besoinD = await db.besoin.create({ data: { titre: `Demarre ${marque}`, compteId: compteB.id, entite: "mistral", proprietaireId: manager.id, statut: "D_PLUS" } });
+  const enRt = await personne(`Rt${marque}`, manager.id);
+  const enRPlus = await personne(`Rplus${marque}`, manager.id);
+  const demarre = await personne(`Dplus${marque}`, manager.id);
+  const posRt = await db.positionnement.create({ data: { besoinId: besoinB.id, candidatId: enRt.id, proprietaireId: manager.id, etape: "RT", rtLe: maintenant } });
+  const posRPlus = await db.positionnement.create({
+    data: { besoinId: besoinB.id, candidatId: enRPlus.id, proprietaireId: manager.id, etape: "R_PLUS", rtLe: maintenant, rPlusLe: maintenant, tjmVendu: 600 },
+  });
+  const missionRPlus = await db.mission.create({
+    data: {
+      candidatId: enRPlus.id, compteId: compteB.id, besoinId: besoinB.id, positionnementId: posRPlus.id, proprietaireId: manager.id, entite: "mistral",
+      tjmVendu: 600, demarragePrevuLe: new Date("2027-02-01T00:00:00"), statut: "A_DEMARRER",
+    },
+  });
+  const posD = await db.positionnement.create({
+    data: { besoinId: besoinD.id, candidatId: demarre.id, proprietaireId: manager.id, etape: "R_PLUS", rtLe: maintenant, rPlusLe: maintenant, tjmVendu: 600 },
+  });
+  const missionD = await db.mission.create({
+    data: {
+      candidatId: demarre.id, compteId: compteB.id, besoinId: besoinD.id, positionnementId: posD.id, proprietaireId: manager.id, entite: "mistral",
+      tjmVendu: 600, demarragePrevuLe: new Date("2026-11-02T00:00:00"), demarrageReelLe: new Date("2026-11-02T00:00:00"), statut: "EN_COURS",
+    },
+  });
+  try {
+    const pourLeBm = await ouvrir("/consultants", manager);
+    verifier(
+      "un Business Manager hors de sa ligne ne voit pas le consultant EN MISSION de la fondatrice",
+      pourLeBm.statut === 200 && !pourLeBm.html.includes(`data-rattachement-consultant="${pris.id}"`),
+      `Statut ${pourLeBm.statut}.`,
+    );
+    verifier(
+      "… mais voit le consultant DISPONIBLE, avec son rattachement (« Suivi par »)",
+      pourLeBm.html.includes(`data-rattachement-consultant="${libre.id}"`) && pourLeBm.texte.includes(`Suivi par ${founder.prenom} ${founder.nom}`),
+    );
+    const ficheCachee = await ouvrir(`/consultants/${pris.id}`, manager);
+    verifier("… et l'adresse de la fiche cachée répond « introuvable »", ficheCachee.statut === 404, `Statut ${ficheCachee.statut}.`);
+    const pourLaFondatrice = await ouvrir("/consultants", founder);
+    verifier(
+      "la fondatrice, qui le suit, le voit dans la liste, rattachement compris",
+      pourLaFondatrice.html.includes(`data-rattachement-consultant="${pris.id}"`),
+    );
+    const ficheVue = await ouvrir(`/consultants/${pris.id}`, founder);
+    verifier("… et ouvre sa fiche, qui dit qui le suit", ficheVue.statut === 200 && ficheVue.html.includes(`data-rattachement-consultant="${pris.id}"`), `Statut ${ficheVue.statut}.`);
+
+    const tableau = await ouvrir("/besoins?bm=tous", manager);
+    verifier(
+      "Besoin & RT : la carte en RT offre le retour arrière, la carte démarrée (D+) non",
+      tableau.statut === 200 && tableau.html.includes(`data-retour-arriere="${besoinB.id}"`) && !tableau.html.includes(`data-retour-arriere="${besoinD.id}"`),
+      `Statut ${tableau.statut}.`,
+    );
+
+    const idEtape = idActionServeur("src/app/positionnements/actions.ts", "changerEtapePositionnement");
+    const idAnnuler = idActionServeur("src/app/missions/actions.ts", "annuler");
+    if (!idEtape || !idAnnuler) return verifier("les actions « changerEtapePositionnement » et « annuler » sont au manifeste de Next", false);
+    const etape = (positionnementId: string, cible: string) =>
+      fetch(`${BASE}/besoins`, {
+        method: "POST",
+        headers: { ...enTetesDe(manager, "mistral"), "next-action": idEtape, accept: "text/x-component", "content-type": "text/plain;charset=UTF-8" },
+        body: JSON.stringify([positionnementId, cible]),
+        redirect: "manual",
+      });
+    const etapeDe = async (id: string) => (await db.positionnement.findUniqueOrThrow({ where: { id }, select: { etape: true } })).etape;
+
+    // D+ d'abord : le retour est refusé, rien ne bouge.
+    await etape(posD.id, "RT");
+    const missionDApres = await db.mission.findUniqueOrThrow({ where: { id: missionD.id }, select: { statut: true } });
+    verifier(
+      "après un D+, le retour R+ → RT est refusé : le candidat reste en R+, la mission en cours",
+      (await etapeDe(posD.id)) === "R_PLUS" && missionDApres.statut === "EN_COURS",
+      `Étape ${await etapeDe(posD.id)}, mission ${missionDApres.statut}.`,
+    );
+
+    // RT → Shooté.
+    const reponse = await etape(posRt.id, "SHOOTE");
+    verifier("l'action ramène un RT au simple CV envoyé", reponse.status === 200 && (await etapeDe(posRt.id)) === "SHOOTE", `Statut ${reponse.status}, étape ${await etapeDe(posRt.id)}.`);
+
+    // R+ → RT : sans annuler la mission d'abord, refusé ; après, accepté.
+    await etape(posRPlus.id, "RT");
+    verifier("tant que la mission « à démarrer » vit, le retour R+ → RT est refusé", (await etapeDe(posRPlus.id)) === "R_PLUS");
+    const corps = new FormData();
+    corps.append("_1_motifAnnulation", "PROJET_GELE");
+    corps.append("0", JSON.stringify([missionRPlus.id, "$K1"]));
+    await fetch(`${BASE}/besoins`, {
+      method: "POST",
+      headers: { ...enTetesDe(manager, "mistral"), "next-action": idAnnuler, accept: "text/x-component" },
+      body: corps,
+      redirect: "manual",
+    });
+    await etape(posRPlus.id, "RT");
+    const [missionApres, besoinApres, trace] = await Promise.all([
+      db.mission.findUniqueOrThrow({ where: { id: missionRPlus.id }, select: { statut: true } }),
+      db.besoin.findUniqueOrThrow({ where: { id: besoinB.id }, select: { statut: true } }),
+      db.journalModification.count({ where: { objet: "POSITIONNEMENT", objetId: posRPlus.id, champ: "etape", ancienneValeur: "R_PLUS", nouvelleValeur: "RT" } }),
+    ]);
+    verifier(
+      "mission annulée (motif), le candidat revient en RT, le besoin est recalculé et le retour journalisé",
+      missionApres.statut === "ANNULEE_AVANT_DEMARRAGE" && (await etapeDe(posRPlus.id)) === "RT" && besoinApres.statut === "RT" && trace === 1,
+      `Mission ${missionApres.statut}, étape ${await etapeDe(posRPlus.id)}, besoin ${besoinApres.statut}, journal ${trace}.`,
+    );
+  } finally {
+    // Archivés, jamais supprimés (règle 8) : la démonstration ne les montre plus.
+    const fin = new Date();
+    await db.mission.updateMany({ where: { id: { in: [missionA.id, missionRPlus.id, missionD.id] } }, data: { archiveLe: fin } });
+    await db.positionnement.updateMany({ where: { id: { in: [posRt.id, posRPlus.id, posD.id] } }, data: { archiveLe: fin } });
+    await db.besoin.updateMany({ where: { id: { in: [besoinA.id, besoinB.id, besoinD.id] } }, data: { archiveLe: fin } });
+    await db.candidat.updateMany({ where: { id: { in: [pris.id, libre.id, enRt.id, enRPlus.id, demarre.id] } }, data: { archiveLe: fin } });
+    await db.compte.updateMany({ where: { id: { in: [compteA.id, compteB.id] } }, data: { archiveLe: fin } });
   }
 }

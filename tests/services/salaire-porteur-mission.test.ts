@@ -65,7 +65,10 @@ describe("le salaire se voit par la mission", () => {
       await consultants.lireFicheConsultant(candidat.id, contexteDUn(recruteur, contexteDuCodeAvec("MANAGER", "FINANCE_VOIR_COUTS"))),
     ).consultant.salaireAnnuelCentimes;
     expect(avecToutes).toBe(4_800_000);
-    expect(await voit(candidat.id, voisin)).toBeNull();
+    // Depuis le 17/12/2026, un voisin n'ouvre même plus la fiche d'un
+    // consultant en mission qu'il ne suit pas (règle 17) : ni salaire, ni rien.
+    const refus = await consultants.lireFicheConsultant(candidat.id, contexteDUn(voisin));
+    expect(refus.succes ? "ouverte" : refus.code).toBe("PERIMETRE");
   });
 
   it("le porteur le voit, sans pouvoir le saisir (décision du 02/12/2026)", async () => {

@@ -168,6 +168,42 @@ refusée, donc **Flunter ne marche probablement pas en recette aujourd'hui**
 des lectures DÉFENSIVES (ci-dessous), à vérifier en recette quand la clé
 sera remplacée.
 
+## Visibilité des consultants et retour arrière dans Besoin & RT (17/12/2026)
+
+**Visibilité.** Décision de Louis : un consultant EN MISSION (ou « à
+démarrer ») ne se voit plus que de ceux qui le suivent — son porteur, le
+porteur de sa mission, leur ligne, les Founders. Elle REMPLACE le partage
+de l'occupation de la règle 19 vis-à-vis des extérieurs : avant, un BM hors
+périmètre voyait « pris jusqu'au X » sans le détail ; il ne voit plus rien.
+La règle existait déjà pour les candidats (`filtreVivier`,
+`personneVisible`) ; la liste Consultants (`listerConsultants`, qui reçoit
+désormais un contexte), la fiche (`lireFicheConsultant` → `refusSurPersonne`)
+et le titre de la page (`lireNomConsultant`) l'appliquent. Pour un
+consultant visible, rien d'autre ne change : occupation calculée sur toutes
+ses missions, missions hors périmètre annoncées en nombre, masque du salaire.
+
+Écart trouvé et corrigé : `filtreVivier` ignorait les fiches SANS porteur
+qu'une direction à portée groupe, hors du Groupe, voit par
+`personneVisible` (règle 17 : une fiche sans porteur revient à la
+direction). La clause SQL passe par `clausePyramide`, comme le verdict.
+
+**Conséquence assumée** : le nombre de consultants et le taux
+d'intercontrat de la page Consultants dépendent désormais de qui regarde
+(un BM voit le taux de ce qu'il voit). Les indicateurs de direction lisent
+leurs propres calculs, inchangés.
+
+**Retour arrière.** La consigne supposait que `changerEtapePositionnement`
+annulait la mission née du R+ : il REFUSE et demande de l'annuler d'abord ;
+et il refusait RT → Shooté. Choix de Louis : la fenêtre du retour R+ → RT
+demande le motif d'annulation (liste existante, règle 62) et appelle
+`annulerMission` puis `changerEtapePositionnement` — deux services
+existants, deux écritures journalisées l'une après l'autre (si la seconde
+échoue, la mission reste annulée et la fenêtre ne refait que la seconde) ;
+le refus RT → Shooté est levé, depuis le RT seulement. Le verrou du D+
+existait (`POSITIONNEMENT_MISSION_DEMARREE`). Il porte sur la mission du
+positionnement : un besoin démarré n'offre pas le bouton ←, mais un autre
+candidat du même besoin reste corrigeable depuis la fiche du besoin.
+
 ## Listes par BM — la répartition suit la cascade (correctif du 16/12/2026)
 
 Demande de Louis : vérifier que « Répartir » et « Changer le BM d'une liste »

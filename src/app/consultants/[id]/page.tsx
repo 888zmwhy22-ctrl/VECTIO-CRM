@@ -9,7 +9,6 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { ApercuMoulinette } from "@/components/moulinette/apercu-moulinette";
 import { Briefcase, Lock, UserMinus } from "lucide-react";
-import { db } from "@/lib/db";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { Carte, EnTeteCarte, LigneInfo, Vide, BoutonLien } from "@/components/ui/primitives";
 import { Badge } from "@/components/ui/badge";
@@ -20,7 +19,7 @@ import { EvaluationsDuPrestataire } from "@/components/qualite/evaluations-prest
 import { LienDossierRh } from "@/components/rh/lien-dossier-rh";
 import { SupportsEntretien } from "@/components/rh/supports-entretien";
 import { lireJournalReserve } from "@/lib/services/journal";
-import { lireFicheConsultant, type FicheConsultant } from "@/lib/services/consultants";
+import { lireFicheConsultant, lireNomConsultant, type FicheConsultant } from "@/lib/services/consultants";
 import { listerSocietes } from "@/lib/services/societes";
 import { fichesModifiables } from "@/lib/services/perimetre";
 import { ChampSurPlace } from "@/components/ui/champ-sur-place";
@@ -52,14 +51,10 @@ export async function generateMetadata({
   params: Promise<{ id: string }>;
 }): Promise<Metadata> {
   const { id } = await params;
-  // Les consultants sont des personnes, partagées en lecture : le nom n'a pas
-  // à passer par le périmètre.
-  const consultant = await db.candidat.findUnique({
-    where: { id },
-    select: { prenom: true, nom: true, anonymiseLe: true },
-  });
-  if (!consultant || consultant.anonymiseLe) return { title: "Consultant introuvable" };
-  return { title: nomComplet(consultant.prenom, consultant.nom) };
+  // 17/12/2026 : un consultant en mission ne se voit que de ceux qui le
+  // suivent — son nom non plus, même dans le titre de l'onglet.
+  const nom = await lireNomConsultant(id, await contexteLecture());
+  return { title: nom ?? "Consultant introuvable" };
 }
 
 export default async function FicheConsultantPage({
@@ -77,8 +72,17 @@ export default async function FicheConsultantPage({
   ]);
 
   if (!resultat.succes) notFound();
-  const { consultant, salaireVisible, peutSaisirSalaire, coutsSaisis, occupe, intercontrats, missions, missionsHorsPerimetre } =
-    resultat.donnees;
+  const {
+    consultant,
+    salaireVisible,
+    peutSaisirSalaire,
+    coutsSaisis,
+    occupe,
+    intercontrats,
+    missions,
+    missionsHorsPerimetre,
+    rattachement,
+  } = resultat.donnees;
 
   // 11/12/2026 : la société qui le porte, modifiable sur place par qui peut
   // modifier sa fiche (le service revérifie, jamais en « voir comme »).
@@ -162,6 +166,15 @@ export default async function FicheConsultantPage({
                     desactive={!societeSurPlace}
                   />
                 </span>
+              </LigneInfo>
+              {/* À qui il est rattaché (17/12/2026) : qui le suit, et son manager. */}
+              <LigneInfo libelle="Suivi par">
+                <span data-rattachement-consultant={consultant.id}>
+                  {rattachement.suiviPar ?? <Vide />}
+                </span>
+              </LigneInfo>
+              <LigneInfo libelle="Manager">
+                {rattachement.manager ?? <Vide />}
               </LigneInfo>
               <LigneInfo libelle="Localisation">
                 {consultant.localisation ?? <Vide />}

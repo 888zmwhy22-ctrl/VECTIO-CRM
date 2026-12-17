@@ -93,6 +93,8 @@ export type PositionnementDeCarte = {
 
 export type MissionADemarrer = {
   id: string;
+  /** Le R+ qui l'a fait naître : le retour arrière R+ → RT l'annule d'abord. */
+  positionnementId: string | null;
   candidatId: string;
   candidat: string;
   demarragePrevuLe: Date;
@@ -244,6 +246,7 @@ export async function lireTableauBesoins(entree: unknown, contexte: Contexte, ma
             id: true,
             statut: true,
             candidatId: true,
+            positionnementId: true,
             demarragePrevuLe: true,
             demarrageReelLe: true,
             candidat: { select: { prenom: true, nom: true } },
@@ -322,6 +325,7 @@ export async function lireTableauBesoins(entree: unknown, contexte: Contexte, ma
               .filter((mission) => mission.statut === "A_DEMARRER")
               .map(async (mission) => ({
                 id: mission.id,
+                positionnementId: mission.positionnementId,
                 candidatId: mission.candidatId,
                 candidat: nomComplet(mission.candidat.prenom, mission.candidat.nom),
                 demarragePrevuLe: mission.demarragePrevuLe,

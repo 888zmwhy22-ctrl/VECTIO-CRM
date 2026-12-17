@@ -13,8 +13,9 @@
  *      ce qu'il faut pour ne pas la démarcher en double (principe 6). Ses
  *      CONTACTS, eux, suivent le périmètre, comme ses besoins.
  *    · LE VIVIER est entre les deux : les personnes DISPONIBLES sont visibles
- *      de tous, celles EN MISSION ne le sont que dans le périmètre de leur
- *      mission (`filtreVivier`, plus bas).
+ *      de tous, celles EN MISSION ne le sont que de ceux qui les suivent —
+ *      leur porteur, le porteur de leur mission, et la ligne de chacun
+ *      (`filtreVivier`, plus bas). Consultants compris depuis le 17/12/2026.
  *
  *  Le PÉRIMÈTRE d'une personne, c'est elle plus toutes celles qui sont sous
  *  elle dans la pyramide, à n'importe quelle profondeur. Il ne se stocke pas :
@@ -479,7 +480,6 @@ export function etiquetteBesoin(
  */
 export function filtreVivier(perimetre: Perimetre): { AND?: object[] } {
   if (perimetre.total) return {};
-  const dans = { in: [...perimetre.utilisateurIds] };
   const enMission = { in: [...STATUTS_MISSION_ACTIFS] };
 
   return {
@@ -488,9 +488,12 @@ export function filtreVivier(perimetre: Perimetre): { AND?: object[] } {
         OR: [
           // Disponible ou en intercontrat : le vivier de tout le groupe.
           { missions: { none: { statut: enMission } } },
-          // Suivi par quelqu'un de sa pyramide : son dossier lui appartient.
-          { proprietaireId: dans },
-          // En mission : visible de qui voit la MISSION — pyramide et société,
+          // EN MISSION, visible de ceux qui le SUIVENT (17/12/2026) : son
+          // porteur et sa ligne — la pyramide, sans société, et les fiches
+          // sans porteur pour une portée groupe, exactement comme le verdict
+          // en mémoire (`personneVisible`, qui passe par `estDansSonPerimetre`).
+          clausePyramide(perimetre),
+          // … OU le porteur de sa MISSION et sa ligne — pyramide et société,
           // ou accès partagé à son compte (règle 32).
           { missions: { some: { statut: enMission, ...filtreMissions(perimetre) } } },
         ],

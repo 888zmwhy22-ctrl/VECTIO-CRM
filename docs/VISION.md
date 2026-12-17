@@ -273,8 +273,14 @@ candidat dont le CV part (Shooté) ou qui est présenté (RT), le candidat
 retenu avec TJM vendu et date prévue (R+), la mission qui démarre avec
 ordre de mission et RH+ ou contrat (D+), le motif (Perdu / Abandonné).
 Annuler remet la carte à sa place. Les boutons → et × font la même chose au
-clavier ou au doigt. Un besoin ne recule pas d'une colonne, et ne saute pas
-d'étape qu'il faudrait deux gestes pour franchir ; un besoin clos se rouvre.
+clavier ou au doigt. Un besoin ne saute pas d'étape qu'il faudrait deux
+gestes pour franchir ; un besoin clos se rouvre. **Le retour arrière** (bouton
+← ou glisser, décision de Louis du 17/12/2026) corrige une erreur, d'une
+colonne à la fois : R+ → RT annule d'abord la mission « à démarrer » avec son
+motif, puis ramène le candidat en RT ; RT → Shooté ramène le candidat au
+simple CV envoyé. Les dates du RT et du R+ restent dans l'historique. **Un D+
+verrouille le retour arrière** : une mission démarrée ne se défait pas en
+glissant.
 
 - Chaque besoin a une **référence** (« B-0041 »), attribuée par la base.
 - **Montant mensuel** d'une colonne = tarif × 20 jours ; le tarif est le
@@ -815,12 +821,15 @@ Ma journée de qui doit décider), journalisés et
   **intercontrat** sont visibles de tous ceux qui voient le vivier, avec
   « sourcé par X », « placé par X » ou « intercontrat chez [société, BM] » —
   savoir qu'un développeur est libre n'est pas une information commerciale.
-  Dès qu'une personne est **en mission**, son dossier appartient à
-  l'affaire, donc au périmètre de la mission (ou à un accès partagé à son
-  compte) ; la liste de staffing la montre pourtant à tous, marquée **« En
-  mission »** avec sa date de libération et qui l'a placée — jamais le
-  client ni les chiffres —, pour qu'on ne la propose pas deux fois. Une
-  mission terminée la rend au vivier commun.
+  Dès qu'une personne est **en mission** (ou « à démarrer »), elle ne se
+  voit plus que de **ceux qui la suivent** : son porteur, le porteur de sa
+  mission (ou un accès partagé à son compte), la ligne hiérarchique de
+  chacun, et les Founders. **Depuis le 17/12/2026, consultants compris**
+  (décision de Louis) : un Business Manager hors de ce périmètre ne la voit
+  ni dans la liste Consultants, ni sur sa fiche, ni son occupation — la
+  liste ne la montre plus à tous. Chaque consultant dit à qui il est
+  rattaché (« Suivi par X · manager Y »). Une mission terminée la rend au
+  vivier commun.
 - **Le dédoublonnage, lui, cherche dans TOUTE la base**, périmètre non
   compris, et c'est ce qui rend les deux règles ci-dessus tenables : créer une
   entreprise ou un contact qui existent déjà est refusé, et le message nomme
@@ -1133,6 +1142,7 @@ seule étape payante : on la déclenche quand l'outil est prêt.
 | Recherche de Comptes & contacts | Une seule recherche en haut de Comptes & contacts : remplie, elle montre les comptes ET les contacts qui correspondent, en deux sections, chaque ligne vers sa fiche ; « Voir les N » ouvre l'onglet filtré. « Jean Dupont » comme « Dupont Jean » trouvent le contact : la recherche se fait par mots, pour les comptes aussi. Rien hors de son périmètre n'apparaît. Règles 2, 17, 21, 86 | Local | **Livré** le 16/12/2026. Aucune migration, aucun interrupteur |
 | Réservation par étapes, « Déjà contacté » | Après un vrai échange, un contact reste réservé à qui l'a eu jusqu'à la plus lointaine de deux dates : la fenêtre réglée (~90 jours) depuis cet échange, ou son prochain rendez-vous pris ou sa prochaine relance prévue. Un RDV booké dans six mois garde le prospect six mois ; une relance dépassée ne prolonge rien. Dans la liste du Mode appel, un prospect revenu au pool mais déjà échangé porte « Déjà contacté par X · dernier échange le JJ/MM ». Règles 54, 74 | Local | **Livré** le 16/12/2026. Aucune migration, aucun interrupteur |
 | Listes par BM (lot 1 sur 3) | Chaque liste de prospection a un BM, qu'un Founder change d'un clic (après un aperçu des comptes attribués à un autre BM). Un contact n'est que dans UNE liste active : une seule société le prospecte à un instant donné. Un compte n'est jamais coupé entre deux BM. « Terminer / Rouvrir » une liste. « Répartir entre BM » (Founders) depuis Comptes & contacts et le Mode appel : aperçu, parts égales ou un nombre par BM, puis listes créées ou complétées. Administration › Chevauchements des listes montre, sans corriger, les contacts déjà dans plusieurs listes. « Porteurs des comptes » (Founders) dit qui porte quels comptes et les réattribue en masse entre BM, clients exceptés ; « Terminer plusieurs listes » libère d'un geste les contacts des anciennes listes. Lots 2 et 3 (Flunter) : la campagne d'une liste appartient à son BM ; sortir d'une liste retire de la campagne ; « Appels Flunter de l'équipe » (Founders) consigne chaque appel à son auteur réel, met de côté un auteur inconnu, pose tout de suite une opposition dite au téléphone, et la fiche contact dit de quelle liste et de quel BM venait l'appel. Interrupteur éteint, Flunter se comporte exactement comme avant (prouvé par un test). Règle 87 | Local | **Livré** le 16/12/2026, interrupteur `LISTES_PAR_BM` éteint en production. Migrations additives `20261231310000_listes_par_bm` et `20261231320000_listes_par_bm_flunter` |
+| Visibilité consultants et retour arrière | Un consultant en mission ne se voit plus que de ceux qui le suivent (son porteur, le porteur de sa mission, leur ligne, les Founders) — liste Consultants, fiche et titre de page compris ; disponible ou en intercontrat, il reste visible de tous. Chaque consultant dit qui le suit et son manager. Dans Besoin & RT, le bouton ← (ou le glisser) ramène un candidat d'une étape : R+ → RT en annulant la mission « à démarrer » avec son motif, RT → Shooté ; un D+ verrouille. Règles 17, 19 et 33 | Local | **Livré** le 17/12/2026, sans interrupteur ni migration |
 | Nouveau contact : créer l'entreprise à la main | Sans fichier déposé, le champ « Entreprise » propose « Créer l'entreprise « X » » quand elle n'existe pas, et « Créer une nouvelle entreprise » dessous. Même service que depuis un export LinkedIn : nom voisin = filiale ou entité distincte, même clé = on choisit le compte existant, jamais de doublon. Règles 5, 28, 43, 81 | Local | **Livré** le 15/12/2026. Aucune migration, aucun interrupteur |
 | Ma journée refondue | Le business d'abord et toujours visible (priorité du jour, RDV Flunter à confirmer, clients à rappeler, pipeline, comptes à travailler) ; suivi et administration dans UNE section repliée qui annonce ses compteurs, points hebdo à valider regroupés par personne | Local | **Livré** le 10/12/2026 ; validé en recette, il REMPLACE l'ancienne Ma journée (interrupteur retiré le 10/12/2026). Aucune migration |
 | 3b · Mise en ligne | Création des ressources Azure, vraie connexion Microsoft, déploiement automatique, sauvegardes ; la production démarre vide (décision du 25/11/2026) | Azure (payant) | Quand je le décide |

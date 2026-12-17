@@ -525,13 +525,22 @@ décision, pas paraphraser le *quoi* du code.
       Non attribués » (`PORTEUR_NON_ATTRIBUES`). L'anti-double-appel et
       l'opposition ne changent pas (règles 4 et 54).
     - **LE VIVIER EST ENTRE LES DEUX** : une personne DISPONIBLE est visible de
-      tous, une personne EN MISSION ne l'est que dans le périmètre de sa
-      mission, et une mission terminée la rend au vivier. La règle s'écrit
+      tous, une personne EN MISSION (ou à démarrer) ne l'est que de ceux qui
+      la SUIVENT — son porteur ET le porteur de sa mission, la ligne de
+      chacun, les Founders —, et une mission terminée la rend au vivier.
+      **CONSULTANTS COMPRIS depuis le 17/12/2026** (décision de Louis) : la
+      liste Consultants (`listerConsultants`, qui reçoit un contexte), la
+      fiche et son titre (`refusSurPersonne`, `lireNomConsultant`) la
+      suivent, et disent à qui il est rattaché (`rattachementDe`). Les
+      fiches sans porteur suivent `clausePyramide` dans les deux expressions
+      (orphelins d'une portée groupe). La règle s'écrit
       DEUX FOIS, et il le faut : `filtreVivier` (`src/lib/perimetre.ts`) pour
       une liste, qui ne peut pas charger les missions de deux cents candidats,
       et `personneVisible` (`services/visibilite.ts`) pour une fiche déjà lue.
       Un test les confronte sur les mêmes données — deux expressions d'une
-      même règle finissent toujours par diverger.
+      même règle finissent toujours par diverger
+      (`tests/services/visibilite-consultants.test.ts` ; `npm run test:ecrans`,
+      contrôle 92).
     - **UN DOCUMENT SE LIT COMME SA FICHE PARENTE** (audit du 16/11/2026) :
       `refusSurDocument` (`services/visibilite.ts`), appelé par `lireDocument`
       ET par la liste de la fiche candidat. Une pièce de mission suit la
@@ -625,18 +634,20 @@ décision, pas paraphraser le *quoi* du code.
       taire l'alerte de fin de mission, qui sert précisément à déclencher la
       négociation.
 
-19. **L'occupation d'un consultant est partagée ; sa rémunération ne l'est
-    pas.** Deux cloisonnements qui ne se ressemblent pas, et qu'il ne faut pas
-    confondre (`src/lib/services/consultants.ts`) :
+19. **L'occupation d'un consultant se calcule sur tout ; sa rémunération ne
+    se partage pas.** Deux cloisonnements qui ne se ressemblent pas, et qu'il
+    ne faut pas confondre (`src/lib/services/consultants.ts`) :
 
-    - **Savoir qu'un consultant est pris n'est pas une information
-      commerciale** : c'est ce qui empêche de le proposer deux fois. Ses
-      périodes d'occupation et d'intercontrat sont donc calculées sur TOUTES
-      ses missions, quel que soit le périmètre de qui regarde — sinon le taux
-      d'intercontrat dépendrait du lecteur, ce qui n'a aucun sens pour une
-      information RH. Le DÉTAIL (client, TJM, marge) reste cloisonné, et le
-      nombre de missions non visibles est annoncé plutôt que passé sous
-      silence.
+    - **Pour un consultant que l'on VOIT, l'occupation est entière** : ses
+      périodes d'occupation et d'intercontrat sont calculées sur TOUTES ses
+      missions, quel que soit le périmètre de qui regarde. Le DÉTAIL
+      (client, TJM, marge) reste cloisonné, et le nombre de missions non
+      visibles est annoncé plutôt que passé sous silence. **DEPUIS LE
+      17/12/2026, L'OCCUPATION NE SE PARTAGE PLUS AVEC L'EXTÉRIEUR**
+      (décision de Louis, règle 17) : un consultant en mission hors de ceux
+      qui le suivent n'apparaît plus du tout — le nombre de consultants et le
+      taux d'intercontrat de la page Consultants dépendent donc de qui
+      regarde, et c'est voulu.
     - **`salaireAnnuel` est la donnée réservée du CRM**, et depuis le lot 8 sa
       visibilité tient à DEUX conditions, jamais à une seule : la permission
       « voir les salaires et les TJM d'achat » ET le périmètre. Un responsable
@@ -1662,6 +1673,14 @@ décision, pas paraphraser le *quoi* du code.
       après le D+ ; `modifierBesoin` ne touche plus au statut. La migration du
       lot 10a recopie la règle en SQL pour la reprise : c'est la seule autre
       écriture, et elle ne doit pas en avoir de troisième.
+    - **LE RETOUR ARRIÈRE** (17/12/2026, décision de Louis) : dans Besoin &
+      RT, ← ou le glisser ramène un positionnement d'UNE étape, par les
+      services existants — R+ → RT : `annulerMission` (motif de la liste)
+      puis `changerEtapePositionnement` ; RT → Shooté : le second seul,
+      permis depuis le RT uniquement. Les dates du RT et du R+ restent. Un
+      D+ verrouille (`POSITIONNEMENT_MISSION_DEMARREE`).
+      `tests/services/retour-arriere-pipeline.test.ts` ; `npm run test:ecrans`
+      (contrôle 92).
     - **QUI FIXE UN OBJECTIF SE LIT DANS L'ORGANIGRAMME** (`refusFixation`,
       `objectifs.ts`) : ses n-1 directs avec `FIXER_OBJECTIFS`, et soi-même
       seulement sans responsable. Jamais le nom d'une habilitation (règle 15).

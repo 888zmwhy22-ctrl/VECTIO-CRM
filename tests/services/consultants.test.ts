@@ -22,6 +22,7 @@ import { lireJournal } from "@/lib/services/journal";
 import {
   attendreEchec,
   attendreReussite,
+  contexteDe,
   contexteDUn,
   creerBesoinEnBase,
   creerCandidatEnBase,
@@ -104,11 +105,18 @@ describe("calcul de l'intercontrat", () => {
 /** Un consultant placé par `porteur`, avec une mission aux dates voulues. */
 async function consultantAvecMission(
   porteur: { id: string },
-  dates: { demarrageReelLe?: Date; finReelleLe?: Date | null; finPrevueLe?: Date | null; statut?: string } = {},
+  dates: {
+    demarrageReelLe?: Date;
+    finReelleLe?: Date | null;
+    finPrevueLe?: Date | null;
+    statut?: string;
+    /** Qui suit le consultant lui-même (vide par défaut). */
+    suiviPar?: string;
+  } = {},
 ) {
   const compte = await creerCompte();
   const [candidat, besoin] = await Promise.all([
-    creerCandidatEnBase({ statut: "CONSULTANT" }),
+    creerCandidatEnBase({ statut: "CONSULTANT", proprietaireId: dates.suiviPar }),
     creerBesoinEnBase({ compteId: compte.id, proprietaireId: porteur.id }),
   ]);
   const mission = await db.mission.create({
@@ -130,29 +138,30 @@ async function consultantAvecMission(
 }
 
 
-describe("l'occupation est partagée, le détail commercial ne l'est pas", () => {
-  it("la liste montre un consultant placé par une autre équipe", async () => {
+// 17/12/2026 (décision de Louis) : l'occupation ne se partage plus avec
+// l'extérieur. Un consultant EN MISSION ne se voit que de ceux qui le suivent
+// (tests/services/visibilite-consultants.test.ts) ; pour eux, l'occupation
+// se calcule toujours sur TOUTES ses missions, et le détail reste cloisonné.
+describe("l'occupation se calcule sur tout, le détail commercial reste cloisonné", () => {
+  it("la liste montre un consultant en mission à qui le suit, pas à une autre équipe", async () => {
     const [moi, autre] = await Promise.all([
       creerUtilisateur("MANAGER"),
       creerUtilisateur("MANAGER"),
     ]);
     await consultantAvecMission(autre, { finPrevueLe: LE("2027-12-31") });
 
-    const liste = await consultants.listerConsultants({}, LE("2026-06-01"));
-
-    // Le cacher ferait proposer deux fois la même personne : exactement le
-    // défaut que la lecture partagée des candidats évite déjà.
+    const liste = await consultants.listerConsultants({}, contexteDUn(autre), LE("2026-06-01"));
     expect(liste).toHaveLength(1);
     expect(liste[0].occupe).toBe(true);
-    expect(moi.id).not.toBe(autre.id);
+    expect(await consultants.listerConsultants({}, contexteDUn(moi), LE("2026-06-01"))).toEqual([]);
   });
 
-  it("mais la fiche ne montre pas le détail de cette mission", async () => {
+  it("son porteur voit la fiche, mais pas le détail de la mission d'une autre équipe", async () => {
     const [moi, autre] = await Promise.all([
       creerUtilisateur("MANAGER"),
       creerUtilisateur("MANAGER"),
     ]);
-    const { candidat } = await consultantAvecMission(autre, { finPrevueLe: LE("2027-12-31") });
+    const { candidat } = await consultantAvecMission(autre, { finPrevueLe: LE("2027-12-31"), suiviPar: moi.id });
 
     const fiche = attendreReussite(
       await consultants.lireFicheConsultant(candidat.id, contexteDUn(moi), LE("2026-06-01")),
@@ -238,7 +247,7 @@ describe("l'occupation est partagée, le détail commercial ne l'est pas", () =>
       finPrevueLe: LE("2027-03-01"),
     });
 
-    const liste = await consultants.listerConsultants({}, LE("2026-06-01"));
+    const liste = await consultants.listerConsultants({}, contexteDe(null), LE("2026-06-01"));
 
     // C'est bien pour cela qu'on ne le propose plus ailleurs.
     expect(liste[0].occupe).toBe(true);
@@ -255,6 +264,7 @@ describe("l'occupation est partagée, le détail commercial ne l'est pas", () =>
 
     const liste = await consultants.listerConsultants(
       { intercontratSeulement: true },
+      contexteDe(null),
       LE("2026-06-01"),
     );
 
@@ -271,9 +281,15 @@ describe("une rémunération ne se voit que dans son périmètre", () => {
   // rôles : elle suit la PERMISSION « voir les salaires et les TJM d'achat »
   // ET le périmètre de qui regarde. Un responsable voit les coûts de son
   // équipe, jamais ceux de l'agence voisine — et un recruteur, aucun.
-  async function consultantRemunere() {
+  // `disponible` : en mission, le consultant ne s'ouvrirait plus du tout hors
+  // de ceux qui le suivent (17/12/2026) ; le MASQUE s'éprouve donc sur un
+  // consultant redevenu disponible, que tout le monde voit.
+  async function consultantRemunere(disponible = false) {
     const direction = await creerUtilisateur("DIRECTEUR");
-    const { candidat } = await consultantAvecMission(direction, { finPrevueLe: LE("2027-12-31") });
+    const { candidat } = await consultantAvecMission(
+      direction,
+      disponible ? { finReelleLe: LE("2026-06-30"), statut: "TERMINEE" } : { finPrevueLe: LE("2027-12-31") },
+    );
     attendreReussite(
       await consultants.renseignerSalaire(
         candidat.id,
@@ -299,7 +315,7 @@ describe("une rémunération ne se voit que dans son périmètre", () => {
     // LE CŒUR DE LA RÈGLE : la permission ouvre la porte, le périmètre dit
     // quelle pièce. Deux responsables d'agences différentes portent la même
     // habilitation et ne voient pas les mêmes montants.
-    const { candidat } = await consultantRemunere();
+    const { candidat } = await consultantRemunere(true);
     const ailleurs = await creerUtilisateur("RESPONSABLE");
 
     const fiche = attendreReussite(
@@ -311,7 +327,7 @@ describe("une rémunération ne se voit que dans son périmètre", () => {
   });
 
   it("un recruteur ne le voit pas : il n'a pas la permission", async () => {
-    const { candidat } = await consultantRemunere();
+    const { candidat } = await consultantRemunere(true);
     const commercial = await creerUtilisateur("RECRUTEUR");
 
     const fiche = attendreReussite(
@@ -325,7 +341,7 @@ describe("une rémunération ne se voit que dans son périmètre", () => {
   });
 
   it("un alternant non plus", async () => {
-    const { candidat } = await consultantRemunere();
+    const { candidat } = await consultantRemunere(true);
     const responsable = await creerUtilisateur("RESPONSABLE");
 
     const fiche = attendreReussite(

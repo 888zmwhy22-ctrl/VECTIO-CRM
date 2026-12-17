@@ -7,7 +7,7 @@
 import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { compteEnIntercontrat, listerConsultants, situationDuConsultant } from "@/lib/services/consultants";
-import { creerCandidatEnBase } from "../outils";
+import { contexteDe, creerCandidatEnBase } from "../outils";
 
 describe("la situation d'un consultant", () => {
   it("se juge sur le D+, la mission prévue et la façon dont il est payé", () => {
@@ -34,7 +34,7 @@ describe("la situation d'un consultant", () => {
       data: { statut: "CONSULTANT", rhPlusLe: rhPlus, consultantDepuisLe: rhPlus },
     });
 
-    const liste = await listerConsultants({}, new Date("2026-11-12T10:00:00"));
+    const liste = await listerConsultants({}, contexteDe(null), new Date("2026-11-12T10:00:00"));
     const ligneJoel = liste.find((consultant) => consultant.id === joel.id);
     expect(ligneJoel?.situation).toBe("INTERCONTRAT");
     expect(ligneJoel?.intercontrat?.jours).toBe(10);

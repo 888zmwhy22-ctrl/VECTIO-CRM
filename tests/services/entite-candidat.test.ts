@@ -23,6 +23,7 @@ import { executerImportCandidats } from "@/lib/import/moteur-import-candidats";
 import {
   attendreEchec,
   attendreReussite,
+  contexteDe,
   contexteDUn,
   creerCandidatEnBase,
   creerUtilisateur,
@@ -140,8 +141,8 @@ describe("Le filtre société est facultatif : le vivier reste ouvert", () => {
     // vivier écrasait TOUS les filtres de la liste — le statut compris.
     expect((await candidats.listerCandidats({ statut: "EN_PROCESS" }, contexte, MAINTENANT)).lignes).toEqual([]);
 
-    expect((await listerConsultants({})).map((ligne) => ligne.id).sort()).toEqual([chezMistral.id, chezConsulting.id].sort());
-    const consultants = await listerConsultants({ societe: "mistral" });
+    expect((await listerConsultants({}, contexteDe(null))).map((ligne) => ligne.id).sort()).toEqual([chezMistral.id, chezConsulting.id].sort());
+    const consultants = await listerConsultants({ societe: "mistral" }, contexteDe(null));
     expect(consultants.map((ligne) => ligne.id)).toEqual([chezMistral.id]);
     expect(consultants[0].societe.nom).toBeTruthy();
   });
