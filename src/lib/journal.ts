@@ -407,6 +407,7 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     leviers: texte("Leviers"),
     levierCommentaire: texte("Commentaire sur les leviers"),
     localisation: texte("Localisation"),
+    nationalite: texte("Nationalité"),
     mobilite: referentiel("Mobilité", MOBILITES),
     mobiliteDetail: texte("Précision de mobilité"),
     teletravail: referentiel("Télétravail", TELETRAVAIL),

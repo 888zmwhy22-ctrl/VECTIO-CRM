@@ -618,6 +618,16 @@ export default async function FicheCandidat({
                   candidat.localisation ?? <Vide />
                 )}
               </LigneInfo>
+              {/* 18/12/2026 (décision de Louis) : texte libre, visible de qui voit la fiche. */}
+              <LigneInfo libelle="Nationalité">
+                <span data-nationalite-candidat={candidat.id}>
+                  {surPlace ? (
+                    <CelluleSurPlace valeur={candidat.nationalite} libelle={`Nationalité de ${nom}`} modifiable enregistrer={champSurPlace("nationalite")} />
+                  ) : (
+                    candidat.nationalite ?? <Vide />
+                  )}
+                </span>
+              </LigneInfo>
               <LigneInfo libelle="Mobilité">
                 {candidat.mobilite ? (
                   <span className="text-right">

@@ -1174,7 +1174,7 @@ export async function modifierChampCandidat(
   if (!analyse.success) return echecValidation(analyse.error);
   const { champ, valeur: brute } = analyse.data;
 
-  let colonne: "titre" | "disponibleLe" | "localisation" | "pretentionSalaireCentimes" | "pretentionTjm" | "entite";
+  let colonne: "titre" | "disponibleLe" | "localisation" | "nationalite" | "pretentionSalaireCentimes" | "pretentionTjm" | "entite";
   let valeur: string | Date | number | null;
   if (champ === "entite") {
     // Une société de la table, jamais le Groupe ; jamais vide.
@@ -1192,7 +1192,7 @@ export async function modifierChampCandidat(
     }
   } else {
     colonne = champ;
-    const lue = schemaCandidat.shape[champ as "titre" | "disponibleLe" | "localisation" | "pretentionTjm"].safeParse(brute);
+    const lue = schemaCandidat.shape[champ as "titre" | "disponibleLe" | "localisation" | "nationalite" | "pretentionTjm"].safeParse(brute);
     if (!lue.success) return echecValidation(lue.error);
     valeur = (lue.data as string | Date | number | null) ?? null;
   }

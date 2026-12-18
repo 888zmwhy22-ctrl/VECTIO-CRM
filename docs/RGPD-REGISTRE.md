@@ -107,7 +107,8 @@
 - **Données** (modèle `Candidat`, `Entretien`, `Document`, `Positionnement`) :
   identité, email, téléphone, LinkedIn, titre, compétences, séniorité,
   expérience, disponibilité, **autorisation de travail et fin de validité du
-  titre de séjour** (jamais la nationalité — règle 16), type de contrat,
+  titre de séjour**, nationalité (texte libre, depuis le 18/12/2026 —
+  décision de Louis, règle 16), type de contrat,
   prétentions de salaire ou de TJM, mobilité, télétravail, leviers de
   motivation, notes, comptes rendus et avis d'entretien, CV et pièces.
   Traçabilité : `source`, `dateCollecte`, `optOut`, information RGPD (date,

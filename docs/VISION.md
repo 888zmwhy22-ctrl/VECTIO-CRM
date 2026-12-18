@@ -118,8 +118,11 @@ a changé.
 | **RH+** | Contrat signé en pièce jointe + copie du titre de séjour si autorisation de travail = titre de séjour |
 
 Précisions sur les champs :
-- **Autorisation de travail en France** (jamais la nationalité, qui ne doit
-  pas être collectée) : *Oui — UE/EEE/Suisse* | *Oui — titre de séjour valide
+- **Nationalité** (depuis le 18/12/2026, décision de Louis qui revient sur
+  « jamais la nationalité ») : texte libre, sur la fiche candidat et
+  consultant, visible de qui voit la fiche, vidée à l'anonymisation.
+- **Autorisation de travail en France** (distincte de la nationalité, qui ne
+  la remplit jamais) : *Oui — UE/EEE/Suisse* | *Oui — titre de séjour valide
   jusqu'au JJ/MM/AAAA* | *À vérifier*. Alerte avant l'expiration d'un titre
   pendant une mission. La copie du titre n'est demandée qu'à RH+.
 - **Prétention** : salaire brut annuel si salarié, TJM si freelance.

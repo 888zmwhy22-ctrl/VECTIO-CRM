@@ -63,7 +63,7 @@ export const NOM_ANONYME = "anonymisé";
  */
 export const CE_QUI_EST_EFFACE = [
   "le prénom, le nom, l'email, le téléphone et le profil LinkedIn",
-  "le poste, les compétences, la localisation, la mobilité et l'autorisation de travail",
+  "le poste, les compétences, la localisation, la nationalité, la mobilité et l'autorisation de travail",
   "les notes et tous les commentaires libres, motifs de refus de démarrage compris",
   "le sujet et le compte rendu de ses échanges, de ses relances et de ses entretiens",
   "les fichiers de ses documents (CV, contrats, titre de séjour), leur dossier et le texte lu dans ses CV",
@@ -357,6 +357,7 @@ export async function anonymiserCandidat(
         titre: null,
         competences: null,
         localisation: null,
+        nationalite: null,
         mobiliteDetail: null,
         autorisationTravail: null,
         titreSejourJusquau: null,

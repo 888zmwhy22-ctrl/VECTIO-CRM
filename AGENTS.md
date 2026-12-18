@@ -462,8 +462,16 @@ décision, pas paraphraser le *quoi* du code.
     porte, que le sourcing éclair appelle aussi — et la suppression
     définitive d'une fiche archivée, décidée d'un clic, règle 70). Elle n'efface aucune ligne : elle vide l'identité, les
     textes libres, les fichiers et les valeurs du journal, et garde le reste
-    pour les statistiques. Jamais de colonne « nationalité » : seule compte
-    l'autorisation de travailler en France. Depuis le départ des utilisateurs
+    pour les statistiques. **LA NATIONALITÉ EST COLLECTÉE DEPUIS LE 18/12/2026**
+    (décision de Louis, qui INVERSE l'ancienne interdiction « jamais de colonne
+    nationalité ») : `Candidat.nationalite`, texte libre sans liste fermée,
+    visible de qui voit la fiche (aucune permission dédiée), modifiable sur
+    place (`modifierChampCandidat`), reprise par l'import dans une case vide
+    seulement (règle 5), VIDÉE à l'anonymisation et RENDUE par l'export du
+    droit d'accès. Elle ne remplace pas l'autorisation de travailler en France,
+    qui reste un champ à part : une nationalité ne la remplit jamais.
+    `tests/services/nationalite-candidat.test.ts` ; `npm run test:ecrans`
+    (contrôle 94). Depuis le départ des utilisateurs
     (règle 31), un SECOND fichier anonymise :
     `src/lib/services/rgpd-utilisateurs.ts`, pour un collaborateur désactivé.
     Depuis le lot I6, un TROISIÈME, et le dernier :
