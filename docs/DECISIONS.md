@@ -28,6 +28,26 @@ Six états, et un seul fichier pour les quatre du milieu.
 
 
 
+## Taux d'intercontrat : le sien, le groupe, par société (19/12/2026)
+
+Branche `lot/taux-intercontrat`, aucune migration. Règle 19 d'AGENTS.md.
+
+- **Le calcul retenu est celui de la page Consultants** (`effectifDe` : part
+  des SALARIÉS sans mission aujourd'hui, « à démarrer » compris ; un
+  freelance ou un porté n'est jamais en intercontrat). Les trois taux en
+  sortent.
+- **À trancher par Louis : deux définitions coexistent.** Le
+  `tauxIntercontrat` de `lireChiffres` (`pilotage.ts`), que lit le tableau de
+  bord, divise par TOUS les consultants, freelances compris, et ne compte pas
+  « à démarrer » comme intercontrat. Le tableau de bord étant figé (règle
+  34), ce lot ne l'a pas touché : les deux chiffres peuvent différer. Les
+  aligner sur `effectifDe` est un autre lot, avec son accord.
+- **« Toi »** = les consultants que l'on SUIT : sa pyramide, ou le porteur
+  d'une de leurs missions en cours ou à démarrer (sans accès partagé, règle
+  32). Pour un Founder au périmètre total, c'est le groupe.
+- La carte REMPLACE l'ancienne tuile « Taux d'intercontrat » (le taux du
+  groupe, déjà en %) : le même chiffre y reste, sous « Groupe ».
+
 ## Missions : exister pour tout le groupe, détail réservé au rattachement (18/12/2026)
 
 Branche `lot/missions-groupe`, aucune migration. Règles 17, 19 et 32 d'AGENTS.md.

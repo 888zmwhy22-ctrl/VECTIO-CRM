@@ -4957,6 +4957,7 @@ async function main() {
     await lesRdvOutlookActionnables(utilisateurs);
     await lEditionDUnChallengeEnCours(utilisateurs);
     await lesMissionsDuGroupe(utilisateurs);
+    await leTauxDIntercontrat(utilisateurs);
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
       console.log("  ✅ LES ÉCRANS DISENT LA VÉRITÉ");
@@ -7855,6 +7856,65 @@ async function lesMissionsDuGroupe(utilisateurs: Personne[]) {
   } finally {
     await db.mission.update({ where: { id: mission.id }, data: { archiveLe: new Date(), archiveParId: bmConsulting.id } });
   }
+}
+
+/**
+ * 106. LE TAUX D'INTERCONTRAT (19/12/2026, décision de Louis). Sur la page
+ * Consultants, un Business Manager MISTRAL seul et une Business Manager
+ * CONSULTING seule lisent chacun leur taux en %, et LE MÊME taux du groupe et
+ * de chaque société — un agrégat, pas la somme de ce qu'ils voient. Le taux
+ * du groupe est celui des chiffres du haut (un seul calcul). Chaque taux est
+ * en danger SI ET SEULEMENT SI il dépasse 15 %, et la carte ne porte aucun
+ * montant. Des invariants, jamais une valeur de la démo.
+ */
+async function leTauxDIntercontrat(utilisateurs: Personne[]) {
+  titre("106. Consultants : le taux d'intercontrat en %, le sien, le groupe et par société");
+  const seulement = (code: string) =>
+    db.utilisateur.findFirst({
+      orderBy: ORDRE_FIXE,
+      where: {
+        actif: true,
+        anonymiseLe: null,
+        habilitation: { code: "MANAGER" },
+        societes: { some: { societeCode: code }, none: { societeCode: { not: code } } },
+      },
+      select: { id: true },
+    });
+  const [a, b] = await Promise.all([seulement("mistral"), seulement("consulting")]);
+  const bmMistral = utilisateurs.find((u) => u.id === a?.id);
+  const bmConsulting = utilisateurs.find((u) => u.id === b?.id);
+  if (!bmMistral || !bmConsulting) return verifier("un Business Manager MISTRAL seul et un CONSULTING seul existent", false);
+
+  type Taux = { cle: string; ton: string; valeur: number | null };
+  const lire = (html: string): Taux[] =>
+    [...html.replace(/<!-- -->/g, "").matchAll(/<span[^>]*data-taux-intercontrat="([^"]+)"[^>]*data-ton="([^"]+)"[^>]*>([^<]*)<\/span>/g)].map((m) => ({
+      cle: m[1],
+      ton: m[2],
+      valeur: /\d+/.test(m[3]) ? Number(m[3].replace(/[^\d]/g, "")) : null,
+    }));
+  const [pageA, pageB] = await Promise.all([ouvrir("/consultants", bmMistral), ouvrir("/consultants", bmConsulting)]);
+  const tauxA = lire(pageA.html);
+  const tauxB = lire(pageB.html);
+  const cles = (taux: Taux[]) => taux.map((t) => t.cle).join(",");
+  verifier(
+    "le BM voit son taux, celui du groupe et de chaque société",
+    pageA.statut === 200 && ["soi", "groupe", "mistral", "consulting"].every((cle) => tauxA.some((t) => t.cle === cle)),
+    `Statut ${pageA.statut}, cases ${cles(tauxA)}.`,
+  );
+  verifier("chaque taux s'écrit en %", /data-taux-intercontrat="groupe"[^>]*>[^<]*%/.test(pageA.html.replace(/<!-- -->/g, "")));
+  const horsSoi = (taux: Taux[]) => JSON.stringify(taux.filter((t) => t.cle !== "soi"));
+  verifier("groupe et sociétés : les mêmes pour deux BM de sociétés différentes", horsSoi(tauxA) === horsSoi(tauxB), `${horsSoi(tauxA)} / ${horsSoi(tauxB)}`);
+  const effectif = /data-effectif-consultants="[^"]*·(\d+)"/.exec(pageA.html)?.[1];
+  const groupe = tauxA.find((t) => t.cle === "groupe");
+  verifier(
+    "le taux du groupe est celui des chiffres du haut : un seul calcul",
+    groupe !== undefined && (groupe.valeur === null || String(groupe.valeur) === effectif),
+    `Carte ${groupe?.valeur}, chiffres ${effectif}.`,
+  );
+  const coherent = [...tauxA, ...tauxB].every((t) => (t.valeur !== null && t.valeur > 15 ? t.ton === "danger" : t.ton === "neutre"));
+  verifier("chaque taux est en danger si et seulement s'il dépasse 15 %", coherent, JSON.stringify(tauxA));
+  const carte = /data-export-chiffre="Taux d&#x27;intercontrat"[\s\S]*?<\/a>/.exec(pageA.html)?.[0] ?? "";
+  verifier("la carte ne porte aucun montant", carte.length > 0 && !carte.includes("€"), `${carte.length} caractères lus.`);
 }
 
 /**
