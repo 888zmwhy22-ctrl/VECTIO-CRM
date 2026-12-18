@@ -242,6 +242,15 @@ Lot demandé par Louis en sept parties (A à G). Choix pris en le faisant :
   ne se produit plus ; et un sortant quitte la campagne par le rattrapage des
   sorties, au début de l'envoi, plus par le décompte de l'envoi. La tuile
   « Chevauchements des listes » apparaît désormais en production.
+- **CI rouge après la fusion (run #257), corrigée** : le contrôle d'écran 26
+  (« la carte d'un compte n'expose pas un candidat ») cherchait un compte
+  dont le BM sans équipe ET le porteur d'une mission ouvrent la carte. Depuis
+  la partie C, le compte d'un collègue ne s'ouvre qu'en résumé, sans carte ;
+  sur le poste, d'anciens contrôles avaient laissé des comptes SANS porteur
+  parmi les quarante premiers, que tous ouvrent — jamais sur la base fraîche
+  de la CI. Le contrôle crée désormais son propre compte libre. Leçon : un
+  contrôle qui TIRE une fiche dans la démo dépend de ce que le poste a
+  accumulé ; il crée ce qu'il juge.
 - **G — `DOSSIER_COMPETENCES` retiré** : le générateur par règles est ouvert
   partout ; la page « Activez Claude pour l'ouvrir » disparaît. La case
   « Dossier » d'Administration › IA ne gouverne plus que Claude.
