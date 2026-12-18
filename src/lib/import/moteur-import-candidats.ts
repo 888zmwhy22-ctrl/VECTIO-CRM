@@ -97,8 +97,10 @@ export function lireTypeContrat(valeur: string | null): string | null {
 
 /**
  * Autorisation de travail. Une valeur non reconnue devient « À vérifier » :
- * c'est exactement ce qu'elle est. Le texte du fichier n'est jamais recopié —
- * il pourrait contenir une nationalité, que le CRM ne collecte pas.
+ * c'est exactement ce qu'elle est. Le texte du fichier n'est jamais recopié :
+ * une nationalité (« Française ») n'est pas une autorisation de travail. Elle
+ * a sa propre colonne depuis le 18/12/2026 (`nationalite`, recopiée telle
+ * quelle, dans une case vide seulement — règle 5).
  */
 export function lireAutorisationTravail(valeur: string | null): string | null {
   if (!valeur) return null;
@@ -366,6 +368,7 @@ export async function executerImportCandidats({
         pretentionTjm: lireNombre(champ("pretentionTjm")),
         levierCommentaire: commentaireLeviers || null,
         localisation: champ("localisation"),
+        nationalite: champ("nationalite"),
         mobiliteDetail: champ("mobiliteDetail"),
         notes: notes || null,
       };

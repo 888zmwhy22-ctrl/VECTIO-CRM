@@ -58,6 +58,15 @@ décision, pas paraphraser le *quoi* du code.
    saisie de plusieurs mots passe par `clausesRechercheMots` (même fichier,
    16/12/2026) : CHAQUE mot dans au moins un champ, ordre indifférent —
    « Jean Dupont » trouve Jean Dupont. Son résultat se pose sous `AND`.
+   **SANS ACCENTS** (18/12/2026) : « Neomi » trouve « Néomi ». PostgreSQL tient
+   des colonnes GÉNÉRÉES en minuscules sans accents (`comptes.nomSansAccents`,
+   `comptes.rechercheSansAccents`, `contacts.rechercheSansAccents`, migration
+   `recherche_sans_accents`, sans extension) ; on les cherche avec
+   `contientTexte(mot, SANS_ACCENTS)`, qui passe la saisie par `sansAccents` —
+   la même table de correspondance, confrontée lettre par lettre à la base
+   (`tests/services/recherche-sans-accents.test.ts`). Comptes & contacts, ⌘K
+   et le Mode appel les lisent. Le code n'écrit JAMAIS ces colonnes ; elles
+   sont hors de `CHAMPS_SUIVIS` (calculées depuis des champs journalisés).
 
 3. **Toute donnée entrante est revalidée côté serveur** via Zod
    (`src/lib/validations.ts`), qu'elle vienne d'un formulaire ou d'un fichier.
@@ -108,10 +117,15 @@ décision, pas paraphraser le *quoi* du code.
    inactif fait naître la fiche SANS PORTEUR. Au réimport, un porteur VIDE
    se remplit (règle 5) par celui que désigne la colonne BM ou l'option
    « Attribuer à », jamais par le repli sur qui importe ; un porteur
-   existant ne change jamais. C'est la seule exception à la règle 10
-   (« toute création renseigne son propriétaire »), voulue : attribuer à qui
-   importe une fiche qui n'est pas la sienne ne se remarque pas, une fiche
-   sans porteur se réattribue depuis l'organigramme (règle 17).
+   existant ne change jamais. **DEPUIS LE 18/12/2026, C'EST LA RÈGLE DE TOUT
+   IMPORT** (contacts, signaux, panels ; décision de Louis) : sans colonne BM
+   ni « Attribuer à », la fiche naît SANS PORTEUR — jamais à qui importe. C'est
+   la seule exception à la règle 10 (« toute création renseigne son
+   propriétaire »), voulue : attribuer à qui importe une fiche qui n'est pas
+   la sienne ne se remarque pas, une fiche sans porteur se réattribue depuis
+   l'organigramme (règle 17) ou les Porteurs des comptes (règle 87). Seule la
+   tâche d'un signal reste assignée à qui importe : il faut quelqu'un pour la
+   faire.
    Un compte se cherche d'abord par le nom strict, puis par `cleEntreprise`
    (même clé = même entreprise, comme à la création d'un compte) : un import
    ne recrée pas « Ipsen SA » à côté d'« Ipsen ».
@@ -462,8 +476,16 @@ décision, pas paraphraser le *quoi* du code.
     porte, que le sourcing éclair appelle aussi — et la suppression
     définitive d'une fiche archivée, décidée d'un clic, règle 70). Elle n'efface aucune ligne : elle vide l'identité, les
     textes libres, les fichiers et les valeurs du journal, et garde le reste
-    pour les statistiques. Jamais de colonne « nationalité » : seule compte
-    l'autorisation de travailler en France. Depuis le départ des utilisateurs
+    pour les statistiques. **LA NATIONALITÉ EST COLLECTÉE DEPUIS LE 18/12/2026**
+    (décision de Louis, qui INVERSE l'ancienne interdiction « jamais de colonne
+    nationalité ») : `Candidat.nationalite`, texte libre sans liste fermée,
+    visible de qui voit la fiche (aucune permission dédiée), modifiable sur
+    place (`modifierChampCandidat`), reprise par l'import dans une case vide
+    seulement (règle 5), VIDÉE à l'anonymisation et RENDUE par l'export du
+    droit d'accès. Elle ne remplace pas l'autorisation de travailler en France,
+    qui reste un champ à part : une nationalité ne la remplit jamais.
+    `tests/services/nationalite-candidat.test.ts` ; `npm run test:ecrans`
+    (contrôle 94). Depuis le départ des utilisateurs
     (règle 31), un SECOND fichier anonymise :
     `src/lib/services/rgpd-utilisateurs.ts`, pour un collaborateur désactivé.
     Depuis le lot I6, un TROISIÈME, et le dernier :
@@ -524,6 +546,20 @@ décision, pas paraphraser le *quoi* du code.
       sur un compte libre N'ATTRIBUE RIEN. Le Mode appel offre « Suivis par :
       Non attribués » (`PORTEUR_NON_ATTRIBUES`). L'anti-double-appel et
       l'opposition ne changent pas (règles 4 et 54).
+      **DEPUIS LE 18/12/2026, COMPTES & CONTACTS MONTRE TOUTE SA SOCIÉTÉ**
+      (décision de Louis) : `listerComptes` (`filtreComptes`) et
+      `listerContacts` (`filtreContactsDeSesSocietes`, `src/lib/perimetre.ts`)
+      listent tous les comptes et contacts des sociétés de qui regarde ; une
+      fiche d'un COLLÈGUE (porteur hors de sa ligne, compte non libre) y est
+      GRISÉE (`grise`, `suiviPar`) : nom et entreprise, « Suivi par <BM> »,
+      « Demander l'accès » (`decrireCompteAilleurs`, `acces_comptes`, règle
+      32), coordonnées VIDÉES par le service (`masquerCoordonnees`) — ni case
+      à cocher ni édition sur place. Sa FICHE ne montre que ce résumé
+      (`refusCompteDUnCollegue`, `lireResumeContactAilleurs`) ; un besoin, une
+      mission ou un contact visible sur le compte rouvre la fiche entière.
+      Les opposés et les archivés restent cachés ; le Mode appel ne change
+      pas (`filtreComptesProspection`). `tests/services/comptes-contacts-grises.test.ts` ;
+      `npm run test:ecrans` (contrôle 95).
     - **LE VIVIER EST ENTRE LES DEUX** : une personne DISPONIBLE est visible de
       tous, une personne EN MISSION (ou à démarrer) ne l'est que de ceux qui
       la SUIVENT — son porteur ET le porteur de sa mission, la ligne de
@@ -1053,7 +1089,9 @@ décision, pas paraphraser le *quoi* du code.
       allumé en RECETTE depuis le 10/12/2026, en PRODUCTION depuis le
       11/12/2026, avec `CONNEXION_FLUNTER` et `RDV_FLUNTER_A_CONFIRMER`) :
       `FLUNTER_AUTO` relit les appels des deux derniers jours à l'ouverture
-      de Ma journée et du Mode appel — cinq minutes au moins entre deux
+      de Ma journée et du Mode appel — la TOUTE PREMIÈRE lecture d'une
+      personne (aucune ligne `lectures_flunter`) remonte 90 jours, une fois
+      (18/12/2026 ; en échec, elle se retentera) — cinq minutes au moins entre deux
       lectures, garanti par la base (`lectures_flunter`, mise à jour
       conditionnelle), jamais en « voir comme », une panne se tait. DEPUIS
       LE 11/12/2026, APRÈS L'AFFICHAGE : la page ne l'attend plus,
@@ -2030,7 +2068,9 @@ décision, pas paraphraser le *quoi* du code.
       d'un appel externe ou payant — `ANNUAIRE_ENTREPRISES`,
       `CONNEXION_QONTO`, `CONNEXION_PAYFIT`, `CONNEXION_FLUNTER`,
       `FLUNTER_AUTO`, `ENVOI_FLUNTER`, `RDV_FLUNTER_A_CONFIRMER`,
-      `CORRESPONDANCE_BESOIN` — et `DOSSIER_COMPETENCES`, ÉTEINT (règle 48).
+      `CORRESPONDANCE_BESOIN`, et depuis le 18/12/2026 `AGENDA_OUTLOOK`
+      (règle 89). `DOSSIER_COMPETENCES` et `LISTES_PAR_BM` sont
+      retirés le 18/12/2026 (décision de Louis) : permanents (règles 48, 87).
       Un coupe-circuit ne se retire qu'avec l'accord de Louis.
       **UNE EXCEPTION, VOULUE PAR LOUIS (lot 20)** : Claude ne s'allume PAS par
       un interrupteur du code, mais par une DONNÉE — « Activer Claude »
@@ -2330,22 +2370,18 @@ décision, pas paraphraser le *quoi* du code.
       dit au D+, elle ne remplace pas la PTC signée.
 
 48. **Un dossier de compétences se lit dans le CV, sous trigramme, sans rien
-    perdre ni inventer** (lot « Dossier de compétences », interrupteur
-    `DOSSIER_COMPETENCES`, `services/dossier-competences.ts`).
+    perdre ni inventer** (lot « Dossier de compétences »,
+    `services/dossier-competences.ts`).
 
-    - **ÉTEINT EN RECETTE COMME EN PRODUCTION** (décision de Louis du
-      04/12/2026, point I2 non tranché, option C) : les dossiers se font
-      hors du CRM et se DÉPOSENT à la main, pièce « Dossier de compétences »
-      du dépôt ordinaire, qui ne dépend pas de l'interrupteur. Ne pas retirer
-      le code du générateur : il attend la décision. **Depuis le lot 20**, la
-      page s'ouvre AUSSI quand Claude est activé pour le dossier
-      (`dossierCompetencesOuvert`, `services/activation-claude.ts`, règle 60) :
-      chaque contrôle de l'interrupteur passe par cette fonction — depuis le
-      lot H, le dépôt du modèle de dossier compris (`typesOuverts`,
-      `documents-mission.ts`). **LA CASE D'ADMINISTRATION › IA SUFFIT**, en
-      recette comme en production ; l'interrupteur reste ÉTEINT (allumé, il
-      ouvrirait le générateur sans Claude). En production, le fichier attend
-      SharePoint (`refusDepotSansSharePoint`, règle 13).
+    - **PERMANENT DEPUIS LE 18/12/2026** (décision de Louis) : l'interrupteur
+      `DOSSIER_COMPETENCES` est retiré, avec `dossierCompetencesOuvert`. Le
+      générateur PAR RÈGLES (sans Claude) s'ouvre partout — bouton, page,
+      préparation, génération et dépôt du modèle (`typesOuverts`,
+      `documents-mission.ts`). Seule « Rédiger avec Claude » dépend encore de
+      la case d'Administration › IA (règle 60). En production, le FICHIER
+      attend SharePoint (`refusDepotSansSharePoint`, règle 13). Un dossier
+      préparé hors du CRM se dépose toujours à la main, pièce « Dossier de
+      compétences » du dépôt ordinaire.
     - **CE QUE CLAUDE PROPOSE PASSE TOUJOURS LA VALIDATION** (lot H) :
       `dossierDepuisClaude` et `intituleDuDossier` (`src/lib/ia/dossier.ts`)
       convertissent, `ajusterAuxLimites` ramène chaque champ d'une ligne à
@@ -3847,7 +3883,7 @@ décision, pas paraphraser le *quoi* du code.
     n'est ni dupliqué ni journalisé, compté à part (`dejaPresents`).
     `tests/services/liste-depuis-selection.test.ts` ;
     `npm run test:ecrans` (contrôle 77).
-    **DEPUIS LE 16/12/2026, `LISTES_PAR_BM` allumé** (règle 87) : toutes ces
+    **DEPUIS LE 16/12/2026** (partout depuis le 18/12/2026, règle 87) : toutes ces
     portes passent aussi par `refusDeListeActive` — un contact déjà dans la
     liste active d'un autre BM, ou dont le compte est chez un autre BM, est
     écarté et nommé.
@@ -4016,7 +4052,8 @@ décision, pas paraphraser le *quoi* du code.
     (contrôle 88).
 87. **Une liste a un BM ; un contact n'est que dans UNE liste active ; un
     compte chez un seul BM** (lot « Listes par BM », décisions de Louis du
-    16/12/2026, interrupteur `LISTES_PAR_BM`, éteint en production).
+    16/12/2026 ; PARTOUT depuis le 18/12/2026, interrupteur `LISTES_PAR_BM`
+    retiré).
     - **LE BM D'UNE LISTE** : `Liste.proprietaireId` (à défaut, qui l'a
       créée — `bmDe`, reprise de la migration additive
       `20261231310000_listes_par_bm`). Il se change d'un clic par un Founder
@@ -4045,9 +4082,8 @@ décision, pas paraphraser le *quoi* du code.
       liste ; un compte libre dont un autre contact est déjà chez un autre
       BM ; un contact encore dans la campagne Flunter d'une liste qu'il a
       quittée (`membres_campagnes_flunter.retireLe` vide). Les opposés
-      restent refusés comme avant (règle 4). Interrupteur éteint : aucune
-      de ces règles ne s'applique. « Déjà rencontré » (règle 79) ne passe
-      pas par elle.
+      restent refusés comme avant (règle 4). « Déjà rencontré » (règle 79)
+      ne passe pas par elle.
     - **UNE PERMISSION, ET LA CASCADE** (correctif du 16/12/2026) : changer
       le BM d'une liste, « Répartir » et « Réattribuer les comptes » se
       décident sur `REPARTIR_SES_COMPTES`, jamais sur le nom d'une
@@ -4088,11 +4124,14 @@ décision, pas paraphraser le *quoi* du code.
       chargé) ; aperçu, puis `attribuerComptes` par paquets (règle 29 : même
       droit, même journal, même cascade aux contacts). Les CLIENTS ne sont
       jamais réattribués en masse : nommés, un par un depuis leur fiche.
+      **ET « LIBÉRER »** (18/12/2026, `apercuLiberation`,
+      `executerLiberation`) : rendre NON ATTRIBUÉS des comptes (et leurs
+      contacts) de son équipe, par la même recherche ou par les fiches d'UN
+      IMPORT (`importBatchId`) — `REPARTIR_SES_COMPTES`, jamais en « voir
+      comme », aperçu d'abord, clients exclus et nommés, journalisé fiche par
+      fiche. `tests/services/liberation-comptes.test.ts`.
     - **FLUNTER PAR BM** (lots 2 et 3, 16/12/2026, même interrupteur,
-      `docs/DECISIONS.md`). ÉTEINT = STRICTEMENT COMME AVANT : prouvé par
-      l'instantané de `tests/services/flunter-sans-listes-par-bm.test.ts`
-      (requêtes à l'API et écritures) — un écart, c'est le code qui a tort.
-      Allumé : la campagne d'une liste est au BM de la liste
+      `docs/DECISIONS.md`). La campagne d'une liste est au BM de la liste
       (`alignerCampagneSurLeBm`, `services/flunter-campagne-bm.ts` : la
       sienne, sinon la plus récente confiée ; les autres « remplacées » et
       vidées, jamais supprimées chez Flunter ; propriétaire relu, changé,
@@ -4114,8 +4153,22 @@ décision, pas paraphraser le *quoi* du code.
       (contrôle 91).
     - `tests/repartition.test.ts`, `tests/services/listes-par-bm.test.ts` ;
       `npm run test:ecrans` (contrôle 90).
+88. **Un bonus ou un malus de challenge se pose à la main, se voit par tous,
+    et s'ajoute au score sans le recalculer** (décision de Louis du
+    18/12/2026, `ajustements_challenge`). `ajouterAjustementChallenge` et
+    `retirerAjustementChallenge` (`services/challenges.ts`) :
+    `GERER_CHALLENGES` par `exigerPermission` (rien en « voir comme »), motif
+    obligatoire, points entiers non nuls, participant du challenge seulement,
+    jamais sur un challenge financier, figé ou échu (règle 20), journalisés
+    (objet `AJUSTEMENT_CHALLENGE`). Un retrait ARCHIVE (règle 8). Le total
+    s'ajoute dans `classementVrai`, le seul calcul du score (règle 21) — en
+    direct, au J-7 et au gel —, une équipe recevant ceux de ses membres.
+    `lireClassementChallenge` rend les ajustements actifs et leur motif à
+    TOUS ceux qui voient le challenge : pas de bonus opaque.
+    `tests/services/ajustements-challenge.test.ts` ; `npm run test:ecrans`
+    (contrôle 93).
 
-88. **Un rendez-vous de l'agenda Outlook se confirme en P+, il ne s'écrit
+89. **Un rendez-vous de l'agenda Outlook se confirme en P+, il ne s'écrit
     jamais tout seul** (18/12/2026, coupe-circuit `AGENDA_OUTLOOK`, éteint
     partout ; `services/rdv-outlook.ts`). Le jumeau du RDV Flunter (règle 25) :
     les rendez-vous de SON agenda (14 jours en arrière, 30 devant) avec un
@@ -4136,7 +4189,7 @@ décision, pas paraphraser le *quoi* du code.
     tiers. Le coupe-circuit ferme aussi *Mes échanges*. La manip Entra est
     dans `docs/EXPLOITATION.md` (§ 3, « Ouvrir Microsoft Graph en ligne »).
     `tests/services/rdv-outlook.test.ts`, `tests/adresse-retour-microsoft.test.ts` ;
-    `npm run test:ecrans` (contrôle 93).
+    `npm run test:ecrans` (contrôle 96).
 
 ## Avant de livrer
 

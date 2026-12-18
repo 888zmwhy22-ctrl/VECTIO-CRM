@@ -167,6 +167,7 @@ beforeEach(async () => {
     db.challengeClassementFige.deleteMany(),
     db.challengeEquipeMembre.deleteMany(),
     db.challengeEquipe.deleteMany(),
+    db.ajustementChallenge.deleteMany(),
     db.challengeParticipant.deleteMany(),
     db.challengeIndicateur.deleteMany(),
     db.challenge.deleteMany(),

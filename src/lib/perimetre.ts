@@ -435,6 +435,35 @@ export function filtreContactsProspection(perimetre: Perimetre): { AND?: object[
 }
 
 /**
+ * Les identifiants d'une page que la PROSPECTION ouvre (ses fiches, sa
+ * descendance, les libres, les accès partagés) : le reste se montre grisé.
+ * La clause est celle du Mode appel, relue sur la page — jamais une seconde
+ * expression de la règle (18/12/2026).
+ */
+export async function idsOuverts(
+  ids: string[],
+  lire: (ids: string[]) => Promise<{ id: string }[]>,
+  perimetre: Perimetre,
+): Promise<Set<string>> {
+  if (perimetre.total || ids.length === 0) return new Set(ids);
+  return new Set((await lire(ids)).map((ligne) => ligne.id));
+}
+
+/**
+ * Clause Prisma : les contacts que la LISTE « Comptes & contacts » montre depuis
+ * le 18/12/2026 (décision de Louis) — ceux qu'on ouvre (`filtreContacts`),
+ * plus tout contact NON OPPOSÉ de l'une de ses
+ * sociétés (`clauseSocieteContact`, règle 81), montré grisé. Le Mode appel ne
+ * la lit jamais.
+ */
+export function filtreContactsDeSesSocietes(perimetre: Perimetre): { AND?: object[] } {
+  if (perimetre.total) return {};
+  return {
+    AND: [{ OR: [filtreContacts(perimetre), { AND: [clauseSocieteContact(perimetre), { optOut: false }] }] }],
+  };
+}
+
+/**
  * L'étiquette du besoin rattaché à un échange ou à une tâche — ou `null` si ce
  * besoin n'est pas dans le périmètre de qui regarde.
  *

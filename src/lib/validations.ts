@@ -1709,6 +1709,8 @@ export const schemaCandidat = z
     leviers,
     levierCommentaire: texteOptionnel,
     localisation: texteOptionnel,
+    // 18/12/2026 : texte libre, sans liste fermée (règle 16 inversée).
+    nationalite: texteGarde,
     mobilite: enumOptionnel(valeursAutorisees(MOBILITES)),
     mobiliteDetail: texteOptionnel,
     teletravail: enumOptionnel(valeursAutorisees(TELETRAVAIL)),
@@ -1770,6 +1772,8 @@ export const CHAMPS_CANDIDAT_SUR_PLACE = [
   "pretentionTjm",
   // 11/12/2026 : la société qui porte le candidat (jamais le Groupe).
   "entite",
+  // 18/12/2026 : la nationalité, texte libre.
+  "nationalite",
 ] as const;
 
 export const schemaChampCandidatSurPlace = z.object({
@@ -3588,6 +3592,18 @@ export const schemaRepartition = z.object({
  * société et, au choix, à un porteur d'origine (`depuis` : un identifiant,
  * « sans » pour les comptes libres, vide pour tous).
  */
+/**
+ * Libérer des comptes en masse (18/12/2026) : les mêmes filtres que la
+ * réattribution, sans BM — ou les fiches d'UN import (`importId`).
+ */
+export const schemaLiberationComptes = z.object({
+  requete: z.string().max(4_000).default(""),
+  societe: z.string().trim().min(1, "Choisissez la société des comptes."),
+  depuis: z.string().max(64).default(""),
+  importId: z.string().max(64).default(""),
+  avecContacts: z.boolean().default(true),
+});
+
 export const schemaReattributionComptes = z.object({
   requete: z.string().max(4_000).default(""),
   societe: z.string().trim().min(1, "Choisissez la société des comptes."),

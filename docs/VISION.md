@@ -118,8 +118,11 @@ a changé.
 | **RH+** | Contrat signé en pièce jointe + copie du titre de séjour si autorisation de travail = titre de séjour |
 
 Précisions sur les champs :
-- **Autorisation de travail en France** (jamais la nationalité, qui ne doit
-  pas être collectée) : *Oui — UE/EEE/Suisse* | *Oui — titre de séjour valide
+- **Nationalité** (depuis le 18/12/2026, décision de Louis qui revient sur
+  « jamais la nationalité ») : texte libre, sur la fiche candidat et
+  consultant, visible de qui voit la fiche, vidée à l'anonymisation.
+- **Autorisation de travail en France** (distincte de la nationalité, qui ne
+  la remplit jamais) : *Oui — UE/EEE/Suisse* | *Oui — titre de séjour valide
   jusqu'au JJ/MM/AAAA* | *À vérifier*. Alerte avant l'expiration d'un titre
   pendant une mission. La copie du titre n'est demandée qu'à RH+.
 - **Prétention** : salaire brut annuel si salarié, TJM si freelance.
@@ -537,6 +540,14 @@ FOUNDER).
   puisque ce n'est l'action de personne (origine « Système » au journal). Un
   classement figé ne bouge plus si une donnée source est corrigée après
   coup ; un participant parti (règle 31) y reste.
+- **Bonus et malus manuels** (18/12/2026, décision de Louis) : qui gère les
+  challenges ajoute à la main des points à un participant (« RDV physique
+  +1 », « action spéciale +5 », ou un malus), motif obligatoire. Le total =
+  les points comptés + la somme de ses bonus et malus ; une équipe reçoit
+  ceux de ses membres. Chaque ligne et son motif sont VISIBLES de tous ceux
+  qui voient le challenge. Une ligne posée par erreur se retire (elle reste
+  au journal). Plus rien une fois le challenge terminé, ni sur un challenge
+  de chiffre d'affaires ou de marge (des euros, pas des points).
 - **Accès** : entrée « Challenge » du menu (section Management, lot 10h),
   pour qui gère les challenges ou participe à au moins un challenge public —
   absente pour les autres ; la liste `/challenges` montre les challenges en
@@ -1147,6 +1158,9 @@ seule étape payante : on la déclenche quand l'outil est prêt.
 | Listes par BM (lot 1 sur 3) | Chaque liste de prospection a un BM, qu'un Founder change d'un clic (après un aperçu des comptes attribués à un autre BM). Un contact n'est que dans UNE liste active : une seule société le prospecte à un instant donné. Un compte n'est jamais coupé entre deux BM. « Terminer / Rouvrir » une liste. « Répartir entre BM » (Founders) depuis Comptes & contacts et le Mode appel : aperçu, parts égales ou un nombre par BM, puis listes créées ou complétées. Administration › Chevauchements des listes montre, sans corriger, les contacts déjà dans plusieurs listes. « Porteurs des comptes » (Founders) dit qui porte quels comptes et les réattribue en masse entre BM, clients exceptés ; « Terminer plusieurs listes » libère d'un geste les contacts des anciennes listes. Lots 2 et 3 (Flunter) : la campagne d'une liste appartient à son BM ; sortir d'une liste retire de la campagne ; « Appels Flunter de l'équipe » (Founders) consigne chaque appel à son auteur réel, met de côté un auteur inconnu, pose tout de suite une opposition dite au téléphone, et la fiche contact dit de quelle liste et de quel BM venait l'appel. Interrupteur éteint, Flunter se comporte exactement comme avant (prouvé par un test). Règle 87 | Local | **Livré** le 16/12/2026, interrupteur `LISTES_PAR_BM` éteint en production. Migrations additives `20261231310000_listes_par_bm` et `20261231320000_listes_par_bm_flunter` |
 | RDV Outlook à confirmer | Les rendez-vous de l'agenda Outlook de chacun avec un contact du CRM (14 jours en arrière, 30 devant) apparaissent dans SA Ma journée, « à confirmer » ; un clic, le compte rendu et la prochaine action (facultatifs), et le P+ est consigné à son nom. Rien n'est écrit sans ce clic, rien n'est lu en « voir comme », rien n'est écrit chez Microsoft. La connexion Microsoft s'ouvre en ligne (adresse de retour corrigée) ; la manip Entra de Louis est dans EXPLOITATION. Règle 88 | Local | **Livré** le 18/12/2026, coupe-circuit `AGENDA_OUTLOOK` éteint en recette et en production. Aucune migration |
 | Visibilité consultants et retour arrière | Un consultant en mission ne se voit plus que de ceux qui le suivent (son porteur, le porteur de sa mission, leur ligne, les Founders) — liste Consultants, fiche et titre de page compris ; disponible ou en intercontrat, il reste visible de tous. Les chiffres de la page (consultants, intercontrat, taux) restent ceux de tout le groupe, les mêmes pour tous. Chaque consultant dit qui le suit et son manager. Dans Besoin & RT, le bouton ← (ou le glisser) ramène un candidat d'une étape : R+ → RT en annulant la mission « à démarrer » avec son motif, RT → Shooté ; un D+ verrouille. Règles 17, 19 et 33 | Local | **Livré** le 17/12/2026, sans interrupteur ni migration |
+| Attribution, visibilité, recherche | Un import sans colonne BM ni « Attribuer à » fait naître des fiches SANS porteur (jamais à qui importe) ; « Libérer » rend non attribués des comptes de son équipe, ou les fiches d'un import (Porteurs des comptes, Founders). Comptes & contacts montre tous les comptes et contacts de sa société : ceux d'un collègue GRISÉS, « Suivi par », « Demander l'accès », sans coordonnées. « Neomi » trouve « Néomi » (Comptes & contacts, ⌘K, Mode appel). La toute première lecture Flunter d'une personne remonte 90 jours. « Listes par BM » et le dossier de compétences par règles deviennent PERMANENTS (interrupteurs retirés). | Local | **Livré** le 18/12/2026 (branche, pas fusionné), migration additive `recherche_sans_accents` |
+| Bonus / malus de challenge | Des points ajoutés ou retirés à la main à un participant, motif obligatoire, visibles de tous ; s'ajoutent au score sans rien recalculer. | Local | **Livré** le 18/12/2026, migration additive |
+| Nationalité du candidat | Texte libre sur la fiche candidat et consultant, visible de qui voit la fiche ; import (case vide seulement), anonymisation, export RGPD. | Local | **Livré** le 18/12/2026, migration additive |
 | Nouveau contact : créer l'entreprise à la main | Sans fichier déposé, le champ « Entreprise » propose « Créer l'entreprise « X » » quand elle n'existe pas, et « Créer une nouvelle entreprise » dessous. Même service que depuis un export LinkedIn : nom voisin = filiale ou entité distincte, même clé = on choisit le compte existant, jamais de doublon. Règles 5, 28, 43, 81 | Local | **Livré** le 15/12/2026. Aucune migration, aucun interrupteur |
 | Ma journée refondue | Le business d'abord et toujours visible (priorité du jour, RDV Flunter à confirmer, clients à rappeler, pipeline, comptes à travailler) ; suivi et administration dans UNE section repliée qui annonce ses compteurs, points hebdo à valider regroupés par personne | Local | **Livré** le 10/12/2026 ; validé en recette, il REMPLACE l'ancienne Ma journée (interrupteur retiré le 10/12/2026). Aucune migration |
 | 3b · Mise en ligne | Création des ressources Azure, vraie connexion Microsoft, déploiement automatique, sauvegardes ; la production démarre vide (décision du 25/11/2026) | Azure (payant) | Quand je le décide |

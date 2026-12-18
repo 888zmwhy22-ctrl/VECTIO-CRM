@@ -19,7 +19,7 @@ import { ordreSur, type DemandeReclassement } from "@/lib/ia/reclassement";
 import type { ServiceIa } from "@/lib/ia/extraction";
 import { besoinSansClient, pseudonymiserCv } from "@/lib/dossier-competences";
 import { HABILITATIONS_INITIALES } from "@/lib/habilitations-initiales";
-import { basculerClaude, dossierCompetencesOuvert, etatActivationClaude } from "@/lib/services/activation-claude";
+import { basculerClaude, etatActivationClaude } from "@/lib/services/activation-claude";
 import { lireConsommationIa, lireProfilsDuBesoin, reclasserProfilsParIa, redigerDossierParIa } from "@/lib/services/ia";
 import { deposerDocument } from "@/lib/services/documents";
 import { CV_CAMILLE_FERRAND } from "../cv/cv-dossier";
@@ -244,12 +244,15 @@ describe("activer Claude, sans livraison", () => {
     expect(await etatActivationClaude()).toMatchObject({ clePosee: false, bascules: { profils: true }, profils: false });
   });
 
-  it("le dossier de compétences reste fermé en recette tant que Claude ne l'ouvre pas", async () => {
+  // 18/12/2026 : le dossier de compétences n'attend plus Claude (interrupteur
+  // `DOSSIER_COMPETENCES` retiré) ; la case « Dossier » ne décide plus que de
+  // la rédaction par Claude.
+  it("la case « Dossier » d'Administration › IA ne gouverne que Claude", async () => {
     process.env.ENVIRONNEMENT = "recette";
-    expect(await dossierCompetencesOuvert()).toBe(false);
+    expect((await etatActivationClaude()).dossier).toBe(false);
     poserLaCle();
     await reglages({ claudeDossierActif: true });
-    expect(await dossierCompetencesOuvert()).toBe(true);
+    expect((await etatActivationClaude()).dossier).toBe(true);
   });
 });
 

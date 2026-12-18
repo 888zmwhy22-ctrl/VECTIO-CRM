@@ -25,8 +25,6 @@ import { Prisma } from "@/generated/prisma/client";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
-import { refusFonctionEteinte } from "@/lib/interrupteurs";
-import { dossierCompetencesOuvert } from "@/lib/services/activation-claude";
 import { lireTexteCv } from "@/lib/cv/lecture";
 import { ModeleIllisible } from "@/lib/documents/docx";
 import { construireDossier } from "@/lib/documents/dossier-docx";
@@ -287,8 +285,8 @@ export type SourcesDuDossier = {
  * `services/ia.ts`) partent des MÊMES sources, avec les mêmes refus.
  */
 export async function lireSourcesDuDossier(entree: unknown, contexte: Contexte): Promise<ResultatService<SourcesDuDossier>> {
-  // Lot 20 : ouvert par son interrupteur, ou par « Activer Claude ».
-  if (!(await dossierCompetencesOuvert())) return refusFonctionEteinte("DOSSIER_COMPETENCES")!;
+  // 18/12/2026 : le générateur par règles est PERMANENT (interrupteur retiré) ;
+  // seule la rédaction par Claude dépend d'Administration › IA (règle 60).
   const analyse = schemaPreparation.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
 
@@ -442,8 +440,6 @@ export async function genererDossierCompetences(
   entree: unknown,
   contexte: Contexte,
 ): Promise<ResultatService<DossierGenere>> {
-  // Lot 20 : ouvert par son interrupteur, ou par « Activer Claude ».
-  if (!(await dossierCompetencesOuvert())) return refusFonctionEteinte("DOSSIER_COMPETENCES")!;
   const analyse = schemaGeneration.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
   const refusDocument = exigerDroit(contexte, "creer", "DOCUMENT");

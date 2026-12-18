@@ -23,6 +23,7 @@ import { lireFicheConsultant, lireNomConsultant, type FicheConsultant } from "@/
 import { listerSocietes } from "@/lib/services/societes";
 import { fichesModifiables } from "@/lib/services/perimetre";
 import { ChampSurPlace } from "@/components/ui/champ-sur-place";
+import { CelluleSurPlace } from "@/components/ui/cellule-sur-place";
 import { modifierChampCandidatSurPlace } from "@/app/candidats/actions";
 import { FormulaireSalaire } from "@/app/consultants/[id]/formulaire-salaire";
 import { CoutsSaisis } from "@/app/consultants/[id]/couts-saisis";
@@ -39,7 +40,6 @@ import { aLaPermission } from "@/lib/services/droits";
 import { BoutonExportPersonne } from "@/components/rgpd/bouton-export-personne";
 import { SelecteurRapide } from "@/components/ui/selecteur-rapide";
 import { BoutonDossierCompetences } from "@/components/dossier/bouton-dossier-competences";
-import { dossierCompetencesOuvert } from "@/lib/services/activation-claude";
 import { changerStatutPersonne } from "@/app/candidats/actions";
 import { STATUTS_PERSONNE, remunerationDe, statutPersonneDe } from "@/lib/referentiels";
 
@@ -64,7 +64,6 @@ export default async function FicheConsultantPage({
 }) {
   const { id } = await params;
   const contexte = await contexteLecture();
-  const dossierOuvert = await dossierCompetencesOuvert();
 
   const [resultat, journal] = await Promise.all([
     lireFicheConsultant(id, contexte),
@@ -138,7 +137,7 @@ export default async function FicheConsultantPage({
               Fiche de recrutement
             </BoutonLien>
             {consultant.anonymiseLe ? null : (
-              <BoutonDossierCompetences candidatId={consultant.id} ouvert={dossierOuvert} taille="md" />
+              <BoutonDossierCompetences candidatId={consultant.id} taille="md" />
             )}
           </>
         }
@@ -178,6 +177,21 @@ export default async function FicheConsultantPage({
               </LigneInfo>
               <LigneInfo libelle="Localisation">
                 {consultant.localisation ?? <Vide />}
+              </LigneInfo>
+              {/* 18/12/2026 : le même champ que la fiche candidat (même enregistrement). */}
+              <LigneInfo libelle="Nationalité">
+                <span data-nationalite-candidat={consultant.id}>
+                  {societeSurPlace ? (
+                    <CelluleSurPlace
+                      valeur={consultant.nationalite}
+                      libelle={`Nationalité de ${nomComplet(consultant.prenom, consultant.nom)}`}
+                      modifiable
+                      enregistrer={modifierChampCandidatSurPlace.bind(null, consultant.id, "nationalite")}
+                    />
+                  ) : (
+                    consultant.nationalite ?? <Vide />
+                  )}
+                </span>
               </LigneInfo>
               <LigneInfo libelle="Consultant depuis">
                 {consultant.consultantDepuisLe ? (

@@ -407,6 +407,7 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     leviers: texte("Leviers"),
     levierCommentaire: texte("Commentaire sur les leviers"),
     localisation: texte("Localisation"),
+    nationalite: texte("Nationalité"),
     mobilite: referentiel("Mobilité", MOBILITES),
     mobiliteDetail: texte("Précision de mobilité"),
     teletravail: referentiel("Télétravail", TELETRAVAIL),
@@ -967,6 +968,15 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     // Posée par la clôture elle-même (origine SYSTEME) : c'est le seul champ
     // de cette fiche qu'une personne ne modifie jamais directement.
     clotureLe: { libelle: "Clôturé le", genre: "dateHeure" },
+  },
+  AJUSTEMENT_CHALLENGE: {
+    challengeId: texte("Challenge"),
+    utilisateurId: lien("Participant", "utilisateur"),
+    points: nombre("Points"),
+    motif: texte("Motif"),
+    creeParId: lien("Posé par", "utilisateur"),
+    archiveLe: { libelle: "Retiré le", genre: "dateHeure" },
+    archiveParId: lien("Retiré par", "utilisateur"),
   },
   POSTE: {
     code: texte("Code"),

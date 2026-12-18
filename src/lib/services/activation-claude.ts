@@ -28,7 +28,6 @@
 
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { fonctionActive } from "@/lib/interrupteurs";
 import { secretDeLEnvironnement } from "@/lib/finance/source";
 import { echecEtat, echecValidation, reussite, type Contexte, type ResultatService } from "@/lib/services/contexte";
 import { exigerPermission } from "@/lib/services/droits";
@@ -88,16 +87,6 @@ export async function etatActivationClaude(): Promise<EtatActivationClaude> {
     profils: clePosee && bascules.profils,
     documents: clePosee && bascules.documents,
   };
-}
-
-/**
- * Le dossier de compétences est-il ouvert ? Par son interrupteur (éteint
- * partout depuis le lot 20), ou parce que Claude est actif pour lui : Louis
- * a voulu que le dossier reste fermé tant que l'IA l'est.
- */
-export async function dossierCompetencesOuvert(): Promise<boolean> {
-  if (fonctionActive("DOSSIER_COMPETENCES")) return true;
-  return (await etatActivationClaude()).dossier;
 }
 
 const schemaActivation = z.object({

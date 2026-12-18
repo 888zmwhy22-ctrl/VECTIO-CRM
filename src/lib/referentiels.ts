@@ -566,9 +566,10 @@ export const STATUTS_CANDIDAT = [
 export type StatutCandidat = (typeof STATUTS_CANDIDAT)[number]["valeur"];
 
 /**
- * Autorisation de travailler en France. On ne collecte JAMAIS la nationalité :
- * seul compte le droit de travailler, et la loi interdit de discriminer sur
- * l'origine. La copie du titre n'est demandée qu'au passage en RH+.
+ * Autorisation de travailler en France : le droit de travailler, que la
+ * nationalité ne décide pas à elle seule (elle a sa propre colonne depuis le
+ * 18/12/2026, décision de Louis). La copie du titre n'est demandée qu'au
+ * passage en RH+.
  */
 export const AUTORISATIONS_TRAVAIL = [
   { valeur: "UE", libelle: "Oui — UE / EEE / Suisse", ton: "succes" },
@@ -1781,6 +1782,8 @@ export const OBJETS_JOURNALISES = [
   // Lot 10g : qui a créé, modifié, rendu public ou archivé un challenge —
   // et la clôture, posée par le système lui-même (origine SYSTEME).
   { valeur: "CHALLENGE", libelle: "Challenge", ton: "premium" },
+  // 18/12/2026 : un bonus ou un malus posé (ou retiré) à la main dans un challenge.
+  { valeur: "AJUSTEMENT_CHALLENGE", libelle: "Bonus / malus de challenge", ton: "premium" },
   // Lot 11b : qui a demandé de faire démarrer un candidat engagé ailleurs,
   // qui l'a accordé ou refusé, et pourquoi.
   { valeur: "ACCORD_DEMARRAGE", libelle: "Accord de démarrage", ton: "attention" },

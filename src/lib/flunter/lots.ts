@@ -25,7 +25,7 @@ export type BilanDeLot = {
   contextesEcrits: number;
   champsCrees: string[];
   messageContexte: string | null;
-  /** Lot « Listes par BM » 2 : absent interrupteur éteint. */
+  /** Lot « Listes par BM » 2 : la campagne du BM de la liste, et la consigne si Flunter ne l'a pas prise. */
   campagneDuBm?: { bm: string; consigne: string | null };
 };
 

@@ -379,7 +379,7 @@ export function FormulaireCandidat({
           <ChampFormulaire
             id="autorisationTravail"
             libelle="Autorisation de travail en France"
-            aide="Le droit de travailler en France, jamais la nationalité : elle ne doit pas être collectée."
+            aide="Le droit de travailler en France. La nationalité se saisit à part, sur la fiche."
             erreurs={erreurs?.autorisationTravail}
           >
             <ListeChoix

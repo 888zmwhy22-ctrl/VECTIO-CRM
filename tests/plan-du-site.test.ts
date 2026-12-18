@@ -227,6 +227,8 @@ const MENUS_ATTENDUS: Record<string, { menu: string[]; tuiles: string[] }> = {
       // Corrections terrain V1 : les paramètres financiers, réservés aux Founders.
       "parametres-financiers",
       "charges-mensuelles",
+      // 18/12/2026 : « Listes par BM » allumé partout, interrupteur retiré.
+      "chevauchements",
       "aide-appel",
       "animations",
       // 09/12/2026 : les sources des candidats, aux deux Founders.
@@ -260,6 +262,8 @@ const MENUS_ATTENDUS: Record<string, { menu: string[]; tuiles: string[] }> = {
       "import",
       "parametres-financiers",
       "charges-mensuelles",
+      // 18/12/2026 : « Listes par BM » allumé partout, interrupteur retiré.
+      "chevauchements",
       "aide-appel",
       "animations",
       "sources-candidat",

@@ -34,7 +34,6 @@ import { EntretiensCandidat } from "@/app/candidats/[id]/entretiens-candidat";
 import { DocumentsCandidat } from "@/app/candidats/[id]/documents-candidat";
 import { AjoutExperience, ExperiencesCandidat } from "@/app/candidats/[id]/experiences-candidat";
 import { listerExperiences } from "@/lib/services/experiences";
-import { dossierCompetencesOuvert } from "@/lib/services/activation-claude";
 import { etatConservation, finDeConservation, PREAVIS_CONSERVATION_JOURS } from "@/lib/conservation";
 import { etatInformationRgpd } from "@/lib/information-rgpd";
 import { InformationRgpd } from "@/app/candidats/information-rgpd";
@@ -173,7 +172,6 @@ export default async function FicheCandidat({
   // arrivent déjà filtrés par la visibilité, du plus récent au plus ancien).
   const cvRecent = candidat.documents.find((document) => document.type === "CV" && !document.fichierEffaceLe) ?? null;
   // Lot 20 : le dossier s'ouvre par son interrupteur ou par « Activer Claude ».
-  const dossierOuvert = await dossierCompetencesOuvert();
   // La prochaine étape, dite par un verbe : le D+ d'une mission à démarrer,
   // sinon le passage d'étape d'un candidat en process, sinon — recrutement
   // abouti — chercher le besoin où le présenter.
@@ -522,7 +520,7 @@ export default async function FicheCandidat({
           {/* Lot « Dossier de compétences » : le CV mis en forme VECTIO, anonymisé. */}
           {/* Lot E : toujours visible ; fermé, la page dit comment l'ouvrir. */}
           {!lectureSeule && !candidat.anonymiseLe ? (
-            <BoutonDossierCompetences candidatId={candidat.id} ouvert={dossierOuvert} />
+            <BoutonDossierCompetences candidatId={candidat.id} />
           ) : null}
           <DocumentsCandidat
             candidatId={candidat.id}
@@ -617,6 +615,16 @@ export default async function FicheCandidat({
                 ) : (
                   candidat.localisation ?? <Vide />
                 )}
+              </LigneInfo>
+              {/* 18/12/2026 (décision de Louis) : texte libre, visible de qui voit la fiche. */}
+              <LigneInfo libelle="Nationalité">
+                <span data-nationalite-candidat={candidat.id}>
+                  {surPlace ? (
+                    <CelluleSurPlace valeur={candidat.nationalite} libelle={`Nationalité de ${nom}`} modifiable enregistrer={champSurPlace("nationalite")} />
+                  ) : (
+                    candidat.nationalite ?? <Vide />
+                  )}
+                </span>
               </LigneInfo>
               <LigneInfo libelle="Mobilité">
                 {candidat.mobilite ? (

@@ -4,8 +4,8 @@
  * =============================================================================
  *  Lot « Listes par BM », lot 2 (décisions de Louis du 16/12/2026). Une liste
  *  a UNE campagne Flunter, dont le propriétaire est le BM de la liste, quelle
- *  que soit la personne qui envoie. Interrupteur `LISTES_PAR_BM` ÉTEINT : ce
- *  fichier n'est jamais appelé — la campagne reste celle de qui envoie.
+ *  que soit la personne qui envoie (partout depuis le 18/12/2026, interrupteur
+ *  `LISTES_PAR_BM` retiré).
  *
  *  QUAND UNE LISTE A DÉJÀ PLUSIEURS CAMPAGNES (envoyée par deux personnes
  *  avant l'allumage), CHOIX PRIS :
@@ -28,7 +28,7 @@ import { lireCampagneFlunter, utilisateurFlunter, type LecteurFlunter } from "@/
 import { changerProprietaireCampagne, PAUSE_ENTRE_ECRITURES } from "@/lib/flunter/ecriture";
 import { refusFonctionEteinte } from "@/lib/interrupteurs";
 import { secretDeLEnvironnement } from "@/lib/finance/source";
-import { bmDe, listesParBmActives } from "@/lib/services/listes-actives";
+import { bmDe } from "@/lib/services/listes-actives";
 import { nomComplet } from "@/lib/utils";
 
 export type EtatCampagneDuBm = {
@@ -55,7 +55,7 @@ export const consigneProprietaire = (nomCampagne: string, bm: string) =>
  * aucune campagne : c'est l'envoi qui le fait.
  */
 export async function alignerCampagneSurLeBm(listeId: string, options: Options = {}): Promise<EtatCampagneDuBm | null> {
-  if (!listesParBmActives() || refusFonctionEteinte("ENVOI_FLUNTER")) return null;
+  if (refusFonctionEteinte("ENVOI_FLUNTER")) return null;
   const cle = secretDeLEnvironnement("FLUNTER_CLE_API");
   if (!cle) return null;
   const lire = options.lire ?? (fetch as unknown as LecteurFlunter);
@@ -126,7 +126,6 @@ export async function alignerCampagneSurLeBm(listeId: string, options: Options =
 
 /** Ce que la page d'une liste montre de sa campagne (interrupteur allumé seulement). */
 export async function lireCampagneDuBm(listeId: string): Promise<{ bm: string; aligne: boolean; nom: string } | null> {
-  if (!listesParBmActives()) return null;
   const liste = await db.liste.findUnique({ where: { id: listeId }, select: { nom: true, proprietaireId: true, creeParId: true } });
   const bmId = liste ? bmDe(liste) : null;
   if (!liste || !bmId) return null;

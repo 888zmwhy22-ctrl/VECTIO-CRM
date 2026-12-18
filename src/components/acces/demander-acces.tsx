@@ -23,10 +23,16 @@ import { demander } from "@/app/acces/actions";
 export function DemanderAcces({
   compteId,
   phrase,
+  compact = false,
 }: {
   compteId: string;
   /** « Compte déjà ouvert chez VECTIO CONSULTING, suivi par X — Founder référent : Y. » */
   phrase: string;
+  /**
+   * Dans une ligne de liste (18/12/2026) : le bouton seul, sans le cadre ni la
+   * phrase — la ligne dit déjà qui suit la fiche.
+   */
+  compact?: boolean;
 }) {
   const router = useRouter();
   const [ouvert, setOuvert] = useState(false);
@@ -48,8 +54,8 @@ export function DemanderAcces({
   }
 
   return (
-    <div className="rounded-xl border border-attention/30 bg-attention/5 px-4 py-3 text-sm">
-      <p className="leading-relaxed text-texte-doux">{phrase}</p>
+    <div className={compact ? "text-sm" : "rounded-xl border border-attention/30 bg-attention/5 px-4 py-3 text-sm"} data-demander-acces={compteId}>
+      {compact ? null : <p className="leading-relaxed text-texte-doux">{phrase}</p>}
 
       {envoyee ? (
         <p className="mt-2 flex items-center gap-1.5 text-xs text-succes">
@@ -58,7 +64,7 @@ export function DemanderAcces({
           référent la voit dans la sienne.
         </p>
       ) : !ouvert ? (
-        <Bouton type="button" className="mt-2 h-8 px-3 text-xs" onClick={() => setOuvert(true)}>
+        <Bouton type="button" className={compact ? "h-8 px-3 text-xs" : "mt-2 h-8 px-3 text-xs"} onClick={() => setOuvert(true)}>
           <KeyRound className="size-3.5" />
           Demander l&apos;accès
         </Bouton>

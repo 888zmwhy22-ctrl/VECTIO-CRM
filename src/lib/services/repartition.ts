@@ -3,8 +3,7 @@
  *  Service — Répartir des prospects entre BM (lot « Listes par BM »)
  * =============================================================================
  *  Décisions de Louis du 16/12/2026. Réservé aux Founders
- *  (`REPARTIR_SES_COMPTES`), jamais en « voir comme », interrupteur
- *  `LISTES_PAR_BM`. Ne change JAMAIS le porteur d'un compte : seules les
+ *  (`REPARTIR_SES_COMPTES`), jamais en « voir comme ». Ne change JAMAIS le porteur d'un compte : seules les
  *  listes bougent.
  *
  *  LA SÉLECTION est celle de l'onglet Contacts (`idsDesContacts`, règle 21),
@@ -25,7 +24,6 @@ import type { z } from "zod";
 import { db } from "@/lib/db";
 import { cleTelephone } from "@/lib/dedoublonnage";
 import { brutDeLaRequete, filtresContactsDeLAdresse, societeDuFiltre } from "@/lib/filtres-contacts";
-import { refusFonctionEteinte } from "@/lib/interrupteurs";
 import { comptesFermesAuDemarchage } from "@/lib/prospection";
 import {
   planifierRepartition,
@@ -47,7 +45,7 @@ import { reservationsDesContacts } from "@/lib/services/reservations";
 
 /** Les deux portes d'abord : la fonction allumée, la permission des Founders. */
 function refusRepartition(contexte: Contexte) {
-  return refusFonctionEteinte("LISTES_PAR_BM") ?? exigerPermission(contexte, "REPARTIR_SES_COMPTES");
+  return exigerPermission(contexte, "REPARTIR_SES_COMPTES");
 }
 
 /** Les statuts de la requête : `statut=A_CONTACTER&statut=NRP`. */

@@ -45,7 +45,8 @@ import { LienArchives } from "@/components/archivage/lien-archives";
 import { restaurerContact } from "@/app/contacts/actions";
 import { JournalModifications } from "@/components/journal/journal-modifications";
 import { lireJournalReserve } from "@/lib/services/journal";
-import { lireFicheContact } from "@/lib/services/contacts";
+import { lireFicheContact, lireResumeContactAilleurs } from "@/lib/services/contacts";
+import { DemanderAcces } from "@/components/acces/demander-acces";
 import { lireChoixSocietesContact } from "@/lib/services/societes";
 import { SocietesContact } from "@/components/contacts/societes-contact";
 import { lireReservationDuContact } from "@/lib/services/reservations";
@@ -123,7 +124,31 @@ export default async function FicheContact({
 
   // La barrière est dans le service ; `notFound()` n'est que la politesse due
   // au navigateur. Sans lui, un identifiant erroné planterait sur `prenom`.
-  if (!fiche.succes) notFound();
+  if (!fiche.succes) {
+    // 18/12/2026 : le contact d'un collègue, dans l'une de ses sociétés — son
+    // nom, son entreprise, qui le suit, et « Demander l'accès ». Rien d'autre :
+    // le service ne rend pas plus.
+    const resume = await lireResumeContactAilleurs(id, contexte);
+    if (!resume) notFound();
+    const nom = nomComplet(resume.prenom, resume.nom);
+    return (
+      <>
+        <EnTetePage
+          filAriane={[{ libelle: "Contacts", href: "/comptes?onglet=contacts" }, { libelle: nom }]}
+          titre={nom}
+          sousTitre={[resume.intitulePoste, resume.compte?.nom].filter(Boolean).join(" · ") || undefined}
+        />
+        <div className="max-w-2xl space-y-3 px-8 py-6" data-resume-ailleurs>
+          <p className="text-sm text-texte-doux">
+            Suivi par {resume.suiviPar ?? "personne"}. Ses coordonnées et ses échanges restent à qui le suit.
+          </p>
+          {resume.compte ? (
+            <DemanderAcces compteId={resume.compte.id} phrase={`${nom} est suivi par ${resume.suiviPar ?? "un collègue"}, chez ${resume.compte.nom}.`} />
+          ) : null}
+        </div>
+      </>
+    );
+  }
   const contact = fiche.donnees;
   const conservation = conservationLue.succes ? conservationLue.donnees : null;
 

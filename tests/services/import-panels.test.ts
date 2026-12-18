@@ -223,11 +223,13 @@ describe("les Business Managers du fichier", () => {
     expect(await porteur("b")).toBeNull();
     expect(await porteur("c")).toBeNull();
     expect(await porteur("d")).toBeNull();
-    // Une cellule vide garde le porteur par défaut : qui importe.
-    expect(await porteur("e")).toBe(moi.id);
+    // Une cellule vide, sans « Attribuer à » : personne — jamais qui importe
+    // (décision de Louis du 18/12/2026).
+    expect(await porteur("e")).toBeNull();
+    expect(moi.id).not.toBeNull();
     expect(bilan.rapport).toContainEqual({
       libelle: "Fiches sans porteur après l'import",
-      nombre: 3,
+      nombre: 4,
       detail: "Nicolas, ACE, ZZZ",
     });
     expect(bilan.avertissements.join(" ")).toMatch(/« ACE » — collaborateur absent ou inactif/);

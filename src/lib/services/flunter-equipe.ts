@@ -25,8 +25,8 @@
  *  Qu'un appel arrive par l'import de son auteur ou par cette relecture, il
  *  n'est compté qu'une fois.
  *
- *  INTERRUPTEUR `LISTES_PAR_BM` ÉTEINT : tout refuse (« introuvable »). L'import
- *  de chacun (`importerAppelsFlunter`) ne change pas.
+ *  Sans `CONNEXION_FLUNTER` : tout refuse (« introuvable »). L'import de
+ *  chacun (`importerAppelsFlunter`) ne change pas.
  * =============================================================================
  */
 
@@ -62,7 +62,6 @@ const PERMISSION_EQUIPE = "REPARTIR_SES_COMPTES" as const;
 
 function refusEquipe(contexte: Contexte) {
   return (
-    refusFonctionEteinte("LISTES_PAR_BM") ??
     refusFonctionEteinte("CONNEXION_FLUNTER") ??
     exigerPermission(contexte, PERMISSION_EQUIPE) ??
     exigerDroit(contexte, "creer", "ACTIVITE")
@@ -70,7 +69,7 @@ function refusEquipe(contexte: Contexte) {
 }
 
 export function peutRelireLEquipe(contexte: Contexte): boolean {
-  return !refusFonctionEteinte("LISTES_PAR_BM") && !refusFonctionEteinte("CONNEXION_FLUNTER") && !contexte.observateur && aLaPermission(contexte, PERMISSION_EQUIPE);
+  return !refusFonctionEteinte("CONNEXION_FLUNTER") && !contexte.observateur && aLaPermission(contexte, PERMISSION_EQUIPE);
 }
 
 // -----------------------------------------------------------------------------
@@ -459,7 +458,7 @@ export async function lireCorrespondancesFlunter(
   contexte: Contexte,
   options: Options = {},
 ): Promise<ResultatService<{ lignes: LigneCorrespondance[]; choix: { id: string; libelle: string }[]; message: string | null }>> {
-  const eteinte = refusFonctionEteinte("LISTES_PAR_BM") ?? refusFonctionEteinte("CONNEXION_FLUNTER");
+  const eteinte = refusFonctionEteinte("CONNEXION_FLUNTER");
   if (eteinte) return eteinte;
   const refus = exigerPermission(contexte, "GERER_MODELES_ACCROCHE");
   if (refus) return refus;
@@ -503,8 +502,6 @@ const schemaCorrespondance = z.object({
 
 /** Règle (ou corrige) la correspondance d'un utilisateur Flunter ; journalisée (objet `CORRESPONDANCE_FLUNTER`). */
 export async function enregistrerCorrespondanceFlunter(entree: unknown, contexte: Contexte): Promise<ResultatService<{ flunterUuid: string }>> {
-  const eteinte = refusFonctionEteinte("LISTES_PAR_BM");
-  if (eteinte) return eteinte;
   // Qui règle l'aide à l'appel, ou qui confirme les auteurs (« retenir ce choix »).
   const refus = exigerPermission(contexte, aLaPermission(contexte, "GERER_MODELES_ACCROCHE") ? "GERER_MODELES_ACCROCHE" : PERMISSION_EQUIPE);
   if (refus) return refus;

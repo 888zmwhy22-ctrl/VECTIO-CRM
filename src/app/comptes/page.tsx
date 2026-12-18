@@ -145,7 +145,10 @@ export default async function PageComptes({
   // Le porteur ne se modifie jamais ici : il a son geste (« Attribuer »).
   const comptesModifiables = new Set(
     [...(await fichesModifiables(contexte, "COMPTE", comptes))].filter(
-      (id) => !comptes.find((compte) => compte.id === id)?.archiveLe,
+      (id) => {
+        const compte = comptes.find((ligne) => ligne.id === id);
+        return !compte?.archiveLe && !compte?.grise;
+      },
     ),
   );
 
@@ -256,10 +259,18 @@ export default async function PageComptes({
                     const type = lireReferentiel(TYPES_COMPTE, compte.typeCompte);
 
                     return (
-                      <LigneTableau key={compte.id}>
+                      <LigneTableau
+                        key={compte.id}
+                        // 18/12/2026 : le compte d'un collègue, montré GRISÉ — qui
+                        // le suit, et « Demander l'accès ». Ni sélection, ni
+                        // modification sur place.
+                        className={compte.grise ? "bg-fond text-texte-doux" : undefined}
+                        data-grise={compte.grise ? "oui" : undefined}
+                        data-ligne-compte={compte.id}
+                      >
                         {selectionnable ? (
                           <Td className="w-10">
-                            {compte.archiveLe ? null : (
+                            {compte.archiveLe || compte.grise ? null : (
                               <CaseCompte id={compte.id} nom={compte.nom} />
                             )}
                           </Td>
@@ -366,6 +377,12 @@ export default async function PageComptes({
                               <Badge ton="attention" petit>
                                 Archivé
                               </Badge>
+                            ) : null}
+                            {compte.grise ? (
+                              <span className="flex flex-wrap items-center gap-1.5" data-suivi-par>
+                                <span className="text-xs">Suivi par {compte.suiviPar ?? "—"}</span>
+                                <DemanderAcces compteId={compte.id} phrase={`Suivi par ${compte.suiviPar ?? "—"}`} compact />
+                              </span>
                             ) : null}
                           </span>
                         </Td>

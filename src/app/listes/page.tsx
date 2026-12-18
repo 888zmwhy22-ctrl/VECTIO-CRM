@@ -18,7 +18,6 @@ import { listerListes } from "@/lib/services/listes";
 import { listesActivesATerminer } from "@/lib/services/listes-par-bm";
 import { TerminerEnMasse } from "./terminer-en-masse";
 import { contexteLecture } from "@/lib/utilisateur-courant";
-import { fonctionActive } from "@/lib/interrupteurs";
 import { Badge } from "@/components/ui/badge";
 
 export const metadata: Metadata = { title: "Listes" };
@@ -121,7 +120,6 @@ export default async function PageListes() {
                 </div>
 
                 {/* Lot « Listes par BM » : qui prospecte la liste, et si elle est terminée. */}
-                {fonctionActive("LISTES_PAR_BM") ? (
                   <p className="mt-4 flex flex-wrap items-center gap-2 text-xs text-texte-doux">
                     <span>
                       BM :{" "}
@@ -135,7 +133,6 @@ export default async function PageListes() {
                     </span>
                     {liste.termineeLe ? <Badge ton="neutre">Terminée</Badge> : null}
                   </p>
-                ) : null}
                 <p className="mt-4 border-t border-bordure pt-3 text-xs text-texte-faible">
                   Créée le {formaterDate(liste.creeLe)}
                   {liste.creePar

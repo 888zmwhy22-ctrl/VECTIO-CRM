@@ -17,9 +17,9 @@
  *  Ce qui est « à faire » se lit donc toujours en base, sans file d'attente
  *  à tenir : la porte oubliée n'existe pas.
  *
- *  INTERRUPTEUR `LISTES_PAR_BM` ÉTEINT : RIEN. Aucune requête à Flunter,
- *  aucune écriture — le retrait se fait au renvoi de la liste, comme avant
- *  (`tests/services/flunter-sans-listes-par-bm.test.ts` le prouve).
+ *  Sans `ENVOI_FLUNTER` ou sans clé : rien ne part chez Flunter. (L'ancien
+ *  interrupteur `LISTES_PAR_BM` a été retiré le 18/12/2026 : la règle vaut
+ *  partout.)
  *
  *  Une PROTECTION, sans droit à vérifier (comme le rattrapage des opposés) :
  *  elle ne touche que des campagnes et la colonne technique `retireLe`.
@@ -31,7 +31,6 @@ import { refusFonctionEteinte } from "@/lib/interrupteurs";
 import { secretDeLEnvironnement } from "@/lib/finance/source";
 import type { LecteurFlunter } from "@/lib/flunter/appels";
 import { estBloquant, PAUSE_ENTRE_ECRITURES, retirerDeLaCampagne } from "@/lib/flunter/ecriture";
-import { listesParBmActives } from "@/lib/services/listes-actives";
 
 /** Juste après un geste : peu de retraits, pour que l'écran réponde vite. */
 export const RETRAITS_IMMEDIATS = 20;
@@ -65,7 +64,7 @@ export type BilanSorties = {
 const attendre = (ms: number) => (ms > 0 ? new Promise<void>((fin) => setTimeout(fin, ms)) : Promise.resolve());
 
 function lotActif(): boolean {
-  return listesParBmActives() && !refusFonctionEteinte("ENVOI_FLUNTER") && !!secretDeLEnvironnement("FLUNTER_CLE_API");
+  return !refusFonctionEteinte("ENVOI_FLUNTER") && !!secretDeLEnvironnement("FLUNTER_CLE_API");
 }
 
 type MembreASortir = { campagneId: string; contactId: string; campagneUuid: string; flunterUuid: string | null };
@@ -111,7 +110,6 @@ export async function membresASortir(
 
 /** Combien de contacts d'une liste attendent encore leur retrait de Flunter (0 interrupteur éteint). */
 export async function compterSortiesAFaire(listeId: string): Promise<number> {
-  if (!listesParBmActives()) return 0;
   return (await membresASortir({ listeId })).length;
 }
 

@@ -23,7 +23,7 @@
  */
 
 import { endOfDay, subDays } from "date-fns";
-import type { z } from "zod";
+import { z } from "zod";
 import { db } from "@/lib/db";
 import {
   agregerDetailEquipe,
@@ -50,6 +50,7 @@ import {
 import {
   contexteSysteme,
   echec,
+  echecEtat,
   echecIntrouvable,
   echecValidation,
   reussite,
@@ -263,6 +264,20 @@ function appliquerCalculEquipe(
   });
 }
 
+/**
+ * LES BONUS ET MALUS MANUELS (18/12/2026) : la somme, par participant, de ses
+ * ajustements en vigueur à la fin de la fenêtre — posés avant, pas retirés
+ * avant. Le J-7 du classement les voit donc comme ils étaient il y a sept jours.
+ */
+async function ajustementsParParticipant(challengeId: string, fin: Date): Promise<Map<string, number>> {
+  const lignes = await db.ajustementChallenge.groupBy({
+    by: ["utilisateurId"],
+    where: { challengeId, creeLe: { lte: fin }, OR: [{ archiveLe: null }, { archiveLe: { gt: fin } }] },
+    _sum: { points: true },
+  });
+  return new Map(lignes.map((ligne) => [ligne.utilisateurId, ligne._sum.points ?? 0]));
+}
+
 async function classementVrai(
   challenge: ChallengeCharge,
   fenetre: { debut: Date; fin: Date },
@@ -279,6 +294,18 @@ async function classementVrai(
       bareme,
       financier,
     );
+  }
+  // LE TOTAL = LES POINTS COMPTÉS + LES AJUSTEMENTS (18/12/2026). Le calcul
+  // ci-dessus ne change pas ; une équipe reçoit ceux de ses membres. Un
+  // challenge financier n'en a pas (`ajouterAjustementChallenge` refuse).
+  if (!financier) {
+    const ajustements = await ajustementsParParticipant(challenge.id, fenetre.fin);
+    if (ajustements.size > 0) {
+      scores = scores.map((score) => ({
+        ...score,
+        valeur: score.valeur + score.membres.reduce((somme, membre) => somme + (ajustements.get(membre) ?? 0), 0),
+      }));
+    }
   }
   return classerAvecExAequo(scores) as (LigneClassement & { membres: string[] })[];
 }
@@ -339,7 +366,47 @@ export type ClassementChallenge = {
   /** Posé quand la source financière de l'indicateur n'est pas (ou plus) branchée. */
   indisponible: string | null;
   classement: LigneChallengeAffichee[];
+  /**
+   * Les bonus et malus manuels en vigueur, avec leur motif : VISIBLES de tous
+   * ceux qui voient le challenge — pas de bonus opaque (18/12/2026).
+   */
+  ajustements: AjustementAffiche[];
+  /** Les personnes qui peuvent recevoir un bonus ou un malus (membres d'équipe compris). */
+  participants: { id: string; nom: string }[];
 };
+
+export type AjustementAffiche = {
+  id: string;
+  utilisateurId: string;
+  participant: string;
+  points: number;
+  motif: string;
+  creeLe: Date;
+};
+
+function participantsDe(challenge: ChallengeCharge): { id: string; nom: string }[] {
+  const personnes =
+    challenge.mode === "EQUIPE"
+      ? challenge.equipes.flatMap((equipe) => equipe.membres.map((m) => ({ id: m.utilisateurId, nom: nomComplet(m.utilisateur.prenom, m.utilisateur.nom) })))
+      : challenge.participants.map((p) => ({ id: p.utilisateurId, nom: nomComplet(p.utilisateur.prenom, p.utilisateur.nom) }));
+  return personnes.sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
+}
+
+async function lireAjustementsAffiches(challengeId: string): Promise<AjustementAffiche[]> {
+  const lignes = await db.ajustementChallenge.findMany({
+    where: { challengeId, archiveLe: null },
+    orderBy: [{ creeLe: "desc" }, { id: "asc" }],
+    include: { utilisateur: { select: { prenom: true, nom: true } } },
+  });
+  return lignes.map((ligne) => ({
+    id: ligne.id,
+    utilisateurId: ligne.utilisateurId,
+    participant: nomComplet(ligne.utilisateur.prenom, ligne.utilisateur.nom),
+    points: ligne.points,
+    motif: ligne.motif,
+    creeLe: ligne.creeLe,
+  }));
+}
 
 function masquerLigne(
   ligne: LigneClassement & { membres: string[] },
@@ -567,6 +634,8 @@ export async function lireClassementChallenge(
       indicateur: bareme[0].indicateur,
       indisponible: indisponibleEnCeMoment,
       classement: [],
+      ajustements: [],
+      participants: [],
     });
   }
 
@@ -621,6 +690,8 @@ export async function lireClassementChallenge(
     indicateur: financier ? bareme[0].indicateur : null,
     indisponible: null,
     classement: classementMasque,
+    ajustements: financier ? [] : await lireAjustementsAffiches(rechargee.id),
+    participants: financier ? [] : participantsDe(rechargee),
   });
 }
 
@@ -857,5 +928,99 @@ export async function archiverChallenge(id: string, contexte: Contexte): Promise
     await journaliserArchivage(tx, "CHALLENGE", id, "ARCHIVAGE", contexte);
   });
 
+  return reussite(true as const);
+}
+
+// -----------------------------------------------------------------------------
+//  Bonus et malus manuels (18/12/2026, décision de Louis)
+// -----------------------------------------------------------------------------
+//
+//  Des points ajoutés ou retirés à la main à un participant, motif obligatoire
+//  — « RDV physique +1 », « action spéciale +5 » —, sans rien coder dans le
+//  comptage. `GERER_CHALLENGES` par `exigerPermission` (donc jamais en « voir
+//  comme »), journalisé, refusé une fois le challenge figé ou échu (règle 20),
+//  jamais sur un challenge financier (ses valeurs sont des euros). Une ligne
+//  posée par erreur se RETIRE (archivée, règle 8) : elle ne compte plus.
+
+const schemaAjustementChallenge = z.object({
+  challengeId: z.string().min(1),
+  utilisateurId: z.string().min(1, "Choisissez le participant."),
+  points: z.coerce
+    .number({ message: "Indiquez un nombre de points." })
+    .int("Des points entiers.")
+    .refine((points) => points !== 0, "Un bonus ou un malus ne vaut pas zéro point.")
+    .refine((points) => Math.abs(points) <= 10_000, "Au plus 10 000 points d'un coup."),
+  motif: z.string().trim().min(1, "Le motif est obligatoire.").max(200),
+});
+
+/** Le challenge accepte-t-il encore un ajustement ? Ni archivé, ni financier, ni figé, ni échu. */
+async function refusAjustement(challengeId: string, maintenant: Date): Promise<EchecService | null> {
+  const challenge = await chargerChallenge(challengeId);
+  if (!challenge || challenge.archiveLe) return echecIntrouvable("Ce challenge n'existe pas.");
+  if (challengeFinancier(baremeDe(challenge))) {
+    return echec("Un challenge de chiffre d'affaires ou de marge se compte en euros : pas de bonus ni de malus en points.");
+  }
+  const echu = challenge.periodeFin !== null && maintenant > endOfDay(dateDeCle(challenge.periodeFin));
+  if (challenge.clotureLe || echu) {
+    return echecEtat("Ce challenge est terminé : son classement est figé, plus aucun bonus ni malus.");
+  }
+  return null;
+}
+
+export async function ajouterAjustementChallenge(
+  challengeId: string,
+  utilisateurId: string,
+  points: unknown,
+  motif: unknown,
+  contexte: Contexte,
+  maintenant: Date = new Date(),
+): Promise<ResultatService<{ id: string }>> {
+  const analyse = schemaAjustementChallenge.safeParse({ challengeId, utilisateurId, points, motif });
+  if (!analyse.success) return echecValidation(analyse.error);
+  const refus = exigerPermission(contexte, "GERER_CHALLENGES");
+  if (refus) return refus;
+  const refusChallenge = await refusAjustement(challengeId, maintenant);
+  if (refusChallenge) return refusChallenge;
+  if (!(await estParticipant(challengeId, utilisateurId))) {
+    return echec("Cette personne ne participe pas à ce challenge.", { utilisateurId: ["Choisissez un participant."] });
+  }
+
+  const cree = await db.$transaction(async (tx) => {
+    const ligne = await tx.ajustementChallenge.create({
+      data: {
+        challengeId,
+        utilisateurId,
+        points: analyse.data.points,
+        motif: analyse.data.motif,
+        creeLe: maintenant,
+        creeParId: contexte.utilisateurId,
+      },
+    });
+    await journaliserCreation(tx, "AJUSTEMENT_CHALLENGE", ligne.id, contexte);
+    return ligne;
+  });
+  return reussite({ id: cree.id });
+}
+
+/** Retire un ajustement posé par erreur : archivé, journalisé, il ne compte plus. */
+export async function retirerAjustementChallenge(
+  ajustementId: string,
+  contexte: Contexte,
+  maintenant: Date = new Date(),
+): Promise<ResultatService<true>> {
+  const refus = exigerPermission(contexte, "GERER_CHALLENGES");
+  if (refus) return refus;
+  const actuel = await db.ajustementChallenge.findUnique({ where: { id: ajustementId } });
+  if (!actuel || actuel.archiveLe) return echecIntrouvable("Ce bonus ou malus n'existe plus.");
+  const refusChallenge = await refusAjustement(actuel.challengeId, maintenant);
+  if (refusChallenge) return refusChallenge;
+
+  await db.$transaction(async (tx) => {
+    await tx.ajustementChallenge.update({
+      where: { id: ajustementId },
+      data: { archiveLe: maintenant, archiveParId: contexte.utilisateurId },
+    });
+    await journaliserArchivage(tx, "AJUSTEMENT_CHALLENGE", ajustementId, "ARCHIVAGE", contexte);
+  });
   return reussite(true as const);
 }

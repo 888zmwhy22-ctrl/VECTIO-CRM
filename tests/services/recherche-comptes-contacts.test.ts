@@ -57,11 +57,11 @@ describe("A · la recherche se fait par mots", () => {
     expect(ids(lignes)).not.toContain(jean.id);
   });
 
-  it("un contact hors périmètre reste invisible, même par « prénom nom »", async () => {
+  it("un contact hors périmètre se trouve par « prénom nom », grisé et sans coordonnées (18/12/2026)", async () => {
     const { marque, jean, cache, contexte } = await preparer();
     const { lignes } = await listerContacts({ recherche: `Jean Dupont${marque}`, societe: "toutes" }, contexte);
     expect(ids(lignes)).toContain(jean.id);
-    expect(ids(lignes)).not.toContain(cache.id);
+    expect(lignes.find((l) => l.id === cache.id)).toMatchObject({ grise: true, email: null, telephone: null });
   });
 
   it("les comptes aussi se cherchent par plusieurs mots, dans n'importe quel ordre", async () => {
@@ -82,12 +82,12 @@ describe("B · une seule recherche pour les comptes et les contacts", () => {
     expect(ids(resultat!.contacts.lignes)).toContain(jean.id);
   });
 
-  it("rien hors de vue : ni le compte d'un collègue, ni son contact", async () => {
+  it("le compte d'un collègue et son contact reviennent GRISÉS (18/12/2026)", async () => {
     const { marque, cache, compteAutre, contexte } = await preparer();
     const resultat = await rechercherComptesEtContacts(marque, contexte);
-    expect(ids(resultat!.comptes.lignes)).not.toContain(compteAutre.id);
-    expect(ids(resultat!.contacts.lignes)).not.toContain(cache.id);
-    // Et les totaux comptent ce qu'on voit, pas ce qui existe.
+    expect(resultat!.comptes.lignes.find((l) => l.id === compteAutre.id)?.grise).toBe(true);
+    expect(resultat!.contacts.lignes.find((l) => l.id === cache.id)).toMatchObject({ grise: true, email: null });
+    // Et les totaux comptent ce que la liste montre.
     expect(resultat!.comptes.total).toBe(resultat!.comptes.lignes.length);
     expect(resultat!.contacts.total).toBe(resultat!.contacts.lignes.length);
   });
