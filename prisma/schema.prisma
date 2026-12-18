@@ -453,13 +453,17 @@ model Utilisateur {
 
   /// Lot 10g : les challenges qu'elle a créés ou archivés, et ceux où elle
   /// participe (individuellement ou dans une équipe composée à la main).
-  challengesCrees         Challenge[]             @relation("ChallengeCreePar")
-  challengesArchives      Challenge[]             @relation("ChallengeArchivePar")
-  challengeEquipes        ChallengeEquipeMembre[] @relation("ChallengeEquipeMembreDe")
-  challengeIndividuel     ChallengeParticipant[]  @relation("ChallengeParticipantDe")
-  pointsHebdoCommentes    PointHebdo[]            @relation("PointHebdoCommentePar")
-  pointsHebdoNonConcernes PointHebdo[]            @relation("PointHebdoNonConcernePar")
-  pointsHebdoRouverts     PointHebdo[]            @relation("PointHebdoRouvertPar")
+  challengesCrees             Challenge[]             @relation("ChallengeCreePar")
+  challengesArchives          Challenge[]             @relation("ChallengeArchivePar")
+  challengeEquipes            ChallengeEquipeMembre[] @relation("ChallengeEquipeMembreDe")
+  challengeIndividuel         ChallengeParticipant[]  @relation("ChallengeParticipantDe")
+  /// Bonus et malus manuels de challenge (18/12/2026) : reçus, posés, retirés.
+  ajustementsChallengeRecus   AjustementChallenge[]   @relation("AjustementChallengeDe")
+  ajustementsChallengePoses   AjustementChallenge[]   @relation("AjustementChallengePosePar")
+  ajustementsChallengeRetires AjustementChallenge[]   @relation("AjustementChallengeRetirePar")
+  pointsHebdoCommentes        PointHebdo[]            @relation("PointHebdoCommentePar")
+  pointsHebdoNonConcernes     PointHebdo[]            @relation("PointHebdoNonConcernePar")
+  pointsHebdoRouverts         PointHebdo[]            @relation("PointHebdoRouvertPar")
 
   // Lot « Variable » : le poste, daté, qui décide du barème.
   postes                       PosteUtilisateur[]      @relation("PosteDe")
@@ -1257,6 +1261,10 @@ model Candidat {
   levierCommentaire         String?
   /// Ville où il vit.
   localisation              String?
+  /// Nationalité (18/12/2026, décision de Louis, qui inverse l'ancienne règle
+  /// 16) : texte libre, aucune liste fermée. Vidée à l'anonymisation, rendue
+  /// par l'export du droit d'accès.
+  nationalite               String?
   /// Voir MOBILITES.
   mobilite                  String?
   /// Précision : rayon, régions acceptées (« Lyon + 50 km, Grenoble »).
@@ -3932,6 +3940,7 @@ model Challenge {
   membres        ChallengeEquipeMembre[]
   participants   ChallengeParticipant[]
   classementFige ChallengeClassementFige[]
+  ajustements    AjustementChallenge[]
 
   @@index([visibilite, archiveLe])
   @@map("challenges")
@@ -4021,6 +4030,39 @@ model ChallengeParticipant {
 /// empêche deux clôtures concurrentes de doubler les lignes, en plus de la
 /// mise à jour conditionnelle de `Challenge.clotureLe` (IS NULL) dans la même
 /// transaction — voir `figerChallenge` (`services/challenges.ts`).
+/// BONUS / MALUS MANUEL D'UN CHALLENGE (18/12/2026, décision de Louis) : des
+/// points ajoutés ou retirés à la main à un participant (« RDV physique +1 »),
+/// motif obligatoire, VISIBLES de tous les participants. Ils s'ajoutent au
+/// score compté (`classementVrai`), rien n'est codé dans le comptage. Posés et
+/// retirés par qui gère les challenges ; un retrait ARCHIVE (règle 8) ; plus
+/// rien ne bouge une fois le challenge figé (règle 20).
+model AjustementChallenge {
+  id String @id @default(cuid())
+
+  challengeId String
+  challenge   Challenge @relation(fields: [challengeId], references: [id], onDelete: Restrict)
+
+  /// Le participant qui reçoit les points.
+  utilisateurId String
+  utilisateur   Utilisateur @relation("AjustementChallengeDe", fields: [utilisateurId], references: [id], onDelete: Restrict)
+
+  /// Entier, positif (bonus) ou négatif (malus), jamais nul.
+  points Int
+  motif  String
+
+  creeLe    DateTime     @default(now())
+  creeParId String?
+  creePar   Utilisateur? @relation("AjustementChallengePosePar", fields: [creeParId], references: [id], onDelete: SetNull)
+
+  /// Retiré (posé par erreur) : il ne compte plus, la ligne reste.
+  archiveLe    DateTime?
+  archiveParId String?
+  archivePar   Utilisateur? @relation("AjustementChallengeRetirePar", fields: [archiveParId], references: [id], onDelete: SetNull)
+
+  @@index([challengeId, archiveLe])
+  @@map("ajustements_challenge")
+}
+
 model ChallengeClassementFige {
   id String @id @default(cuid())
 

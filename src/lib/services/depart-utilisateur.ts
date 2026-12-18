@@ -222,6 +222,9 @@ export const REFERENCES_A_UN_UTILISATEUR: readonly Reference[] = [
   { modele: "Challenge", colonne: "archiveParId", libelle: "challenge(s) archivé(s)", compter: (id) => db.challenge.count({ where: { archiveParId: id } }) },
   { modele: "ChallengeParticipant", colonne: "utilisateurId", libelle: "participation(s) à un challenge", compter: (id) => db.challengeParticipant.count({ where: { utilisateurId: id } }) },
   { modele: "ChallengeEquipeMembre", colonne: "utilisateurId", libelle: "équipe(s) de challenge", compter: (id) => db.challengeEquipeMembre.count({ where: { utilisateurId: id } }) },
+  { modele: "AjustementChallenge", colonne: "utilisateurId", libelle: "bonus ou malus de challenge reçu(s)", compter: (id) => db.ajustementChallenge.count({ where: { utilisateurId: id } }) },
+  { modele: "AjustementChallenge", colonne: "creeParId", libelle: "bonus ou malus de challenge posé(s)", compter: (id) => db.ajustementChallenge.count({ where: { creeParId: id } }) },
+  { modele: "AjustementChallenge", colonne: "archiveParId", libelle: "bonus ou malus de challenge retiré(s)", compter: (id) => db.ajustementChallenge.count({ where: { archiveParId: id } }) },
   // Lot 3b : un problème signalé ou traité, des nouveautés écrites.
   { modele: "Signalement", colonne: "auteurId", libelle: "problème(s) signalé(s)", compter: (id) => db.signalement.count({ where: { auteurId: id } }) },
   { modele: "Signalement", colonne: "traiteParId", libelle: "problème(s) signalé(s) traité(s)", compter: (id) => db.signalement.count({ where: { traiteParId: id } }) },

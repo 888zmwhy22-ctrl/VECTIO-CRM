@@ -462,8 +462,16 @@ décision, pas paraphraser le *quoi* du code.
     porte, que le sourcing éclair appelle aussi — et la suppression
     définitive d'une fiche archivée, décidée d'un clic, règle 70). Elle n'efface aucune ligne : elle vide l'identité, les
     textes libres, les fichiers et les valeurs du journal, et garde le reste
-    pour les statistiques. Jamais de colonne « nationalité » : seule compte
-    l'autorisation de travailler en France. Depuis le départ des utilisateurs
+    pour les statistiques. **LA NATIONALITÉ EST COLLECTÉE DEPUIS LE 18/12/2026**
+    (décision de Louis, qui INVERSE l'ancienne interdiction « jamais de colonne
+    nationalité ») : `Candidat.nationalite`, texte libre sans liste fermée,
+    visible de qui voit la fiche (aucune permission dédiée), modifiable sur
+    place (`modifierChampCandidat`), reprise par l'import dans une case vide
+    seulement (règle 5), VIDÉE à l'anonymisation et RENDUE par l'export du
+    droit d'accès. Elle ne remplace pas l'autorisation de travailler en France,
+    qui reste un champ à part : une nationalité ne la remplit jamais.
+    `tests/services/nationalite-candidat.test.ts` ; `npm run test:ecrans`
+    (contrôle 94). Depuis le départ des utilisateurs
     (règle 31), un SECOND fichier anonymise :
     `src/lib/services/rgpd-utilisateurs.ts`, pour un collaborateur désactivé.
     Depuis le lot I6, un TROISIÈME, et le dernier :
@@ -4114,6 +4122,20 @@ décision, pas paraphraser le *quoi* du code.
       (contrôle 91).
     - `tests/repartition.test.ts`, `tests/services/listes-par-bm.test.ts` ;
       `npm run test:ecrans` (contrôle 90).
+88. **Un bonus ou un malus de challenge se pose à la main, se voit par tous,
+    et s'ajoute au score sans le recalculer** (décision de Louis du
+    18/12/2026, `ajustements_challenge`). `ajouterAjustementChallenge` et
+    `retirerAjustementChallenge` (`services/challenges.ts`) :
+    `GERER_CHALLENGES` par `exigerPermission` (rien en « voir comme »), motif
+    obligatoire, points entiers non nuls, participant du challenge seulement,
+    jamais sur un challenge financier, figé ou échu (règle 20), journalisés
+    (objet `AJUSTEMENT_CHALLENGE`). Un retrait ARCHIVE (règle 8). Le total
+    s'ajoute dans `classementVrai`, le seul calcul du score (règle 21) — en
+    direct, au J-7 et au gel —, une équipe recevant ceux de ses membres.
+    `lireClassementChallenge` rend les ajustements actifs et leur motif à
+    TOUS ceux qui voient le challenge : pas de bonus opaque.
+    `tests/services/ajustements-challenge.test.ts` ; `npm run test:ecrans`
+    (contrôle 93).
 
 ## Avant de livrer
 

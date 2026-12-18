@@ -1709,6 +1709,8 @@ export const schemaCandidat = z
     leviers,
     levierCommentaire: texteOptionnel,
     localisation: texteOptionnel,
+    // 18/12/2026 : texte libre, sans liste fermée (règle 16 inversée).
+    nationalite: texteGarde,
     mobilite: enumOptionnel(valeursAutorisees(MOBILITES)),
     mobiliteDetail: texteOptionnel,
     teletravail: enumOptionnel(valeursAutorisees(TELETRAVAIL)),
@@ -1770,6 +1772,8 @@ export const CHAMPS_CANDIDAT_SUR_PLACE = [
   "pretentionTjm",
   // 11/12/2026 : la société qui porte le candidat (jamais le Groupe).
   "entite",
+  // 18/12/2026 : la nationalité, texte libre.
+  "nationalite",
 ] as const;
 
 export const schemaChampCandidatSurPlace = z.object({

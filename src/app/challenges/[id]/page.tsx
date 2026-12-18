@@ -21,6 +21,7 @@ import * as serviceChallenges from "@/lib/services/challenges";
 import { aLaPermission } from "@/lib/services/droits";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 import { archiverChallengeAction, changerVisibiliteChallengeAction } from "@/app/challenges/actions";
+import { AjustementsChallenge } from "./ajustements";
 
 export const metadata: Metadata = { title: "Challenge" };
 export const dynamic = "force-dynamic";
@@ -44,7 +45,7 @@ export default async function PageChallenge({ params }: { params: Promise<{ id: 
   const contexte = await contexteLecture();
   const resultat = await serviceChallenges.lireClassementChallenge(id, contexte);
   if (!resultat.succes) notFound();
-  const { challenge, financier, indicateur, indisponible, classement } = resultat.donnees;
+  const { challenge, financier, indicateur, indisponible, classement, ajustements, participants } = resultat.donnees;
 
   const peutGerer = aLaPermission(contexte, "GERER_CHALLENGES");
   const libellePeriode =
@@ -161,7 +162,7 @@ export default async function PageChallenge({ params }: { params: Promise<{ id: 
                         style={{ width: `${Math.round((ligne.pct / max) * 100)}%` }}
                       />
                     </div>
-                    <span className="w-24 shrink-0 text-right font-extrabold">
+                    <span className="w-24 shrink-0 text-right font-extrabold" data-total-challenge={ligne.cibleId}>
                       {ligne.valeur === null
                         ? "— réservé"
                         : financier
@@ -192,6 +193,15 @@ export default async function PageChallenge({ params }: { params: Promise<{ id: 
             ) : null}
           </>
         )}
+
+        {!financier && !indisponible ? (
+          <AjustementsChallenge
+            challengeId={challenge.id}
+            ajustements={ajustements}
+            participants={participants}
+            peutAjuster={peutGerer && !challenge.clos && !contexte.observateur}
+          />
+        ) : null}
 
         {peutGerer ? (
           <div className="flex justify-end">

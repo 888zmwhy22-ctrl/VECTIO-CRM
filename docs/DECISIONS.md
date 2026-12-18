@@ -168,6 +168,52 @@ refusée, donc **Flunter ne marche probablement pas en recette aujourd'hui**
 des lectures DÉFENSIVES (ci-dessous), à vérifier en recette quand la clé
 sera remplacée.
 
+## Bonus / malus manuel de challenge (18/12/2026)
+
+Demande de Louis : ajouter à la main des points ponctuels dans un challenge,
+sans rien coder dans le comptage. Choix pris :
+
+- **Une table, `ajustements_challenge`**, avec ce qu'il demandait (challenge,
+  participant, points, motif, date, auteur) PLUS `archiveLe` / `archiveParId` :
+  « une ligne posée par erreur se retire » sans suppression (règle 8) exige
+  ces deux colonnes. Migration additive.
+- **Le total se calcule dans `classementVrai`**, le seul calcul du score : le
+  classement en direct, la place d'il y a sept jours et le classement figé à
+  l'échéance comptent donc les mêmes ajustements. Pour la place d'il y a sept
+  jours, un ajustement compte s'il était posé et pas encore retiré à cette
+  date.
+- **Une équipe reçoit les ajustements de ses membres** : l'ajustement vise
+  toujours une PERSONNE, comme demandé, même dans un challenge par équipes.
+- **Refusé** : sur un challenge financier (son score est en euros, pas en
+  points), sur un challenge figé OU échu (le classement d'un challenge échu
+  se fige à la prochaine lecture : un ajustement posé juste avant ce gel
+  serait arbitraire), et pour une personne qui n'y participe pas.
+- **Points** : un entier non nul, au plus 10 000 en valeur absolue (garde-fou
+  contre une faute de frappe).
+## Nationalité sur la fiche candidat (18/12/2026)
+
+Décision de Louis : la nationalité est collectée. Elle INVERSE l'ancienne
+règle 16 (« jamais de colonne nationalité : seule compte l'autorisation de
+travailler en France »), voulu et assumé ; les deux tests qui l'interdisaient
+(`import-candidats.test.ts`) ont été changés en conséquence, pas contournés.
+Choix pris :
+
+- **Texte libre** (`Candidat.nationalite`), aucune liste fermée, migration
+  additive. Visible de TOUS ceux qui voient la fiche, aucune permission
+  dédiée (demande explicite).
+- **Absente d'une modification complète = inchangée** (`texteGarde`) : le
+  formulaire « Modifier » ne porte pas le champ, il ne doit pas l'effacer.
+  Elle se saisit et se corrige sur place, sur la fiche candidat et consultant.
+- **L'autorisation de travail reste un champ distinct** : « Française » lu
+  dans la colonne de l'autorisation reste « À vérifier » (test gardé, renommé).
+- **RGPD** : vidée à l'anonymisation (et dite dans la confirmation), rendue
+  par l'export du droit d'accès, ajoutée au registre (`docs/RGPD-REGISTRE.md`).
+- **Rien n'est imprimé dans un document généré** : le catalogue des champs de
+  modèle (`CHAMPS_MODELE`) ne la propose pas — `PLAN-BIBLIOTHEQUE-DOCUMENTAIRE`
+  D3 inchangé. À décider si un contrat doit la porter un jour.
+- **À vérifier par Louis** : l'information RGPD envoyée aux candidats sourcés
+  et la mention d'information du registre ne citent pas encore cette donnée.
+
 ## Visibilité des consultants et retour arrière dans Besoin & RT (17/12/2026)
 
 **Visibilité.** Décision de Louis : un consultant EN MISSION (ou « à

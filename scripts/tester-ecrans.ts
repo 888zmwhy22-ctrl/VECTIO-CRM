@@ -4900,6 +4900,8 @@ async function main() {
     await lesListesParBm(utilisateurs);
     await lesAppelsFlunterDeLEquipe(utilisateurs);
     await laVisibiliteDesConsultantsEtLeRetourArriere(utilisateurs);
+    await lesBonusEtMalusDeChallenge(utilisateurs);
+    await laNationaliteDuCandidat(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
@@ -7361,5 +7363,135 @@ async function laVisibiliteDesConsultantsEtLeRetourArriere(utilisateurs: Personn
     await db.besoin.updateMany({ where: { id: { in: [besoinA.id, besoinB.id, besoinD.id] } }, data: { archiveLe: fin } });
     await db.candidat.updateMany({ where: { id: { in: [pris.id, libre.id, enRt.id, enRPlus.id, demarre.id] } }, data: { archiveLe: fin } });
     await db.compte.updateMany({ where: { id: { in: [compteA.id, compteB.id] } }, data: { archiveLe: fin } });
+  }
+}
+
+/**
+ * 93. BONUS / MALUS MANUEL D'UN CHALLENGE (18/12/2026). Un challenge public,
+ * deux participants, un bonus « RDV physique » : un PARTICIPANT voit la ligne
+ * et son motif, et son total compte le bonus ; seul qui gère les challenges
+ * voit « Ajouter un bonus / malus ». Le challenge est archivé ensuite.
+ * Éprouvé dans les deux sens.
+ */
+async function lesBonusEtMalusDeChallenge(utilisateurs: Personne[]) {
+  titre("93. Challenge : bonus et malus manuels, visibles de tous les participants, ajoutés par qui gère");
+  const fondatrice = await db.utilisateur.findFirst({
+    orderBy: ORDRE_FIXE,
+    where: { actif: true, anonymiseLe: null, habilitation: { code: "COSMIC_FOUNDER" } },
+    select: { id: true },
+  });
+  const bms = await db.utilisateur.findMany({
+    orderBy: ORDRE_FIXE,
+    where: { actif: true, anonymiseLe: null, habilitation: { code: "MANAGER" }, societes: { some: { societeCode: "mistral" } } },
+    select: { id: true },
+    take: 2,
+  });
+  const founder = utilisateurs.find((u) => u.id === fondatrice?.id);
+  const [a, b] = bms.map((bm) => utilisateurs.find((u) => u.id === bm.id));
+  if (!founder || !a || !b) return verifier("un COSMIC FOUNDER et deux Business Managers MISTRAL existent", false);
+
+  const motif = `RDV physique ${Date.now().toString(36)}`;
+  const challenge = await db.challenge.create({
+    data: {
+      nom: `Challenge bonus ${Date.now().toString(36)}`,
+      creeParId: founder.id,
+      entite: "mistral",
+      visibilite: "PUBLIC",
+      mode: "INDIVIDUEL",
+      periodeType: "DEPUIS_DEBUT",
+      periodeDebut: "2026-01-01",
+      indicateurs: { create: [{ indicateur: "RT", points: 1 }] },
+      participants: { create: [{ utilisateurId: a.id }, { utilisateurId: b.id }] },
+    },
+  });
+  try {
+    const avant = await ouvrir(`/challenges/${challenge.id}`, b);
+    const totalDe = (html: string) => {
+      const valeur = new RegExp(`data-total-challenge="${a.id}"[^>]*>([^<]+)<`).exec(html.replace(/<!-- -->/g, ""));
+      return valeur ? Number(valeur[1].replace(/[^\d-]/g, "")) : null;
+    };
+    const totalAvant = totalDe(avant.html);
+    await db.ajustementChallenge.create({ data: { challengeId: challenge.id, utilisateurId: a.id, points: 7, motif, creeParId: founder.id } });
+
+    const pourB = await ouvrir(`/challenges/${challenge.id}`, b);
+    verifier(
+      "un autre participant voit le bonus et son motif",
+      pourB.statut === 200 && pourB.html.includes("data-ajustements-challenge") && pourB.texte.includes(motif),
+      `Statut ${pourB.statut}.`,
+    );
+    verifier(
+      "le total du participant compte le bonus (+7)",
+      totalAvant !== null && totalDe(pourB.html) === totalAvant + 7,
+      `Avant ${totalAvant}, après ${totalDe(pourB.html)}.`,
+    );
+    verifier("un participant ne voit pas « Ajouter un bonus / malus »", !pourB.html.includes("data-ajouter-ajustement"));
+    const pourFounder = await ouvrir(`/challenges/${challenge.id}`, founder);
+    verifier("qui gère les challenges voit « Ajouter un bonus / malus »", pourFounder.html.includes("data-ajouter-ajustement"));
+  } finally {
+    await db.challenge.update({ where: { id: challenge.id }, data: { archiveLe: new Date(), archiveParId: founder.id } });
+  }
+}
+
+/**
+ * 94. NATIONALITÉ SUR LA FICHE CANDIDAT (18/12/2026, décision de Louis). Un
+ * candidat DISPONIBLE (visible de tous, règle 17) et un consultant reçoivent
+ * une nationalité : la fiche candidat et la fiche consultant l'affichent à un
+ * Business Manager qui ne les porte pas, sans permission dédiée ; la fiche
+ * d'une personne sans nationalité n'affiche pas celle d'une autre.
+ * Éprouvé dans les deux sens.
+ */
+async function laNationaliteDuCandidat(utilisateurs: Personne[]) {
+  titre("94. Candidat et consultant : la nationalité s'affiche à qui voit la fiche");
+  const fondatrice = await db.utilisateur.findFirst({
+    orderBy: ORDRE_FIXE,
+    where: { actif: true, anonymiseLe: null, habilitation: { code: "COSMIC_FOUNDER" } },
+    select: { id: true },
+  });
+  const bm = await db.utilisateur.findFirst({
+    orderBy: ORDRE_FIXE,
+    where: { actif: true, anonymiseLe: null, habilitation: { code: "MANAGER" }, societes: { some: { societeCode: "mistral" } } },
+    select: { id: true },
+  });
+  const founder = utilisateurs.find((u) => u.id === fondatrice?.id);
+  const manager = utilisateurs.find((u) => u.id === bm?.id);
+  if (!founder || !manager) return verifier("un COSMIC FOUNDER et un Business Manager MISTRAL existent", false);
+
+  const marque = `Nat${Date.now().toString(36)}`;
+  const nationalite = `Islandaise ${marque}`;
+  const creer = (nom: string, statut: string) =>
+    db.candidat.create({
+      data: { prenom: "Nora", nom, proprietaireId: founder.id, statut, source: "SAISIE_MANUELLE", cleNom: cleNom("Nora", nom), entite: "mistral", nationalite },
+      select: { id: true },
+    });
+  const candidat = await creer(`Cand${marque}`, "EN_VEILLE");
+  const consultant = await creer(`Cons${marque}`, "CONSULTANT");
+  const sans = await db.candidat.create({
+    data: { prenom: "Nora", nom: `Sans${marque}`, proprietaireId: founder.id, statut: "EN_VEILLE", source: "SAISIE_MANUELLE", cleNom: cleNom("Nora", `Sans${marque}`), entite: "mistral" },
+    select: { id: true },
+  });
+  try {
+    const fiche = await ouvrir(`/candidats/${candidat.id}`, manager);
+    verifier(
+      "la fiche candidat affiche la nationalité à un Business Manager qui ne la porte pas",
+      fiche.statut === 200 && fiche.html.includes(`data-nationalite-candidat="${candidat.id}"`) && fiche.texte.includes(nationalite),
+      `Statut ${fiche.statut}.`,
+    );
+    const ficheConsultant = await ouvrir(`/consultants/${consultant.id}`, founder);
+    verifier(
+      "la fiche consultant affiche le même champ",
+      ficheConsultant.statut === 200 && ficheConsultant.html.includes(`data-nationalite-candidat="${consultant.id}"`) && ficheConsultant.texte.includes(nationalite),
+      `Statut ${ficheConsultant.statut}.`,
+    );
+    const ficheSans = await ouvrir(`/candidats/${sans.id}`, manager);
+    verifier(
+      "une fiche sans nationalité ne montre que la ligne, vide",
+      ficheSans.statut === 200 && ficheSans.html.includes(`data-nationalite-candidat="${sans.id}"`) && !ficheSans.texte.includes(nationalite),
+      `Statut ${ficheSans.statut}.`,
+    );
+  } finally {
+    await db.candidat.updateMany({
+      where: { id: { in: [candidat.id, consultant.id, sans.id] } },
+      data: { archiveLe: new Date(), archiveParId: founder.id },
+    });
   }
 }
