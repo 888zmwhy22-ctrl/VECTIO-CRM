@@ -31,6 +31,7 @@
 import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
 import {
+  STATUTS_MISSION_ACTIFS,
   calculerIntercontrats,
   calculerMarge,
   estOccupeLe,
@@ -38,7 +39,7 @@ import {
   joursEntre,
   type Occupation,
 } from "@/lib/missions";
-import { filtreMissions, filtreVivier } from "@/lib/perimetre";
+import { filtreMissions, filtrePyramide, filtreVivier } from "@/lib/perimetre";
 import { masquerChiffres } from "@/lib/services/missions";
 import { contientTexte, nomComplet } from "@/lib/utils";
 import { remunerationDe } from "@/lib/referentiels";
@@ -174,6 +175,61 @@ export async function lireEffectifConsultants(
   if (!contexte.utilisateurId) return effectifDe([]);
   return effectifDe(await consultantsAvecOccupation(clauseConsultants(filtres.societe), maintenant));
 }
+
+/**
+ * LE TAUX D'INTERCONTRAT, LE SIEN, CELUI DU GROUPE ET PAR SOCIÉTÉ (décision de
+ * Louis du 19/12/2026). Une donnée RH, pas une donnée financière : aucun
+ * masque, aucun montant (règle 55). UN SEUL CALCUL (règle 21) : les mêmes
+ * consultants qu'`lireEffectifConsultants`, lus UNE fois, puis `effectifDe`
+ * sur trois découpages :
+ *
+ *   · SOI — les consultants qu'on SUIT : sa pyramide, ou le porteur d'une de
+ *     leurs missions en cours ou à démarrer (comme la ligne d'un consultant
+ *     en mission, règle 17), sans les accès partagés — un chiffre ne se
+ *     calcule jamais par eux (règle 32) ;
+ *   · GROUPE — TOUS les consultants, quel que soit qui regarde : un agrégat,
+ *     jamais la somme bornée à son périmètre ;
+ *   · PAR SOCIÉTÉ — la société qui porte le consultant (`Candidat.entite`),
+ *     sur le même ensemble.
+ *
+ * Des nombres seulement : ni nom ni client ne sort d'ici. Qui est en
+ * intercontrat se lit dans la liste (`?disponibilite=intercontrat`), qui suit
+ * le vivier. Personne de connecté : rien.
+ */
+export async function lireTauxIntercontrat(contexte: Contexte, maintenant = new Date()): Promise<TauxIntercontrat | null> {
+  if (!contexte.utilisateurId) return null;
+  const perimetre = await perimetreDe(contexte, { partages: false });
+  const enMission = { in: [...STATUTS_MISSION_ACTIFS] };
+  const [tous, suivis, societes] = await Promise.all([
+    consultantsAvecOccupation(clauseConsultants(null), maintenant),
+    perimetre.total
+      ? null
+      : db.candidat.findMany({
+          where: {
+            ...clauseConsultants(null),
+            AND: [{ OR: [filtrePyramide(perimetre), { missions: { some: { ...ACTIF, statut: enMission, ...filtreMissions(perimetre) } } }] }],
+          },
+          select: { id: true },
+        }),
+    db.societe.findMany({ where: { couvreLeGroupe: false }, orderBy: [{ nom: "asc" }], select: { code: true, nom: true } }),
+  ]);
+  const ids = suivis ? new Set(suivis.map((candidat) => candidat.id)) : null;
+  return {
+    soi: effectifDe(ids ? tous.filter((consultant) => ids.has(consultant.id)) : tous),
+    groupe: effectifDe(tous),
+    parSociete: societes.map((societe) => ({
+      societe: societe.code,
+      societeNom: societe.nom,
+      effectif: effectifDe(tous.filter((consultant) => consultant.entite === societe.code)),
+    })),
+  };
+}
+
+export type TauxIntercontrat = {
+  soi: EffectifConsultants;
+  groupe: EffectifConsultants;
+  parSociete: { societe: string; societeNom: string; effectif: EffectifConsultants }[];
+};
 
 export type EffectifConsultants = {
   consultants: number;

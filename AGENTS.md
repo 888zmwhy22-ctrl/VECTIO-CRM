@@ -744,6 +744,20 @@ décision, pas paraphraser le *quoi* du code.
       sans lien vers sa fiche, sans chiffre ni date. Sa fiche reste cloisonnée
       (`personneVisible`), et son salaire comme le TJM de sa mission restent
       sous les règles ci-dessous.
+      **LE TAUX D'INTERCONTRAT, LE SIEN, LE GROUPE ET PAR SOCIÉTÉ**
+      (décision de Louis du 19/12/2026) : en tête de la page Consultants, une
+      carte en POURCENTAGE — « Toi : X % · Groupe : Y % · Mistral : … ·
+      Consulting : … » (`TauxIntercontratCarte`). Une donnée RH, sans montant
+      ni masque. `lireTauxIntercontrat` (`consultants.ts`) lit les consultants
+      UNE fois (`consultantsAvecOccupation`) et applique `effectifDe` à trois
+      découpages : ceux qu'on SUIT (pyramide, ou porteur d'une mission en
+      cours ou à démarrer, sans accès partagé), TOUT le groupe, chaque société
+      (`Candidat.entite`) — groupe et sociétés sont les mêmes pour tous,
+      jamais bornés au lecteur. Danger au-delà de 15 %
+      (`tonDuTauxIntercontrat`, `src/lib/intercontrat.ts`). Le détail reste la
+      liste `?disponibilite=intercontrat`, qui suit le vivier. Le tableau de
+      bord n'a pas changé (règle 34). `tests/services/taux-intercontrat.test.ts` ;
+      `npm run test:ecrans` (contrôle 106).
     - **`salaireAnnuel` est la donnée réservée du CRM**, et depuis le lot 8 sa
       visibilité tient à DEUX conditions, jamais à une seule : la permission
       « voir les salaires et les TJM d'achat » ET le périmètre. Un responsable

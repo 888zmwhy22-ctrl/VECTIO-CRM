@@ -29,7 +29,8 @@ import {
   Td,
   Th,
 } from "@/components/ui/tableau";
-import { lireEffectifConsultants, listerConsultants } from "@/lib/services/consultants";
+import { lireEffectifConsultants, lireTauxIntercontrat, listerConsultants } from "@/lib/services/consultants";
+import { TauxIntercontratCarte } from "@/components/consultants/taux-intercontrat";
 import { lireConsultantsEnMissionAilleurs } from "@/lib/services/missions-groupe";
 import { listerSocietes } from "@/lib/services/societes";
 import { fichesModifiables } from "@/lib/services/perimetre";
@@ -62,7 +63,7 @@ export default async function PageConsultants({
   const societe = societes.some((choix) => choix.code === parametres.societe) ? parametres.societe : null;
   // Les LIGNES suivent la visibilité ; les CHIFFRES du haut sont ceux de tout
   // le groupe, les mêmes pour tous (décision de Louis du 17/12/2026, règle 19).
-  const [consultants, effectif, ailleurs] = await Promise.all([
+  const [consultants, effectif, ailleurs, tauxIntercontrat] = await Promise.all([
     listerConsultants(
       { recherche: parametres.q, intercontratSeulement: parametres.disponibilite === "intercontrat", societe },
       contexte,
@@ -73,16 +74,13 @@ export default async function PageConsultants({
     parametres.disponibilite === "intercontrat"
       ? Promise.resolve([])
       : lireConsultantsEnMissionAilleurs(contexte, { recherche: parametres.q, societe }),
+    // 19/12/2026 : le taux d'intercontrat — le sien, le groupe, par société.
+    lireTauxIntercontrat(contexte),
   ]);
 
   // DÉPOSER UNE PIÈCE DEPUIS LA LIGNE (audit « moins de clics », ligne 15) :
   // seulement sur une fiche que l'on peut modifier, jamais en « voir comme ».
   const deposables = await fichesModifiables(contexte, "CANDIDAT", consultants);
-
-  // Le taux d'intercontrat est l'indicateur que la direction regarde en
-  // premier : c'est de la marge qui ne rentre pas. Il porte sur les SALARIÉS
-  // (corrections terrain V1) — calculé par `lireEffectifConsultants`.
-  const taux = effectif.tauxIntercontrat;
 
   return (
     <>
@@ -130,15 +128,8 @@ export default async function PageConsultants({
             href="/consultants?disponibilite=intercontrat"
             ton={effectif.enIntercontrat > 0 ? "attention" : "succes"}
           />
-          <Indicateur
-            icone={UserMinus}
-            libelle="Taux d'intercontrat"
-            valeur={taux}
-            suffixe="%"
-            precision="part des salariés sans mission"
-            href="/consultants?disponibilite=intercontrat"
-            ton={taux > 15 ? "danger" : "neutre"}
-          />
+          {/* 19/12/2026 : le sien, le groupe et chaque société, en % (règle 19). */}
+          {tauxIntercontrat ? <TauxIntercontratCarte taux={tauxIntercontrat} /> : null}
         </div>
 
         <Carte className="overflow-hidden">
