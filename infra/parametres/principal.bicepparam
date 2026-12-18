@@ -9,6 +9,8 @@
 //    ENTRA_PROD     l'identifiant de « VECTIO CRM (prod) » ;
 //    ENTRA_RECETTE  l'identifiant de « VECTIO CRM (recette) » ;
 //    ENTRA_OUTLOOK  l'identifiant de « VECTIO CRM — Outlook (prod) » (facultatif) ;
+//    ENTRA_OUTLOOK_RECETTE  celui de « VECTIO CRM — Outlook (recette) »
+//                   (facultatif, 18/12/2026) ;
 //    EMAILS_ALERTES qui prévenir (l'adresse n'est donc jamais dans le dépôt) ;
 //    SHAREPOINT_PROD / SHAREPOINT_RECETTE  les bibliothèques, une fois créées ;
 //    BASE_AZURE     « true » le jour où la base revient sur PostgreSQL Azure
@@ -37,6 +39,7 @@ param motDePasseAdministrateurPostgres = az.getSecret(
 param identifiantClientEntraProd = readEnvironmentVariable('ENTRA_PROD')
 param identifiantClientEntraRecette = readEnvironmentVariable('ENTRA_RECETTE')
 param identifiantClientGraph = readEnvironmentVariable('ENTRA_OUTLOOK', '')
+param identifiantClientGraphRecette = readEnvironmentVariable('ENTRA_OUTLOOK_RECETTE', '')
 param idBibliothequeSharePointProd = readEnvironmentVariable('SHAREPOINT_PROD', '')
 param idBibliothequeSharePointRecette = readEnvironmentVariable('SHAREPOINT_RECETTE', '')
 param hotesMcpSupplementaires = readEnvironmentVariable('HOTES_MCP_SUPPLEMENTAIRES', '')

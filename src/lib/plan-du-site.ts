@@ -909,6 +909,9 @@ export const ROUTES: Record<string, readonly PointAcces[]> = {
   // Lot S1 (décision de Louis) : masquée de ⌘K, de la bulle et des fiches —
   // Microsoft Graph ne l'ouvre pas en production. Elle ne s'ouvre plus que
   // par son adresse ; la retirer ou la rouvrir est une décision de Louis.
+  // 18/12/2026 : son service est derrière le coupe-circuit `AGENDA_OUTLOOK`
+  // (éteint en ligne) ; les rendez-vous de l'agenda arrivent d'abord dans
+  // Ma journée, à confirmer.
   "/echanges": [technique("masquée depuis le lot S1 : Graph ne l'ouvre pas en ligne")],
   "/import": [tuile("import"), lien("src/app/comptes/liste-contacts.tsx"), lien("src/app/candidats/page.tsx"), ALLER],
   "/import/[id]": [lien("src/app/import/page.tsx")],

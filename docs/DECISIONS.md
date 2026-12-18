@@ -32,6 +32,7 @@ Chacune bloque quelque chose. La date est celle où la question s'est posée.
 
 | Depuis | Question | Ce qui en dépend | Qui tranche |
 |---|---|---|---|
+| 18/12/2026 | **Ouvrir Microsoft Graph en ligne pour l'agenda (lot « RDV Outlook à confirmer »)** — trois gestes de Louis, sur la manip d'EXPLOITATION (§ 3, « Ouvrir Microsoft Graph en ligne ») : (1) l'affectation de l'inscription Outlook — **A** ne plus l'exiger (recommandé, comme la connexion au CRM depuis le 04/12/2026), ou **B** y affecter chaque collaborateur ; (2) créer, ou non, une inscription « Outlook (recette) » pour vérifier en recette avant la production (sinon, la première vérification se fait en production) ; (3) rouvrir ensuite *Mes échanges* dans ⌘K et la bulle, ou la laisser masquée — les rendez-vous arrivent de toute façon dans Ma journée. | Le coupe-circuit `AGENDA_OUTLOOK` (éteint partout) ; la connexion Microsoft de chacun en ligne, donc aussi l'email d'information RGPD (`Mail.Send`) | Le propriétaire |
 | 09/12/2026 | **Attribuer chaque étape du recrutement à son auteur exact, et fixer des objectifs de recrutement ?** Le tableau de bord compte RT, R+ et D+ du recrutement pour le porteur du CANDIDAT, et un sourcé pour son porteur actuel : aucune colonne ne dit qui a créé un candidat, et `etapeParId` ne garde que la dernière étape d'un positionnement. Ajouter `rtParId`, `rPlusParId`… (migration additive, remplies à partir de leur mise en service) et des objectifs « Sourcés » / « Entretiens » au catalogue (`INDICATEURS_OBJECTIF`) rendrait « ce que J'AI fait » exact à l'étape près, et allumerait les anneaux du bloc Recrutement. | Bloc Recrutement du tableau de bord, « Mon équipe » | Le propriétaire |
 | 25/11/2026 | **Quel service d'IA pour l'assistant de compte (point I2) ?** *Décision reportée par Louis le 25/11/2026 : `ASSISTANT_COMPTE` reste éteint.* L'interface est prête (`src/lib/ia/assistant-compte.ts`, `assisterSurUnCompte` dans `services/ia.ts`), branchée sur aucun adaptateur, derrière l'interrupteur `ASSISTANT_COMPTE` éteint partout. Ce qui partirait ne porte ni nom de personne ni donnée de candidat ou de consultant. Brancher = choisir le service, écrire `assisterSurUnCompte` dans son adaptateur, allumer l'interrupteur en recette. | Résumé de compte, questions sur la carte, suggestions | Le propriétaire |
 | 25/11/2026 | **Revenir sur PostgreSQL Azure, et quand ?** La base est chez Supabase (Paris) depuis le 25/11/2026 : Microsoft n'a plus de capacité Burstable en France Central (support, demande n° 2611180050004621), et General Purpose coûte ≈ 10 fois plus. Le retour est écrit pas à pas (`EXPLOITATION.md` §3 bis) : `BASE_AZURE=true`, rôles, adresses au coffre, `transferer-la-base --source en-ligne`. Seule une création réussie prouve que la place est revenue. | Le coût (≈ 23 €/mois de Supabase Pro contre 0 € de B1ms pendant les gratuités) ; un seul fournisseur | Le propriétaire |
@@ -194,6 +195,42 @@ Choix pris en le faisant :
   objectif de périmètre n'est pas affichée (« — ») — ni au mois, ni à l'année
   — et ne peut donc pas être vidée depuis l'écran.
 
+## RDV Outlook à confirmer dans Ma journée (18/12/2026)
+
+**Le diagnostic.** Le jeton délégué Graph ne s'obtenait pas en ligne pour une
+raison de CODE, pas d'Easy Auth : l'adresse de retour était calculée par
+`requete.nextUrl.origin`, que la version construite (`node server.js`)
+reconstruit derrière App Service avec l'hôte et le port du CONTENEUR.
+Microsoft refusait donc toute connexion (AADSTS50011). Corrigé par
+`src/lib/graph/adresse-retour.ts` (hôte et protocole transmis par le
+frontal). S'y ajoutent deux points d'Entra, à faire par Louis : l'affectation
+requise sur l'inscription Outlook (AADSTS50105) et l'absence d'inscription en
+recette. Le magasin de jetons d'Easy Auth a été écarté (deux chemins de code,
+renouvellement par le navigateur seulement, droits Outlook imposés à la
+connexion au CRM). Détail : EXPLOITATION § 3, « Ouvrir Microsoft Graph en
+ligne ».
+
+**Choix pris sans attendre.**
+- Fenêtre relue : 14 jours en arrière, 30 jours devant. Un RDV passé se
+  consigne en P+ réalisé (compte rendu et prochaine action facultatifs,
+  Business first — règle 63), un RDV à venir en P+ « pris ».
+- La confirmation RELIT l'agenda : objet, date, contact et compte ne viennent
+  jamais de la demande, seuls le compte rendu et la prochaine action.
+- Une réunion sans participant EXTERNE (même domaine que le compte Microsoft
+  connecté, ou collaborateur du CRM) est ignorée. Un contact opposé fait
+  taire le rendez-vous entier, même comme « inconnu ». Un contact hors de vue
+  n'est pas nommé : le rendez-vous se lit comme celui d'un inconnu.
+- « Interlocuteur inconnu » : listé à part (replié), NON consignable ; pas de
+  création de contact depuis la carte (le plus simple, à ajouter si besoin).
+- Pas de « C'est déjà fait » (le RDV saisi à la main avant) : un RDV Outlook
+  ne disparaît que consigné par la carte. À ajouter si le doublon gêne.
+- Le coupe-circuit `AGENDA_OUTLOOK` ferme aussi *Mes échanges*
+  (`remonterEchanges`, `consignerRendezVous`) : tout ce qui lit Graph en
+  dehors de l'email RGPD. La connexion du compte et l'email RGPD ne sont PAS
+  derrière lui (ils n'en dépendaient pas avant).
+- `creerActivite` reçoit l'heure de l'appelant (quatrième paramètre
+  facultatif), transmise à `preparerCreationActivite`.
+
 ## Attribution, visibilité, recherche, Flunter, interrupteurs (18/12/2026)
 
 Lot demandé par Louis en sept parties (A à G). Choix pris en le faisant :
@@ -232,6 +269,15 @@ Lot demandé par Louis en sept parties (A à G). Choix pris en le faisant :
   ne se produit plus ; et un sortant quitte la campagne par le rattrapage des
   sorties, au début de l'envoi, plus par le décompte de l'envoi. La tuile
   « Chevauchements des listes » apparaît désormais en production.
+- **CI rouge après la fusion (run #257), corrigée** : le contrôle d'écran 26
+  (« la carte d'un compte n'expose pas un candidat ») cherchait un compte
+  dont le BM sans équipe ET le porteur d'une mission ouvrent la carte. Depuis
+  la partie C, le compte d'un collègue ne s'ouvre qu'en résumé, sans carte ;
+  sur le poste, d'anciens contrôles avaient laissé des comptes SANS porteur
+  parmi les quarante premiers, que tous ouvrent — jamais sur la base fraîche
+  de la CI. Le contrôle crée désormais son propre compte libre. Leçon : un
+  contrôle qui TIRE une fiche dans la démo dépend de ce que le poste a
+  accumulé ; il crée ce qu'il juge.
 - **G — `DOSSIER_COMPETENCES` retiré** : le générateur par règles est ouvert
   partout ; la page « Activez Claude pour l'ouvrir » disparaît. La case
   « Dossier » d'Administration › IA ne gouverne plus que Claude.
@@ -1940,6 +1986,16 @@ Choix pris sans attendre :
 > et que « Attribuer » n'est proposé qu'à qui peut répartir.
 > Ce qui reste ci-dessous est ce qu'aucun contrôle automatique ne peut dire :
 > les parcours que l'on fait en cliquant.
+
+### RDV de l'agenda Outlook à confirmer (18/12/2026)
+
+Coupe-circuit `AGENDA_OUTLOOK` ÉTEINT en recette et en production. Couvert
+par `tests/services/rdv-outlook.test.ts`, `tests/adresse-retour-microsoft.test.ts`
+et `npm run test:ecrans` (contrôle 96) — tous contre un faux Microsoft : la
+connexion RÉELLE à un tenant n'a jamais été faite en ligne. À voir : après la
+manip d'EXPLOITATION, connecter son compte en recette (ou en production),
+poser un RDV Outlook avec l'adresse d'un contact, ouvrir Ma journée, le
+consigner, vérifier qu'il disparaît et que le P+ est sur la fiche.
 
 ### Ma journée refondue : le business d'abord (10/12/2026)
 
@@ -3850,6 +3906,7 @@ les décisions dont le *pourquoi* mérite de survivre.
 | 05/11/2026 | **npm est fixé en 11.21.2 sur les deux postes** (`packageManager` et `engines`) | Node 22 livre npm 10, qui ignore `allowScripts` et exécute les scripts d'installation de TOUTES les dépendances : la protection décrite au README n'existait sur aucun des deux postes. npm 11 bloque par défaut et n'exécute que les quatre autorisés. Il réécrit aussi le verrou au même format sur le PC et le Mac — npm 10 retirait les champs `libc` à chaque installation. `fsevents`, propre au Mac, est refusé explicitement : il est livré compilé. L'intégration continue et le déploiement installent la même, lue dans `packageManager` : un seul endroit à changer. |
 | 05/11/2026 | **L'export de secours passe par le conteneur Docker** | `docker exec vectio-postgres pg_dump`, identique sur Mac et sous Git Bash : plus de `pg_dump.exe` propre au PC. Même version 17 que la base Azure. L'export sort par la sortie standard, parce que Git Bash réécrirait un chemin de conteneur. Vérifié par un aller-retour export puis restauration sur la base locale. |
 | 05/11/2026 | **`minimatch` est forcé en 11 sous le SEUL `typescript-estree`** | L'alerte Dependabot (GHSA-g3hv-75wg-m249, modérée) vise `minimatch` >= 7 et < 11.0.1, tiré par `eslint-config-next@16.3.8` → `typescript-eslint@8.70.0` → `@typescript-eslint/typescript-estree`, qui déclare `^10.2.2`. **Nous n'étions pas exposés** : c'est une dépendance de DÉVELOPPEMENT — rien dans `dependencies`, donc rien de ce qui tourne sur Azure —, et son unique appel (`useProgramFromProjectService`) passe des motifs écrits par nous, jamais une entrée extérieure. L'amont n'a rien corrigé : la dernière `typescript-eslint` (8.72.1) déclare encore `^10.2.2`. Le correctif proposé par npm était de REVENIR à `eslint-config-next@15.5.29` — un changement majeur en arrière alors que le projet tourne sur `next@16.4.3`. L'`overrides` est **scopé** sous `@typescript-eslint/typescript-estree`, et non global comme celui d'`uuid` : `minimatch@3` sert ailleurs (ESLint lui-même, `glob@7`), et faire passer ces appelants-là de 3 à 11 casserait leur API. Même raison de le faire malgré tout que pour `uuid` : une alerte qui crie à chaque poussée et que personne ne traite finit par ne plus se lire — règle 20, appliquée à nous-mêmes. |
+| 18/12/2026 | **Dependabot : `vite` mis à jour, `unzipper` laissé tel quel** | Deux alertes ouvertes. **`vite`** (n° 13, GHSA-p4f5-76q4-ffq7, critique) : exécution de code par un serveur de développement EXPOSÉ au réseau ; `vite` ne vient que de `vitest`, qui n'ouvre aucun port (`vitest run`, ni `--ui` ni navigateur), et rien n'est livré. Pas atteignable, mais le correctif est dans la plage de `vitest` : `npm update vite` (8.3.5 → 8.4.4), sans `overrides`. **`unzipper`** (n° 12, GHSA-2756-j7rr-9464, élevée, même faille que la n° 11) : « Zip Slip » dans `Extract` / `Open.Directory`, que rien n'appelle — le CRM lit ses classeurs par JSZip, et seul le lecteur en flux d'exceljs, inutilisé, charge `unzipper` (`Parse`, sans écriture disque). Le correctif 0.12.5 existe désormais, mais hors de la plage d'`exceljs` ; forcé, il casse ce lecteur en flux (essayé). On ne force pas ce qui casse pour un chemin qu'on n'emprunte pas : l'alerte reste ouverte, à rejeter dans GitHub par Louis (« Vulnerable code is not actually used »). |
 
 ### Interface instantanée (11/12/2026)
 

@@ -52,6 +52,8 @@ import { adresseDossierRh } from "@/lib/entretiens-parcours";
 import { lireMaJournee, type MaJournee } from "@/lib/services/ma-journee";
 import { relectureFlunterPossible } from "@/lib/services/flunter-envoi";
 import { RelectureFlunter } from "@/components/flunter/relecture-flunter";
+import { RdvOutlookAConfirmer } from "@/components/journee/rdv-outlook-a-confirmer";
+import { agendaOutlookPossible } from "@/lib/services/rdv-outlook";
 import { ValiderPointEnUnClic } from "@/components/journee/valider-point-en-un-clic";
 import { famillesDuSuivi, regrouperPointsAValider, type FamilleSuivi } from "@/lib/journee-refondue";
 import { compterDemandesEnAttente } from "@/lib/services/acces-comptes";
@@ -327,7 +329,13 @@ export async function MaJournee({ onglets }: { onglets?: ReactNode } = {}) {
         journee={journee}
         onglets={onglets}
         demandesEnAttente={demandesEnAttente}
-        business={{ accords: alerteAccords, venteCroisee: alerteVenteCroisee }}
+        business={{
+          accords: alerteAccords,
+          venteCroisee: alerteVenteCroisee,
+          // 18/12/2026 : les rendez-vous de l'agenda Outlook, lus APRÈS
+          // l'affichage (comme la relecture Flunter), jamais en « voir comme ».
+          agendaOutlook: agendaOutlookPossible(contexte) ? <RdvOutlookAConfirmer /> : null,
+        }}
         administration={{
           rh: alerteRh,
           documents: alerteDocuments,
@@ -362,7 +370,7 @@ export async function MaJournee({ onglets }: { onglets?: ReactNode } = {}) {
  *  sont des <details> natifs : ni script, ni minuteur (règle 20).
  * ============================================================================= */
 
-type BlocsBusiness = { accords: ReactNode; venteCroisee: ReactNode };
+type BlocsBusiness = { accords: ReactNode; venteCroisee: ReactNode; agendaOutlook: ReactNode };
 type BlocsAdministration = {
   rh: ReactNode;
   documents: ReactNode;
@@ -438,6 +446,7 @@ function JourneeRefondue({
             <CarteClientsARappeler clients={journee.clientsSansNouvelles} />
             <CartePipeline journee={journee} />
           </div>
+          {business.agendaOutlook}
           <CarteARecontacter aRecontacter={journee.aRecontacter} />
           {/* Un rendez-vous dont on ne sait pas s'il a eu lieu fausse les
               chiffres de la semaine : il se conclut ici, dans le business. */}

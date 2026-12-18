@@ -1883,55 +1883,67 @@ async function laCarteNExposePasUnCandidat(utilisateurs: Personne[]) {
     return;
   }
 
-  // Un compte dont le BM sans équipe ET le porteur ouvrent la carte. Le porteur
-  // n'était pas vérifié : sur un tirage sans tri, la CI est tombée sur un
-  // compte d'une société qu'il ne voit pas, et le contrôle a crié sur une
-  // fiche refusée au lieu de juger la carte (03/12/2026).
+  // UN COMPTE QUE LES DEUX OUVRENT, CRÉÉ ICI. Depuis le 18/12/2026 (règle
+  // 17), le compte d'un collègue ne s'ouvre qu'en RÉSUMÉ, sans carte : le
+  // tirage parmi les comptes de la démonstration ne trouvait un compte commun
+  // que sur un poste où d'anciens contrôles avaient laissé des comptes sans
+  // porteur — jamais sur la base fraîche de la CI (run #257). Un compte LIBRE
+  // (sans porteur, pas client) s'ouvre en entier pour toute personne
+  // connectée : la carte se juge alors sur lui, quelle que soit la démo.
   const ouvreLaCarte = async (id: string, personne: Personne) => {
     const page = await ouvrir(`/comptes/${id}?onglet=cartographie`, personne);
     return page.statut === 200 && page.texte.includes("Carte du compte");
   };
-  const comptes = await db.compte.findMany({ where: ACTIF, orderBy: { id: "asc" }, select: { id: true, nom: true }, take: 40 });
-  let compte: (typeof comptes)[number] | undefined;
-  for (const candidat of comptes) {
-    if ((await ouvreLaCarte(candidat.id, alternant)) && (await ouvreLaCarte(candidat.id, porteur))) {
-      compte = candidat;
-      break;
-    }
-  }
-  if (!compte) {
-    verifier("le BM sans équipe et le porteur de la mission ouvrent la carte d'un même compte", false);
-    return;
-  }
-
-  const INTERLOCUTEUR = "Interlocuteur du controle vingt-six";
-  const existante = await db.experienceCandidat.findFirst({
-    orderBy: ORDRE_FIXE,
-    where: { candidatId: choisie.candidatId, compteId: compte.id, interlocuteurNom: INTERLOCUTEUR },
+  const societe =
+    (
+      await db.utilisateurSociete.findFirst({
+        orderBy: { societeCode: "asc" },
+        where: { utilisateurId: alternant.id, societeCode: { not: "groupe" } },
+        select: { societeCode: true },
+      })
+    )?.societeCode ?? "mistral";
+  const compte = await db.compte.create({
+    data: { nom: `Compte libre du contrôle 26 ${Date.now().toString(36)}`, entite: societe },
+    select: { id: true, nom: true },
   });
-  if (!existante) {
-    await db.experienceCandidat.create({
-      data: { candidatId: choisie.candidatId, entreprise: compte.nom, compteId: compte.id, interlocuteurNom: INTERLOCUTEUR },
-    });
-  }
+  try {
+    if (!(await ouvreLaCarte(compte.id, alternant)) || !(await ouvreLaCarte(compte.id, porteur))) {
+      verifier("le BM sans équipe et le porteur de la mission ouvrent la carte d'un même compte", false);
+      return;
+    }
 
-  const nom = `${choisie.candidat.prenom} ${choisie.candidat.nom}`;
-  const vueAlternant = await ouvrir(`/comptes/${compte.id}?onglet=cartographie`, alternant);
-  verifier(
-    "le BM sans équipe ne lit ni le nom du candidat, ni l'interlocuteur qu'il a cité",
-    vueAlternant.statut === 200 && !vueAlternant.texte.includes(nom) && !vueAlternant.texte.includes(INTERLOCUTEUR),
-    `Statut ${vueAlternant.statut}.`,
-  );
-  verifier(
-    "il lit seulement qu'une personne est hors de son périmètre",
-    /hors de votre p[ée]rim[èe]tre/.test(vueAlternant.texte),
-  );
-  const vuePorteur = await ouvrir(`/comptes/${compte.id}?onglet=cartographie`, porteur);
-  verifier(
-    "le porteur de la mission, lui, voit le candidat sur la carte",
-    vuePorteur.statut === 200 && vuePorteur.texte.includes(nom),
-    `Statut ${vuePorteur.statut}.`,
-  );
+    const INTERLOCUTEUR = "Interlocuteur du controle vingt-six";
+    const existante = await db.experienceCandidat.findFirst({
+      orderBy: ORDRE_FIXE,
+      where: { candidatId: choisie.candidatId, compteId: compte.id, interlocuteurNom: INTERLOCUTEUR },
+    });
+    if (!existante) {
+      await db.experienceCandidat.create({
+        data: { candidatId: choisie.candidatId, entreprise: compte.nom, compteId: compte.id, interlocuteurNom: INTERLOCUTEUR },
+      });
+    }
+
+    const nom = `${choisie.candidat.prenom} ${choisie.candidat.nom}`;
+    const vueAlternant = await ouvrir(`/comptes/${compte.id}?onglet=cartographie`, alternant);
+    verifier(
+      "le BM sans équipe ne lit ni le nom du candidat, ni l'interlocuteur qu'il a cité",
+      vueAlternant.statut === 200 && !vueAlternant.texte.includes(nom) && !vueAlternant.texte.includes(INTERLOCUTEUR),
+      `Statut ${vueAlternant.statut}.`,
+    );
+    verifier(
+      "il lit seulement qu'une personne est hors de son périmètre",
+      /hors de votre p[ée]rim[èe]tre/.test(vueAlternant.texte),
+    );
+    const vuePorteur = await ouvrir(`/comptes/${compte.id}?onglet=cartographie`, porteur);
+    verifier(
+      "le porteur de la mission, lui, voit le candidat sur la carte",
+      vuePorteur.statut === 200 && vuePorteur.texte.includes(nom),
+      `Statut ${vuePorteur.statut}.`,
+    );
+  } finally {
+    // Archivé, jamais supprimé (règle 8) : la démonstration ne le montre plus.
+    await db.compte.update({ where: { id: compte.id }, data: { archiveLe: new Date() } });
+  }
 }
 
 /**
@@ -4935,6 +4947,7 @@ async function main() {
     await laNationaliteDuCandidat(utilisateurs);
 
     await lAttributionEtLaRecherche(utilisateurs);
+    await lesRdvOutlookAConfirmer(utilisateurs);
     await lesObjectifsPersoATouteEchelle(utilisateurs);
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
@@ -7248,6 +7261,81 @@ async function lesAppelsFlunterDeLEquipe(utilisateurs: Personne[]) {
 }
 
 /**
+ * 96. LES RDV DE L'AGENDA OUTLOOK, À CONFIRMER (18/12/2026). Sur le poste, le
+ * coupe-circuit `AGENDA_OUTLOOK` est allumé (règle 40) :
+ *   · un Business Manager a la carte « Rendez-vous Outlook à confirmer » dans
+ *     Ma journée ; en « voir comme », elle n'existe pas (on n'ouvre pas
+ *     l'agenda de l'autre) ;
+ *   · l'action de lecture, sans compte Microsoft connecté, répond « non
+ *     connecté » — et « fermé » en « voir comme » ;
+ *   · la confirmation d'un rendez-vous qui n'est pas dans l'agenda n'écrit
+ *     RIEN (rien n'est écrit sans confirmation, et la confirmation relit
+ *     l'agenda).
+ * Éprouvé dans les deux sens.
+ */
+async function lesRdvOutlookAConfirmer(utilisateurs: Personne[]) {
+  titre("96. Ma journée : les rendez-vous de l'agenda Outlook, à confirmer en P+");
+  const cosmic = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  const sansConnexion = await db.utilisateur.findFirst({
+    where: { actif: true, anonymiseLe: null, habilitation: { code: "MANAGER" }, connexionMicrosoft: { is: null } },
+    orderBy: ORDRE_FIXE,
+    select: { id: true },
+  });
+  const bm = utilisateurs.find((u) => u.id === sansConnexion?.id);
+  if (!cosmic || !bm) return verifier("un Business Manager sans compte Microsoft connecté existe", false);
+  const voirComme = `; vectio-voir-comme=${bm.id}.${Date.now()}`;
+
+  const journee = await ouvrir("/tableau-de-bord?onglet=journee", bm);
+  verifier("le Business Manager a la carte des RDV Outlook", journee.statut === 200 && journee.html.includes("data-rdv-outlook="), `Statut ${journee.statut}.`);
+  const enTetesCosmic = enTetesDe(cosmic, "mistral");
+  const observee = await fetch(`${BASE}/tableau-de-bord?onglet=journee`, {
+    headers: { ...enTetesCosmic, cookie: `${enTetesCosmic.cookie}${voirComme}` },
+  });
+  const htmlObserve = await observee.text();
+  verifier(
+    "en « voir comme », la carte n'existe pas",
+    observee.status === 200 && htmlObserve.includes("data-journee-refondue") && !htmlObserve.includes("data-rdv-outlook="),
+    `Statut ${observee.status}.`,
+  );
+
+  const appeler = (nom: string, corps: unknown[], qui: Personne, cookieEnPlus = "") => {
+    const id = idActionServeur("src/app/journee/actions.ts", nom);
+    if (!id) return null;
+    const enTetes = enTetesDe(qui, "mistral");
+    return fetch(`${BASE}/tableau-de-bord?onglet=journee`, {
+      method: "POST",
+      headers: {
+        ...enTetes,
+        cookie: `${enTetes.cookie}${cookieEnPlus}`,
+        "next-action": id,
+        accept: "text/x-component",
+        "content-type": "text/plain;charset=UTF-8",
+      },
+      body: JSON.stringify(corps),
+      redirect: "manual",
+    });
+  };
+
+  const lecture = appeler("lireMesRdvOutlook", [], bm);
+  if (!lecture) return verifier("l'action « lireMesRdvOutlook » est au manifeste de Next", false);
+  const texte = await (await lecture).text();
+  verifier("sans compte Microsoft connecté, la lecture dit « non connecté »", texte.includes("non-connecte"), texte.slice(-200));
+  const lectureObservee = await (await appeler("lireMesRdvOutlook", [], cosmic, voirComme))!.text();
+  verifier("en « voir comme », la lecture est fermée", lectureObservee.includes('"ferme"') && !lectureObservee.includes("non-connecte"), lectureObservee.slice(-200));
+
+  const marque = `ecrans93-${Date.now()}`;
+  const avant = await db.activite.count();
+  const confirmation = appeler("confirmerRdvOutlook", [{ sourceId: marque, compteRendu: "Contrôle 93" }], bm);
+  if (!confirmation) return verifier("l'action « confirmerRdvOutlook » est au manifeste de Next", false);
+  const reponse = await confirmation;
+  verifier(
+    "confirmer un RDV absent de l'agenda n'écrit rien",
+    reponse.status === 200 && (await db.activite.count({ where: { sourceExterneId: marque } })) === 0 && (await db.activite.count()) === avant,
+    `Statut ${reponse.status}.`,
+  );
+}
+
+/**
  * 92. VISIBILITÉ DES CONSULTANTS ET RETOUR ARRIÈRE DANS BESOIN & RT
  * (17/12/2026, décisions de Louis).
  *   · un consultant EN MISSION ne se voit que de ceux qui le suivent : un
@@ -7669,14 +7757,14 @@ async function lAttributionEtLaRecherche(utilisateurs: Personne[]) {
 }
 
 /**
- * 96. OBJECTIFS PERSONNELS À TOUTES LES ÉCHELLES (18/12/2026, décision de
+ * 97. OBJECTIFS PERSONNELS À TOUTES LES ÉCHELLES (18/12/2026, décision de
  * Louis). Sur l'écran Objectifs, le grand chiffre de « Mon périmètre » se
  * saisit dans les QUATRE vues — Semaine, Mois, Trimestre, Année —, comme le
  * bandeau d'une société ; au trimestre et à l'année, l'écran dit que la valeur
  * se répartit dans les mois en cours et à venir. Éprouvé dans les deux sens.
  */
 async function lesObjectifsPersoATouteEchelle(utilisateurs: Personne[]) {
-  titre("96. Objectifs personnels : le grand chiffre se saisit dans les quatre vues");
+  titre("97. Objectifs personnels : le grand chiffre se saisit dans les quatre vues");
   const cosmic = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
   if (!cosmic) return verifier("un COSMIC FOUNDER existe", false);
   for (const periodicite of ["SEMAINE", "MOIS", "TRIMESTRE", "ANNEE"] as const) {

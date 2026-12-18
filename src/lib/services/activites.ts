@@ -270,8 +270,13 @@ export async function creerActivite(
    * pour un email remonté, et l'historique mentirait.
    */
   provenance?: Provenance,
+  /**
+   * L'heure de l'appelant, quand il en a une (pièges connus : l'heure se
+   * transmet). Absente, celle de `preparerCreationActivite`.
+   */
+  maintenant?: Date,
 ): Promise<ResultatService<Activite>> {
-  const preparation = await preparerCreationActivite(entree, contexte, provenance);
+  const preparation = await preparerCreationActivite(entree, contexte, provenance, maintenant);
   if (!preparation.succes) return preparation;
   const activite = await db.$transaction(preparation.donnees);
   signalerActivite();
