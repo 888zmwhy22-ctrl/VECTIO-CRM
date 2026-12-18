@@ -271,8 +271,8 @@ describe("RDV Outlook à confirmer : « Consigner le P+ »", () => {
 });
 
 describe("RDV Outlook : le coupe-circuit AGENDA_OUTLOOK", () => {
-  it("éteint par défaut en recette comme en production", () => {
-    expect(INTERRUPTEURS.AGENDA_OUTLOOK).toMatchObject({ recette: false, production: false });
+  it("allumé en recette comme en production depuis le 18/12/2026 (décision de Louis)", () => {
+    expect(INTERRUPTEURS.AGENDA_OUTLOOK).toMatchObject({ recette: true, production: true });
   });
 
   it("éteint : la lecture ne rend rien, la confirmation et Mes échanges sont « introuvables »", async () => {
@@ -282,20 +282,29 @@ describe("RDV Outlook : le coupe-circuit AGENDA_OUTLOOK", () => {
     const faux = fauxMicrosoft([{ id, sujet: "RDV", adresses: [contact.email!] }]);
     const options = { appeler: faux.appeler, maintenant: MAINTENANT };
 
-    await enProduction(async () => {
-      expect((await lireRdvOutlookAConfirmer(contexteDUn(moi), options)).etat).toBe("ferme");
-      const refus = attendreEchec(await confirmerRdvOutlook({ sourceId: id }, contexteDUn(moi), options));
-      expect(refus.code).toBe("INTROUVABLE");
-      expect(attendreEchec(await remonterEchanges({}, contexteDUn(moi), options)).code).toBe("INTROUVABLE");
-      expect(
-        attendreEchec(
-          await consignerRendezVous(
-            { sourceId: id, sujet: "RDV", dateActivite: "2026-12-16T14:00", contactId: contact.id },
-            contexteDUn(moi),
-          ),
-        ).code,
-      ).toBe("INTROUVABLE");
-    });
+    // Allumé en production depuis le 18/12/2026 : on l'éteint le temps du
+    // geste, pour éprouver qu'éteint, il ne lit ni n'écrit rien.
+    const interrupteur = INTERRUPTEURS.AGENDA_OUTLOOK as { production: boolean };
+    const avant = interrupteur.production;
+    interrupteur.production = false;
+    try {
+      await enProduction(async () => {
+        expect((await lireRdvOutlookAConfirmer(contexteDUn(moi), options)).etat).toBe("ferme");
+        const refus = attendreEchec(await confirmerRdvOutlook({ sourceId: id }, contexteDUn(moi), options));
+        expect(refus.code).toBe("INTROUVABLE");
+        expect(attendreEchec(await remonterEchanges({}, contexteDUn(moi), options)).code).toBe("INTROUVABLE");
+        expect(
+          attendreEchec(
+            await consignerRendezVous(
+              { sourceId: id, sujet: "RDV", dateActivite: "2026-12-16T14:00", contactId: contact.id },
+              contexteDUn(moi),
+            ),
+          ).code,
+        ).toBe("INTROUVABLE");
+      });
+    } finally {
+      interrupteur.production = avant;
+    }
     expect(faux.urlsAppelees).toHaveLength(0);
     expect(await db.activite.count({ where: { sourceExterneId: id } })).toBe(0);
   });
