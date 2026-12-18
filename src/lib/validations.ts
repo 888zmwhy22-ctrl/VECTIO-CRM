@@ -3588,6 +3588,18 @@ export const schemaRepartition = z.object({
  * société et, au choix, à un porteur d'origine (`depuis` : un identifiant,
  * « sans » pour les comptes libres, vide pour tous).
  */
+/**
+ * Libérer des comptes en masse (18/12/2026) : les mêmes filtres que la
+ * réattribution, sans BM — ou les fiches d'UN import (`importId`).
+ */
+export const schemaLiberationComptes = z.object({
+  requete: z.string().max(4_000).default(""),
+  societe: z.string().trim().min(1, "Choisissez la société des comptes."),
+  depuis: z.string().max(64).default(""),
+  importId: z.string().max(64).default(""),
+  avecContacts: z.boolean().default(true),
+});
+
 export const schemaReattributionComptes = z.object({
   requete: z.string().max(4_000).default(""),
   societe: z.string().trim().min(1, "Choisissez la société des comptes."),

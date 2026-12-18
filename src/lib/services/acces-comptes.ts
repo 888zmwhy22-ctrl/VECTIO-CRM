@@ -43,7 +43,7 @@ import {
 } from "@/lib/services/contexte";
 import { aLaPermission, exigerPermission } from "@/lib/services/droits";
 import { journaliserCreation, journaliserModification } from "@/lib/services/journal";
-import { perimetreDe } from "@/lib/services/perimetre";
+import { descendanceDe, perimetreDe } from "@/lib/services/perimetre";
 import { z } from "zod";
 
 /** Un accès accordé est-il encore en vigueur ? Sans date, oui ; daté, jusqu'à son terme. */
@@ -63,18 +63,24 @@ async function voitParSaSociete(
   return compteVisible(perimetre, compte);
 }
 
-/** Le bénéficiaire voit-il déjà ce compte par l'une de ses sociétés ? */
+/**
+ * Le bénéficiaire a-t-il déjà ce compte EN MAIN — à lui, à quelqu'un de son
+ * équipe, ou libre — dans l'une de ses sociétés ?
+ *
+ * DEPUIS LE 18/12/2026 (décision de Louis), être dans la société du compte ne
+ * suffit plus : le compte d'un collègue hors de son équipe se montre grisé
+ * dans Comptes & contacts, et c'est ici qu'on en demande l'accès. Seuls le
+ * COSMIC FOUNDER et qui est au Groupe le voient d'office.
+ */
 async function voitDejaLeCompte(utilisateurId: string, compte: { entite: string; proprietaireId: string | null }) {
   if (compte.proprietaireId === utilisateurId) return true;
+  const equipe = compte.proprietaireId !== null && (await descendanceDe(utilisateurId)).includes(compte.proprietaireId);
   const fiche = await db.utilisateur.findUnique({
     where: { id: utilisateurId },
     select: { ...SELECTION_RATTACHEMENT, societes: { select: { societeCode: true, societe: { select: { couvreLeGroupe: true } } } } },
   });
   if (!fiche) return false;
-  return (
-    estRattacheAuGroupe(fiche) ||
-    fiche.societes.some((ligne) => ligne.societeCode === compte.entite)
-  );
+  return estRattacheAuGroupe(fiche) || (equipe && fiche.societes.some((ligne) => ligne.societeCode === compte.entite));
 }
 
 // -----------------------------------------------------------------------------
@@ -103,7 +109,7 @@ export async function demanderAcces(
   if (!compte) return echecIntrouvable("Ce compte n'existe plus.");
 
   if (await voitDejaLeCompte(contexte.utilisateurId, compte)) {
-    return echecEtat("Ce compte est déjà dans l'une de vos sociétés : vous y avez accès.");
+    return echecEtat("Ce compte est déjà à vous ou à votre équipe : vous y avez accès.");
   }
 
   const existant = await db.accesCompte.findFirst({

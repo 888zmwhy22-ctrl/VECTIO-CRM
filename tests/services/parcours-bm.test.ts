@@ -162,16 +162,21 @@ describe("les comptes libres : chacun les voit et les appelle, personne ne les p
     const chezHugo = await creerContact({ compteId: deHugo.id, proprietaireId: nina.id, email: `h-${unique()}@hugo.fr` });
     const aNina = await db.compte.update({ where: { id: (await creerCompte(`Nina ${unique()}`)).id }, data: { entite: code, proprietaireId: nina.id } });
 
-    const ids = (await comptes.listerComptes({ page: 1 } as never, ctx(nina, code))).lignes.map((compte) => compte.id);
-    expect(ids).toContain(libreAilleurs.id);
-    expect(ids).toContain(aNina.id);
-    expect(ids).not.toContain(deHugo.id);
-    expect(ids).not.toContain(client.id);
+    // 18/12/2026 (décision de Louis) : la LISTE montre toute la société, celui
+    // d'un collègue grisé ; le Mode appel, dessous, ne change pas.
+    const lignes = (await comptes.listerComptes({ page: 1 } as never, ctx(nina, code))).lignes;
+    const grise = (id: string) => lignes.find((compte) => compte.id === id)?.grise;
+    expect(grise(libreAilleurs.id)).toBe(false);
+    expect(grise(aNina.id)).toBe(false);
+    expect(grise(deHugo.id)).toBe(true);
+    expect(grise(client.id)).toBe(false);
 
-    const contactsVus = (await contacts.listerContacts({ page: 1 } as never, ctx(nina, code))).lignes.map((contact) => contact.id);
-    expect(contactsVus).toContain(contactLibre.id);
-    expect(contactsVus).not.toContain(contactClient.id);
-    expect(contactsVus).not.toContain(chezHugo.id);
+    const contactsLus = (await contacts.listerContacts({ page: 1 } as never, ctx(nina, code))).lignes;
+    const contactGrise = (id: string) => contactsLus.find((contact) => contact.id === id)?.grise;
+    expect(contactGrise(contactLibre.id)).toBe(false);
+    expect(contactGrise(chezHugo.id)).toBe(false);
+    // Le contact du client est d'une autre société (règle 81) : absent.
+    expect(contactsLus.map((contact) => contact.id)).not.toContain(contactClient.id);
 
     const selection = await prospection.selectionnerProspects(filtres(), ctx(nina, code));
     expect(selection.ordre).toContain(contactLibre.id);

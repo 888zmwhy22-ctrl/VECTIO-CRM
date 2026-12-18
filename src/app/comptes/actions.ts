@@ -292,6 +292,25 @@ export async function apercuReattributionComptes(entree: unknown) {
   return appelerService(async () => service.apercuReattribution(entree, await contexteCourant()), "L'aperçu n'a pas abouti.");
 }
 
+/* Libérer en masse (18/12/2026) : transport seulement. */
+export async function apercuLiberationComptes(entree: unknown) {
+  const service = await import("@/lib/services/reattribution-comptes");
+  return appelerService(async () => service.apercuLiberation(entree, await contexteCourant()), "L'aperçu n'a pas abouti.");
+}
+
+export async function executerLiberationComptes(entree: unknown) {
+  const service = await import("@/lib/services/reattribution-comptes");
+  const resultat = await appelerService(
+    async () => service.executerLiberation(entree, await contexteCourant()),
+    "La libération n'a pas abouti.",
+  );
+  if (resultat.succes) {
+    revalidatePath("/comptes");
+    revalidatePath("/comptes/porteurs");
+  }
+  return resultat;
+}
+
 export async function executerReattributionComptes(entree: unknown) {
   const service = await import("@/lib/services/reattribution-comptes");
   const resultat = await appelerService(

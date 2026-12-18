@@ -152,8 +152,32 @@ export function domaineLisible(url: string | null | undefined): string | null {
  * aucun commentaire. Centralisé ici, un champ de recherche ajouté demain
  * héritera du bon comportement sans que personne n'ait à y penser.
  */
-export function contientTexte(valeur: string) {
-  return { contains: valeur, mode: "insensitive" } as const;
+export function contientTexte(valeur: string, options: { sansAccents?: boolean } = {}) {
+  return { contains: options.sansAccents ? sansAccents(valeur) : valeur, mode: "insensitive" } as const;
+}
+
+/**
+ * RECHERCHE INSENSIBLE AUX ACCENTS (18/12/2026, décision de Louis) : « Neomi »
+ * trouve « Néomi ». PostgreSQL tient, sur les comptes et les contacts, des
+ * colonnes GÉNÉRÉES en minuscules et sans accents (`…SansAccents`, migration
+ * `recherche_sans_accents`) ; la saisie y est cherchée passée par la MÊME
+ * table de correspondance. `contientTexte(mot, SANS_ACCENTS)` ne s'emploie
+ * que sur ces colonnes-là. Un test confronte les deux tables.
+ */
+export const SANS_ACCENTS = { sansAccents: true } as const;
+
+/** Les accents qu'on retire, et ce qu'ils deviennent — la table de la migration. */
+export const ACCENTS_RETIRES = "àáâãäåāăąçćčďđèéêëēėęěìíîïīįłñńňòóôõöøōőŕřśšşťţùúûüūůűųýÿžźż";
+export const LETTRES_SANS_ACCENT = "aaaaaaaaacccddeeeeeeeeiiiiiilnnnoooooooorrsssttuuuuuuuuyyzzz";
+
+/** Minuscules, accents retirés : ce que la base range dans `…SansAccents`. */
+export function sansAccents(texte: string): string {
+  let resultat = "";
+  for (const lettre of texte.toLowerCase()) {
+    const rang = ACCENTS_RETIRES.indexOf(lettre);
+    resultat += rang === -1 ? lettre : LETTRES_SANS_ACCENT[rang];
+  }
+  return resultat.replaceAll("œ", "oe").replaceAll("æ", "ae");
 }
 
 /**

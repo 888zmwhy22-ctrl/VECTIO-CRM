@@ -197,10 +197,11 @@ export async function executerImportSignaux({
     }
   }
 
-  const proprietaires = await preparerResolutionResponsable(
-    proprietaireId ?? contexte.utilisateurId,
-  );
-  const proprietaireParDefaut = proprietaireId ?? contexte.utilisateurId;
+  // 18/12/2026 (décision de Louis) : un compte ou un interlocuteur CRÉÉ par
+  // l'import naît sans porteur, sauf si la colonne du fichier ou « Attribuer
+  // à » désigne quelqu'un — jamais qui importe. La TÂCHE de relance, elle, doit
+  // être à quelqu'un : à défaut, à qui importe, comme avant.
+  const proprietaires = await preparerResolutionResponsable(proprietaireId ?? null);
   // Lot 9d : la société des comptes créés, et celle de chaque contact (règle 32).
   const societes = await preparerSocietes(contexte);
 
@@ -306,7 +307,7 @@ export async function executerImportSignaux({
               statut: "PROSPECT",
               typeCompte: "CLIENT_FINAL",
               entite: societes.societeImport,
-              proprietaireId: proprietaireParDefaut,
+              proprietaireId: proprietaires.resoudre(valeurChamp(ligne, correspondance, "proprietaire")),
             },
             select: { id: true },
           });
@@ -376,9 +377,9 @@ export async function executerImportSignaux({
               priorite: "NORMALE",
               compteId,
               contactId,
-              assigneAId: proprietaires.resoudre(
-                valeurChamp(ligne, correspondance, "proprietaire"),
-              ),
+              assigneAId:
+                proprietaires.resoudre(valeurChamp(ligne, correspondance, "proprietaire")) ??
+                contexte.utilisateurId,
               sourceExterne: "RADAR",
               sourceExterneId: cle,
             },

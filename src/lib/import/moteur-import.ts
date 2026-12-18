@@ -498,14 +498,15 @@ export async function executerImport({
   }
 
   /**
-   * Propriétaire par défaut des fiches créées : le choix fait dans l'assistant,
-   * à défaut la personne qui importe. Toute création a un propriétaire. La
-   * colonne « BM » du fichier, quand elle nomme un collaborateur connu, prime.
+   * PORTEUR DES FICHES CRÉÉES (décision de Louis du 18/12/2026) : celui que
+   * désigne la colonne « BM » du fichier, sinon l'option « Attribuer à »
+   * choisie à l'écran, sinon PERSONNE — la fiche naît libre (règle 17), comme
+   * au réimport (règle 5). Jamais le repli sur la personne qui importe :
+   * attribuer à qui importe une fiche qui n'est pas la sienne ne se remarque
+   * pas, une fiche libre se réattribue depuis « Porteurs des comptes ».
    */
-  const proprietaires = await preparerResolutionParCorrespondance(
-    proprietaireId ?? contexte.utilisateurId,
-  );
-  const proprietaireParDefaut = proprietaireId ?? contexte.utilisateurId;
+  const proprietaires = await preparerResolutionParCorrespondance(proprietaireId ?? null);
+  const proprietaireParDefaut = proprietaireId ?? null;
   // Lot 9d : la société des comptes créés, et celle de chaque contact (règle
   // 32). Depuis le correctif « import des panels », celle CHOISIE à l'import.
   const societes = await preparerSocietes(contexte, entite);
@@ -570,6 +571,12 @@ export async function executerImport({
         resultat.erreurs.push({ ligne: numeroLigne, motif: nomSeul ? MESSAGE_HOMONYME_POSSIBLE : MESSAGE_PERSONNE_OPPOSEE });
         continue;
       }
+
+      // Porteur de la ligne : la colonne « BM » du fichier prime sur le choix
+      // global « Attribuer à » ; ni l'un ni l'autre, personne (18/12/2026). Il
+      // vaut pour le compte créé comme pour le contact.
+      const valeurBm = valeurChamp(ligne, correspondance, "proprietaire");
+      const proprietaireLigne = proprietaires.resoudre(valeurBm);
 
       // -----------------------------------------------------------------------
       //  1. Entreprise
@@ -660,7 +667,7 @@ export async function executerImport({
                 typeCompte: typeDemande ?? "CLIENT_FINAL",
                 dejaClientAvantCrm: declarerClient,
                 entite: societes.societeImport,
-                proprietaireId: proprietaireParDefaut,
+                proprietaireId: proprietaireLigne,
               },
               select: { id: true },
             });
@@ -737,10 +744,6 @@ export async function executerImport({
         compteId,
       };
 
-      // Propriétaire : la colonne « BM » du fichier prime sur le choix global
-      // fait dans les options de l'assistant.
-      const valeurBm = valeurChamp(ligne, correspondance, "proprietaire");
-      const proprietaireLigne = proprietaires.resoudre(valeurBm);
       /**
        * LE PORTEUR QU'UNE FICHE EXISTANTE SANS PORTEUR PEUT RECEVOIR (correctif
        * du 26/11/2026) : celui que DÉSIGNE le fichier — la colonne BM — ou

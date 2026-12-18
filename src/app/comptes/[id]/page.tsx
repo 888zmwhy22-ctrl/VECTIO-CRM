@@ -158,9 +158,13 @@ export default async function FicheCompte({
     return (
       <>
         <EnTetePage
-          filAriane={[{ libelle: "Comptes", href: "/comptes" }, { libelle: "Autre société" }]}
-          titre="Compte d'une autre société"
-          sousTitre="Ses contacts, ses affaires et son historique appartiennent à sa société. Un Founder peut vous l'ouvrir."
+          filAriane={[{ libelle: "Comptes", href: "/comptes" }, { libelle: fiche.compteDejaOuvert.collegue ? "Suivi par un collègue" : "Autre société" }]}
+          titre={fiche.compteDejaOuvert.collegue ? "Compte suivi par un collègue" : "Compte d'une autre société"}
+          sousTitre={
+            fiche.compteDejaOuvert.collegue
+              ? "Ses contacts, ses échanges et ses affaires restent à qui le suit. Un Founder peut vous l'ouvrir."
+              : "Ses contacts, ses affaires et son historique appartiennent à sa société. Un Founder peut vous l'ouvrir."
+          }
         />
         <div className="max-w-2xl px-8 py-6">
           <DemanderAcces compteId={fiche.compteDejaOuvert.id} phrase={fiche.compteDejaOuvert.phrase} />

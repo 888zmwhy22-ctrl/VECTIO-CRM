@@ -99,9 +99,12 @@ describe("une vue partage des critères, jamais des contacts", () => {
     const { id } = attendreReussite(await creerVueContacts({ nom: `Vue ${mot}`, parametres: `q=${mot}&societe=toutes` }, contexteDUn(founder)));
     const vue = await db.filtreProspection.findUniqueOrThrow({ where: { id } });
 
-    const vuParBm = await ouvrirLaVue(vue.parametres, contexteDUn(bm));
-    expect(vuParBm).toContain(aMoi.id);
-    expect(vuParBm).not.toContain(auCollegue.id);
+    // 18/12/2026 : le BM voit le contact de son collègue, mais GRISÉ, sans
+    // coordonnées — la vue partage des critères, jamais des contacts.
+    const { vue: _vue, ...filtres } = filtresContactsDeLAdresse(brutDeLaRequete(vue.parametres));
+    const lignesBm = (await listerContacts({ ...filtres, page: 1, parPage: 100 }, contexteDUn(bm))).lignes;
+    expect(lignesBm.find((l) => l.id === aMoi.id)?.grise).toBe(false);
+    expect(lignesBm.find((l) => l.id === auCollegue.id)).toMatchObject({ grise: true, email: null });
 
     const vuParFounder = await ouvrirLaVue(vue.parametres, contexteDUn(founder));
     expect(vuParFounder).toEqual(expect.arrayContaining([aMoi.id, auCollegue.id]));
