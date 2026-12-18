@@ -50,6 +50,7 @@ import {
   libellePeriode,
   periodePrecedente,
 } from "@/lib/periodes";
+import { partsDesMois, type PeriodeObjectif } from "@/lib/periodes-objectifs";
 import type { Calendrier } from "@/lib/calendrier";
 import {
   enNombre,
@@ -235,6 +236,13 @@ type LigneMensuelle = {
   partPerso: bigint | null;
   prospectsSeulement: boolean;
   fixePar: string | null;
+  /**
+   * 18/12/2026 : « DIVISION » = la part d'un trimestre ou d'une année, qu'une
+   * nouvelle saisie de la période remplace ; sinon tapé pour CE mois, que
+   * rien ne remplace d'office. Une semaine n'en a pas besoin (« SAISIE »).
+   */
+  origine: string;
+  originePartPerso: string | null;
 };
 type ObjectifCharge = ObjectifCalcul<VersionStockee> & {
   id: string;
@@ -298,6 +306,8 @@ function rangerObjectifs(lignes: Awaited<ReturnType<typeof lireObjectifsAnnuels>
             partPerso: mensuel.partPerso,
             prospectsSeulement: mensuel.prospectsSeulement,
             fixePar: mensuel.fixePar ? nomComplet(mensuel.fixePar.prenom, mensuel.fixePar.nom) : null,
+            origine: mensuel.origine,
+            originePartPerso: mensuel.originePartPerso,
           },
         ]),
       ),
@@ -310,6 +320,8 @@ function rangerObjectifs(lignes: Awaited<ReturnType<typeof lireObjectifsAnnuels>
             partPerso: semaine.partPerso,
             prospectsSeulement: semaine.prospectsSeulement,
             fixePar: semaine.fixePar ? nomComplet(semaine.fixePar.prenom, semaine.fixePar.nom) : null,
+            origine: "SAISIE",
+            originePartPerso: null,
           },
         ]),
       ),
@@ -833,10 +845,21 @@ export async function fixerObjectif(
       : [premierMois];
   } else if (nature === "STOCK" && (periodicite === "TRIMESTRE" || periodicite === "ANNEE")) {
     vises = moisEntiersDe(debutPeriode, cleJour(bornesPeriode(debutPeriode, periodicite).fin)) ?? [];
-  } else {
-    return echec(
-      "Un objectif se fixe par mois, en nombre entier : ouvrez la vue « Mois ». Le trimestre et l'année en sont la somme.",
+  } else if (periodicite === "TRIMESTRE" || periodicite === "ANNEE") {
+    // 18/12/2026 (décision de Louis) : un flux se tape aussi au trimestre ou à
+    // l'année, et se DIVISE dans ses mois — la division de l'objectif d'une
+    // société (`partsDesMois`, règle 21).
+    const id = await diviserDansLesMois(
+      { utilisateurId, indicateur, periode: { periodicite, debut: debutPeriode }, valeur: valeur?.n ?? null, prospectsSeulement },
+      contexte,
+      maintenant,
     );
+    if (typeof id !== "string" && id !== null) return id;
+    if (id === null) return reussite(null);
+    signalerActivite();
+    return reussite({ id });
+  } else {
+    return echec("Cette période ne se fixe pas.");
   }
   // UN MOIS PASSÉ NE CHANGE PLUS : il garde l'objectif sur lequel on l'a jugé.
   const moisCourant = moisDuJour(cleJour(maintenant));
@@ -865,6 +888,71 @@ export async function fixerObjectif(
   });
 }
 
+/** Un mois dont la valeur a été tapée POUR LUI : une division ne le touche pas. */
+const tapePourLuiMeme = (ligne: LigneMensuelle | undefined) =>
+  ligne !== undefined && ligne.valeur !== null && ligne.origine !== "DIVISION";
+const partTapeePourLuiMeme = (ligne: LigneMensuelle | undefined) =>
+  ligne !== undefined && ligne.partPerso !== null && ligne.originePartPerso !== "DIVISION";
+
+/**
+ * LES MOIS QU'UNE SAISIE DE TRIMESTRE OU D'ANNÉE PEUT ÉCRIRE (18/12/2026) :
+ * en cours ou à venir (règle 38 : un mois passé ne change plus — un mois
+ * validé du variable l'est toujours), et pas tapé pour lui-même (la valeur
+ * tapée prime, comme pour une société). Vide, la saisie ne retire que ce
+ * qu'une division avait mis. `null` : toute la période est passée.
+ */
+function moisADiviser(
+  periode: PeriodeObjectif,
+  valeur: bigint | null,
+  maintenant: Date,
+  libre: (mois: number) => boolean,
+  aRetirer: (mois: number) => boolean,
+): { mois: number; valeur: bigint | null }[] | null {
+  const fin = cleJour(bornesPeriode(periode.debut, periode.periodicite).fin);
+  const tous = moisEntiersDe(periode.debut, fin) ?? [];
+  const courant = rangDuMois(moisDuJour(cleJour(maintenant)));
+  const ouverts = tous.filter((m) => rangDuMois(m) >= courant);
+  if (ouverts.length === 0) return null;
+  const rangs = new Set(ouverts.map((m) => m.mois));
+  if (valeur === null) {
+    return ouverts.filter((m) => aRetirer(m.mois)).map((m) => ({ mois: m.mois, valeur: null }));
+  }
+  return partsDesMois(periode, valeur)
+    .filter(({ mois }) => rangs.has(mois.mois) && libre(mois.mois))
+    .map(({ mois, valeur: part }) => ({ mois: mois.mois, valeur: part }));
+}
+
+/**
+ * Un objectif de PÉRIMÈTRE tapé au trimestre ou à l'année, écrit dans ses mois
+ * (origine « DIVISION »), journalisé mois par mois. Les droits sont vérifiés
+ * par `fixerObjectif`.
+ */
+async function diviserDansLesMois(
+  p: { utilisateurId: string; indicateur: string; periode: PeriodeObjectif; valeur: bigint | null; prospectsSeulement: boolean },
+  contexte: Contexte,
+  maintenant: Date,
+): Promise<string | null | ReturnType<typeof echec>> {
+  const annee = Number(p.periode.debut.slice(0, 4));
+  const charges = await chargerObjectifs([p.utilisateurId], [annee]);
+  const existant = charges.get(`${p.utilisateurId}|${p.indicateur}`)?.find((o) => o.annee === annee) ?? null;
+  const ligne = (mois: number) => existant?.mensuels.get(mois);
+  const mois = moisADiviser(
+    p.periode,
+    p.valeur,
+    maintenant,
+    (m) => !tapePourLuiMeme(ligne(m)),
+    (m) => ligne(m)?.origine === "DIVISION" && ligne(m)?.valeur !== null,
+  );
+  if (mois === null) {
+    return echec(`Cette période est passée (${libellePeriode(p.periode.debut, p.periode.periodicite)}) : son objectif ne change plus.`);
+  }
+  if (mois.length === 0) return existant?.id ?? null;
+  return ecrireMois(
+    { utilisateurId: p.utilisateurId, annee, indicateur: p.indicateur, mois, prospectsSeulement: p.prospectsSeulement, origine: "DIVISION" },
+    contexte,
+  );
+}
+
 /**
  * ÉCRIT LES MOIS D'UN OBJECTIF, dans une transaction, chaque ligne
  * journalisée : l'objectif annuel naît s'il n'existe pas, une ligne
@@ -883,7 +971,7 @@ async function ecrireMois(
     indicateur: string;
     mois: readonly { mois: number; valeur: bigint | null }[];
     prospectsSeulement: boolean;
-    origine: "SAISIE" | "ARRONDI";
+    origine: "SAISIE" | "ARRONDI" | "DIVISION";
   },
   contexte: Contexte,
 ): Promise<string | null> {
@@ -892,7 +980,9 @@ async function ecrireMois(
 
   const aEcrire = p.mois.filter(({ mois, valeur }) => {
     const ligne = existant?.mensuels.get(mois);
-    if (ligne) return ligne.valeur !== valeur || ligne.prospectsSeulement !== p.prospectsSeulement;
+    if (ligne) {
+      return ligne.valeur !== valeur || ligne.prospectsSeulement !== p.prospectsSeulement || (valeur !== null && ligne.origine !== p.origine);
+    }
     if (valeur !== null) return true;
     return existant !== null && objectifDuMois(existant, p.indicateur, mois, cal) !== null;
   });
@@ -1004,9 +1094,7 @@ export async function fixerPartPerso(
   }
 
   const { periodicite, debutPeriode, indicateur } = analyse.data;
-  if (periodicite !== "MOIS" && periodicite !== "SEMAINE") {
-    return echec("Une part perso se choisit au mois ou à la semaine.");
-  }
+  // 18/12/2026 : aussi au trimestre et à l'année, divisée dans les mois.
   if (!estDebutDePeriode(debutPeriode, periodicite)) return echec("La date de début ne commence pas la période demandée.");
   const equipe = await db.utilisateur.count({ where: { responsableId: moi, actif: true } });
   if (equipe === 0) {
@@ -1050,18 +1138,38 @@ export async function fixerPartPerso(
   }
 
   const premier = moisDuJour(debutPeriode);
-  const vises = analyse.data.jusquALaFinDeLAnnee
-    ? moisDeLAnnee(premier.annee).filter((m) => m.mois >= premier.mois)
-    : [premier];
-  const moisCourant = moisDuJour(cleJour(maintenant));
-  const ouverts = vises.filter((m) => rangDuMois(m) >= rangDuMois(moisCourant));
-  if (ouverts.length === 0) return echec("Cette période est passée : son objectif ne change plus.");
-
   const [charges, cal] = await Promise.all([chargerObjectifs([moi], [premier.annee]), lireCalendrier()]);
   const existant = charges.get(`${moi}|${indicateur}`)?.find((o) => o.annee === premier.annee) ?? null;
-  const aEcrire = ouverts.filter((m) => {
+
+  // Le mois (ou jusqu'en décembre) : tapé pour lui-même. Le trimestre et
+  // l'année : divisés dans les mois libres (`partsDesMois`, règle 21).
+  let parts: { mois: number; valeur: bigint | null }[];
+  let origine: "SAISIE" | "DIVISION";
+  if (periodicite === "TRIMESTRE" || periodicite === "ANNEE") {
+    const divises = moisADiviser(
+      { periodicite, debut: debutPeriode },
+      valeur,
+      maintenant,
+      (m) => !partTapeePourLuiMeme(existant?.mensuels.get(m)),
+      (m) => existant?.mensuels.get(m)?.originePartPerso === "DIVISION" && existant?.mensuels.get(m)?.partPerso !== null,
+    );
+    if (divises === null) return echec("Cette période est passée : son objectif ne change plus.");
+    parts = divises;
+    origine = "DIVISION";
+  } else {
+    const vises = analyse.data.jusquALaFinDeLAnnee
+      ? moisDeLAnnee(premier.annee).filter((m) => m.mois >= premier.mois)
+      : [premier];
+    const moisCourant = moisDuJour(cleJour(maintenant));
+    const ouverts = vises.filter((m) => rangDuMois(m) >= rangDuMois(moisCourant));
+    if (ouverts.length === 0) return echec("Cette période est passée : son objectif ne change plus.");
+    parts = ouverts.map((m) => ({ mois: m.mois, valeur }));
+    origine = "SAISIE";
+  }
+  const aEcrire = parts.filter((m) => {
     const ligne = existant?.mensuels.get(m.mois);
-    return ligne ? ligne.partPerso !== valeur : valeur !== null;
+    if (!ligne) return m.valeur !== null;
+    return ligne.partPerso !== m.valeur || (m.valeur !== null && (ligne.originePartPerso ?? "SAISIE") !== origine);
   });
   if (aEcrire.length === 0) return reussite(existant ? { id: existant.id } : null);
 
@@ -1069,7 +1177,11 @@ export async function fixerPartPerso(
     const objectifId = existant?.id ?? (await creerObjectifAnnuel(transaction, moi, premier.annee, indicateur, contexte));
     for (const m of aEcrire) {
       const ligne = existant?.mensuels.get(m.mois);
-      const donnees = { partPerso: valeur, partPersoFixeeParId: contexte.utilisateurId };
+      const donnees = {
+        partPerso: m.valeur,
+        partPersoFixeeParId: contexte.utilisateurId,
+        originePartPerso: m.valeur === null ? null : origine,
+      };
       if (ligne) {
         const avant = await transaction.objectifMensuel.findUniqueOrThrow({ where: { id: ligne.id } });
         const apres = await transaction.objectifMensuel.update({ where: { id: ligne.id }, data: donnees });

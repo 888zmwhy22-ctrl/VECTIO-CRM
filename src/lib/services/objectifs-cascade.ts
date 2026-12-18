@@ -339,7 +339,10 @@ export async function lireCascade(entree: unknown, contexte: Contexte, maintenan
     periodicite === "SEMAINE"
       ? finPeriode < aujourdHui
       : rangDuMois(moisDuJour(finPeriode)) < rangDuMois(moisDuJour(aujourdHui));
-  const saisissable = !close && (periodicite === "MOIS" || periodicite === "SEMAINE");
+  // 18/12/2026 (décision de Louis) : les objectifs personnels se tapent dans
+  // les QUATRE vues, comme celui d'une société ; un trimestre ou une année se
+  // divise dans ses mois libres (`partsDesMois`).
+  const saisissable = !close;
   const direction = voitLaDirection(contexte);
   // Écrire demande d'être soi-même : en « voir comme », tout est en lecture.
   const ecrit = !contexte.observateur;

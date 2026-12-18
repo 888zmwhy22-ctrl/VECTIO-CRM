@@ -23,7 +23,9 @@
  *  suit la vue courante.
  *
  *  Fonctions PURES, sans base : `services/objectifs-cascade.ts` charge les
- *  saisies et les taux, puis appelle `resoudreObjectifSociete`.
+ *  saisies et les taux, puis appelle `resoudreObjectifSociete`. La division
+ *  elle-même (enfants, parent, part arrondie au-dessus) est dans
+ *  `periodes-objectifs.ts`, que l'objectif PERSONNEL lit aussi.
  * =============================================================================
  */
 
@@ -34,64 +36,21 @@ import {
   type TauxSociete,
   type ValeurCascade,
 } from "@/lib/objectifs-cascade";
-import { moisDeLaSemaine, semainesDuMois } from "@/lib/objectifs-hebdo";
-import type { PeriodiciteObjectif } from "@/lib/referentiels";
+import {
+  cleSaisie,
+  enfantsDe,
+  parentDe,
+  partDeChaqueEnfant,
+  type PeriodeObjectif,
+} from "@/lib/periodes-objectifs";
 
-export type PeriodeSociete = { periodicite: PeriodiciteObjectif; debut: string };
+// La division des périodes est COMMUNE à la société et à la personne
+// (18/12/2026, règle 21) : elle vit dans `periodes-objectifs.ts`.
+export { anneeDeLaPeriode, cleSaisie, enfantsDe, parentDe, partDeChaqueEnfant } from "@/lib/periodes-objectifs";
+export type PeriodeSociete = PeriodeObjectif;
 
-/** Les valeurs TAPÉES, par période (`cleSaisie`) puis par étape. */
+/** Les saisies d'une société, par période (`cleSaisie`) puis par étape. */
 export type SaisiesSociete = ReadonlyMap<string, Partial<Record<ColonneCascade, bigint>>>;
-
-const deux = (n: number) => String(n).padStart(2, "0");
-
-/** « MOIS:2026-03-01 » : la clé d'une période dans `SaisiesSociete`. */
-export const cleSaisie = ({ periodicite, debut }: PeriodeSociete) => `${periodicite}:${debut}`;
-
-/** L'année d'une période : celle du jeudi pour une semaine. */
-export function anneeDeLaPeriode({ periodicite, debut }: PeriodeSociete): number {
-  return periodicite === "SEMAINE" ? moisDeLaSemaine(debut).annee : Number(debut.slice(0, 4));
-}
-
-/** Les périodes immédiatement plus fines, dans l'ordre. */
-export function enfantsDe({ periodicite, debut }: PeriodeSociete): PeriodeSociete[] {
-  const annee = Number(debut.slice(0, 4));
-  const mois = Number(debut.slice(5, 7));
-  switch (periodicite) {
-    case "ANNEE":
-      return [1, 4, 7, 10].map((m) => ({ periodicite: "TRIMESTRE", debut: `${annee}-${deux(m)}-01` }));
-    case "TRIMESTRE":
-      return [0, 1, 2].map((d) => ({ periodicite: "MOIS", debut: `${annee}-${deux(mois + d)}-01` }));
-    case "MOIS":
-      return semainesDuMois({ annee, mois }).map((lundi) => ({ periodicite: "SEMAINE", debut: lundi }));
-    case "SEMAINE":
-      return [];
-  }
-}
-
-/** La période immédiatement plus large, `null` pour une année. */
-export function parentDe({ periodicite, debut }: PeriodeSociete): PeriodeSociete | null {
-  switch (periodicite) {
-    case "SEMAINE": {
-      const { annee, mois } = moisDeLaSemaine(debut);
-      return { periodicite: "MOIS", debut: `${annee}-${deux(mois)}-01` };
-    }
-    case "MOIS": {
-      const mois = Number(debut.slice(5, 7));
-      return { periodicite: "TRIMESTRE", debut: `${debut.slice(0, 4)}-${deux(mois - ((mois - 1) % 3))}-01` };
-    }
-    case "TRIMESTRE":
-      return { periodicite: "ANNEE", debut: `${debut.slice(0, 4)}-01-01` };
-    case "ANNEE":
-      return null;
-  }
-}
-
-/** Une part pour chaque enfant : divisée, arrondie au-dessus. */
-export function partDeChaqueEnfant(valeur: bigint, enfants: number): bigint {
-  if (enfants <= 0) return valeur;
-  const n = BigInt(enfants);
-  return (valeur + n - BigInt(1)) / n;
-}
 
 type Valeurs = Partial<Record<ColonneCascade, bigint>>;
 

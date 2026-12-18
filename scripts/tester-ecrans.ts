@@ -4935,6 +4935,7 @@ async function main() {
     await laNationaliteDuCandidat(utilisateurs);
 
     await lAttributionEtLaRecherche(utilisateurs);
+    await lesObjectifsPersoATouteEchelle(utilisateurs);
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
       console.log("  ✅ LES ÉCRANS DISENT LA VÉRITÉ");
@@ -7664,5 +7665,36 @@ async function lAttributionEtLaRecherche(utilisateurs: Personne[]) {
   } finally {
     await db.contact.update({ where: { id: contact.id }, data: { archiveLe: new Date(), archiveParId: founder.id } });
     await db.compte.update({ where: { id: compte.id }, data: { archiveLe: new Date(), archiveParId: founder.id } });
+  }
+}
+
+/**
+ * 96. OBJECTIFS PERSONNELS À TOUTES LES ÉCHELLES (18/12/2026, décision de
+ * Louis). Sur l'écran Objectifs, le grand chiffre de « Mon périmètre » se
+ * saisit dans les QUATRE vues — Semaine, Mois, Trimestre, Année —, comme le
+ * bandeau d'une société ; au trimestre et à l'année, l'écran dit que la valeur
+ * se répartit dans les mois en cours et à venir. Éprouvé dans les deux sens.
+ */
+async function lesObjectifsPersoATouteEchelle(utilisateurs: Personne[]) {
+  titre("96. Objectifs personnels : le grand chiffre se saisit dans les quatre vues");
+  const cosmic = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  if (!cosmic) return verifier("un COSMIC FOUNDER existe", false);
+  for (const periodicite of ["SEMAINE", "MOIS", "TRIMESTRE", "ANNEE"] as const) {
+    const page = await ouvrir(`/pilotage/objectifs?periodicite=${periodicite}`, cosmic);
+    // Les lignes du tableau (« perimetre » seule sans équipe ; sinon « perso »,
+    // une par N-1, « total ») : la première, jusqu'à la fin du tableau.
+    const debut = page.html.indexOf('data-ligne="');
+    const tableau = debut === -1 ? "" : page.html.slice(debut, page.html.indexOf("</table>", debut));
+    verifier(
+      `vue ${periodicite} : « Mon périmètre » se saisit d'un clic`,
+      // Une case du tableau se modifie par son bouton « Modifier : … ».
+      page.statut === 200 && tableau.includes('aria-label="Modifier : '),
+      `Statut ${page.statut}.`,
+    );
+    const aide = page.html.includes("data-aide-division");
+    verifier(
+      `vue ${periodicite} : ${periodicite === "TRIMESTRE" || periodicite === "ANNEE" ? "l'écran dit que la valeur se répartit dans les mois" : "pas d'aide à la répartition"}`,
+      periodicite === "TRIMESTRE" || periodicite === "ANNEE" ? aide : !aide,
+    );
   }
 }

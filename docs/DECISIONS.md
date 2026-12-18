@@ -167,6 +167,33 @@ refusée, donc **Flunter ne marche probablement pas en recette aujourd'hui**
 des lectures DÉFENSIVES (ci-dessous), à vérifier en recette quand la clé
 sera remplacée.
 
+## Objectifs personnels à toutes les échelles (18/12/2026)
+
+Lot demandé par Louis : saisir l'objectif personnel comme celui d'une société.
+Choix pris en le faisant :
+
+- **ÉCRIRE LES MOIS, PAS RÉSOUDRE À LA LECTURE** : l'objectif d'une société se
+  résout à la lecture ; celui d'une personne, lu par la cascade, le point
+  hebdo, Ma journée et le variable, reste fait de lignes MENSUELLES. Une
+  saisie de trimestre ou d'année y écrit sa part (origine `DIVISION`). Ainsi
+  aucune lecture ne change, et un mois passé ne bouge pas (règle 38) — ce
+  qu'une résolution à la lecture n'aurait pas garanti. La division est la
+  même que celle de la société (`partsDesMois`, `src/lib/periodes-objectifs.ts`).
+- **CONSÉQUENCE : l'année se lit comme la somme de ses mois**, donc la valeur
+  tapée ARRONDIE AU-DESSUS (100 → 9 par mois → 108). Une année tapée en cours
+  d'année ne remplit que les mois restants : elle se lit alors avec les mois
+  passés tels qu'ils étaient.
+- **« TAPÉ POUR LUI-MÊME » = protégé** : `SAISIE` et `ARRONDI` (la conversion
+  de l'ancien rythme, qui était un objectif en vigueur). Seule une saisie au
+  mois les change ; une nouvelle saisie de trimestre ou d'année remplace ses
+  propres parts (`DIVISION`), et une saisie vide les retire.
+- **EN NOIR** : toute valeur fixée par quelqu'un, à n'importe quelle échelle
+  (y compris une part divisée) ; grise, seulement ce que le CRM propose
+  (entonnoir, part du N+1, semaine ÷).
+- **LIMITE VUE À L'ÉCRAN, ANTÉRIEURE AU LOT** : une part perso choisie sans
+  objectif de périmètre n'est pas affichée (« — ») — ni au mois, ni à l'année
+  — et ne peut donc pas être vidée depuis l'écran.
+
 ## Attribution, visibilité, recherche, Flunter, interrupteurs (18/12/2026)
 
 Lot demandé par Louis en sept parties (A à G). Choix pris en le faisant :

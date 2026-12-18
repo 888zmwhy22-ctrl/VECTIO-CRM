@@ -558,6 +558,13 @@ export function EcranCascade({ donnees, base }: { donnees: CascadeDeLaPeriode; b
           Appliquer aussi chaque valeur tapée aux mois suivants, jusqu&apos;en décembre
         </label>
       ) : null}
+      {(donnees.periodicite === "TRIMESTRE" || donnees.periodicite === "ANNEE") && donnees.saisissable ? (
+        // 18/12/2026 : ce que fait une valeur tapée à cette échelle.
+        <p className="text-sm text-texte-doux" data-aide-division>
+          Une valeur tapée ici se répartit dans les mois en cours et à venir ; un mois déjà fixé pour lui-même ne
+          change pas.
+        </p>
+      ) : null}
       {donnees.bandeaux.map((bandeau) => (
         <BandeauSociete
           key={bandeau.code}

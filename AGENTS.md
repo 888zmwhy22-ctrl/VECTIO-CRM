@@ -1746,7 +1746,25 @@ décision, pas paraphraser le *quoi* du code.
       semaines du jeudi), vers le haut on ADDITIONNE, et une valeur TAPÉE
       PRIME toujours — seule en noir, avec la somme d'enfants tous tapés ;
       puis l'entonnoir par les taux à la période affichée. Le service le lit
-      par `lireObjectifSociete`, jamais à côté.
+      par `lireObjectifSociete`, jamais à côté. La DIVISION elle-même
+      (`enfantsDe`, `parentDe`, `partDeChaqueEnfant`, `partsDesMois`) vit dans
+      `src/lib/periodes-objectifs.ts`, partagé avec l'objectif personnel.
+    - **L'OBJECTIF PERSONNEL AUSSI, À TOUTES LES ÉCHELLES** (décision de
+      Louis du 18/12/2026) : périmètre et part perso se tapent en semaine,
+      mois, trimestre ou année, dans les quatre vues de l'écran Objectifs.
+      Tapé au trimestre ou à l'année, il s'ÉCRIT dans ses mois
+      (`partsDesMois`, la division de la société, origine `DIVISION` ;
+      `originePartPerso` pour la part perso, migration additive
+      `origine_part_perso`) : seulement les mois en cours ou à venir (un mois
+      passé — donc validé — ne change plus), jamais un mois tapé POUR LUI-MÊME
+      (`SAISIE`, `ARRONDI`), que seule une saisie au mois change. Retaper la
+      période remplace ce qu'elle avait divisé ; la vider le retire. Le
+      trimestre et l'année restent la SOMME de leurs mois, et toutes les
+      lectures (cascade, point hebdo, Ma journée, variable) lisent les mêmes
+      lignes mensuelles qu'avant. Une valeur fixée par quelqu'un, à n'importe
+      quelle échelle, est en noir ; grise, seulement ce que le CRM propose.
+      `tests/services/objectifs-perso-echelles.test.ts` ; `npm run test:ecrans`
+      (contrôle 96).
       Une période est un TEXTE « AAAA-MM-JJ » (`src/lib/periodes.ts`) : une
       date à minuit de Paris serait la veille en UTC. Une cible de CA ou de
       marge est en centimes, d'ETP en centièmes (règle 27), toujours un
@@ -1905,7 +1923,8 @@ décision, pas paraphraser le *quoi* du code.
     jusqu'à ce que « Convertir » (Réglages du pilotage,
     `services/arrondi-objectifs.ts`, `REGLER_PILOTAGE`) l'écrive une fois,
     origine `ARRONDI`. Une saisie vise un mois, ou ce mois et les suivants
-    jusqu'en décembre ; un mois passé ne change plus. Le CA, la marge et
+    jusqu'en décembre — ou, depuis le 18/12/2026, un trimestre ou une année,
+    divisés dans les mois libres (règle 33) ; un mois passé ne change plus. Le CA, la marge et
     l'ETP se tapent en euros ou en personnes ENTIERS. L'ancienne table
     `objectifs` ne se lit plus que par la conversion. Un STOCK (ETP) ne se répartit pas. La
     marge réelle d'objectif (`lireMargeReelle`, `imputerCoutsReels`) ne
