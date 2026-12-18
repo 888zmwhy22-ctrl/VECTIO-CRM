@@ -87,15 +87,14 @@ const RECETTE_DANS_L_ORG_FLUNTER_LIVE =
 export const INTERRUPTEURS = {
   // Lot « RDV Outlook à confirmer » (18/12/2026) : COUPE-CIRCUIT de la
   // lecture de l'agenda par Microsoft Graph — les rendez-vous Outlook à
-  // confirmer en P+ dans Ma journée, et Mes échanges. ÉTEINT partout tant
-  // que Louis n'a pas fait la manip Entra (EXPLOITATION § 3, « Ouvrir
-  // Microsoft Graph en ligne ») et vérifié la recette ; il l'allume par
-  // environnement, recette d'abord.
+  // confirmer en P+ dans Ma journée, et Mes échanges. ALLUMÉ en recette et
+  // en production le 18/12/2026 (décision de Louis, après la manip Entra —
+  // EXPLOITATION § 3, « Ouvrir Microsoft Graph en ligne »).
   AGENDA_OUTLOOK: {
     libelle: "Agenda Outlook : rendez-vous à confirmer dans Ma journée, et Mes échanges",
     chantier: "Lot « RDV Outlook à confirmer »",
-    recette: false,
-    production: false,
+    recette: true,
+    production: true,
   },
   // NETTOYAGE DU 10/12/2026 (décision de Louis) : les fonctions terminées et
   // allumées partout ont perdu leur interrupteur (règle 40). Restent les
