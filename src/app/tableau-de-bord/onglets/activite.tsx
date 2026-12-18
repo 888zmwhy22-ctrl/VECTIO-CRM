@@ -21,6 +21,7 @@
  * =============================================================================
  */
 
+import { tonDuTauxIntercontrat } from "@/lib/intercontrat";
 import { BoutonsExport } from "@/components/exports/boutons-export";
 import { peutExporter } from "@/lib/services/exports";
 import type { ReactNode } from "react";
@@ -370,9 +371,11 @@ export async function OngletActivite({
               icone={UserMinus}
               libelle="Intercontrat"
               valeur={chiffresEquipe.enIntercontrat}
-              precision={`sur ${formaterNombre(chiffresEquipe.consultants)} consultants`}
+              // 19/12/2026 : le même calcul que la carte Consultants (règle 21) —
+              // le taux porte sur les SALARIÉS, et le texte le dit.
+              precision={`${chiffresEquipe.tauxIntercontrat} % des ${formaterNombre(chiffresEquipe.salaries)} salariés`}
               href="/consultants?disponibilite=intercontrat"
-              ton={chiffresEquipe.tauxIntercontrat > 15 ? "danger" : "neutre"}
+              ton={tonDuTauxIntercontrat(chiffresEquipe.tauxIntercontrat)}
             />
             <Indicateur
               icone={CalendarCheck}

@@ -229,6 +229,9 @@ describe("les chiffres sont cloisonnés par périmètre", () => {
       where: { id: terminee.id },
       data: { statut: "TERMINEE", finReelleLe: ilYA(10) },
     });
+    // Mission terminée, il revient au vivier : il reste compté par qui le SUIT
+    // (son porteur), comme sur la carte Consultants (« Un seul taux », 19/12/2026).
+    await db.candidat.update({ where: { id: terminee.candidatId }, data: { proprietaireId: ia1.id, entite: "mistral" } });
 
     const chiffres = await pilotage.lireChiffres({ portee: "mistral" }, contexteDUn(ia1));
 
