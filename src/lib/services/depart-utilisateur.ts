@@ -287,6 +287,8 @@ export const REFERENCES_A_UN_UTILISATEUR: readonly Reference[] = [
   // — des outils de travail à lui ; l'envoi lui-même reste au journal.
   { modele: "LectureFlunter", colonne: "utilisateurId", libelle: "relecture Flunter", personnelle: true, compter: (id) => db.lectureFlunter.count({ where: { utilisateurId: id } }) },
   { modele: "AppelFlunterInconnu", colonne: "utilisateurId", libelle: "appel(s) Flunter à rattacher", personnelle: true, compter: (id) => db.appelFlunterInconnu.count({ where: { utilisateurId: id } }) },
+  // 18/12/2026 : les rendez-vous Outlook qu'il a écartés de SON agenda.
+  { modele: "RdvOutlookTraite", colonne: "utilisateurId", libelle: "rendez-vous Outlook écarté(s)", personnelle: true, compter: (id) => db.rdvOutlookTraite.count({ where: { utilisateurId: id } }) },
   { modele: "CampagneFlunter", colonne: "utilisateurId", libelle: "campagne(s) Flunter", personnelle: true, compter: (id) => db.campagneFlunter.count({ where: { utilisateurId: id } }) },
   // Lot « Listes par BM » 3 (16/12/2026) : à qui correspondent ses appels
   // Flunter — un réglage qui part avec lui ; les appels relus pour l'équipe et
@@ -521,6 +523,7 @@ export async function supprimerUtilisateur(
     await transaction.vueFinanciere.deleteMany({ where: { creeParId: id } });
     await transaction.lectureFlunter.deleteMany({ where: { utilisateurId: id } });
     await transaction.appelFlunterInconnu.deleteMany({ where: { utilisateurId: id } });
+    await transaction.rdvOutlookTraite.deleteMany({ where: { utilisateurId: id } });
     await transaction.campagneFlunter.deleteMany({ where: { utilisateurId: id } });
     await transaction.correspondanceFlunter.updateMany({ where: { utilisateurId: id }, data: { utilisateurId: null } });
     await transaction.utilisateur.delete({ where: { id } });

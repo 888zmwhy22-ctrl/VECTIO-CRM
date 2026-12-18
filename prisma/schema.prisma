@@ -527,6 +527,8 @@ model Utilisateur {
   lectureFlunter            LectureFlunter?
   campagnesFlunter          CampagneFlunter[]
   appelsFlunterInconnus     AppelFlunterInconnu[]
+  /// 18/12/2026 : les rendez-vous Outlook avec un inconnu qu'il a écartés.
+  rdvsOutlookTraites        RdvOutlookTraite[]
   // Lot « Listes par BM » 2 et 3 (16/12/2026).
   correspondancesFlunter    CorrespondanceFlunter[]
   appelsSansAuteurTraites   AppelFlunterSansAuteur[] @relation("AppelSansAuteurTraitePar")
@@ -5745,6 +5747,30 @@ model AppelFlunterInconnu {
 
   @@index([utilisateurId, traiteLe])
   @@map("appels_flunter_inconnus")
+}
+
+/// 18/12/2026 (lot « Outlook : RDV inconnus actionnables ») : un rendez-vous
+/// de l'agenda Outlook avec un interlocuteur INCONNU que quelqu'un a TRAITÉ
+/// — aujourd'hui « Ignorer » seulement. La lecture de l'agenda ne stocke rien
+/// (règle 20) : sans cette ligne, un rendez-vous écarté reviendrait à chaque
+/// affichage. Un rendez-vous LIÉ ou dont le contact est CRÉÉ n'a pas besoin
+/// d'elle : son P+ porte déjà l'identifiant Outlook (`sourceExterneId` de
+/// l'échange). TABLE TECHNIQUE, comme `appels_flunter_inconnus` : ni archivée,
+/// ni journalisée, et AUCUNE identité gardée — ni nom, ni adresse, ni objet.
+/// L'idempotence vient de la BASE (règle 25), par la clé unique.
+model RdvOutlookTraite {
+  id              String      @id @default(cuid())
+  sourceExterne   String      @default("OUTLOOK_RDV")
+  /// L'identifiant de l'occurrence chez Microsoft (propre à chaque agenda).
+  sourceExterneId String      @unique
+  utilisateurId   String
+  utilisateur     Utilisateur @relation(fields: [utilisateurId], references: [id], onDelete: Restrict)
+  /// « IGNORE » ou « DEJA_CONSIGNE » (`ISSUES_RDV_OUTLOOK_TRAITE`, `rdv-outlook-inconnus.ts`).
+  issue           String
+  traiteLe        DateTime    @default(now())
+
+  @@index([utilisateurId])
+  @@map("rdvs_outlook_traites")
 }
 
 /// Lot G (décision de Louis du 08/12/2026) : une ANIMATION — image, GIF ou

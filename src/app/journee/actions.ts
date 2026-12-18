@@ -109,3 +109,52 @@ export async function confirmerRdvOutlook(entree: {
   if (resultat.donnees) revalidatePath(`/contacts/${resultat.donnees}`);
   return { succes: true, message: "Rendez-vous consigné en P+." };
 }
+
+/**
+ * « Ignorer » ou « Déjà consigné » (18/12/2026) : le rendez-vous quitte la
+ * liste et n'y revient plus. Aucun échange n'est créé.
+ */
+export async function ecarterRdvOutlook(entree: { sourceId: string; issue: "IGNORE" | "DEJA_CONSIGNE" }): Promise<ResultatAction> {
+  const { ecarterRdvOutlook: ecarter } = await import("@/lib/services/rdv-outlook-inconnus");
+  const resultat = await appelerService(
+    async () => ecarter(entree, await contexteCourant()),
+    "Le rendez-vous n'a pas pu être écarté.",
+  );
+  if (!resultat.succes) return resultat;
+  revalidatePath("/");
+  return { succes: true, message: entree.issue === "IGNORE" ? "Rendez-vous ignoré." : "Marqué comme déjà consigné." };
+}
+
+/** Les fiches à proposer pour « Lier à une fiche » : une lecture, jamais levée. */
+export async function chercherContactsALier(saisie: string) {
+  const { chercherContactsALier: chercher } = await import("@/lib/services/rdv-outlook-inconnus");
+  try {
+    return await chercher(saisie, await contexteCourant());
+  } catch {
+    return [];
+  }
+}
+
+/** « Lier à une fiche » : le P+ sur la fiche choisie, et l'adresse si elle manque. */
+export async function lierRdvOutlook(entree: {
+  sourceId: string;
+  adresse: string;
+  contactId: string;
+}): Promise<ResultatAction> {
+  const { lierRdvOutlook: lier } = await import("@/lib/services/rdv-outlook-inconnus");
+  const resultat = await appelerService(async () => {
+    const r = await lier(entree, await contexteCourant());
+    return r.succes ? { succes: true as const, donnees: r.donnees.email } : r;
+  }, "Le rendez-vous n'a pas pu être lié à cette fiche.");
+  if (!resultat.succes) return resultat;
+  revalidatePath("/");
+  revalidatePath("/tableau-de-bord");
+  revalidatePath(`/contacts/${entree.contactId}`);
+  return {
+    succes: true,
+    message:
+      resultat.donnees === "ECRIT"
+        ? "Rendez-vous consigné en P+, et l'adresse ajoutée à la fiche : le prochain sera reconnu tout seul."
+        : "Rendez-vous consigné en P+. La fiche avait déjà un email : il est conservé.",
+  };
+}

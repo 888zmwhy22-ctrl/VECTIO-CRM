@@ -384,6 +384,14 @@ describe("l'écran sait quoi dire avant toute connexion", () => {
     expect(etat.porteesDemandees).toEqual(PORTEES_DEMANDEES);
   });
 
+  it("OFFLINE_ACCESS N'EST JAMAIS « MANQUANTE » : Microsoft ne la recopie pas dans `scope` (18/12/2026)", () => {
+    // La réponse réelle de Microsoft : seules les portées de ressource.
+    expect(porteesManquantes("User.Read Mail.Send Calendars.Read")).toEqual([]);
+    expect(porteesManquantes("openid profile email User.Read Mail.Send Calendars.Read")).toEqual([]);
+    // Une portée de ressource réellement absente reste signalée.
+    expect(porteesManquantes("User.Read Mail.Send")).toEqual(["Calendars.Read"]);
+  });
+
   it("porteesManquantes ignore la casse, que Microsoft ne garantit pas", () => {
     expect(porteesManquantes("OFFLINE_ACCESS user.read")).toEqual([
       // Lot 10e : l'email d'information RGPD des candidats sourcés.

@@ -280,6 +280,8 @@ export const SOURCES_CONTACT = [
   // Lot « Flunter » (08/12/2026) : créé depuis un appel passé dans Flunter
   // à quelqu'un que le CRM ne connaissait pas.
   { valeur: "APPEL_FLUNTER", libelle: "Appel Flunter", ton: "neutre", aide: "Créé depuis un appel passé dans Flunter." },
+  // 18/12/2026 : créé depuis l'invité inconnu d'un rendez-vous Outlook.
+  { valeur: "RDV_OUTLOOK", libelle: "Rendez-vous Outlook", ton: "neutre", aide: "Créé depuis un invité d'un rendez-vous de l'agenda Outlook." },
   // Lot « Intelligence de compte » : un ancien manager CITÉ par un candidat
   // dans son parcours. La date de collecte est celle de la citation, et
   // l'expérience qui le cite reste reliée au contact (`interlocuteurContactId`).

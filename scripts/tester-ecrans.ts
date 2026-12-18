@@ -4954,6 +4954,7 @@ async function main() {
     await laCompositionSansRefus(utilisateurs);
     await plusieursListesSansRefus(utilisateurs);
     await lesRendezVousClairs(utilisateurs);
+    await lesRdvOutlookActionnables(utilisateurs);
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
       console.log("  ✅ LES ÉCRANS DISENT LA VÉRITÉ");
@@ -7338,6 +7339,88 @@ async function lesRdvOutlookAConfirmer(utilisateurs: Personne[]) {
     "confirmer un RDV absent de l'agenda n'écrit rien",
     reponse.status === 200 && (await db.activite.count({ where: { sourceExterneId: marque } })) === 0 && (await db.activite.count()) === avant,
     `Statut ${reponse.status}.`,
+  );
+}
+
+/**
+ * 103. LES RDV OUTLOOK ACTIONNABLES (18/12/2026). Lier, créer, ignorer, « déjà
+ * consigné » : chaque geste RELIT l'agenda chez Microsoft, donc sur le poste,
+ * sans compte connecté, ils ne doivent RIEN écrire — ni ligne écartée, ni
+ * échange, ni email posé sur une fiche — et rien non plus en « voir comme ».
+ * La page « Nouveau contact » partie d'un rendez-vous qui n'est plus à traiter
+ * s'ouvre VIDE : l'adresse ne porte jamais l'email de l'invité. Les chemins
+ * réussis sont éprouvés contre un faux Microsoft
+ * (`tests/services/rdv-outlook-inconnus.test.ts`).
+ */
+async function lesRdvOutlookActionnables(utilisateurs: Personne[]) {
+  titre("103. Ma journée : RDV Outlook inconnus à lier, créer ou ignorer ; reconnus à écarter");
+  const cosmic = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  const sansConnexion = await db.utilisateur.findFirst({
+    where: { actif: true, anonymiseLe: null, habilitation: { code: "MANAGER" }, connexionMicrosoft: { is: null } },
+    orderBy: ORDRE_FIXE,
+    select: { id: true },
+  });
+  const bm = utilisateurs.find((u) => u.id === sansConnexion?.id);
+  const fiche = await db.contact.findFirst({
+    where: { archiveLe: null, supprimeLe: null, email: null, optOut: false },
+    orderBy: ORDRE_FIXE,
+    select: { id: true },
+  });
+  if (!cosmic || !bm || !fiche) return verifier("un Business Manager sans compte Microsoft et une fiche sans email existent", false);
+  const voirComme = `; vectio-voir-comme=${bm.id}.${Date.now()}`;
+
+  const appeler = (nom: string, corps: unknown[], qui: Personne, cookieEnPlus = "") => {
+    const id = idActionServeur("src/app/journee/actions.ts", nom);
+    if (!id) return null;
+    const enTetes = enTetesDe(qui, "mistral");
+    return fetch(`${BASE}/tableau-de-bord?onglet=journee`, {
+      method: "POST",
+      headers: {
+        ...enTetes,
+        cookie: `${enTetes.cookie}${cookieEnPlus}`,
+        "next-action": id,
+        accept: "text/x-component",
+        "content-type": "text/plain;charset=UTF-8",
+      },
+      body: JSON.stringify(corps),
+      redirect: "manual",
+    });
+  };
+
+  const marque = `ecrans103-${Date.now()}`;
+  const adresse = `invite-${Date.now()}@ecrans.test`;
+  const traitesAvant = await db.rdvOutlookTraite.count();
+  const activitesAvant = await db.activite.count();
+  for (const [nom, corps, qui, cookie, libelle] of [
+    ["ecarterRdvOutlook", [{ sourceId: marque, issue: "IGNORE" }], bm, "", "« Ignorer » un RDV absent de l'agenda"],
+    ["ecarterRdvOutlook", [{ sourceId: marque, issue: "DEJA_CONSIGNE" }], bm, "", "« Déjà consigné » sur un RDV absent de l'agenda"],
+    ["lierRdvOutlook", [{ sourceId: marque, adresse, contactId: fiche.id }], bm, "", "« Lier » un RDV absent de l'agenda"],
+    ["ecarterRdvOutlook", [{ sourceId: marque, issue: "IGNORE" }], cosmic, voirComme, "« Ignorer » en « voir comme »"],
+  ] as const) {
+    const envoi = appeler(nom, [...corps], qui, cookie);
+    if (!envoi) return verifier(`l'action « ${nom} » est au manifeste de Next`, false);
+    const reponse = await envoi;
+    const ficheApres = await db.contact.findUniqueOrThrow({ where: { id: fiche.id }, select: { email: true } });
+    verifier(
+      `${libelle} n'écrit rien`,
+      reponse.status === 200 &&
+        (await db.rdvOutlookTraite.count()) === traitesAvant &&
+        (await db.activite.count()) === activitesAvant &&
+        ficheApres.email === null,
+      `Statut ${reponse.status}.`,
+    );
+  }
+
+  const recherche = appeler("chercherContactsALier", ["ab"], cosmic, voirComme);
+  if (!recherche) return verifier("l'action « chercherContactsALier » est au manifeste de Next", false);
+  const texteRecherche = await (await recherche).text();
+  verifier("la recherche de fiches à lier ne rend rien en « voir comme »", texteRecherche.trim().endsWith("[]"), texteRecherche.slice(-120));
+
+  const page = await ouvrir(`/contacts/nouveau?rdvOutlook=${encodeURIComponent(marque)}&invite=0`, bm);
+  verifier(
+    "« Nouveau contact » parti d'un RDV qui n'est plus à traiter s'ouvre vide",
+    page.statut === 200 && page.html.includes("Nouveau contact") && !page.html.includes("data-depuis-rdv-outlook"),
+    `Statut ${page.statut}.`,
   );
 }
 

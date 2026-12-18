@@ -40,11 +40,16 @@ export type RendezVousOutlook = {
   sujet: string;
   date: Date;
   adresses: string[];
+  /**
+   * Les mêmes participants, avec le NOM affiché qu'Outlook connaît (18/12/2026) :
+   * il pré-remplit la fiche d'un invité inconnu. Lu, jamais stocké.
+   */
+  participants: { adresse: string; nom: string | null }[];
   /** Vrai pour une réunion Teams : son compte-rendu viendra de la transcription. */
   enLigne: boolean;
 };
 
-type AdresseGraph = { emailAddress?: { address?: string | null } | null };
+type AdresseGraph = { emailAddress?: { address?: string | null; name?: string | null } | null };
 
 type MessageGraph = {
   id: string;
@@ -76,6 +81,18 @@ function adresses(...listes: (AdresseGraph | AdresseGraph[] | null | undefined)[
     .filter((adresse): adresse is string => Boolean(adresse));
 
   return [...new Set(trouvees)];
+}
+
+function participants(...listes: (AdresseGraph | AdresseGraph[] | null | undefined)[]): RendezVousOutlook["participants"] {
+  const vus = new Map<string, string | null>();
+  for (const entree of listes.flatMap((liste) => (Array.isArray(liste) ? liste : [liste]))) {
+    const adresse = entree?.emailAddress?.address?.trim().toLowerCase();
+    if (!adresse || vus.has(adresse)) continue;
+    const nom = entree?.emailAddress?.name?.trim() ?? "";
+    // Outlook recopie souvent l'adresse à la place du nom : ce n'est pas un nom.
+    vus.set(adresse, nom && nom.toLowerCase() !== adresse ? nom : null);
+  }
+  return [...vus].map(([adresse, nom]) => ({ adresse, nom }));
 }
 
 /** Date ISO acceptée par un filtre Graph (toujours en UTC). */
@@ -164,6 +181,7 @@ export async function listerRendezVous(
       // pas posé : on la lit en UTC, ce qu'elle est par défaut.
       date: new Date(debut.endsWith("Z") ? debut : `${debut}Z`),
       adresses: adresses(evenement.organizer, evenement.attendees),
+      participants: participants(evenement.organizer, evenement.attendees),
       enLigne: Boolean(evenement.onlineMeeting?.joinUrl),
     });
   }
