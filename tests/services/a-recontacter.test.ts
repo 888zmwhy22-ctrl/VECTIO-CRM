@@ -167,8 +167,12 @@ describe("« À recontacter » : la sélection « À relancer » de mes contacts
   });
 });
 
-describe("un appel Flunter « Rappeler » sans date n'entre plus nulle part (15/12/2026)", () => {
-  it("l'import range le contact « À relancer », sans date : ni dans le bloc, ni dans le Mode appel « À relancer »", async () => {
+// 18/12/2026 : « À relancer » (EN_DISCUSSION) est retiré ; un « Rappeler »
+// laisse le contact « Contacté ». Sans date, il n'entre pas dans le bloc
+// « À recontacter » (une relance DATÉE) ; dans le Mode appel, il suit la règle
+// de tout « Contacté » sans suite (règle 74) : il est « À relancer ».
+describe("un appel Flunter « Rappeler » sans date (15/12 puis 18/12/2026)", () => {
+  it("l'import range le contact « Contacté », sans date : pas dans le bloc « À recontacter », mais « À relancer » dans le Mode appel", async () => {
     vi.stubEnv("FLUNTER_CLE_API", "cle-de-test");
     const moi = await creerUtilisateur("MANAGER");
     const telephone = `06 ${String(Math.floor(Math.random() * 1e8)).padStart(8, "0").replace(/(\d\d)(?=\d)/g, "$1 ")}`;
@@ -208,8 +212,8 @@ describe("un appel Flunter « Rappeler » sans date n'entre plus nulle part (15/
     };
 
     attendreReussite(await importerAppelsFlunter({ jours: 1 }, contexteDUn(moi), { lire, pause: 0, maintenant: MAINTENANT }));
-    // Flunter dit « Rappeler » : le contact est « À relancer », sans tâche datée.
-    expect((await db.contact.findUniqueOrThrow({ where: { id: contact.id } })).statut).toBe("EN_DISCUSSION");
+    // Flunter dit « Rappeler » : le contact est « Contacté », sans tâche datée.
+    expect((await db.contact.findUniqueOrThrow({ where: { id: contact.id } })).statut).toBe("CONTACTE");
     expect(await db.tache.count({ where: { contactId: contact.id } })).toBe(0);
 
     const lu = await lireContactsARecontacter(contexteDUn(moi), MAINTENANT);
@@ -217,6 +221,6 @@ describe("un appel Flunter « Rappeler » sans date n'entre plus nulle part (15/
     const modeAppel = await selectionnerProspects({ ...FILTRES_PAR_DEFAUT, statut: "A_RELANCER", porteurId: moi.id }, contexteDUn(moi), {
       maintenant: MAINTENANT,
     });
-    expect(modeAppel.ordre).not.toContain(contact.id);
+    expect(modeAppel.ordre).toContain(contact.id);
   });
 });

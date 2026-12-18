@@ -2,7 +2,7 @@
  * « RENCONTRÉ » SE POSE À LA CONFIRMATION, PAS À LA PRISE (décision de Louis
  * du 16/12/2026, lot « RDV », partie A).
  *   · un RDV PRIS laisse le contact « Contacté » — mode appel, saisie, Flunter ;
- *   · seul un RDV RÉALISÉ le fait passer « Rencontré » (INTERESSE), qu'il soit
+ *   · seul un RDV RÉALISÉ le fait passer « Rencontré » (RENCONTRE depuis le 18/12/2026), qu'il soit
  *     conclu après coup (`conclureRendezVous`) ou saisi d'emblée réalisé ;
  *   · « Non honoré » et « Annulé » ne changent rien ;
  *   · le statut ne fait que monter, et un refus (« Pas intéressé ») reste un refus.
@@ -69,7 +69,7 @@ describe("un RDV pris laisse le contact « Contacté »", () => {
     expect(await statutDe(contact.id)).toBe("CONTACTE");
   });
 
-  it("Flunter « RDV pris », « meeting booked » : CONTACTE ; « gagné », « qualifié » restent « Rencontré »", () => {
+  it("Flunter « RDV pris », « meeting booked » : CONTACTE ; « gagné », « qualifié » font « Intéressé », jamais « Rencontré »", () => {
     for (const [cle, libelleLead] of [
       ["custom_3", "RDV pris"],
       ["meeting_booked", null],
@@ -91,7 +91,7 @@ describe("seul un RDV réalisé fait « Rencontré »", () => {
     attendreReussite(await activites.conclureRendezVous(rdv.id, { issue: "REALISE" }, contexte, MAINTENANT));
     expect(libelle(STATUTS_CONTACT, await statutDe(contact.id))).toBe("Rencontré");
     const trace = await db.journalModification.findFirst({
-      where: { objet: "CONTACT", objetId: contact.id, champ: "statut", nouvelleValeur: "INTERESSE" },
+      where: { objet: "CONTACT", objetId: contact.id, champ: "statut", nouvelleValeur: "RENCONTRE" },
       orderBy: { creeLe: "desc" },
     });
     expect(trace?.ancienneValeur).toBe("CONTACTE");
@@ -116,15 +116,16 @@ describe("seul un RDV réalisé fait « Rencontré »", () => {
         contexte,
       ),
     );
-    expect(await statutDe(contact.id)).toBe("INTERESSE");
+    expect(await statutDe(contact.id)).toBe("RENCONTRE");
   });
 
   it("le statut ne fait que monter : un refus reste un refus, « Rencontré » reste « Rencontré »", async () => {
-    expect(statutApresRendezVousRealise("A_CONTACTER")).toBe("INTERESSE");
-    expect(statutApresRendezVousRealise("CONTACTE")).toBe("INTERESSE");
-    expect(statutApresRendezVousRealise("NRP")).toBe("INTERESSE");
-    expect(statutApresRendezVousRealise("EN_DISCUSSION")).toBe("INTERESSE");
-    expect(statutApresRendezVousRealise("INTERESSE")).toBeNull();
+    expect(statutApresRendezVousRealise("A_CONTACTER")).toBe("RENCONTRE");
+    expect(statutApresRendezVousRealise("CONTACTE")).toBe("RENCONTRE");
+    expect(statutApresRendezVousRealise("NRP")).toBe("RENCONTRE");
+    expect(statutApresRendezVousRealise("INTERESSE")).toBe("RENCONTRE");
+    expect(statutApresRendezVousRealise("PAS_BON_INTERLOCUTEUR")).toBe("RENCONTRE");
+    expect(statutApresRendezVousRealise("RENCONTRE")).toBeNull();
     expect(statutApresRendezVousRealise("PAS_INTERESSE")).toBeNull();
 
     const { compte, contexte, moi } = await preparer();

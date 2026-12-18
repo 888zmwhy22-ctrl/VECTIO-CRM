@@ -165,20 +165,27 @@ export const STATUTS_CONTACT = [
     aide: "Message envoyé ou appel passé, en attente de réponse.",
   },
   {
-    valeur: "EN_DISCUSSION",
-    // 14/12/2026 (décision de Louis) : « En discussion » se lit « À relancer ».
-    // La valeur stockée ne change pas (règle 14).
-    libelle: "À relancer",
+    valeur: "INTERESSE",
+    // 18/12/2026 (décision de Louis) : INTERESSE se relit « Intéressé », et
+    // « Rencontré » a sa propre valeur (RENCONTRE). La valeur stockée ne
+    // change pas (règle 14).
+    libelle: "Intéressé",
     ton: "accent",
-    aide: "On a échangé, pas fermé, pas encore de RDV — à rappeler.",
+    aide: "La personne a montré de l'intérêt ; pas encore de rendez-vous réalisé.",
   },
   {
-    valeur: "INTERESSE",
-    // 14/12/2026 (décision de Louis) : « Intéressé » se lit « Rencontré ».
+    valeur: "RENCONTRE",
+    // 18/12/2026 : posé AUTOMATIQUEMENT quand un rendez-vous du contact est
+    // effectué (`statutApresRendezVousRealise`), jamais par un RDV planifié.
     libelle: "Rencontré",
     ton: "succes",
-    // 16/12/2026 : un RDV PRIS ne le pose plus, seul un RDV réalisé.
-    aide: "Rendez-vous réalisé.",
+    aide: "Un rendez-vous a eu lieu.",
+  },
+  {
+    valeur: "PAS_BON_INTERLOCUTEUR",
+    libelle: "Pas le bon interlocuteur",
+    ton: "neutre",
+    aide: "Intermédiaire : créer le vrai décideur chez ce compte.",
   },
   {
     valeur: "NRP",
@@ -198,9 +205,29 @@ export const STATUTS_CONTACT = [
     ton: "danger",
     aide: "Coordonnées invalides ou personne ayant quitté l'entreprise.",
   },
-] as const satisfies readonly EntreeReferentiel<string>[];
+  {
+    // RETIRÉE le 18/12/2026 (décision de Louis) : la migration
+    // `20261231390000_statuts_contact_rencontre` a passé ses contacts en
+    // « Contacté ». Elle reste RECONNUE (règle 14) pour le journal et les
+    // anciens réglages Flunter, jamais proposée ni acceptée à la saisie.
+    valeur: "EN_DISCUSSION",
+    libelle: "À relancer (ancien statut)",
+    ton: "neutre",
+    aide: "Ancien statut, remplacé par « Contacté » le 18/12/2026.",
+    retiree: true,
+  },
+] as const satisfies readonly (EntreeReferentiel<string> & { retiree?: boolean })[];
 
 export type StatutContact = (typeof STATUTS_CONTACT)[number]["valeur"];
+
+/**
+ * Les statuts qu'on PROPOSE et qu'on ACCEPTE à la saisie (formulaires,
+ * filtres, import, API, réglages Flunter) : tous, sauf ceux retirés.
+ */
+export const STATUTS_CONTACT_PROPOSES = STATUTS_CONTACT.filter(
+  (statut): statut is Exclude<(typeof STATUTS_CONTACT)[number], { retiree: true }> => !("retiree" in statut && statut.retiree),
+);
+export type StatutContactPropose = (typeof STATUTS_CONTACT_PROPOSES)[number]["valeur"];
 export const STATUT_CONTACT_PAR_DEFAUT = "A_CONTACTER" satisfies StatutContact;
 
 
@@ -1415,10 +1442,12 @@ export const ETAPES_BUSINESS = [
  * (on a bien obtenu le rendez-vous), jamais comme RDV.
  */
 export const ETATS_RENDEZ_VOUS = [
-  { valeur: "PRIS", libelle: "Pris", ton: "accent", aide: "Le rendez-vous est posé ; il n'a pas encore eu lieu." },
-  { valeur: "REALISE", libelle: "Réalisé", ton: "succes", aide: "Le rendez-vous a eu lieu." },
-  { valeur: "ANNULE", libelle: "Annulé", ton: "neutre", aide: "Annulé avant d'avoir lieu." },
-  { valeur: "NON_HONORE", libelle: "Non honoré", ton: "danger", aide: "Le client n'est pas venu." },
+  // 18/12/2026 (décision de Louis) : des libellés qui se lisent seuls sur
+  // une carte d'échange. Les valeurs ne changent pas (règle 14).
+  { valeur: "PRIS", libelle: "RDV planifié", ton: "accent", aide: "Le rendez-vous est posé ; il n'a pas encore eu lieu." },
+  { valeur: "REALISE", libelle: "RDV effectué", ton: "succes", aide: "Le rendez-vous a eu lieu." },
+  { valeur: "ANNULE", libelle: "RDV annulé", ton: "neutre", aide: "Annulé avant d'avoir lieu." },
+  { valeur: "NON_HONORE", libelle: "RDV non honoré (client absent)", ton: "danger", aide: "Le client n'est pas venu." },
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 export type EtatRendezVous = (typeof ETATS_RENDEZ_VOUS)[number]["valeur"];
@@ -2958,7 +2987,8 @@ export const ISSUES_APPEL = [
   { valeur: "REPONDEUR", libelle: "Répondeur", ton: "neutre", decroche: false, statutContact: "NRP" },
   { valeur: "NRP", libelle: "Ne répond pas", ton: "neutre", decroche: false, statutContact: "NRP" },
   { valeur: "PAS_INTERESSE", libelle: "Pas intéressé", ton: "danger", decroche: true, statutContact: "PAS_INTERESSE" },
-  { valeur: "RAPPELER", libelle: "Rappeler le…", ton: "attention", decroche: true, statutContact: "EN_DISCUSSION" },
+  // 18/12/2026 : « À relancer » (EN_DISCUSSION) est retiré — un rappel laisse le contact « Contacté ».
+  { valeur: "RAPPELER", libelle: "Rappeler le…", ton: "attention", decroche: true, statutContact: "CONTACTE" },
   // 16/12/2026 (décision de Louis) : un RDV PRIS ne fait plus « Rencontré » —
   // seul un RDV RÉALISÉ le pose (`statutApresRendezVousRealise`, `business.ts`).
   // L'appel lui-même fait passer « À contacter » à « Contacté ».

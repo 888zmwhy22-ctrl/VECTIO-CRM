@@ -13,7 +13,7 @@ import { useTransition, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { ListeChoix } from "@/components/ui/liste-choix";
-import { STATUTS_CONTACT } from "@/lib/referentiels";
+import { STATUTS_CONTACT_PROPOSES } from "@/lib/referentiels";
 import { changerStatutContact } from "@/app/contacts/actions";
 
 export function SelecteurStatut({
@@ -51,7 +51,7 @@ export function SelecteurStatut({
       <div className="relative">
         <ListeChoix
           aria-label="Statut du contact"
-          options={STATUTS_CONTACT}
+          options={STATUTS_CONTACT_PROPOSES}
           valeur={statut}
           desactive={enCours}
           surChangement={changer}

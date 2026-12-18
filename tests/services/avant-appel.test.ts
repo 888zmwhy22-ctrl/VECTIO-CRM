@@ -47,7 +47,7 @@ describe("les règles pures", () => {
 
   it("le résultat : l'issue d'appel, sinon l'état du RDV, sinon le type", () => {
     expect(resultatDe({ type: "APPEL", issueAppel: "PAS_INTERESSE", etapeBusiness: null, etatRendezVous: null })).toEqual({ libelle: "Pas intéressé", ton: "danger" });
-    expect(resultatDe({ type: "RDV", issueAppel: null, etapeBusiness: "P_PLUS", etatRendezVous: "PRIS" }).libelle).toBe("RDV pris");
+    expect(resultatDe({ type: "RDV", issueAppel: null, etapeBusiness: "P_PLUS", etatRendezVous: "PRIS" }).libelle).toBe("RDV planifié");
     expect(resultatDe({ type: "EMAIL", issueAppel: null, etapeBusiness: null, etatRendezVous: null }).libelle).toBe("Email");
   });
 

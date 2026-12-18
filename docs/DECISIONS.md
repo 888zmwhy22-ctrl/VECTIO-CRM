@@ -98,6 +98,34 @@ CRM n'exclut RIEN automatiquement, SAUF l'opposition au démarchage (règle 4).
   même ». Après la mise en production : renvoyer la liste depuis la prod — les
   457 contacts doivent revenir dans la campagne.
 
+## RDV plus clairs, statuts de contact, code couleur (18/12/2026)
+
+Branche `lot/rdv-statuts-couleurs`, migration additive
+`20261231390000_statuts_contact_rencontre`.
+
+- **Tranché par Louis en cours de lot** (le prompt supposait des libellés
+  d'avant le 14/12) :
+  - les contacts affichés « Rencontré » (valeur `INTERESSE`) sont RECALCULÉS :
+    avec un P+ effectué → `RENCONTRE`, sans → restent `INTERESSE` (« Intéressé ») ;
+  - « À relancer » (`EN_DISCUSSION`) passe en « Contacté », et « Rappeler le… »
+    pose « Contacté » (pas « Intéressé ») : un rappel n'est pas encore de
+    l'intérêt.
+- **Choix pris sans attendre** (à confirmer) :
+  - Flunter : « Warm / Hot lead », « Intéressé » et un succès (gagné,
+    qualifié) font « Intéressé » ; rappel, relance, discussion, RDV pris font
+    « Contacté ». Le code de panel ECHANGE (« échange intéressant ») fait
+    « Intéressé » ; RDV reste « Intéressé » (la règle 85 veut un RDV effectué
+    dans le CRM pour « Rencontré ») ;
+  - **jamais vers le bas** : un appel (Mode appel, Flunter) ne fait pas
+    redescendre Contacté → Intéressé → Rencontré. Avant, « Rappeler » faisait
+    repasser un « Rencontré » en « À relancer » ;
+  - « Mes RDV » garde ses libellés (Prévu, Effectué, No-show, Annulé,
+    décision du 16/12) ;
+  - **effet sur le Mode appel** : les anciens « À relancer » devenus
+    « Contacté » entrent dans le filtre « À relancer » (tout contacté sans
+    suite y est, règle 74). C'est ce que Louis avait retiré le 15/12 pour
+    `EN_DISCUSSION` ; à surveiller à l'écran.
+
 ## Import CV robuste : nom du fichier, zéro doublon (18/12/2026)
 
 Louis ré-importe ses ~436 CV, dont ~40 déjà créés par un premier import raté

@@ -15,7 +15,16 @@ import { ajouterInterlocuteur } from "@/app/contacts/actions";
 const CHAMP =
   "h-9 min-w-0 rounded-lg border border-bordure bg-surface-basse px-2.5 text-sm text-texte placeholder:text-texte-faible focus:border-marque focus:outline-none";
 
-export function InterlocuteurRapide({ compteId, compteNom }: { compteId: string; compteNom: string }) {
+export function InterlocuteurRapide({
+  compteId,
+  compteNom,
+  libelle,
+}: {
+  compteId: string;
+  compteNom: string;
+  /** Le texte du bouton ; par défaut « Interlocuteur chez … ». */
+  libelle?: string;
+}) {
   const [ouvert, setOuvert] = useState(false);
   const [enCours, demarrer] = useTransition();
   const [erreur, setErreur] = useState<string | null>(null);
@@ -49,7 +58,7 @@ export function InterlocuteurRapide({ compteId, compteNom }: { compteId: string;
           className="inline-flex items-center gap-1 rounded-lg border border-dashed border-bordure-forte px-2.5 py-1 text-xs font-semibold text-texte-doux hover:text-texte"
         >
           <UserPlus className="size-3.5" aria-hidden />
-          Interlocuteur chez {compteNom}
+          {libelle ?? `Interlocuteur chez ${compteNom}`}
         </button>
         {cree ? (
           <span role="status" className="text-xs text-succes">

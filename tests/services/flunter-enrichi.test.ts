@@ -133,13 +133,13 @@ describe("le contexte CRM, composé sans rien de sensible", () => {
 
 describe("les statuts de lead Flunter", () => {
   it("se déduisent prudemment du libellé", () => {
-    // 14/12/2026 : un lead chaud n'a pas forcément eu de RDV → « À relancer ».
-    expect(statutParDefaut("warm_lead", "Warm lead")).toBe("EN_DISCUSSION");
-    expect(statutParDefaut("hot_lead")).toBe("EN_DISCUSSION");
+    // 18/12/2026 : un lead chaud dit de l'intérêt → « Intéressé », jamais « Rencontré ».
+    expect(statutParDefaut("warm_lead", "Warm lead")).toBe("INTERESSE");
+    expect(statutParDefaut("hot_lead")).toBe("INTERESSE");
     expect(statutParDefaut("in_progress")).toBe("CONTACTE");
     expect(statutParDefaut("not_interested")).toBe("PAS_INTERESSE");
     expect(statutParDefaut("custom_1", "Mauvais numéro")).toBe("INJOIGNABLE");
-    expect(statutParDefaut("custom_2", "Follow up")).toBe("EN_DISCUSSION");
+    expect(statutParDefaut("custom_2", "Follow up")).toBe("CONTACTE");
     // Ce qu'on ne reconnaît pas, et « new », ne changent rien.
     expect(statutParDefaut("new")).toBeNull();
     expect(statutParDefaut("custom_3", "Do not call")).toBeNull();
@@ -147,7 +147,9 @@ describe("les statuts de lead Flunter", () => {
   });
 
   it("une correspondance réglée prime, y compris « ne rien changer »", () => {
-    expect(statutDuLead("warm_lead", new Map([["warm_lead", "EN_DISCUSSION"]]))).toBe("EN_DISCUSSION");
+    expect(statutDuLead("warm_lead", new Map([["warm_lead", "INTERESSE"]]))).toBe("INTERESSE");
+    // Un ancien réglage « À relancer » (retiré le 18/12/2026) ne pose plus rien.
+    expect(statutDuLead("warm_lead", new Map([["warm_lead", "EN_DISCUSSION"]]))).toBeNull();
     expect(statutDuLead("warm_lead", new Map([["warm_lead", null]]))).toBeNull();
     expect(statutDuLead(null, new Map())).toBeNull();
   });
@@ -315,13 +317,13 @@ describe("le retour de Flunter sur la fiche", () => {
     expect(bilan.consignes).toBe(2);
     expect(bilan.retour).toMatchObject({ statutsMisAJour: 1, statutsRefuses: 0 });
 
-    // Le statut du lead (« Warm lead » → À relancer) prime sur l'issue du dernier appel.
-    expect((await db.contact.findUniqueOrThrow({ where: { id: contact.id } })).statut).toBe("EN_DISCUSSION");
+    // Le statut du lead (« Warm lead » → Intéressé) prime sur l'issue du dernier appel.
+    expect((await db.contact.findUniqueOrThrow({ where: { id: contact.id } })).statut).toBe("INTERESSE");
     const miroir = await db.contactFlunter.findUniqueOrThrow({ where: { contactId: contact.id } });
     expect(miroir).toMatchObject({ statutFlunter: "warm_lead", issueFlunter: 11, appelsFlunter: 2, flunterUuid: "fc-lead" });
     expect(miroir.dernierAppelFlunterLe).toEqual(new Date("2026-12-10T08:00:00Z"));
     const journal = await db.journalModification.findMany({ where: { objet: "CONTACT", objetId: contact.id, champ: "statut" } });
-    expect(journal.map((l) => l.nouvelleValeur)).toContain("EN_DISCUSSION");
+    expect(journal.map((l) => l.nouvelleValeur)).toContain("INTERESSE");
 
     const vue = await lireFlunterDuContact(contact.id, contexteDUn(moi));
     expect(vue).toMatchObject({ statut: "Warm lead", appels: 2 });
@@ -485,7 +487,7 @@ describe("une liste s'envoie en entier (décision du 10/12/2026)", () => {
     const bilan = attendreReussite(await importerAppelsFlunter({ jours: 1 }, contexteDUn(moi), { lire: flunter.lire, pause: 0, maintenant: MAINTENANT }));
     expect(bilan.consignes).toBe(1);
     expect(bilan.retour).toMatchObject({ statutsMisAJour: 1 });
-    expect((await db.contact.findUniqueOrThrow({ where: { id: contact.id } })).statut).toBe("EN_DISCUSSION");
+    expect((await db.contact.findUniqueOrThrow({ where: { id: contact.id } })).statut).toBe("INTERESSE");
     expect(await db.contactFlunter.findUniqueOrThrow({ where: { contactId: contact.id } })).toMatchObject({ statutFlunter: "warm_lead", issueFlunter: 11, appelsFlunter: 1 });
     expect(await lireFlunterDuContact(contact.id, contexteDUn(moi))).toMatchObject({ statut: "Warm lead", appels: 1 });
   });
@@ -501,8 +503,11 @@ describe("la correspondance des statuts, dans Administration", () => {
     expect(lu.lignes.find((l) => l.cle === "in_progress")).toMatchObject({ statut: "CONTACTE", parDefaut: true });
 
     const cle = `custom_${unique()}`;
-    attendreReussite(await enregistrerReglageStatutsFlunter({ lignes: [{ cle, libelle: "Warm lead", statut: "EN_DISCUSSION" }] }, contexteDUn(fondateur)));
-    expect((await db.statutFlunter.findUniqueOrThrow({ where: { cleFlunter: cle } })).statutContact).toBe("EN_DISCUSSION");
+    attendreReussite(await enregistrerReglageStatutsFlunter({ lignes: [{ cle, libelle: "Warm lead", statut: "INTERESSE" }] }, contexteDUn(fondateur)));
+    expect((await db.statutFlunter.findUniqueOrThrow({ where: { cleFlunter: cle } })).statutContact).toBe("INTERESSE");
+    // L'ancien « À relancer » (retiré le 18/12/2026) et « Rencontré » (réservé au RDV effectué) ne se règlent pas.
+    attendreEchec(await enregistrerReglageStatutsFlunter({ lignes: [{ cle, libelle: "Warm lead", statut: "EN_DISCUSSION" }] }, contexteDUn(fondateur)));
+    attendreEchec(await enregistrerReglageStatutsFlunter({ lignes: [{ cle, libelle: "Warm lead", statut: "RENCONTRE" }] }, contexteDUn(fondateur)));
     expect(await db.journalModification.count({ where: { objet: "STATUT_FLUNTER", objetId: cle } })).toBeGreaterThan(0);
 
     attendreEchec(await enregistrerReglageStatutsFlunter({ lignes: [{ cle, libelle: "Warm lead", statut: "AUCUN" }] }, contexteDUn(manager)));

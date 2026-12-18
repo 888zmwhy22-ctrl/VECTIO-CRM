@@ -51,7 +51,8 @@ export type EffetSuivi = {
  */
 export const EFFETS_SUIVI: Record<CodeSuivi, EffetSuivi> = {
   RDV: { statut: "INTERESSE", opposition: false, etiquetteContact: null, etiquetteCompte: null, libelle: "Rendez-vous obtenu ou réalisé" },
-  ECHANGE: { statut: "EN_DISCUSSION", opposition: false, etiquetteContact: null, etiquetteCompte: null, libelle: "Échange intéressant, à rappeler" },
+  // 18/12/2026 : « À relancer » retiré ; un échange intéressant fait « Intéressé ».
+  ECHANGE: { statut: "INTERESSE", opposition: false, etiquetteContact: null, etiquetteCompte: null, libelle: "Échange intéressant, à rappeler" },
   CHAOTIQUE: { statut: "CONTACTE", opposition: false, etiquetteContact: null, etiquetteCompte: null, libelle: "Échange chaotique, à rappeler quand même" },
   X: { statut: "PAS_INTERESSE", opposition: false, etiquetteContact: null, etiquetteCompte: null, libelle: "Plus rien à en tirer" },
   // Un prestataire n'est pas un décideur : son statut ne bouge pas, mais sa

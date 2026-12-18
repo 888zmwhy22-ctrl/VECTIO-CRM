@@ -11,18 +11,24 @@ import { cn } from "@/lib/utils";
 import type { TonBadge } from "@/lib/referentiels";
 
 /**
- * Chaque ton combine un fond très transparent, un texte vif et une bordure
- * assortie. Sur fond sombre, c'est ce qui donne l'effet « verre teinté »
- * plutôt qu'une pastille pleine, trop lourde dans un tableau dense.
+ * Chaque ton combine un fond teinté, un texte vif et une bordure assortie.
+ * Sur fond sombre, c'est ce qui donne l'effet « verre teinté » plutôt qu'une
+ * pastille pleine, trop lourde dans un tableau dense.
+ *
+ * 18/12/2026 (décision de Louis) : un statut doit se lire à la COULEUR, d'un
+ * coup d'œil. Les bordures sont franches, et « accent » (Intéressé, RDV
+ * planifié) se distingue nettement d'« info » (Contacté) par sa bordure
+ * pleine. Seuls le fond et la bordure changent : le texte garde ses jetons,
+ * dont le contraste AA est vérifié (`tests/architecture.test.ts`).
  */
 const TONS: Record<TonBadge, string> = {
-  neutre: "bg-survol text-texte-doux border-bordure",
-  info: "bg-marque/10 text-marque-texte border-marque/30",
-  accent: "bg-marque-doux text-marque-texte border-marque/40",
-  succes: "bg-succes-doux text-succes border-succes/30",
-  attention: "bg-attention-doux text-attention border-attention/30",
-  danger: "bg-danger-doux text-danger border-danger/30",
-  premium: "bg-accent-profond-doux text-accent-profond border-accent-profond/35",
+  neutre: "bg-survol text-texte-doux border-bordure-forte",
+  info: "bg-marque/10 text-marque-texte border-marque/45",
+  accent: "bg-marque-doux text-marque-texte border-marque",
+  succes: "bg-succes-doux text-succes border-succes/70",
+  attention: "bg-attention-doux text-attention border-attention/70",
+  danger: "bg-danger-doux text-danger border-danger/70",
+  premium: "bg-accent-profond-doux text-accent-profond border-accent-profond/70",
 };
 
 type BadgeProps = {

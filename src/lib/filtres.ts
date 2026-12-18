@@ -36,7 +36,7 @@ import {
   STATUTS_BESOIN,
   STATUTS_CANDIDAT,
   STATUTS_COMPTE,
-  STATUTS_CONTACT,
+  STATUTS_CONTACT_PROPOSES,
   STATUTS_MISSION,
   STATUTS_TACHE,
   TYPES_ACTIVITE,
@@ -146,7 +146,7 @@ export const schemaFiltresComptes = z.object({
 export const schemaFiltresContacts = z.object({
   vue,
   recherche: texte,
-  statut: parmi(valeursAutorisees(STATUTS_CONTACT)),
+  statut: parmi(valeursAutorisees(STATUTS_CONTACT_PROPOSES)),
   seniorite: parmi(valeursAutorisees(SENIORITES)),
   source: parmi(valeursAutorisees(SOURCES_CONTACT)),
   compteId: texte,

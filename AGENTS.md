@@ -373,13 +373,34 @@ décision, pas paraphraser le *quoi* du code.
     reconnue par le moteur d'import. La changer imposerait une migration de
     données et fausserait l'historique.
     **UNE VALEUR QU'ON NE PROPOSE PLUS RESTE RECONNUE** : elle se retire des
-    CHOIX, jamais du référentiel. Ainsi le 14/12/2026 (décision de Louis) :
-    `EN_DISCUSSION` se lit « À relancer », `INTERESSE` « Rencontré » ; le
+    CHOIX, jamais du référentiel. Ainsi le 14/12/2026 (décision de Louis) : le
     résultat d'appel « Besoin détecté » (`BESOIN`, `retiree`) n'est plus
     proposé ni accepté à la saisie (`ISSUES_APPEL_PROPOSEES`, schémas du
     résultat d'appel et de la création d'un échange), mais `ISSUES_APPEL` le
     garde : un ancien appel s'affiche, se relit et se corrige. Un besoin se
     crée depuis un rendez-vous ou sur le compte. Aucune migration.
+    **LES STATUTS DE CONTACT DU 18/12/2026** (décision de Louis, qui remplace
+    les libellés du 14/12) : `INTERESSE` se relit « Intéressé » (accent),
+    « Rencontré » a sa valeur `RENCONTRE` (succès, posée seulement par un RDV
+    effectué, règle 85), « Pas le bon interlocuteur » (`PAS_BON_INTERLOCUTEUR`,
+    neutre) se pose à la main et offre « Créer le bon interlocuteur » sur la
+    fiche (`creerInterlocuteur`, règle 67). `EN_DISCUSSION` est RETIRÉ
+    (`retiree`, relu « À relancer (ancien statut) ») : `STATUTS_CONTACT_PROPOSES`
+    est la seule liste proposée et acceptée (formulaires, filtres, import, API,
+    réglages Flunter). C'est une MIGRATION cette fois
+    (`20261231390000_statuts_contact_rencontre`, additive, journalisée origine
+    `MIGRATION`) : `EN_DISCUSSION` → `CONTACTE` (et les réglages Flunter qui le
+    visaient), `INTERESSE` avec un P+ effectué → `RENCONTRE`. Sur l'échelle
+    Contacté → Intéressé → Rencontré, un appel (Mode appel ou Flunter) ne fait
+    jamais REDESCENDRE (`statutApresIssue`, `business.ts`) ; un refus,
+    « Injoignable » ou « Pas le bon interlocuteur » s'appliquent toujours.
+    Les états d'un RDV se lisent « RDV planifié / effectué / annulé / non
+    honoré (client absent) » ; une carte d'échange RDV montre UN badge d'état
+    et sa date en évidence (`rendezVousAffiche`, `src/lib/rendez-vous-affichage.ts`),
+    plus « Rendez-vous / P+ / Pris ». Les badges ont des bordures franches
+    (`badge.tsx`) : seuls fond et bordure changent, le texte garde ses jetons
+    AA. `tests/services/rdv-statuts-couleurs.test.ts` ; `npm run test:ecrans`
+    (contrôles 82 et 102).
     `tests/services/statuts-contact-nettoyes.test.ts` ; `npm run test:ecrans`
     (contrôle 82).
 
@@ -1221,13 +1242,14 @@ décision, pas paraphraser le *quoi* du code.
       « Ne répond pas » (décision du 10/12/2026) ; un résultat qui n'est pas
       une issue du Mode appel (« Numéro invalide », « Intéressé ») range par
       son libellé, sauf s'il est réglé. Jamais sur un opposé.
-      **UN LEAD CHAUD EST « À RELANCER »** (décision de Louis du 14/12/2026,
-      `statutParDefaut`) : sans réglage, « Warm lead », « Hot lead » et
-      « Intéressé » rangent en `EN_DISCUSSION` (« À relancer ») ; seul un
-      statut qui dit un succès (gagné, qualifié) range en `INTERESSE`
-      (« Rencontré »). Depuis le 16/12/2026, un statut qui dit un
-      rendez-vous PRIS (RDV, meeting) range en `CONTACTE` : « Rencontré »
-      attend le RDV réalisé (règle 85).
+      **UN LEAD CHAUD EST « INTÉRESSÉ »** (18/12/2026, qui remplace « À
+      relancer » du 14/12, `statutParDefaut`) : sans réglage, « Warm lead »,
+      « Hot lead », « Intéressé » et un succès (gagné, qualifié) rangent en
+      `INTERESSE` (« Intéressé ») ; un rappel, une relance, une discussion, et
+      depuis le 16/12/2026 un rendez-vous PRIS (RDV, meeting), en `CONTACTE`.
+      Flunter ne pose JAMAIS « Rencontré » (`RENCONTRE`, hors des statuts
+      réglables) et ne fait jamais redescendre un contact (`statutApresIssue`) :
+      « Rencontré » attend le RDV effectué dans le CRM (règle 85).
       **LE LIBELLÉ EXACT, JAMAIS UN NUMÉRO** (10/12/2026) : résultats et
       statuts de lead sont gardés dans `referentiels_flunter`
       (`services/flunter-referentiels.ts`, copie technique), relus à chaque
@@ -3714,10 +3736,10 @@ décision, pas paraphraser le *quoi* du code.
     - **« AUJOURD'HUI »** = une relance arrivée à terme (retard compris), ou
       un jamais appelé (« À contacter » sans relance future) ; **« À
       RELANCER »** = une relance prévue à n'importe quelle date, ou « ne
-      répond pas » / « contacté » sans suite — PAS « À relancer »
-      (`EN_DISCUSSION`, ajouté puis retiré le 15/12/2026, décision de Louis :
-      les anciens « en discussion » sans date noyaient le filtre ; un
-      « Rappeler » qui doit revenir porte sa relance datée). `clauseStatut`
+      répond pas » / « contacté » sans suite. `EN_DISCUSSION` n'y était pas
+      (15/12/2026) ; il est RETIRÉ le 18/12/2026 et ses contacts sont devenus
+      « Contacté » : ils entrent donc dans « À relancer » comme tout contacté
+      sans suite. `clauseStatut`
       (`services/prospection.ts`, `STATUTS_DEJA_ESSAYE`), seule définition.
     - **L'ORDRE D'APPEL EST À PLAT** (`ordreDAppel`) : relances du jour,
       puis jamais appelés, puis les autres, quelle que soit l'entreprise ;
@@ -4096,7 +4118,8 @@ décision, pas paraphraser le *quoi* du code.
     « Contacté » : le résultat d'appel « RDV pris » ne pose plus de statut
     (`ISSUES_APPEL`, `statutContact` vide — l'appel fait « À contacter » →
     « Contacté »), et Flunter « RDV pris » / « meeting » range en `CONTACTE`
-    (`statutParDefaut`). SEUL UN RDV RÉALISÉ fait « Rencontré » (`INTERESSE`) :
+    (`statutParDefaut`). SEUL UN RDV RÉALISÉ fait « Rencontré » (`RENCONTRE`
+    depuis le 18/12/2026, règle 14 ; `INTERESSE` avant) :
     `conclureRendezVous` avec « Réalisé », ou `creerActivite` d'un P+ passé
     saisi réalisé — dans LEUR transaction, journalisé ; « Non honoré » et
     « Annulé » ne changent rien. Le statut ne fait que MONTER

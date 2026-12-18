@@ -80,9 +80,10 @@ export function etapeBusinessDe(echange: {
 }
 
 /**
- * LE STATUT QUE POSE UN RENDEZ-VOUS RÉALISÉ (décision de Louis du 16/12/2026).
+ * LE STATUT QUE POSE UN RENDEZ-VOUS RÉALISÉ (décision de Louis du 16/12/2026 ;
+ * depuis le 18/12/2026, « Rencontré » a sa valeur, RENCONTRE).
  *
- * « Rencontré » (INTERESSE) veut dire qu'on s'est VU : un rendez-vous pris ne
+ * « Rencontré » veut dire qu'on s'est VU : un rendez-vous pris ne
  * le pose plus, seul un rendez-vous réalisé le fait — conclu après coup
  * (`conclureRendezVous`) ou saisi d'emblée réalisé (`creerActivite`).
  *
@@ -90,9 +91,28 @@ export function etapeBusinessDe(echange: {
  * (« Pas intéressé ») reste un refus — on ne fait pas dire à un rendez-vous
  * ce que la personne a dit ensuite. `null` = ne rien changer.
  */
-export function statutApresRendezVousRealise(statut: string): "INTERESSE" | null {
-  if (statut === "INTERESSE" || statut === "PAS_INTERESSE") return null;
-  return "INTERESSE";
+export function statutApresRendezVousRealise(statut: string): "RENCONTRE" | null {
+  if (statut === "RENCONTRE" || statut === "PAS_INTERESSE") return null;
+  return "RENCONTRE";
+}
+
+/** L'échelle du progrès d'un contact : Contacté → Intéressé → Rencontré. */
+const RANG_DU_PROGRES: Record<string, number> = { A_CONTACTER: 0, CONTACTE: 1, NRP: 1, INTERESSE: 2, RENCONTRE: 3 };
+
+/**
+ * LE STATUT QUE POSE UN APPEL, DU MODE APPEL OU DE FLUNTER (18/12/2026).
+ * Sur l'échelle Contacté → Intéressé → Rencontré, il ne fait jamais
+ * REDESCENDRE : « Rappeler le… » (Contacté) ou un répondeur (Ne répond pas)
+ * ne retirent rien à quelqu'un qu'on a déjà vu. Un refus, un numéro invalide
+ * ou « Pas le bon interlocuteur » s'appliquent toujours. `null` = ne rien
+ * changer.
+ */
+export function statutApresIssue(statutVoulu: string | null | undefined, actuel: string): string | null {
+  if (!statutVoulu || statutVoulu === actuel) return null;
+  const voulu = RANG_DU_PROGRES[statutVoulu];
+  const atteint = RANG_DU_PROGRES[actuel];
+  if (voulu !== undefined && atteint !== undefined && voulu < atteint) return null;
+  return statutVoulu;
 }
 
 /**

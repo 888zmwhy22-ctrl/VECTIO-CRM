@@ -14,7 +14,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { BoutonLien, Carte } from "@/components/ui/primitives";
-import { STATUTS_CONTACT } from "@/lib/referentiels";
+import { STATUTS_CONTACT_PROPOSES } from "@/lib/referentiels";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 import { bmsProposes, tousLesBm } from "@/lib/services/repartition";
 import { lireChoixSocietesContact } from "@/lib/services/societes";
@@ -57,7 +57,7 @@ export default async function PageRepartir({ searchParams }: { searchParams: Pro
             recherche={recherche}
             societe={societe}
             societes={societes.map((s) => ({ valeur: s.code, libelle: s.nom }))}
-            statuts={STATUTS_CONTACT.map((s) => ({ valeur: s.valeur, libelle: s.libelle }))}
+            statuts={STATUTS_CONTACT_PROPOSES.map((s) => ({ valeur: s.valeur, libelle: s.libelle }))}
             statutsInitiaux={statutsDemandes.length > 0 ? statutsDemandes : ["A_CONTACTER", "NRP"]}
             bmsProposes={proposes.donnees}
             tousLesBm={tous.succes ? tous.donnees : proposes.donnees}

@@ -30,7 +30,7 @@ import {
   ACCORDS_REFERENCE,
   STATUTS_COMPTE,
   TYPES_COMPTE,
-  STATUTS_CONTACT,
+  STATUTS_CONTACT_PROPOSES,
   SENIORITES,
   ISSUES_APPEL,
   ISSUES_APPEL_PROPOSEES,
@@ -318,7 +318,7 @@ export const schemaContact = z.object({
   compteId: texteOptionnel,
   managerId: texteOptionnel,
 
-  statut: parmiReferentiel(STATUTS_CONTACT),
+  statut: parmiReferentiel(STATUTS_CONTACT_PROPOSES),
   source: parmiReferentiel(SOURCES_CONTACT),
 
   scoreIcp: z.preprocess(
@@ -821,7 +821,7 @@ export const schemaCompteACreer = schemaCompte.extend({
 
 /** Un contact neuf est à contacter, et vient d'une saisie (règle 4). */
 export const schemaContactACreer = schemaContact.extend({
-  statut: parmiReferentiel(STATUTS_CONTACT).default(STATUT_CONTACT_PAR_DEFAUT),
+  statut: parmiReferentiel(STATUTS_CONTACT_PROPOSES).default(STATUT_CONTACT_PAR_DEFAUT),
   source: parmiReferentiel(SOURCES_CONTACT).default(SOURCE_CONTACT_PAR_DEFAUT),
   /**
    * Lot I6 : pourquoi cette personne n'est PAS celle, du même nom et de la
@@ -923,7 +923,7 @@ export const schemaRenommageVue = z.object({
 //  autres. Sans cela, n'importe quelle chaîne pourrait atterrir dans un statut.
 
 export const schemaStatutContact = z.object({
-  statut: parmiReferentiel(STATUTS_CONTACT),
+  statut: parmiReferentiel(STATUTS_CONTACT_PROPOSES),
 });
 
 /**

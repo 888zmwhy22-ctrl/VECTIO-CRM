@@ -110,7 +110,8 @@ describe("le suivi du panel dans les fiches", () => {
     );
     const lea = await db.contact.findUniqueOrThrow({ where: { email: "lea@nova.test" } });
     const hugo = await db.contact.findUniqueOrThrow({ where: { email: "hugo@nova.test" } });
-    expect(lea.statut).toBe("EN_DISCUSSION");
+    // 18/12/2026 : « À relancer » retiré ; un échange intéressant fait « Intéressé ».
+    expect(lea.statut).toBe("INTERESSE");
     expect(hugo.statut).toBe("INTERESSE");
     expect(bilan.rapport).toContainEqual({ libelle: "Dont lignes classées par leur seule couleur", nombre: 1 });
   });
