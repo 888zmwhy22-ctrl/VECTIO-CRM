@@ -7,7 +7,9 @@
  *  QUAND elle finit — d'où le tri par échéance et la colonne qui la signale.
  *
  *  Cloisonnée par périmètre (règle 17) : le service ne renvoie que les
- *  missions de l'équipe de qui regarde.
+ *  missions de l'équipe de qui regarde. Depuis le 18/12/2026, les missions
+ *  en cours de TOUT le groupe se comptent par société, et celles qu'on ne
+ *  suit pas se lisent en ligne résumée, sans lien (`lireMissionsDuGroupe`).
  * =============================================================================
  */
 
@@ -33,6 +35,8 @@ import { LienVoirArchives } from "@/components/archivage/lien-voir-archives";
 import { listerMissions } from "@/lib/services/missions";
 import { lireAlertes } from "@/lib/services/alertes";
 import { BlocAlertes } from "@/components/mission/bloc-alertes";
+import { MissionsDuGroupeCarte } from "@/components/mission/missions-du-groupe";
+import { lireMissionsDuGroupe } from "@/lib/services/missions-groupe";
 import { PARAMETRE_PORTEE, PORTEES, infosEntite, libellePortee, lirePortee } from "@/lib/entite";
 import { STATUTS_MISSION, lireReferentiel } from "@/lib/referentiels";
 import { formaterDate, formaterNombre, nomComplet } from "@/lib/utils";
@@ -57,7 +61,7 @@ export default async function PageMissions({
   const [entite, contexte] = await Promise.all([entiteActive(), contexteLecture()]);
   const portee = lirePortee(parametres.portee, entite);
 
-  const [missions, alertes, archivees] = await Promise.all([
+  const [missions, alertes, archivees, groupe] = await Promise.all([
     listerMissions(
       {
         portee,
@@ -70,6 +74,9 @@ export default async function PageMissions({
     lireAlertes({ portee }, contexte),
     // Lot J : le nombre d'archivées, pour « Voir les archivés (n) ».
     listerMissions({ portee, vue: "archives", recherche: parametres.q, statut: parametres.statut }, contexte),
+    // 18/12/2026 : l'EXISTENCE des missions des autres sociétés, en résumé —
+    // un calcul à part, qui ne lit ni chiffre ni date (règles 19 et 55).
+    lireMissionsDuGroupe(contexte, { recherche: parametres.q }),
   ]);
 
   const enCours = missions.filter((mission) => mission.statut === "EN_COURS");
@@ -242,6 +249,9 @@ export default async function PageMissions({
             </Tableau>
           )}
         </Carte>
+
+        {/* Seulement les missions EN COURS : un filtre d'un autre statut ne les concerne pas. */}
+        {!parametres.statut || parametres.statut === "EN_COURS" ? <MissionsDuGroupeCarte groupe={groupe} /> : null}
       </div>
     </>
   );

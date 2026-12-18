@@ -30,6 +30,7 @@ import {
   Th,
 } from "@/components/ui/tableau";
 import { lireEffectifConsultants, listerConsultants } from "@/lib/services/consultants";
+import { lireConsultantsEnMissionAilleurs } from "@/lib/services/missions-groupe";
 import { listerSocietes } from "@/lib/services/societes";
 import { fichesModifiables } from "@/lib/services/perimetre";
 import { contexteLecture } from "@/lib/utilisateur-courant";
@@ -61,12 +62,17 @@ export default async function PageConsultants({
   const societe = societes.some((choix) => choix.code === parametres.societe) ? parametres.societe : null;
   // Les LIGNES suivent la visibilité ; les CHIFFRES du haut sont ceux de tout
   // le groupe, les mêmes pour tous (décision de Louis du 17/12/2026, règle 19).
-  const [consultants, effectif] = await Promise.all([
+  const [consultants, effectif, ailleurs] = await Promise.all([
     listerConsultants(
       { recherche: parametres.q, intercontratSeulement: parametres.disponibilite === "intercontrat", societe },
       contexte,
     ),
     lireEffectifConsultants({ societe }, contexte),
+    // 18/12/2026 : un consultant en mission qu'on ne suit pas se dit « en
+    // mission chez <client> (<société>) », sans fiche, sans chiffre, sans date.
+    parametres.disponibilite === "intercontrat"
+      ? Promise.resolve([])
+      : lireConsultantsEnMissionAilleurs(contexte, { recherche: parametres.q, societe }),
   ]);
 
   // DÉPOSER UNE PIÈCE DEPUIS LA LIGNE (audit « moins de clics », ligne 15) :
@@ -267,6 +273,26 @@ export default async function PageConsultants({
             </Tableau>
           )}
         </Carte>
+
+        {ailleurs.length === 0 ? null : (
+          <Carte className="overflow-hidden" data-consultants-ailleurs="">
+            <EnTeteCarte
+              titre="En mission ailleurs dans le groupe"
+              sousTitre="Des consultants que vous ne suivez pas : où ils sont, rien de plus — ni fiche, ni chiffre, ni date."
+            />
+            <ul className="divide-y divide-bordure">
+              {ailleurs.map((ligne, rang) => (
+                <li key={rang} className="px-6 py-3 text-sm" data-consultant-ailleurs={ligne.societe}>
+                  <span className="font-medium text-texte">{ligne.consultant}</span>
+                  <span className="text-texte-doux">
+                    {" "}
+                    · en mission chez {ligne.client} ({ligne.societeNom})
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </Carte>
+        )}
       </div>
     </>
   );

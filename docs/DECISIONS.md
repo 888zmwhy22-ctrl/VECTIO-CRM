@@ -28,6 +28,25 @@ Six états, et un seul fichier pour les quatre du milieu.
 
 
 
+## Missions : exister pour tout le groupe, détail réservé au rattachement (18/12/2026)
+
+Branche `lot/missions-groupe`, aucune migration. Règles 17, 19 et 32 d'AGENTS.md.
+
+- **Un calcul à part** (`services/missions-groupe.ts`) plutôt qu'un
+  `listerMissions` élargi : le détail ne change pas, et le résumé ne peut
+  porter que ce que son `select` nomme.
+- **Choix pris sans attendre** (à confirmer) :
+  - la liste résumée contient toute mission EN COURS que l'on ne peut pas
+    OUVRIR — celles des autres sociétés, mais aussi celles d'un collègue de
+    sa propre société hors de sa ligne : la même règle des deux côtés ;
+  - seules les missions EN COURS sont comptées et résumées (ni « à
+    démarrer », ni terminées) ;
+  - le comptage par société porte sur TOUT le groupe, les mêmes chiffres
+    pour tous (comme l'effectif des consultants) ;
+  - la carte n'apparaît que sans filtre de statut ou sur « En cours » ;
+    la recherche de la page s'y applique ;
+  - hors de l'API : le catalogue n'a pas d'entrée pour ce résumé.
+
 ## Éditer un challenge en cours (18/12/2026)
 
 Branche `lot/editer-challenge`, aucune migration. Règle 88 d'AGENTS.md.
