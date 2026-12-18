@@ -67,7 +67,13 @@ describe("le catalogue livré", () => {
 
   it("rien n'est allumé en production sans l'être en recette", () => {
     for (const [cle, interrupteur] of entrees) {
-      if (interrupteur.production) expect(interrupteur.recette, cle).toBe(true);
+      // Seule exception : un coupe-circuit COUPÉ EN RECETTE avec sa raison
+      // (service extérieur partagé avec la production, 18/12/2026).
+      if (interrupteur.production && !interrupteur.coupeEnRecette) expect(interrupteur.recette, cle).toBe(true);
+      if (interrupteur.coupeEnRecette) {
+        expect(interrupteur.recette, cle).toBe(false);
+        expect(interrupteur.coupeEnRecette.trim().length, cle).toBeGreaterThan(20);
+      }
     }
   });
 

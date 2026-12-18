@@ -1100,7 +1100,10 @@ décision, pas paraphraser le *quoi* du code.
       **DEPUIS LE 08/12/2026, LE CRM ÉCRIT CHEZ FLUNTER** (décisions de
       Louis, `services/flunter-envoi.ts`, `src/lib/flunter/ecriture.ts`,
       allumé en RECETTE depuis le 10/12/2026, en PRODUCTION depuis le
-      11/12/2026, avec `CONNEXION_FLUNTER` et `RDV_FLUNTER_A_CONFIRMER`) :
+      11/12/2026, avec `CONNEXION_FLUNTER` et `RDV_FLUNTER_A_CONFIRMER` ;
+      `ENVOI_FLUNTER` et `FLUNTER_AUTO` COUPÉS EN RECETTE depuis le
+      18/12/2026 — elle partage l'organisation Flunter de la production, et
+      457 contacts d'une campagne live en sont sortis, règle 40) :
       `FLUNTER_AUTO` relit les appels des deux derniers jours à l'ouverture
       de Ma journée et du Mode appel — la TOUTE PREMIÈRE lecture d'une
       personne (aucune ligne `lectures_flunter`) remonte 90 jours, une fois
@@ -2088,7 +2091,10 @@ décision, pas paraphraser le *quoi* du code.
       CODE, pas dans un réglage Azure : allumer une fonction est un commit,
       qui passe par la recette. Sur le poste, tout est allumé (la suite
       exerce chaque fonction) ; rien n'est allumé en production sans l'être
-      en recette ; chaque interrupteur est vérifié DANS UN SERVICE
+      en recette — SAUF un coupe-circuit `coupeEnRecette`, avec sa raison,
+      dont l'appel atteindrait depuis la recette un service EXTÉRIEUR partagé
+      avec la production (Flunter, 18/12/2026 : `ENVOI_FLUNTER`,
+      `FLUNTER_AUTO`) ; chaque interrupteur est vérifié DANS UN SERVICE
       (`refusFonctionEteinte`, une fonction éteinte est « introuvable ») —
       cacher le bouton ne suffit pas, règle 15. « Contrôles de mise en
       ligne » montre chacun. Un interrupteur est provisoire : la fonction

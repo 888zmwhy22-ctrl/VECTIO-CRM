@@ -26,6 +26,47 @@ Six états, et un seul fichier pour les quatre du milieu.
 
 ---
 
+
+## Incident Flunter du 18/12/2026 — la recette n'écrit plus chez Flunter
+
+**Constat** : 457 contacts retirés d'une campagne Flunter LIVE entre 10 h 52 et
+11 h 44, par la clé API, par le CRM.
+
+**Ce qui retire un contact d'une campagne** (tout passe par
+`retirerDeLaCampagne`, `src/lib/flunter/ecriture.ts`, `DELETE
+/campaigns/{campagne}/contacts/{contact}`) :
+- `signalerOppositionsAFlunter` (`flunter-envoi.ts`) — les contacts OPPOSÉS
+  seulement (« ne pas appeler » puis retrait) ;
+- `retirerLesReservesDesCampagnes` (même fichier) — tout membre RÉSERVÉ par un
+  autre que le propriétaire de la campagne (règle 54) ;
+- `retirerLesSortisDesCampagnes` (`flunter-sorties.ts`) — tout membre sorti de
+  la liste, d'une liste terminée ou d'une campagne REMPLACÉE ;
+- le dernier lot d'un envoi (`envoyerListeAFlunter`) — sortis et réservés de
+  cette campagne-là.
+
+**Ce qui les déclenche** : chaque envoi d'une liste, et chaque relecture
+`FLUNTER_AUTO` (ouverture de Ma journée ou du Mode appel, cinq minutes au moins
+par personne) — `relireAppelsFlunterSiDu` appelle `signalerOppositionsAFlunter`,
+qui enchaîne les deux autres rattrapages. Au plus 100 retraits par passage :
+457 en 52 minutes, c'est cinq passages ou plus.
+
+**Le mécanisme qui retire des contacts DÉJÀ APPELÉS** :
+`retirerLesReservesDesCampagnes`. Un appel consigné réserve le contact à son
+auteur (90 jours décroché, 14 sans réponse) ; si l'auteur n'est pas le
+propriétaire de la campagne dans la base de CET environnement, le contact sort.
+Les rattrapages jugent l'état de LEUR base : la base de recette ne sait rien
+des appels, des listes ni des propriétaires de la production, et elle ne
+devrait donc jamais écrire dans les campagnes que la production fait vivre.
+
+**Décision** : tant que la recette partage l'organisation Flunter de la
+production, `ENVOI_FLUNTER` et `FLUNTER_AUTO` y sont COUPÉS
+(`coupeEnRecette`, `src/lib/interrupteurs.ts`) : plus aucune écriture chez
+Flunter depuis la recette (envoi, « ne pas appeler », trois rattrapages,
+propriétaire d'une campagne). La lecture à la demande (`CONNEXION_FLUNTER`,
+bouton) reste. La production ne change pas.
+`tests/services/recette-sans-ecriture-flunter.test.ts`. Le jour où la recette a
+sa propre organisation Flunter, on rallume en retirant `coupeEnRecette`.
+
 ## 3 · Décisions en attente
 
 Chacune bloque quelque chose. La date est celle où la question s'est posée.
