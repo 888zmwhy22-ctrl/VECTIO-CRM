@@ -9,11 +9,15 @@
  *    que la session d'appels et que l'export (règle 21) — donc déjà dans le
  *    périmètre, la portée et les sociétés de qui demande (règles 17, 32).
  *    Aucune seconde requête.
- *  - DEPUIS LE MODE APPEL, LA PORTE D'ENTRÉE D'UNE LISTE NE CHANGE PAS : `refusDEntreeEnMasse`
- *    (`listes.ts`), la règle de `basculerContactDansListe` et
- *    d'`ajouterContactsAListe` — opposition (règle 4), archive, compte client
- *    (lot 9b), réservation d'un collègue (règle 54) —, lue en lot. Chaque
- *    écarté est NOMMÉ, avec sa raison.
+ *  - LE CRM NE REFUSE RIEN TOUT SEUL (décision de Louis du 18/12/2026) :
+ *    seule l'OPPOSITION au démarchage (règle 4) est un blocage dur, non
+ *    décochable — et l'archive. Clients, rendez-vous à venir, appelés
+ *    récemment, réservés par un collègue sont des CASES que l'on coche
+ *    (`src/lib/filtres-composition.ts`) ; seule la réservation d'un collègue
+ *    est cochée par défaut. Mode appel et onglet Contacts passent par la même
+ *    porte, `refusDeComposition`. Chaque écarté est NOMMÉ, avec sa raison et
+ *    la case qui l'a écarté ; « Ajouter quand même » (`ajouterEcartesALaListe`)
+ *    le fait entrer d'un clic, opposition toujours exclue.
  *  - UN INSTANTANÉ : la liste garde les contacts qui correspondent À CET
  *    INSTANT. Le « dynamique » reste le filtre enregistré (règle 74).
  *  - UN PLAFOND, JAMAIS UNE COUPE : au-delà de `LIGNES_EXPORT_MAX` (l'export,
@@ -25,7 +29,21 @@
  */
 
 import { z } from "zod";
+import { addDays } from "date-fns";
 import { db } from "@/lib/db";
+import { ACTIF } from "@/lib/archivage";
+import { filtreContacts } from "@/lib/perimetre";
+import {
+  AUCUN_FILTRE_COMPOSITION,
+  JOURS_APPEL_RECENT,
+  motifDeComposition,
+  schemaFiltresComposition,
+  type FiltresComposition,
+  type MotifComposition,
+} from "@/lib/filtres-composition";
+import { reserveAUnAutre } from "@/lib/reservation-contact";
+import { contactsChezUnClient, reservationsDesContacts } from "@/lib/services/reservations";
+import { perimetreDe } from "@/lib/services/perimetre";
 import { brutDe, lireFiltresBase, resoudreMoi, type FiltresBase } from "@/lib/filtres-prospection";
 import { schemaListe } from "@/lib/validations";
 import { nomComplet } from "@/lib/utils";
@@ -40,7 +58,7 @@ import {
 import { exigerDroit } from "@/lib/services/droits";
 import { exigerDroitSurFiche } from "@/lib/services/perimetre";
 import { journaliserCreation, journaliserModificationsEnMasse } from "@/lib/services/journal";
-import { CHAMPS_DROITS, refusDEntreeEnMasse, type BilanAjoutEnMasse } from "@/lib/services/listes";
+import { CHAMPS_DROITS } from "@/lib/services/listes";
 import { bmDeLaListe, refusDeListeActive } from "@/lib/services/listes-actives";
 import { selectionnerProspects } from "@/lib/services/prospection";
 import { idsDesContacts } from "@/lib/services/contacts";
@@ -56,9 +74,17 @@ const TAILLE_PAQUET = 1_000;
 const schemaListeDepuisSelection = schemaListe.extend({
   /** Les critères, tels que l'adresse du Mode appel les porte (`versRequete`). */
   requete: z.string().max(4_000).default(""),
+  /** Les cases de la composition ; absentes, leur défaut (seuls les réservés d'un collègue exclus). */
+  filtres: schemaFiltresComposition,
 });
 
-export type BilanListeDepuisSelection = BilanAjoutEnMasse & {
+/** Un écarté : nommé, avec sa raison et la case qui l'a écarté (`null` = blocage dur ou règle d'une liste). */
+export type EcarteDeComposition = { contactId: string; nom: string; raison: string; filtre: MotifComposition["filtre"] };
+
+export type BilanListeDepuisSelection = {
+  ajoutes: number;
+  /** Chaque contact écarté est NOMMÉ, avec la raison : jamais compté en silence. */
+  ecartes: EcarteDeComposition[];
   liste: { id: string; nom: string };
   /** Déjà dans la liste : ni dupliqués ni journalisés, comptés à part (toujours 0 à la création). */
   dejaPresents: number;
@@ -81,7 +107,7 @@ export async function creerListeDepuisSelection(
 ): Promise<ResultatService<BilanListeDepuisSelection>> {
   const analyse = schemaListeDepuisSelection.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
-  const { requete, ...donneesListe } = analyse.data;
+  const { requete, filtres: cases, ...donneesListe } = analyse.data;
 
   // Le droit d'abord : sans lui (ou en « voir comme »), on ne lit rien.
   const refusDroit = exigerDroit(contexte, "creer", "LISTE");
@@ -92,12 +118,12 @@ export async function creerListeDepuisSelection(
 
   // Tous les contacts que la sélection MONTRE : ceux qu'on appelle, dans
   // l'ordre d'appel, puis ceux qu'elle affiche avec leur motif (client,
-  // réservé) — que la porte d'entrée écartera en les nommant.
+  // réservé). Ce sont les CASES cochées qui en écartent, en les nommant.
   const affiches = selection.comptes.flatMap((compte) => compte.prospects.map((prospect) => prospect.id));
   const ids = [...new Set([...selection.ordre, ...affiches])];
   if (ids.length === 0) return echec("Aucun contact ne correspond à cette sélection : la liste n'a pas été créée.");
   if (ids.length > LISTE_DEPUIS_SELECTION_MAX) return tropDeContacts(ids.length);
-  const refus = await refusDEntreeEnMasse(ids, contexte, maintenant);
+  const refus = await refusDeComposition(ids, cases, contexte.utilisateurId, maintenant);
   return ecrireDansLaListe({ creer: donneesListe }, ids, refus, contexte);
 }
 
@@ -106,17 +132,18 @@ export async function creerListeDepuisSelection(
  * Contacts — recherche, statut, séniorité, source, entreprise — deviennent
  * une liste. Les contacts sont TOUS ceux que la vue MONTRE (`idsDesContacts`,
  * même clause, périmètre et sociétés que `listerContacts`), lus par le même
- * lecteur d'adresse que la page et l'export. Ni `selectionnerProspects` ni
- * les blocages du Mode appel : seuls les opposés et les archivés sont écartés
- * et nommés (`refusOpposesEtArchives`).
+ * lecteur d'adresse que la page et l'export. La même porte que le Mode appel
+ * (`refusDeComposition`, 18/12/2026) : l'opposition toujours, le reste selon
+ * les cases.
  */
 export async function creerListeDepuisContacts(
   entree: unknown,
   contexte: Contexte,
+  maintenant = new Date(),
 ): Promise<ResultatService<BilanListeDepuisSelection>> {
   const analyse = schemaListeDepuisSelection.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
-  const { requete, ...donneesListe } = analyse.data;
+  const { requete, filtres: cases, ...donneesListe } = analyse.data;
 
   const refusDroit = exigerDroit(contexte, "creer", "LISTE");
   if (refusDroit) return refusDroit;
@@ -127,19 +154,22 @@ export async function creerListeDepuisContacts(
   const { ids, total } = await idsDesContacts(filtres, contexte, LISTE_DEPUIS_SELECTION_MAX);
   if (total > LISTE_DEPUIS_SELECTION_MAX) return tropDeContacts(total);
   if (ids.length === 0) return echec("Aucun contact ne correspond à ces filtres : la liste n'a pas été créée.");
-  return ecrireDansLaListe({ creer: donneesListe }, ids, await refusOpposesEtArchives(ids), contexte);
+  const refus = await refusDeComposition(ids, cases, contexte.utilisateurId, maintenant);
+  return ecrireDansLaListe({ creer: donneesListe }, ids, refus, contexte);
 }
 
 const schemaAjoutDepuisContacts = z.object({
   listeId: z.string().min(1),
   requete: z.string().max(4_000).default(""),
+  filtres: schemaFiltresComposition,
 });
 
 /**
  * « Ajouter depuis la base » (décision de Louis du 11/12/2026) : le pendant de
  * `creerListeDepuisContacts` vers une liste EXISTANTE. Même sélection (les
- * filtres de l'onglet Contacts, `idsDesContacts`), même porte (opposés et
- * archivés seuls écartés, nommés), même plafond, même journal. Le droit est
+ * filtres de l'onglet Contacts, `idsDesContacts`), même porte
+ * (`refusDeComposition`, du point de vue du BM de la liste), même plafond,
+ * même journal. Le droit est
  * celui de MODIFIER la liste visée (`exigerDroitSurFiche`, donc rien en « voir
  * comme ») ; un contact déjà présent n'est ni dupliqué ni journalisé, il est
  * compté à part.
@@ -147,10 +177,11 @@ const schemaAjoutDepuisContacts = z.object({
 export async function ajouterALaListeDepuisContacts(
   entree: unknown,
   contexte: Contexte,
+  maintenant = new Date(),
 ): Promise<ResultatService<BilanListeDepuisSelection>> {
   const analyse = schemaAjoutDepuisContacts.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
-  const { listeId, requete } = analyse.data;
+  const { listeId, requete, filtres: cases } = analyse.data;
 
   // La liste d'abord : sans le droit de l'écrire, on ne lit aucun contact.
   const liste = await db.liste.findUnique({ where: { id: listeId }, select: { nom: true, ...CHAMPS_DROITS } });
@@ -162,30 +193,121 @@ export async function ajouterALaListeDepuisContacts(
   const { ids, total } = await idsDesContacts(filtres, contexte, LISTE_DEPUIS_SELECTION_MAX);
   if (total > LISTE_DEPUIS_SELECTION_MAX) return tropDeContacts(total);
   if (ids.length === 0) return echec("Aucun contact ne correspond à ces filtres : rien n'a été ajouté.");
-  return ecrireDansLaListe({ liste: { id: liste.id, nom: liste.nom } }, ids, await refusOpposesEtArchives(ids), contexte);
+  const bm = (await bmDeLaListe(liste.id))?.bmId ?? contexte.utilisateurId;
+  const refus = await refusDeComposition(ids, cases, bm, maintenant);
+  return ecrireDansLaListe({ liste: { id: liste.id, nom: liste.nom } }, ids, refus, contexte);
 }
 
+const schemaAjoutDesEcartes = z.object({
+  listeId: z.string().min(1),
+  contactIds: z.array(z.string().min(1)).min(1).max(LISTE_DEPUIS_SELECTION_MAX),
+});
+
 /**
- * La porte de Comptes & contacts (décision de Louis du 11/12/2026) : SEULS
- * l'opposition au démarchage (règle 4) et l'archive écartent. Un client, un
- * contact suivi par un collègue entrent — la liste dit qui l'on suit, pas qui
- * l'on appelle ; le Mode appel garde ses blocages (règle 54) au moment
- * d'appeler.
+ * « Ajouter quand même » (décision de Louis du 18/12/2026) : un contact qu'une
+ * CASE a écarté — réservé par un collègue, client, rendez-vous à venir, appelé
+ * récemment — entre d'un clic dans la liste. L'utilisateur garde le dernier
+ * mot ; l'opposition au démarchage (règle 4) et l'archive restent exclues,
+ * comme la règle d'une liste active (règle 87). Le droit : modifier la liste
+ * (`exigerDroitSurFiche`, rien en « voir comme ») ; seuls les contacts
+ * VISIBLES sont pris — une liste d'identifiants écrite à la main n'ouvre rien.
  */
-async function refusOpposesEtArchives(ids: string[]): Promise<Map<string, { message: string }>> {
-  const refus = new Map<string, { message: string }>();
-  for (let debut = 0; debut < ids.length; debut += 2_000) {
+export async function ajouterEcartesALaListe(
+  entree: unknown,
+  contexte: Contexte,
+  maintenant = new Date(),
+): Promise<ResultatService<BilanListeDepuisSelection>> {
+  const analyse = schemaAjoutDesEcartes.safeParse(entree);
+  if (!analyse.success) return echecValidation(analyse.error);
+  const { listeId, contactIds } = analyse.data;
+
+  const liste = await db.liste.findUnique({ where: { id: listeId }, select: { nom: true, ...CHAMPS_DROITS } });
+  if (!liste) return echecIntrouvable("Cette liste n'existe plus.");
+  const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "LISTE", liste);
+  if (refusDroit) return refusDroit;
+
+  const ids = [...new Set(contactIds)];
+  const visibles = new Set(
+    (
+      await db.contact.findMany({
+        where: { id: { in: ids }, supprimeLe: null, ...filtreContacts(await perimetreDe(contexte)) },
+        select: { id: true },
+      })
+    ).map((contact) => contact.id),
+  );
+  const refus = await refusDeComposition(ids, AUCUN_FILTRE_COMPOSITION, contexte.utilisateurId, maintenant);
+  for (const id of ids) {
+    if (!visibles.has(id)) refus.set(id, { raison: "Hors de votre périmètre ou supprimé.", filtre: null });
+  }
+  return ecrireDansLaListe({ liste: { id: liste.id, nom: liste.nom } }, ids, refus, contexte);
+}
+
+/** PostgreSQL plafonne les paramètres d'une requête : les faits se lisent par paquets. */
+const TAILLE_PAQUET_FAITS = 2_000;
+
+/**
+ * LA PORTE DE LA COMPOSITION, écrite une fois (18/12/2026) : pour chaque
+ * contact, la raison qui l'écarte — opposition et archive toujours, le reste
+ * selon les cases cochées (`motifDeComposition`, pur). Une réservation se juge
+ * du point de vue du BM de la liste (`bmId`) : la sienne n'écarte rien. Seuls
+ * les faits qu'une case cochée demande sont lus.
+ */
+export async function refusDeComposition(
+  ids: readonly string[],
+  filtres: FiltresComposition,
+  bmId: string | null,
+  maintenant: Date,
+): Promise<Map<string, MotifComposition>> {
+  const refus = new Map<string, MotifComposition>();
+  const tous = [...new Set(ids)];
+  for (let debut = 0; debut < tous.length; debut += TAILLE_PAQUET_FAITS) {
+    const paquet = tous.slice(debut, debut + TAILLE_PAQUET_FAITS);
     const contacts = await db.contact.findMany({
-      where: { id: { in: ids.slice(debut, debut + 2_000) }, OR: [{ optOut: true }, { archiveLe: { not: null } }] },
-      select: { id: true, optOut: true },
+      where: { id: { in: paquet } },
+      select: { id: true, optOut: true, archiveLe: true },
     });
+    const vivants = contacts.filter((c) => !c.optOut && !c.archiveLe).map((c) => c.id);
+    const [clients, rendezVous, appels, reservations] = await Promise.all([
+      filtres.exclureClients ? contactsChezUnClient(vivants) : new Map<string, string | null>(),
+      filtres.exclureRdvAVenir
+        ? db.activite.findMany({
+            where: { ...ACTIF, contactId: { in: vivants }, etapeBusiness: "P_PLUS", etatRendezVous: "PRIS", dateActivite: { gt: maintenant } },
+            orderBy: { dateActivite: "asc" },
+            select: { contactId: true, dateActivite: true },
+          })
+        : [],
+      filtres.exclureAppelesRecemment
+        ? db.activite.findMany({
+            where: { ...ACTIF, contactId: { in: vivants }, type: "APPEL", dateActivite: { gte: addDays(maintenant, -JOURS_APPEL_RECENT), lte: maintenant } },
+            orderBy: { dateActivite: "desc" },
+            select: { contactId: true, dateActivite: true },
+          })
+        : [],
+      filtres.exclureReservesCollegue ? reservationsDesContacts(vivants, maintenant) : new Map(),
+    ]);
+    // Le PREMIER lu est le plus proche (rendez-vous) ou le plus récent (appel).
+    const premier = (lignes: { contactId: string | null; dateActivite: Date }[]) => {
+      const dates = new Map<string, Date>();
+      for (const ligne of lignes) if (ligne.contactId && !dates.has(ligne.contactId)) dates.set(ligne.contactId, ligne.dateActivite);
+      return dates;
+    };
+    const rdvDe = premier(rendezVous);
+    const appelDe = premier(appels);
+
     for (const contact of contacts) {
-      refus.set(
-        contact.id,
-        contact.optOut
-          ? { message: "Ce contact s'est opposé au démarchage : il ne peut pas être ajouté à une liste." }
-          : { message: "Ce contact est archivé : il ne peut pas être ajouté à une liste." },
+      const reservation = reservations.get(contact.id) ?? null;
+      const motif = motifDeComposition(
+        {
+          optOut: contact.optOut,
+          archive: !!contact.archiveLe,
+          client: clients.has(contact.id) ? { gerePar: clients.get(contact.id) ?? null } : null,
+          rdvAVenirLe: rdvDe.get(contact.id) ?? null,
+          appeleLe: appelDe.get(contact.id) ?? null,
+          reserve: reservation && reserveAUnAutre(reservation, bmId) ? { parNom: reservation.parNom, jusquAu: reservation.jusquAu } : null,
+        },
+        filtres,
       );
+      if (motif) refus.set(contact.id, motif);
     }
   }
   return refus;
@@ -204,10 +326,10 @@ function tropDeContacts(nombre: number): ResultatService<never> {
  */
 async function ecrireDansLaListe(
   /** Une liste à créer, ou une liste existante (droit déjà vérifié par l'appelant). */
-  cible: { creer: Omit<z.infer<typeof schemaListeDepuisSelection>, "requete"> } | { liste: { id: string; nom: string } },
+  cible: { creer: Omit<z.infer<typeof schemaListeDepuisSelection>, "requete" | "filtres"> } | { liste: { id: string; nom: string } },
   ids: string[],
-  /** Les écartés de la porte de l'appelant, avec leur raison. */
-  refus: Map<string, { message: string }>,
+  /** Les écartés de la porte de l'appelant, avec leur raison et la case qui les a écartés. */
+  refus: Map<string, MotifComposition>,
   contexte: Contexte,
 ): Promise<ResultatService<BilanListeDepuisSelection>> {
   // Lot « Listes par BM » : une seule liste active par contact, un compte chez
@@ -217,8 +339,8 @@ async function ecrireDansLaListe(
     "liste" in cible
       ? (await bmDeLaListe(cible.liste.id)) ?? { listeId: cible.liste.id, bmId: null }
       : { listeId: null, bmId: contexte.utilisateurId };
-  for (const [contactId, message] of await refusDeListeActive(ids.filter((id) => !refus.has(id)), listeVisee)) {
-    refus.set(contactId, { message });
+  for (const [contactId, raison] of await refusDeListeActive(ids.filter((id) => !refus.has(id)), listeVisee)) {
+    refus.set(contactId, { raison, filtre: null });
   }
   const contacts = await db.contact.findMany({
     where: { id: { in: ids } },
@@ -239,7 +361,8 @@ async function ecrireDansLaListe(
       return {
         contactId: id,
         nom: contact ? nomComplet(contact.prenom, contact.nom) : "Contact introuvable",
-        raison: refus.get(id)?.message ?? "Ce contact n'existe plus.",
+        raison: refus.get(id)?.raison ?? "Ce contact n'existe plus.",
+        filtre: refus.get(id)?.filtre ?? null,
       };
     });
 

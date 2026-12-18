@@ -4,15 +4,17 @@
  * « Ajouter ces N contacts à la liste » (décision de Louis du 11/12/2026) :
  * depuis la page d'une liste, « Ajouter depuis la base » ouvre l'onglet
  * Contacts de Comptes & contacts avec ses filtres ; ce bouton remplit la
- * liste avec tout ce que la vue montre. C'est le service qui décide qui entre
- * (opposés et archivés écartés, nommés ; déjà présents comptés à part).
+ * liste avec tout ce que la vue montre, moins ce que les cases écartent
+ * (18/12/2026 : seule l'opposition est toujours exclue). C'est le service qui
+ * décide qui entre ; chaque écarté est nommé, déjà présents comptés à part.
  */
 
-import Link from "next/link";
 import { useState, useTransition } from "react";
 import { ListPlus, Loader2 } from "lucide-react";
 import { Bouton } from "@/components/ui/primitives";
+import { FILTRES_COMPOSITION_PAR_DEFAUT } from "@/lib/filtres-composition";
 import { ajouterALaListeDepuisContacts } from "./actions";
+import { BilanComposition, CasesComposition } from "./composition-liste";
 
 type Resultat = Awaited<ReturnType<typeof ajouterALaListeDepuisContacts>>;
 
@@ -28,6 +30,7 @@ export function AjoutDepuisLaBase({
 }) {
   const [enCours, demarrer] = useTransition();
   const [resultat, setResultat] = useState<Resultat | null>(null);
+  const [filtres, setFiltres] = useState(FILTRES_COMPOSITION_PAR_DEFAUT);
 
   return (
     <div className="flex flex-col gap-2" data-ajout-depuis-la-base={liste.id}>
@@ -39,42 +42,26 @@ export function AjoutDepuisLaBase({
         aria-busy={enCours}
         onClick={() =>
           demarrer(async () => {
-            setResultat(await ajouterALaListeDepuisContacts(liste.id, requete));
+            setResultat(await ajouterALaListeDepuisContacts(liste.id, requete, filtres));
           })
         }
       >
         {enCours ? <Loader2 aria-hidden className="size-4 animate-spin" /> : <ListPlus aria-hidden className="size-4" />}
         {enCours ? "Ajout…" : `Ajouter ces ${nombre.toLocaleString("fr-FR")} contacts à la liste`}
       </Bouton>
+      <CasesComposition filtres={filtres} changer={setFiltres} desactive={enCours} />
 
       {resultat ? (
         resultat.succes ? (
-          <div
-            role="status"
-            className="space-y-2 text-sm text-texte-doux"
-            data-bilan-ajout-base={resultat.bilan.ajoutes}
-            data-deja-presents={resultat.bilan.dejaPresents}
-          >
-            <p>
-              <strong className="text-texte">{resultat.bilan.ajoutes}</strong> ajouté(s) à{" "}
-              <Link href={`/listes/${resultat.bilan.liste.id}`} className="font-semibold text-marque-texte hover:text-marque-texte-fort">
-                « {resultat.bilan.liste.nom} »
-              </Link>
-              {` · ${resultat.bilan.dejaPresents} déjà présent(s)`}
-              {resultat.bilan.ecartes.length > 0 ? ` · ${resultat.bilan.ecartes.length} écarté(s) :` : "."}
-            </p>
-            {resultat.bilan.ecartes.length > 0 ? (
-              <ul className="max-h-40 space-y-1 overflow-y-auto rounded-lg border border-bordure bg-surface-basse px-4 py-3">
-                {resultat.bilan.ecartes.slice(0, 50).map((ecarte) => (
-                  <li key={ecarte.contactId} className="text-xs leading-relaxed" data-ecarte-ajout-base="">
-                    <span className="font-semibold text-texte">{ecarte.nom}</span> — {ecarte.raison}
-                  </li>
-                ))}
-                {resultat.bilan.ecartes.length > 50 ? (
-                  <li className="text-xs text-texte-faible">… et {resultat.bilan.ecartes.length - 50} autre(s).</li>
-                ) : null}
-              </ul>
-            ) : null}
+          <div data-bilan-ajout-base={resultat.bilan.ajoutes} data-deja-presents={resultat.bilan.dejaPresents}>
+            <BilanComposition
+              key={`${resultat.bilan.ajoutes}-${resultat.bilan.ecartes.length}-${resultat.bilan.dejaPresents}`}
+              liste={resultat.bilan.liste}
+              ajoutes={resultat.bilan.ajoutes}
+              ecartes={resultat.bilan.ecartes}
+              entete="Ajout terminé"
+              dejaPresents={resultat.bilan.dejaPresents}
+            />
           </div>
         ) : (
           <p role="alert" className="text-sm text-danger">

@@ -3,16 +3,18 @@
 /**
  * « Nouvelle liste depuis cette sélection » (décision de Louis du 11/12/2026).
  * Les critères en cours deviennent une liste, figée à l'instant de la
- * création : on ne demande que son nom. Le compte rendu dit combien sont
- * entrés et NOMME chaque contact écarté, avec sa raison (opposé, client,
- * suivi par un collègue…) — c'est le service qui décide, jamais l'écran.
+ * création : on donne son nom et l'on coche ce qu'elle écarte (18/12/2026 :
+ * le CRM ne refuse rien tout seul, seule l'opposition est toujours exclue).
+ * Le compte rendu NOMME chaque écarté, avec sa raison, et « Ajouter quand
+ * même » fait entrer d'un clic ceux qu'une case a écartés.
  */
 
-import Link from "next/link";
 import { useState, useTransition } from "react";
 import { ListPlus, Loader2 } from "lucide-react";
 import { Bouton } from "@/components/ui/primitives";
+import { FILTRES_COMPOSITION_PAR_DEFAUT } from "@/lib/filtres-composition";
 import { creerListeDepuisSelection } from "./actions";
+import { BilanComposition, CasesComposition } from "./composition-liste";
 
 type Resultat = Awaited<ReturnType<typeof creerListeDepuisSelection>>;
 
@@ -26,12 +28,13 @@ export function ListeDepuisSelection({
 }) {
   const [ouvert, setOuvert] = useState(false);
   const [nom, setNom] = useState("");
+  const [filtres, setFiltres] = useState(FILTRES_COMPOSITION_PAR_DEFAUT);
   const [enCours, demarrer] = useTransition();
   const [resultat, setResultat] = useState<Resultat | null>(null);
 
   const creer = () =>
     demarrer(async () => {
-      const reponse = await creerListeDepuisSelection(nom, requete, depuis);
+      const reponse = await creerListeDepuisSelection(nom, requete, depuis, filtres);
       setResultat(reponse);
       if (reponse.succes) {
         setOuvert(false);
@@ -68,6 +71,9 @@ export function ListeDepuisSelection({
           <Bouton type="button" variante="fantome" taille="sm" className="h-9" disabled={enCours} onClick={() => setOuvert(false)}>
             Annuler
           </Bouton>
+          <div className="basis-full">
+            <CasesComposition filtres={filtres} changer={setFiltres} desactive={enCours} />
+          </div>
         </form>
       ) : (
         <Bouton
@@ -86,28 +92,13 @@ export function ListeDepuisSelection({
 
       {resultat ? (
         resultat.succes ? (
-          <div role="status" className="space-y-2 text-sm text-texte-doux" data-bilan-liste-selection={resultat.bilan.ajoutes}>
-            <p>
-              Liste{" "}
-              <Link href={`/listes/${resultat.bilan.liste.id}`} className="font-semibold text-marque-texte hover:text-marque-texte-fort">
-                « {resultat.bilan.liste.nom} »
-              </Link>{" "}
-              créée · <strong className="text-texte">{resultat.bilan.ajoutes}</strong> contact(s) ajouté(s)
-              {resultat.bilan.ecartes.length > 0 ? ` · ${resultat.bilan.ecartes.length} écarté(s) :` : "."}
-            </p>
-            {resultat.bilan.ecartes.length > 0 ? (
-              <ul className="max-h-40 space-y-1 overflow-y-auto rounded-lg border border-bordure bg-surface-basse px-4 py-3">
-                {resultat.bilan.ecartes.slice(0, 50).map((ecarte) => (
-                  <li key={ecarte.contactId} className="text-xs leading-relaxed" data-ecarte-liste-selection="">
-                    <span className="font-semibold text-texte">{ecarte.nom}</span> — {ecarte.raison}
-                  </li>
-                ))}
-                {resultat.bilan.ecartes.length > 50 ? (
-                  <li className="text-xs text-texte-faible">… et {resultat.bilan.ecartes.length - 50} autre(s).</li>
-                ) : null}
-              </ul>
-            ) : null}
-          </div>
+          <BilanComposition
+            key={resultat.bilan.liste.id}
+            liste={resultat.bilan.liste}
+            ajoutes={resultat.bilan.ajoutes}
+            ecartes={resultat.bilan.ecartes}
+            entete="Liste créée"
+          />
         ) : (
           <p role="alert" className="text-sm text-danger">
             {resultat.message}

@@ -11,7 +11,6 @@ import { fonctionActive, INTERRUPTEURS, interrupteurAllume } from "@/lib/interru
 import type { LecteurFlunter } from "@/lib/flunter/appels";
 import {
   relireAppelsFlunterSiDu,
-  retirerLesReservesDesCampagnes,
   signalerOppositionsAFlunter,
 } from "@/lib/services/flunter-envoi";
 import { retirerLesSortisDesCampagnes, viderLesCampagnesDeLaListe } from "@/lib/services/flunter-sorties";
@@ -39,7 +38,6 @@ describe("la recette ne touche pas à l'organisation Flunter live", () => {
     const options = { lire, pause: 0 };
 
     expect(await signalerOppositionsAFlunter(options)).toBe(0);
-    expect(await retirerLesReservesDesCampagnes(options)).toBe(0);
     expect((await retirerLesSortisDesCampagnes(options)).retires).toBe(0);
     expect(await viderLesCampagnesDeLaListe("une-liste", options)).toBe(0);
     expect(await relireAppelsFlunterSiDu(contexteDUn(utilisateur), options)).toBe(false);

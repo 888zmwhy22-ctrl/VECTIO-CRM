@@ -1141,25 +1141,22 @@ décision, pas paraphraser le *quoi* du code.
       rattrapage lit l'ÉTAT (`optOut` et `nePasAppelerLe` vide), pas les
       portes qui posent une opposition : il tourne avant chaque envoi et à
       chaque relecture. Rien d'autre ne s'écrit chez Flunter.
-      **PAS DE DOUBLE APPEL PAR FLUNTER** (décision de Louis du 14/12/2026,
-      qui remplace « un contact suivi par un collègue entre ») : à l'ENVOI,
-      un contact réservé par un COLLÈGUE (règle 54, `blocagesDeDemarchage`
-      avec `clientsAppelables` — un client part toujours) ne part pas et est
-      NOMMÉ « Réservé par <nom> jusqu'au <JJ/MM> »
-      (`motifReserveParUnCollegue`) ; réservé par soi, il part. C'est l'envoi
-      qui juge, quelle que soit la composition de la liste. Le contact garde
-      son RANG (sauté, pas retiré) pour que la reprise par lots ne se décale
-      pas ; déjà dans la campagne, il en sort au dernier lot. Puis la SYNCHRO
-      VIVANTE (`retirerLesReservesDesCampagnes`, appelée par le rattrapage
-      des opposés, donc avant chaque envoi et à chaque relecture, sans
-      minuteur) : un contact réservé par quelqu'un d'autre que le
-      PROPRIÉTAIRE d'une campagne sort de CETTE campagne
-      (`DELETE /campaigns/{campagne}/contacts/{contact}`), jamais d'un
-      « ne pas appeler » global, et RESTE dans celle de qui l'a réservé. Un
-      lot (`CONTACTS_PAR_LOT`) par passage, une PROTECTION sans droit à
-      vérifier. Rien ne revient tout seul : une réservation tombée, le
-      contact rentre au prochain envoi de la liste.
-      `tests/services/flunter-reservation.test.ts`.
+      **LE CRM NE RETIRE PLUS UN CONTACT D'UNE CAMPAGNE POUR UNE
+      RÉSERVATION** (décision de Louis du 18/12/2026, qui remplace « pas de
+      double appel par Flunter » du 14/12/2026 : c'est la synchro par
+      réservation qui a vidé une campagne live de 457 contacts). L'envoi
+      part EN ENTIER, réservés par un collègue compris ; ni la relecture
+      (`FLUNTER_AUTO`) ni l'envoi ne retirent un contact parce qu'il est
+      réservé — `retirerLesReservesDesCampagnes` et
+      `motifReserveParUnCollegue` sont supprimés. Trois retraits seulement :
+      l'OPPOSÉ (« ne pas appeler » puis retrait, `signalerOppositionsAFlunter`,
+      règle 4), le contact SORTI de la liste ou d'une campagne remplacée
+      (`retirerLesSortisDesCampagnes`, règle 87) et, au dernier lot d'un
+      envoi, celui qui ne part plus (sorti, opposé, sans numéro français).
+      Deux BM ne s'appellent pas le même prospect PAR ACCIDENT grâce à la
+      COMPOSITION de la liste (règle 80 : la réservation d'un collègue y est
+      une case cochée par défaut), jamais par un retrait silencieux.
+      `tests/services/flunter-sans-retrait-reservation.test.ts`.
       **L'ISSUE D'UN APPEL** (08/12/2026, `src/lib/flunter/issues.ts`, pur) :
       messagerie → répondeur, sans réponse → NRP, sinon la correspondance
       réglée dans Administration › Aide à l'appel (`issues_flunter`,
@@ -2696,11 +2693,15 @@ décision, pas paraphraser le *quoi* du code.
       `tests/services/reservation-etapes.test.ts`.
     - **UNE SEULE PORTE, `blocagesDeDemarchage`** : la sélection
       (`selectionnerProspects`, donc base, mode appel, « Ma journée », export),
-      les listes (`basculerContactDansListe`), le bilan Flunter, l'ENVOI
-      Flunter et sa synchro par campagne (règle 25, 14/12/2026), le refus de
+      les listes (`basculerContactDansListe`), le bilan Flunter, le refus de
       doublon d'un contact et la prochaine personne de l'intelligence de
       compte l'appellent. Un contact bloqué reste AFFICHÉ avec son motif
       (`blocage`), jamais dans `ordre`. Sa propre réservation n'écarte rien.
+    - **ELLE NE RETIRE PERSONNE D'UNE CAMPAGNE FLUNTER** (décision de Louis
+      du 18/12/2026) : l'envoi part en entier et aucun rattrapage ne juge la
+      réservation (règle 25). À la COMPOSITION d'une liste, elle n'est qu'une
+      CASE, cochée par défaut et décochable, et un réservé écarté s'ajoute
+      d'un clic (règle 80). Seule l'opposition (règle 4) reste un mur.
     - **ELLE IGNORE LE PÉRIMÈTRE ET LES SOCIÉTÉS**, comme l'opposition
       (règle 17) : elle vaut sur la fiche et sur toutes les fiches au MÊME
       NUMÉRO (`cleTelephone`, en mémoire), jamais sur un nom seul.
@@ -3904,11 +3905,23 @@ décision, pas paraphraser le *quoi* du code.
     `creerListeDepuisSelection`, `services/listes-selection.ts`). Les
     contacts sont ceux de `selectionnerProspects` sur les critères de
     l'adresse (règle 21), lus comme la page les lit — aucune seconde requête.
-    Ils passent la MÊME porte que toute entrée dans une liste,
-    `refusDEntreeEnMasse` (`services/listes.ts`, que
-    `refusDEntreeDansUneListe` appelle pour un seul contact) : opposition,
-    archive, compte client, réservation d'un collègue — chaque écarté NOMMÉ
-    avec sa raison. Un INSTANTANÉ : le « dynamique » reste le filtre
+    **LE CRM NE REFUSE RIEN TOUT SEUL** (décision de Louis du 18/12/2026,
+    qui remplace la porte `refusDEntreeEnMasse` ici) : seule l'OPPOSITION au
+    démarchage (règle 4) est un blocage dur, non décochable (et l'archive).
+    Le reste est une CASE (`src/lib/filtres-composition.ts`, jugement pur
+    `motifDeComposition`) : exclure les clients, ceux qui ont un rendez-vous à
+    venir, ceux appelés ces 14 derniers jours (`JOURS_APPEL_RECENT`, par
+    n'importe qui), et les réservés par un COLLÈGUE (règle 54, du point de vue
+    du BM de la liste) — seule cette dernière est cochée par défaut. Rien de
+    coché = tout entre, clients et RDV compris. Une porte,
+    `refusDeComposition` (`services/listes-selection.ts`), pour le Mode appel
+    ET l'onglet Contacts ; une entrée sans cases prend le défaut. Chaque écarté
+    est NOMMÉ avec sa raison et sa case (`filtre`, `null` pour un blocage dur),
+    et « Ajouter quand même » (`ajouterEcartesALaListe`, droit de modifier la
+    liste, contacts visibles seulement, rien en « voir comme ») le fait entrer
+    d'un clic — jamais un opposé. La case de la fiche, l'ajout en masse et
+    l'import gardent `refusDEntreeEnMasse`.
+    Un INSTANTANÉ : le « dynamique » reste le filtre
     enregistré. Au-delà de `LIGNES_EXPORT_MAX` (20 000, règle 52), REFUS avec
     le nombre. Liste (objet `LISTE`, création) et rattachements (champ
     « Listes » de chaque contact, `journaliserModificationsEnMasse`) dans UNE
@@ -3918,14 +3931,10 @@ décision, pas paraphraser le *quoi* du code.
     `creerListeDepuisContacts`, décision de Louis) : TOUS les contacts que la
     vue montre (`idsDesContacts`, clause, périmètre et sociétés de
     `listerContacts`), filtres lus par `filtresContactsDeLAdresse`
-    (`src/lib/filtres-contacts.ts`) comme la page et l'export. PAS les
-    blocages du Mode appel : clients et contacts suivis par un collègue
-    ENTRENT ; seuls les opposés (règle 4) et les archivés sont écartés et
-    nommés (`refusOpposesEtArchives`) — exception voulue à la règle 29.
-    Depuis le 14/12/2026, un contact suivi par un collègue ENTRE toujours dans
-    la liste, mais c'est l'ENVOI à Flunter qui l'écarte et le nomme
-    (règle 25) : la liste se compose librement, la campagne ne double
-    jamais un appel. Même
+    (`src/lib/filtres-contacts.ts`) comme la page et l'export. Les mêmes
+    cases que le Mode appel ; un client entre si l'on ne coche pas
+    « Exclure les clients » — exception voulue à la règle 29. L'envoi à
+    Flunter n'écarte plus personne pour une réservation (règle 25). Même
     cœur, même journal. **ET VERS UNE LISTE EXISTANTE** (« Ajouter depuis la
     base », décision de Louis du 11/12/2026) : la page d'une liste mène à
     l'onglet Contacts avec `?ajouterA=<id>`, qui offre « Ajouter ces N
@@ -3933,8 +3942,9 @@ décision, pas paraphraser le *quoi* du code.
     même porte, même plafond, même journal ; le droit est celui de MODIFIER la
     liste (`exigerDroitSurFiche`, rien en « voir comme ») ; un déjà présent
     n'est ni dupliqué ni journalisé, compté à part (`dejaPresents`).
-    `tests/services/liste-depuis-selection.test.ts` ;
-    `npm run test:ecrans` (contrôle 77).
+    `tests/services/liste-depuis-selection.test.ts`,
+    `tests/filtres-composition.test.ts` ; `npm run test:ecrans` (contrôles 77
+    et 99).
     **DEPUIS LE 16/12/2026** (partout depuis le 18/12/2026, règle 87) : toutes ces
     portes passent aussi par `refusDeListeActive` — un contact déjà dans la
     liste active d'un autre BM, ou dont le compte est chez un autre BM, est

@@ -1,20 +1,23 @@
 /**
  * =============================================================================
- *  Pas de double appel par Flunter (décision de Louis du 14/12/2026)
+ *  Le CRM ne retire plus un contact d'une campagne Flunter pour une
+ *  réservation (décision de Louis du 18/12/2026, qui remplace celle du
+ *  14/12/2026 : c'est elle qui a vidé une campagne de 457 contacts)
  * =============================================================================
- *  A. L'envoi d'une liste écarte, et NOMME, un contact réservé par un
- *     COLLÈGUE ; réservé par soi-même, il part.
- *  B. Un contact travaillé APRÈS l'envoi sort des campagnes des autres et
- *     RESTE dans celle de qui l'a réservé — par campagne, jamais un « ne pas
- *     appeler » global.
- *  Les deux sont idempotents : un renvoi ne double rien.
+ *  A. L'envoi d'une liste la fait partir EN ENTIER, réservés par un collègue
+ *     compris ; seuls l'opposé (et le numéro non français) sont écartés, nommés.
+ *  B. La relecture (le rattrapage des opposés) ne retire PAS un contact
+ *     réservé après l'envoi ; un opposé, lui, reçoit « ne pas appeler » et
+ *     quitte la campagne (règle 4).
+ *  C. Un contact réellement SORTI de la liste quitte toujours la campagne.
  * =============================================================================
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { db } from "@/lib/db";
 import type { LecteurFlunter } from "@/lib/flunter/appels";
-import { envoyerListeAFlunter, retirerLesReservesDesCampagnes } from "@/lib/services/flunter-envoi";
+import { envoyerListeAFlunter, signalerOppositionsAFlunter } from "@/lib/services/flunter-envoi";
+import { retirerLesSortisDesCampagnes } from "@/lib/services/flunter-sorties";
 import { attendreReussite, contexteDUn, creerCompte, creerUtilisateur } from "../outils";
 
 
@@ -83,71 +86,84 @@ async function envoyer(listeId: string, qui: { id: string; code: string }, lire:
 const membre = (listeId: string, utilisateurId: string, contactId: string) =>
   db.membreCampagneFlunter.findFirst({ where: { contactId, campagne: { listeId, utilisateurId } }, select: { retireLe: true } });
 
-describe("A — l'envoi écarte un contact réservé par un collègue", () => {
-  it("réservé par un collègue : écarté et nommé ; réservé par soi : il part ; un renvoi ne double rien", async () => {
+describe("A — l'envoi part en entier, réservés par un collègue compris", () => {
+  it("réservé par un collègue : il PART ; seul l'opposé est écarté et nommé ; un renvoi ne double rien", async () => {
     vi.stubEnv("FLUNTER_CLE_API", "cle-de-test");
-    const { a, b, liste, contacts } = await deuxPersonnesEtUneListe(3);
-    const [parBruno, parAlice, libre] = contacts;
+    const { a, b, liste, contacts } = await deuxPersonnesEtUneListe(4);
+    const [parBruno, parAlice, libre, oppose] = contacts;
     await travaille(parBruno.id, b.id);
     await travaille(parAlice.id, a.id);
+    await db.contact.update({ where: { id: oppose.id }, data: { optOut: true } });
     const flunter = fauxFlunter([a, b]);
 
     const bilan = await envoyer(liste.id, a, flunter.lire);
-    expect(bilan.ajoutes).toBe(2);
-    expect(bilan.ecartes).toEqual([{ repere: expect.stringContaining(parBruno.nom), motif: expect.stringMatching(/^Réservé par Bruno .* jusqu'au \d{2}\/\d{2}\.$/) }]);
-    expect(await membre(liste.id, a.id, parBruno.id)).toBeNull();
-    expect((await membre(liste.id, a.id, parAlice.id))?.retireLe).toBeNull();
-    expect((await membre(liste.id, a.id, libre.id))?.retireLe).toBeNull();
+    expect(bilan.ajoutes).toBe(3);
+    expect(bilan.ecartes).toEqual([{ repere: expect.stringContaining(oppose.nom), motif: expect.stringMatching(/opposé/i) }]);
+    for (const contact of [parBruno, parAlice, libre]) expect((await membre(liste.id, a.id, contact.id))?.retireLe).toBeNull();
+    expect(await membre(liste.id, a.id, oppose.id)).toBeNull();
 
-    // Renvoi : rien de nouveau chez Flunter, le réservé toujours nommé.
+    // Renvoi : rien de nouveau chez Flunter, rien de retiré.
     const ajoutsAvant = flunter.ajouts().length;
     const renvoi = await envoyer(liste.id, a, flunter.lire);
     expect(renvoi.ajoutes).toBe(0);
-    expect(renvoi.dejaPresents).toBe(2);
-    expect(renvoi.ecartes).toHaveLength(1);
+    expect(renvoi.dejaPresents).toBe(3);
+    expect(renvoi.retires).toBe(0);
     expect(flunter.ajouts().length).toBe(ajoutsAvant);
   });
 
-  it("un contact déjà dans ma campagne, réservé ensuite par un collègue, en sort à mon renvoi", async () => {
+  it("un contact déjà dans ma campagne, réservé ensuite par un collègue, y RESTE à mon renvoi", async () => {
     vi.stubEnv("FLUNTER_CLE_API", "cle-de-test");
     const { a, b, liste, contacts } = await deuxPersonnesEtUneListe(2);
     const flunter = fauxFlunter([a, b]);
     await envoyer(liste.id, a, flunter.lire);
     await travaille(contacts[0].id, b.id);
 
-    await envoyer(liste.id, a, flunter.lire);
-    expect((await membre(liste.id, a.id, contacts[0].id))?.retireLe).not.toBeNull();
-    expect((await membre(liste.id, a.id, contacts[1].id))?.retireLe).toBeNull();
+    const renvoi = await envoyer(liste.id, a, flunter.lire);
+    expect(renvoi.retires).toBe(0);
+    expect(flunter.retraits()).toHaveLength(0);
+    for (const contact of contacts) expect((await membre(liste.id, a.id, contact.id))?.retireLe).toBeNull();
   });
 });
 
-describe("B — la synchro vivante, par campagne", () => {
-  // 18/12/2026 : « Listes par BM » partout — une liste n'a plus qu'UNE campagne,
-  // celle de son BM. Le cas « deux campagnes de la même liste » (une par
-  // personne qui envoie) n'existe plus ; reste la synchro vivante elle-même.
-  it("travaillé après l'envoi par un collègue : il sort de ma campagne, jamais d'un « ne pas appeler » global ; rejouer ne refait rien", async () => {
+describe("B — la relecture ne retire plus un réservé, mais toujours un opposé", () => {
+  it("travaillé après l'envoi par un collègue : il reste ; devenu opposé : « ne pas appeler » et retiré", async () => {
     vi.stubEnv("FLUNTER_CLE_API", "cle-de-test");
     const { a, b, liste, contacts } = await deuxPersonnesEtUneListe(2);
     const flunter = fauxFlunter([a, b]);
     await envoyer(liste.id, a, flunter.lire);
-    const [cible, autre] = contacts;
-    expect((await membre(liste.id, a.id, cible.id))?.retireLe).toBeNull();
+    const [reserve, oppose] = contacts;
+    const campagne = await db.campagneFlunter.findFirstOrThrow({ where: { listeId: liste.id, utilisateurId: a.id } });
 
-    // Bruno appelle la cible APRÈS l'envoi.
-    await travaille(cible.id, b.id);
-    const campagneAlice = await db.campagneFlunter.findFirstOrThrow({ where: { listeId: liste.id, utilisateurId: a.id } });
+    // Bruno appelle l'un APRÈS l'envoi ; l'autre s'oppose au démarchage.
+    await travaille(reserve.id, b.id);
+    await db.contact.update({ where: { id: oppose.id }, data: { optOut: true } });
     const avant = flunter.requetes.length;
 
-    expect(await retirerLesReservesDesCampagnes({ lire: flunter.lire, pause: 0 })).toBeGreaterThanOrEqual(1);
+    expect(await signalerOppositionsAFlunter({ lire: flunter.lire, pause: 0 })).toBeGreaterThanOrEqual(1);
     const nouvelles = flunter.requetes.slice(avant);
-    expect(nouvelles.some((r) => r.methode === "DELETE" && r.chemin.includes(`/campaigns/${campagneAlice.campagneUuid}/`))).toBe(true);
-    expect(nouvelles.some((r) => r.methode === "PUT")).toBe(false);
-    expect((await membre(liste.id, a.id, cible.id))?.retireLe).not.toBeNull();
-    expect((await membre(liste.id, a.id, autre.id))?.retireLe).toBeNull();
+    const uuidOppose = (await db.contactFlunter.findUniqueOrThrow({ where: { contactId: oppose.id } })).flunterUuid;
+    const uuidReserve = (await db.contactFlunter.findUniqueOrThrow({ where: { contactId: reserve.id } })).flunterUuid;
+    // L'opposé : « ne pas appeler » (PUT) et retiré de la campagne.
+    expect(nouvelles.some((r) => r.methode === "PUT" && r.chemin.endsWith(`/contacts/${uuidOppose}`))).toBe(true);
+    expect(nouvelles.some((r) => r.methode === "DELETE" && r.chemin.includes(`/campaigns/${campagne.campagneUuid}/contacts/${uuidOppose}`))).toBe(true);
+    expect((await membre(liste.id, a.id, oppose.id))?.retireLe).not.toBeNull();
+    // Le réservé : aucune requête ne le touche, il reste dans la campagne.
+    expect(nouvelles.some((r) => r.chemin.includes(uuidReserve))).toBe(false);
+    expect((await membre(liste.id, a.id, reserve.id))?.retireLe).toBeNull();
+  });
+});
 
-    // Idempotent : un second passage ne retire plus rien de cette liste.
-    const apres = flunter.retraits().length;
-    await retirerLesReservesDesCampagnes({ lire: flunter.lire, pause: 0 });
-    expect(flunter.retraits().slice(apres).some((r) => r.chemin.includes(`/campaigns/${campagneAlice.campagneUuid}/`))).toBe(false);
+describe("C — un contact sorti de la liste quitte toujours la campagne", () => {
+  it("retiré de la liste : retiré de la campagne ; les autres restent", async () => {
+    vi.stubEnv("FLUNTER_CLE_API", "cle-de-test");
+    const { a, b, liste, contacts } = await deuxPersonnesEtUneListe(2);
+    const flunter = fauxFlunter([a, b]);
+    await envoyer(liste.id, a, flunter.lire);
+    const [sorti, reste] = contacts;
+    await db.contactDansListe.delete({ where: { contactId_listeId: { contactId: sorti.id, listeId: liste.id } } });
+
+    expect((await retirerLesSortisDesCampagnes({ listeId: liste.id, lire: flunter.lire, pause: 0 })).retires).toBe(1);
+    expect((await membre(liste.id, a.id, sorti.id))?.retireLe).not.toBeNull();
+    expect((await membre(liste.id, a.id, reste.id))?.retireLe).toBeNull();
   });
 });

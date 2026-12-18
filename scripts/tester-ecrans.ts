@@ -4951,6 +4951,7 @@ async function main() {
     await lesRdvOutlookAConfirmer(utilisateurs);
     await lesObjectifsPersoATouteEchelle(utilisateurs);
     await lImportDeCvEnMasse(utilisateurs);
+    await laCompositionSansRefus(utilisateurs);
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
       console.log("  ✅ LES ÉCRANS DISENT LA VÉRITÉ");
@@ -7871,5 +7872,89 @@ async function lImportDeCvEnMasse(utilisateurs: Personne[]) {
   } finally {
     // Archivé, jamais supprimé (règle 8) : la démonstration ne le montre plus.
     await db.candidat.updateMany({ where: { id: { in: (await fiches()).map((f) => f.id) } }, data: { archiveLe: new Date() } });
+  }
+}
+
+/**
+ * 99. COMPOSER UNE LISTE : LE CRM NE REFUSE RIEN TOUT SEUL (18/12/2026). Sur
+ * l'onglet Contacts ouvert depuis une liste, les cases se montrent — la
+ * réservation d'un collègue cochée par défaut, les autres non — avec la ligne
+ * fixe de l'opposition. Les VRAIES actions : « Ajouter ces N contacts » écarte
+ * par défaut le réservé et l'opposé, chacun nommé ; « Ajouter quand même »
+ * fait entrer le réservé d'un clic, jamais l'opposé. Éprouvé dans les deux sens.
+ */
+async function laCompositionSansRefus(utilisateurs: Personne[]) {
+  titre("99. Composer une liste : des cases, l'opposition seule toujours exclue, le réservé inclus d'un clic");
+  const cosmic = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  const collegue = utilisateurs.find((u) => u.habilitation === "MANAGER" && u.id !== cosmic?.id);
+  if (!cosmic || !collegue) return verifier("un COSMIC FOUNDER et un Business Manager existent", false);
+  const marque = `Compo${Date.now().toString(36).replace(/\d/g, (c) => "abcdefghij"[Number(c)])}`;
+  const compte = await db.compte.create({ data: { nom: `Compte ${marque}`, entite: "mistral" } });
+  const contactDe = (prenom: string, optOut = false) =>
+    db.contact.create({
+      data: { prenom, nom: marque, compteId: compte.id, entite: "mistral", optOut, intitulePoste: "DSI", societes: { create: [{ societeCode: "mistral" }] } },
+    });
+  const libre = await contactDe("Libre");
+  const reserve = await contactDe("Reserve");
+  const oppose = await contactDe("Oppose", true);
+  const appel = await db.activite.create({
+    data: { type: "APPEL", sens: "SORTANT", issueAppel: "RAPPELER", sujet: `Appel ${marque}`, dateActivite: new Date(Date.now() - 3_600_000), contactId: reserve.id, compteId: compte.id, auteurId: collegue.id },
+  });
+  const liste = await db.liste.create({ data: { nom: `Contrôle 99 · ${marque}`, creeParId: cosmic.id, proprietaireId: cosmic.id }, select: { id: true } });
+  const membres = async () => (await db.contactDansListe.findMany({ where: { listeId: liste.id }, orderBy: { contactId: "asc" }, select: { contactId: true } })).map((m) => m.contactId);
+  const appeler = async (nom: string, args: unknown[]) => {
+    const id = idActionServeur("src/app/prospection/actions.ts", nom);
+    if (!id) return null;
+    const reponse = await fetch(`${BASE}/comptes?onglet=contacts&ajouterA=${liste.id}`, {
+      method: "POST",
+      headers: { ...enTetesDe(cosmic, "mistral"), "next-action": id, accept: "text/x-component", "content-type": "text/plain;charset=UTF-8" },
+      body: JSON.stringify(args),
+      redirect: "manual",
+    });
+    return { statut: reponse.status, texte: await reponse.text() };
+  };
+
+  try {
+    const page = await ouvrir(`/comptes?onglet=contacts&ajouterA=${liste.id}&q=${marque}`, cosmic);
+    const caseDe = (cle: string) => page.html.match(new RegExp(`<input[^>]*name="${cle}"[^>]*>`))?.[0] ?? "";
+    verifier(
+      "les cases se montrent : l'opposition toujours exclue, « réservés par un collègue » cochée, les autres non",
+      page.statut === 200 &&
+        page.html.includes("data-cases-composition") &&
+        page.html.includes("data-opposition-toujours") &&
+        /checked/.test(caseDe("exclureReservesCollegue")) &&
+        ["exclureClients", "exclureRdvAVenir", "exclureAppelesRecemment"].every((cle) => caseDe(cle) !== "" && !/checked/.test(caseDe(cle))),
+      `Statut ${page.statut}.`,
+    );
+
+    const ajout = await appeler("ajouterALaListeDepuisContacts", [liste.id, `q=${marque}`]);
+    if (!ajout) return verifier("l'action « ajouterALaListeDepuisContacts » est au manifeste de Next", false);
+    const apresAjout = await membres();
+    verifier(
+      "par défaut : le libre entre, le réservé par un collègue et l'opposé sont écartés et NOMMÉS",
+      ajout.statut === 200 &&
+        apresAjout.includes(libre.id) &&
+        !apresAjout.includes(reserve.id) &&
+        !apresAjout.includes(oppose.id) &&
+        ajout.texte.includes("Réservé par") &&
+        /Opposé\(e\) au démarchage/.test(ajout.texte),
+      `Statut ${ajout.statut}, membres : ${apresAjout.length}.`,
+    );
+
+    const clic = await appeler("ajouterEcartesALaListe", [liste.id, [reserve.id, oppose.id]]);
+    if (!clic) return verifier("l'action « ajouterEcartesALaListe » est au manifeste de Next", false);
+    const apresClic = await membres();
+    verifier(
+      "« Ajouter quand même » : le réservé entre d'un clic, l'opposé jamais",
+      clic.statut === 200 && apresClic.includes(reserve.id) && !apresClic.includes(oppose.id),
+      `Statut ${clic.statut}, membres : ${apresClic.length}.`,
+    );
+  } finally {
+    // Terminée et archivés, jamais supprimés (règle 8) : la démonstration ne les montre plus.
+    const maintenant = new Date();
+    await db.liste.update({ where: { id: liste.id }, data: { termineeLe: maintenant } });
+    await db.activite.update({ where: { id: appel.id }, data: { archiveLe: maintenant } });
+    await db.contact.updateMany({ where: { id: { in: [libre.id, reserve.id, oppose.id] } }, data: { archiveLe: maintenant } });
+    await db.compte.update({ where: { id: compte.id }, data: { archiveLe: maintenant } });
   }
 }
