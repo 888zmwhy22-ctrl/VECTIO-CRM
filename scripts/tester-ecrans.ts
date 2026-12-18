@@ -4935,6 +4935,7 @@ async function main() {
     await laNationaliteDuCandidat(utilisateurs);
 
     await lAttributionEtLaRecherche(utilisateurs);
+    await lesRdvOutlookAConfirmer(utilisateurs);
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
       console.log("  ✅ LES ÉCRANS DISENT LA VÉRITÉ");
@@ -7244,6 +7245,81 @@ async function lesAppelsFlunterDeLEquipe(utilisateurs: Personne[]) {
     await db.contact.update({ where: { id: contact.id }, data: { archiveLe: new Date() } });
     await db.compte.update({ where: { id: compte.id }, data: { archiveLe: new Date() } });
   }
+}
+
+/**
+ * 96. LES RDV DE L'AGENDA OUTLOOK, À CONFIRMER (18/12/2026). Sur le poste, le
+ * coupe-circuit `AGENDA_OUTLOOK` est allumé (règle 40) :
+ *   · un Business Manager a la carte « Rendez-vous Outlook à confirmer » dans
+ *     Ma journée ; en « voir comme », elle n'existe pas (on n'ouvre pas
+ *     l'agenda de l'autre) ;
+ *   · l'action de lecture, sans compte Microsoft connecté, répond « non
+ *     connecté » — et « fermé » en « voir comme » ;
+ *   · la confirmation d'un rendez-vous qui n'est pas dans l'agenda n'écrit
+ *     RIEN (rien n'est écrit sans confirmation, et la confirmation relit
+ *     l'agenda).
+ * Éprouvé dans les deux sens.
+ */
+async function lesRdvOutlookAConfirmer(utilisateurs: Personne[]) {
+  titre("96. Ma journée : les rendez-vous de l'agenda Outlook, à confirmer en P+");
+  const cosmic = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  const sansConnexion = await db.utilisateur.findFirst({
+    where: { actif: true, anonymiseLe: null, habilitation: { code: "MANAGER" }, connexionMicrosoft: { is: null } },
+    orderBy: ORDRE_FIXE,
+    select: { id: true },
+  });
+  const bm = utilisateurs.find((u) => u.id === sansConnexion?.id);
+  if (!cosmic || !bm) return verifier("un Business Manager sans compte Microsoft connecté existe", false);
+  const voirComme = `; vectio-voir-comme=${bm.id}.${Date.now()}`;
+
+  const journee = await ouvrir("/tableau-de-bord?onglet=journee", bm);
+  verifier("le Business Manager a la carte des RDV Outlook", journee.statut === 200 && journee.html.includes("data-rdv-outlook="), `Statut ${journee.statut}.`);
+  const enTetesCosmic = enTetesDe(cosmic, "mistral");
+  const observee = await fetch(`${BASE}/tableau-de-bord?onglet=journee`, {
+    headers: { ...enTetesCosmic, cookie: `${enTetesCosmic.cookie}${voirComme}` },
+  });
+  const htmlObserve = await observee.text();
+  verifier(
+    "en « voir comme », la carte n'existe pas",
+    observee.status === 200 && htmlObserve.includes("data-journee-refondue") && !htmlObserve.includes("data-rdv-outlook="),
+    `Statut ${observee.status}.`,
+  );
+
+  const appeler = (nom: string, corps: unknown[], qui: Personne, cookieEnPlus = "") => {
+    const id = idActionServeur("src/app/journee/actions.ts", nom);
+    if (!id) return null;
+    const enTetes = enTetesDe(qui, "mistral");
+    return fetch(`${BASE}/tableau-de-bord?onglet=journee`, {
+      method: "POST",
+      headers: {
+        ...enTetes,
+        cookie: `${enTetes.cookie}${cookieEnPlus}`,
+        "next-action": id,
+        accept: "text/x-component",
+        "content-type": "text/plain;charset=UTF-8",
+      },
+      body: JSON.stringify(corps),
+      redirect: "manual",
+    });
+  };
+
+  const lecture = appeler("lireMesRdvOutlook", [], bm);
+  if (!lecture) return verifier("l'action « lireMesRdvOutlook » est au manifeste de Next", false);
+  const texte = await (await lecture).text();
+  verifier("sans compte Microsoft connecté, la lecture dit « non connecté »", texte.includes("non-connecte"), texte.slice(-200));
+  const lectureObservee = await (await appeler("lireMesRdvOutlook", [], cosmic, voirComme))!.text();
+  verifier("en « voir comme », la lecture est fermée", lectureObservee.includes('"ferme"') && !lectureObservee.includes("non-connecte"), lectureObservee.slice(-200));
+
+  const marque = `ecrans93-${Date.now()}`;
+  const avant = await db.activite.count();
+  const confirmation = appeler("confirmerRdvOutlook", [{ sourceId: marque, compteRendu: "Contrôle 93" }], bm);
+  if (!confirmation) return verifier("l'action « confirmerRdvOutlook » est au manifeste de Next", false);
+  const reponse = await confirmation;
+  verifier(
+    "confirmer un RDV absent de l'agenda n'écrit rien",
+    reponse.status === 200 && (await db.activite.count({ where: { sourceExterneId: marque } })) === 0 && (await db.activite.count()) === avant,
+    `Statut ${reponse.status}.`,
+  );
 }
 
 /**

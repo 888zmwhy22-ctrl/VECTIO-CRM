@@ -65,6 +65,18 @@ export type Environnement = Partial<Record<string, string | undefined>>;
  *   if (eteinte) return eteinte;
  */
 export const INTERRUPTEURS = {
+  // Lot « RDV Outlook à confirmer » (18/12/2026) : COUPE-CIRCUIT de la
+  // lecture de l'agenda par Microsoft Graph — les rendez-vous Outlook à
+  // confirmer en P+ dans Ma journée, et Mes échanges. ÉTEINT partout tant
+  // que Louis n'a pas fait la manip Entra (EXPLOITATION § 3, « Ouvrir
+  // Microsoft Graph en ligne ») et vérifié la recette ; il l'allume par
+  // environnement, recette d'abord.
+  AGENDA_OUTLOOK: {
+    libelle: "Agenda Outlook : rendez-vous à confirmer dans Ma journée, et Mes échanges",
+    chantier: "Lot « RDV Outlook à confirmer »",
+    recette: false,
+    production: false,
+  },
   // NETTOYAGE DU 10/12/2026 (décision de Louis) : les fonctions terminées et
   // allumées partout ont perdu leur interrupteur (règle 40). Restent les
   // COUPE-CIRCUITS d'un appel externe ou payant — Annuaire, Qonto, Payfit,
