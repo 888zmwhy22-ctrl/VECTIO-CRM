@@ -162,17 +162,30 @@ décision, pas paraphraser le *quoi* du code.
    utilisateur. Non exploitable ; le forcer en 14 casserait l'API dont
    archiver et rimraf dépendent. À revoir quand `exceljs` changera ses
    dépendances.
-   **`unzipper` 0.10.14 N'EST PAS FORCÉ** (alerte Dependabot n° 11, 10/12/2026,
-   GHSA-2756-j7rr-9464 : « Zip Slip » — une entrée d'archive au chemin piégé
-   écrit un fichier HORS du dossier d'extraction). Il n'arrive que par
-   `exceljs`, qui LIT les classeurs en MÉMOIRE — `classeur.xlsx.readFile` dans
-   `src/lib/import/lecteur-fichier.ts`, `ExcelJS.Workbook` dans
-   `src/lib/export-excel.ts` — et n'appelle JAMAIS `.extract()` d'`unzipper`
-   vers le disque : le chemin vulnérable n'est pas atteint, aucun nom de fichier
-   d'archive venu d'un utilisateur ne sert de chemin de sortie. Non exploitable ;
-   `exceljs` épingle cette version et aucune corrigée n'existe, donc rien à
-   forcer — le forcer casserait `exceljs`. À revoir quand `exceljs` changera ses
-   dépendances.
+   **`unzipper` 0.10.14 N'EST PAS FORCÉ** (alertes Dependabot n° 11 puis
+   n° 12, 10 et 13/12/2026, GHSA-2756-j7rr-9464, élevée : « Zip Slip » —
+   `Extract` et `Open.Directory` comparent le chemin de sortie par un simple
+   préfixe, donc une entrée `../dest-evil/x` écrit à côté du dossier
+   d'extraction). Il n'arrive que par `exceljs`, et le CRM ne l'appelle
+   JAMAIS : `classeur.xlsx.readFile` (`src/lib/import/lecteur-fichier.ts`)
+   lit l'archive par JSZip, en mémoire, et `src/lib/export-excel.ts` écrit ;
+   seul le lecteur EN FLUX d'exceljs (`stream.xlsx.WorkbookReader`, que le
+   CRM n'utilise pas) charge `unzipper`, et seulement `Parse`, qui n'écrit
+   rien sur le disque. Non exploitable. Le correctif (0.12.5) EXISTE depuis
+   le 13/12/2026, mais hors de la plage d'`exceljs` (`^0.10.11`) : forcé,
+   il CASSE ce lecteur en flux (« Cannot read properties of undefined
+   (reading 'sheets') », essayé le 18/12/2026). Ne pas le forcer ; à revoir
+   quand `exceljs` acceptera `unzipper` ≥ 0.12.5, ou si le CRM se met à lire
+   en flux.
+   **`vite` EST CORRIGÉ DANS LE VERROU, SANS FORÇAGE** (alerte Dependabot
+   n° 13, 17/12/2026, GHSA-p4f5-76q4-ffq7, critique : un serveur de
+   développement Vite EXPOSÉ au réseau — `--host` ou `server.host` —
+   exécute du code venu d'une adresse piégée). `vite` n'arrive que par
+   `vitest`, en développement : le CRM n'a ni script `vite`, ni `--ui`, ni
+   mode navigateur, `vitest run` n'ouvre aucun port, et Next construit sans
+   Vite — rien de cela n'est livré. Non exploitable, mais corrigeable sans
+   casse : `npm update vite` l'a monté de 8.3.5 à 8.4.4 (Rolldown 1.5.1),
+   dans la plage que `vitest` déclare. Rien dans `overrides`.
 
 7. **Toute la logique métier vit dans `src/lib/services/`** (un fichier par
    objet). Un service valide lui-même son entrée avec Zod, reçoit le contexte
