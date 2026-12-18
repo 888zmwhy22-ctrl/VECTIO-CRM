@@ -4114,6 +4114,20 @@ décision, pas paraphraser le *quoi* du code.
       (contrôle 91).
     - `tests/repartition.test.ts`, `tests/services/listes-par-bm.test.ts` ;
       `npm run test:ecrans` (contrôle 90).
+88. **Un bonus ou un malus de challenge se pose à la main, se voit par tous,
+    et s'ajoute au score sans le recalculer** (décision de Louis du
+    18/12/2026, `ajustements_challenge`). `ajouterAjustementChallenge` et
+    `retirerAjustementChallenge` (`services/challenges.ts`) :
+    `GERER_CHALLENGES` par `exigerPermission` (rien en « voir comme »), motif
+    obligatoire, points entiers non nuls, participant du challenge seulement,
+    jamais sur un challenge financier, figé ou échu (règle 20), journalisés
+    (objet `AJUSTEMENT_CHALLENGE`). Un retrait ARCHIVE (règle 8). Le total
+    s'ajoute dans `classementVrai`, le seul calcul du score (règle 21) — en
+    direct, au J-7 et au gel —, une équipe recevant ceux de ses membres.
+    `lireClassementChallenge` rend les ajustements actifs et leur motif à
+    TOUS ceux qui voient le challenge : pas de bonus opaque.
+    `tests/services/ajustements-challenge.test.ts` ; `npm run test:ecrans`
+    (contrôle 93).
 
 ## Avant de livrer
 

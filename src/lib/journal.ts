@@ -968,6 +968,15 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     // de cette fiche qu'une personne ne modifie jamais directement.
     clotureLe: { libelle: "Clôturé le", genre: "dateHeure" },
   },
+  AJUSTEMENT_CHALLENGE: {
+    challengeId: texte("Challenge"),
+    utilisateurId: lien("Participant", "utilisateur"),
+    points: nombre("Points"),
+    motif: texte("Motif"),
+    creeParId: lien("Posé par", "utilisateur"),
+    archiveLe: { libelle: "Retiré le", genre: "dateHeure" },
+    archiveParId: lien("Retiré par", "utilisateur"),
+  },
   POSTE: {
     code: texte("Code"),
     libelle: texte("Libellé"),

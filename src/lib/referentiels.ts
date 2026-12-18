@@ -1781,6 +1781,8 @@ export const OBJETS_JOURNALISES = [
   // Lot 10g : qui a créé, modifié, rendu public ou archivé un challenge —
   // et la clôture, posée par le système lui-même (origine SYSTEME).
   { valeur: "CHALLENGE", libelle: "Challenge", ton: "premium" },
+  // 18/12/2026 : un bonus ou un malus posé (ou retiré) à la main dans un challenge.
+  { valeur: "AJUSTEMENT_CHALLENGE", libelle: "Bonus / malus de challenge", ton: "premium" },
   // Lot 11b : qui a demandé de faire démarrer un candidat engagé ailleurs,
   // qui l'a accordé ou refusé, et pourquoi.
   { valeur: "ACCORD_DEMARRAGE", libelle: "Accord de démarrage", ton: "attention" },
