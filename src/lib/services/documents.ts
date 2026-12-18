@@ -22,7 +22,7 @@ import { classerDocument, PREFIXES_REFERENCE, referenceCandidat, referenceDeFich
 import { lireReglesDeRangement } from "@/lib/services/plan-classement";
 import { societesPorteusesDe } from "@/lib/services/societes";
 import { refusDeContenu } from "@/lib/contenu-fichier";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import path from "node:path";
 import { z } from "zod";
 import { db } from "@/lib/db";
@@ -307,6 +307,14 @@ export async function rangerFichierDeFiche(
   return { cle, classement };
 }
 
+/**
+ * L'empreinte SHA-256 d'un fichier, en hexadécimal (18/12/2026) : un même CV
+ * ré-importé, même renommé, retrouve sa fiche (`services/import-cv.ts`).
+ */
+export function empreinteDuContenu(contenu: Uint8Array): string {
+  return createHash("sha256").update(contenu).digest("hex");
+}
+
 /** La ligne du document et son journal, dans la transaction de l'appelant. */
 export async function ecrireDocument(
   transaction: Prisma.TransactionClient,
@@ -366,6 +374,8 @@ export async function ecrireDocument(
       statut,
       signeLe: statut === "SIGNE" ? maintenant : null,
       texteCv: donnees.range.texteCv ?? null,
+      // Import CV robuste : retrouver la fiche d'un même fichier ré-importé.
+      empreinteContenu: empreinteDuContenu(donnees.fichier.contenu),
     },
   });
   await journaliserCreation(transaction, "DOCUMENT", cree.id, contexte);

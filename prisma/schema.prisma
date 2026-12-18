@@ -1666,6 +1666,11 @@ model Document {
   /// fichier (règle 16).
   texteCv String?
 
+  // Import CV robuste (18/12/2026) : l'empreinte SHA-256 du fichier déposé,
+  // en hexadécimal. Un même CV ré-importé retrouve sa fiche (zéro doublon),
+  // même renommé. Vidée avec le fichier (anonymisation, suppression).
+  empreinteContenu String?
+
   creeLe    DateTime @default(now())
   modifieLe DateTime @updatedAt
 
@@ -1708,6 +1713,8 @@ model Document {
   @@index([archiveLe])
   @@index([entite, processusCode])
   @@index([creeLe])
+  @@index([empreinteContenu])
+  @@index([nomFichier])
   @@map("documents")
 }
 

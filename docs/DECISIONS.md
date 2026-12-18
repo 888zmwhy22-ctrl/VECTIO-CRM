@@ -98,6 +98,39 @@ CRM n'exclut RIEN automatiquement, SAUF l'opposition au démarchage (règle 4).
   même ». Après la mise en production : renvoyer la liste depuis la prod — les
   457 contacts doivent revenir dans la campagne.
 
+## Import CV robuste : nom du fichier, zéro doublon (18/12/2026)
+
+Louis ré-importe ses ~436 CV, dont ~40 déjà créés par un premier import raté
+(noms bidon pris dans le texte, fiches sans clé). Branche
+`lot/import-cv-robuste`, migration additive `20261231380000_empreinte_document`.
+
+- **Le nom vient du nom du fichier, en premier** (`src/lib/cv/nom-du-fichier.ts`).
+  Nom et prénom sont rangés comme le reste du CRM : capitalisés
+  (« DUPONT Jean.pdf » → prénom « Jean », nom « Dupont »).
+- **Zéro doublon** : empreinte SHA-256 du fichier (nouvelle colonne sur les
+  documents) OU nom du fichier déjà attaché (les CV du premier import n'ont
+  pas d'empreinte), en plus de l'email, du téléphone et du profil.
+- **Choix pris sans attendre** (à confirmer par Louis) :
+  - la réparation du nom exige trois choses : fiche retrouvée PAR SON FICHIER,
+    nom qui ne partage AUCUN mot avec celui du fichier, aucune modification de
+    « prénom » ou « nom » au journal. Un nom tapé à la main qui partage un mot
+    (« Jean-Pierre Durand » / « DURAND JP.pdf ») n'est jamais touché ;
+  - un fichier sans nom de personne (« CV.pdf », « scan_0001.pdf »,
+    « Ingénieur DevOps.pdf ») retombe sur le nom lu dans le texte ; sans l'un
+    ni l'autre, c'est un échec nommé ;
+  - un faux « .pdf » est repassé sous l'extension que dit son contenu
+    (Word, image) : le fichier rangé porte cette extension. Un contenu
+    qu'aucun format accepté ne reconnaît reste un échec — la fiche n'est PAS
+    créée sans CV, sinon un ré-import la recréerait ;
+  - une fiche ARCHIVÉE retrouvée par son fichier n'est ni touchée ni recréée ;
+  - deux CV DIFFÉRENTS d'une même personne (« DUPONT Jean.pdf » et
+    « Jean Dupont v2.pdf ») font encore deux fiches s'ils n'ont ni email, ni
+    téléphone, ni profil en commun : le nom seul ne dédoublonne pas (un
+    homonyme existe). Le bilan les montre côte à côte.
+- **À tester à l'écran** : Import › Importer des CV, déposer un paquet, puis
+  le même paquet une seconde fois — tout passe en « Déjà dans le CRM », et
+  « Noms corrigés » liste les fiches réparées.
+
 ## Import de CV en masse (18/12/2026)
 
 Besoin de Louis : reprendre ~300 CV de candidats déjà rencontrés sans passer
@@ -110,9 +143,9 @@ nouvelle, rangement ordinaire pour une fiche connue.
   disait email puis profil ; le téléphone est une clé du lot 4 que
   `sourcerCandidat` refuserait de toute façon. Sans lui, un CV au même numéro
   tomberait en « échec » au lieu de compléter sa fiche.
-- **« Recréable » = ni email, ni téléphone, ni profil** : seul ce cas se
-  recrée au second passage (prouvé par le test). Un CV sans email mais avec un
-  numéro est dit « sans email », reconnu au passage suivant.
+- **« Recréable » = ni email, ni téléphone, ni profil** : ce cas se recréait
+  au second passage — REMPLACÉ le même jour par l'import robuste (section
+  précédente), qui retrouve la fiche par son fichier.
 - **Une fiche connue qu'on ne voit pas** (vivier, règle 17) n'est pas
   touchée : « elle existe, suivie par X ». Deux fiches différentes pour les
   clés d'un même CV : rien n'est modifié, à trancher à la main.

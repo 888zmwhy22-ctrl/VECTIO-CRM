@@ -8,7 +8,7 @@ import { db } from "@/lib/db";
 import { importerUnCv, refusDuLot, type LigneImportCv } from "@/lib/services/import-cv";
 import { lireDocument } from "@/lib/services/documents";
 import { attendreReussite, contexteDUn, creerCandidatEnBase, creerUtilisateur } from "../outils";
-import { pdfAvecTexte, pdfSansTexte } from "../cv/fabriquer-cv";
+import { docxAvecTexte, pdfAvecTexte, pdfSansTexte } from "../cv/fabriquer-cv";
 import type { Contexte } from "@/lib/services/contexte";
 
 const MAINTENANT = new Date(2026, 11, 18, 10, 0);
@@ -108,7 +108,7 @@ describe("importer des CV en masse", () => {
     // Un champ redevenu vide : il est complété, MAIS le CV n'est pas doublé.
     await db.candidat.update({ where: { id: existant.id }, data: { localisation: null } });
     const [second] = await importer([fichier], contexte);
-    expect(second.issue).toBe("DEJA_CONNU");
+    expect(second.issue).toBe("COMPLETEE");
     expect(second.champsCompletes).toEqual(["localisation"]);
     expect(await db.document.count({ where: { candidatId: existant.id, type: "CV" } })).toBe(1);
 
@@ -117,33 +117,27 @@ describe("importer des CV en masse", () => {
     expect(await db.document.count({ where: { candidatId: cree.candidatId as string, type: "CV" } })).toBe(1);
   });
 
-  it("un CV sans aucune clé est créé et nommé « recréable » : un second passage le RECRÉE (la limite)", async () => {
+  // 18/12/2026 (import robuste) : un CV sans email, téléphone ni profil
+  // n'est plus « recréable » — le même fichier retrouve sa fiche.
+  it("un CV sans aucune clé est créé, et un second passage le RETROUVE (zéro doublon)", async () => {
     const { contexte } = await fondateur();
     const u = unique();
     const fichier = cvDe("Sans", `Cle${u}`);
     const [premier] = await importer([fichier], contexte);
-    expect(premier).toMatchObject({ issue: "CREEE", sansEmail: true, recreable: true });
-    expect(premier.message).toMatch(/RECRÉERAIT/);
+    expect(premier).toMatchObject({ issue: "CREEE", sansEmail: true });
     const [second] = await importer([fichier], contexte);
-    expect(second).toMatchObject({ issue: "CREEE", recreable: true });
-    expect(await db.candidat.count({ where: { nom: `Cle${u}` } })).toBe(2);
-
-    // Sans email mais avec un téléphone : reconnu au passage suivant.
-    const telephone = `06 ${String(rang).padStart(2, "0")} 45 67 89`;
-    const avecTelephone = cvDe("Malo", `Seul${u}`, { telephone });
-    const [a] = await importer([avecTelephone], contexte);
-    expect(a).toMatchObject({ issue: "CREEE", sansEmail: true, recreable: false });
-    const [b] = await importer([avecTelephone], contexte);
-    expect(b.issue).not.toBe("CREEE");
+    expect(second.issue).toBe("DEJA_CONNU");
+    expect(second.candidatId).toBe(premier.candidatId);
+    expect(await db.candidat.count({ where: { nom: `Cle${u}` } })).toBe(1);
   });
 
-  it("un CV illisible est nommé en échec et le lot continue", async () => {
+  it("un CV illisible SANS nom dans le nom du fichier est nommé en échec, et le lot continue", async () => {
     const { contexte } = await fondateur();
     const u = unique();
     const scanne = { nom: "CV_scanne.pdf", tailleOctets: pdfSansTexte().byteLength, contenu: pdfSansTexte() };
     const lignes = await importer([scanne as never, cvDe("Après", `Echec${u}`, { email: `apres.${u}@exemple.test` })], contexte);
     expect(lignes[0]).toMatchObject({ issue: "ECHEC", fichier: "CV_scanne.pdf" });
-    expect(lignes[0].message).toMatch(/pas pu être lu/);
+    expect(lignes[0].message).toMatch(/Aucun nom ni dans le nom du fichier ni dans le CV/);
     expect(lignes[1].issue).toBe("CREEE");
     expect(await db.document.count({ where: { nomFichier: "CV_scanne.pdf" } })).toBe(0);
   });
@@ -165,5 +159,122 @@ describe("importer des CV en masse", () => {
     expect(refusDuLot(Array.from({ length: 11 }, () => petit))).toMatch(/Au plus/);
     expect(refusDuLot([{ ...petit, tailleOctets: 13 * 1024 * 1024 }])).toMatch(/12 Mo/);
     expect(refusDuLot([petit])).toBeNull();
+  });
+});
+
+describe("import robuste : le nom du fichier, zéro doublon (18/12/2026)", () => {
+  const fichierDe = (nom: string, contenu: Uint8Array) => ({ nom, tailleOctets: contenu.byteLength, contenu });
+
+  it("importer puis RÉ-importer les mêmes fichiers : aucun doublon, chaque fiche retrouvée", async () => {
+    const { contexte } = await fondateur();
+    const u = unique();
+    const paquet = [
+      cvDe("Alix", `Avecmail${u}`, { email: `alix.${u}@exemple.test` }, `AVECMAIL${u.toUpperCase()} Alix.pdf`),
+      cvDe("Basile", `Sanscle${u}`, {}, `SANSCLE${u.toUpperCase()} Basile.pdf`),
+      fichierDe(`SCANNE${u.toUpperCase()} Chloé.pdf`, pdfSansTexte()),
+    ];
+    const premier = await importer(paquet, contexte);
+    expect(premier.map((l) => l.issue)).toEqual(["CREEE", "CREEE", "CREEE"]);
+    const avant = await db.candidat.count();
+    const second = await importer(paquet, contexte);
+    expect(second.map((l) => l.issue)).toEqual(["DEJA_CONNU", "DEJA_CONNU", "DEJA_CONNU"]);
+    expect(second.map((l) => l.candidatId)).toEqual(premier.map((l) => l.candidatId));
+    expect(await db.candidat.count()).toBe(avant);
+    // Un CV par fiche, jamais deux.
+    for (const ligne of premier) expect(await db.document.count({ where: { candidatId: ligne.candidatId as string } })).toBe(1);
+    // Le même contenu sous un autre nom de fichier : retrouvé par son empreinte.
+    const [renomme] = await importer([{ ...paquet[1], nom: `autre-nom-${u}.pdf` }], contexte);
+    expect(renomme.candidatId).toBe(premier[1].candidatId);
+    expect(await db.candidat.count()).toBe(avant);
+  });
+
+  it("« DUPONT Jean.pdf » au texte illisible : fiche Jean Dupont, CV attaché", async () => {
+    const { contexte } = await fondateur();
+    const u = unique();
+    const nom = `DUPONT${u.toUpperCase()} Jean.pdf`;
+    const [ligne] = await importer([fichierDe(nom, pdfSansTexte())], contexte);
+    expect(ligne.issue).toBe("CREEE");
+    expect(ligne.message).toMatch(/illisible/);
+    const fiche = await db.candidat.findUniqueOrThrow({ where: { id: ligne.candidatId as string } });
+    expect([fiche.prenom, fiche.nom]).toEqual(["Jean", `Dupont${u}`]);
+    const cvs = await db.document.findMany({ where: { candidatId: fiche.id, type: "CV" }, orderBy: { creeLe: "asc" } });
+    expect(cvs.map((d) => d.nomFichier)).toEqual([nom]);
+    expect(cvs[0].empreinteContenu).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it("le nom du fichier PRIME sur un nom bidon lu dans le texte", async () => {
+    const { contexte } = await fondateur();
+    const u = unique();
+    const contenu = pdfAvecTexte(["Centres d'intérêt", "Ingénieur DevOps", "Compétences : Kubernetes"]);
+    const [ligne] = await importer([fichierDe(`MARTIN${u.toUpperCase()} Léa.pdf`, contenu)], contexte);
+    const fiche = await db.candidat.findUniqueOrThrow({ where: { id: ligne.candidatId as string } });
+    expect([fiche.prenom, fiche.nom]).toEqual(["Léa", `Martin${u}`]);
+  });
+
+  it("une fiche « Centres d'intérêt » du premier import, retrouvée par son fichier, prend le nom du fichier ; journalisé", async () => {
+    const { contexte } = await fondateur();
+    const u = unique();
+    const nomFichier = `DUPONT${u.toUpperCase()} Jean.pdf`;
+    const fichier = cvDe("Centres", "D'intérêt", {}, nomFichier);
+    // Le premier import raté, rejoué tel quel : la fiche porte le CV sous ce nom.
+    const ratee = await creerCandidatEnBase({ prenom: "Centres", nom: "D'intérêt" });
+    await db.document.create({
+      data: { candidatId: ratee.id, type: "CV", nomFichier, typeMime: "application/pdf", tailleOctets: 10, cleStockage: `essai/${u}` },
+    });
+    const [ligne] = await importer([fichier], contexte);
+    expect(ligne.candidatId).toBe(ratee.id);
+    expect(ligne.nomCorrige).toBe(`Centres D'intérêt → Jean Dupont${u}`);
+    const apres = await db.candidat.findUniqueOrThrow({ where: { id: ratee.id } });
+    expect([apres.prenom, apres.nom]).toEqual(["Jean", `Dupont${u}`]);
+    expect(await db.journalModification.count({ where: { objet: "CANDIDAT", objetId: ratee.id, champ: "nom", nouvelleValeur: `Dupont${u}` } })).toBe(1);
+    expect(await db.candidat.count({ where: { nom: `Dupont${u}` } })).toBe(1);
+    expect(await db.document.count({ where: { candidatId: ratee.id } })).toBe(1);
+  });
+
+  it("dans l'autre sens : un nom renommé à la main, ou qui partage un mot avec le fichier, n'est jamais remplacé", async () => {
+    const { contexte } = await fondateur();
+    const u = unique();
+    const preparer = async (prenom: string, nom: string, nomFichier: string) => {
+      const fiche = await creerCandidatEnBase({ prenom, nom });
+      await db.document.create({
+        data: { candidatId: fiche.id, type: "CV", nomFichier, typeMime: "application/pdf", tailleOctets: 10, cleStockage: `essai/${unique()}` },
+      });
+      return fiche;
+    };
+    const tapee = await preparer("Jean-Pierre", `Durand${u}`, `DURAND${u.toUpperCase()} JP.pdf`);
+    const renommee = await preparer("Bidule", "Machin", `ROUX${u.toUpperCase()} Anne.pdf`);
+    await db.journalModification.create({
+      data: { evenementId: unique(), objet: "CANDIDAT", objetId: renommee.id, action: "MODIFICATION", champ: "nom", ancienneValeur: "X", nouvelleValeur: "Machin" },
+    });
+    const lignes = await importer(
+      [cvDe("Jp", `Durand${u}`, {}, `DURAND${u.toUpperCase()} JP.pdf`), cvDe("Anne", `Roux${u}`, {}, `ROUX${u.toUpperCase()} Anne.pdf`)],
+      contexte,
+    );
+    expect(lignes.map((l) => l.nomCorrige)).toEqual([null, null]);
+    expect((await db.candidat.findUniqueOrThrow({ where: { id: tapee.id } })).prenom).toBe("Jean-Pierre");
+    expect((await db.candidat.findUniqueOrThrow({ where: { id: renommee.id } })).nom).toBe("Machin");
+  });
+
+  it("un email lu invalide est ignoré : la fiche se crée quand même", async () => {
+    const { contexte } = await fondateur();
+    const u = unique();
+    const [ligne] = await importer([cvDe("Inès", `Mail${u}`, { email: `ines..mail${u}@exemple.test` }, `MAIL${u.toUpperCase()} Inès.pdf`)], contexte);
+    expect(ligne.issue).toBe("CREEE");
+    const fiche = await db.candidat.findUniqueOrThrow({ where: { id: ligne.candidatId as string } });
+    expect(fiche.email).toBeNull();
+    expect([fiche.prenom, fiche.nom]).toEqual(["Inès", `Mail${u}`]);
+  });
+
+  it("un faux « .pdf » qui est un vrai Word : repassé sous « .docx », fiche créée, CV attaché", async () => {
+    const { contexte } = await fondateur();
+    const u = unique();
+    const contenu = await docxAvecTexte([`Paul FAUX${u.toUpperCase()}`, "Compétences : Kubernetes"]);
+    const [ligne] = await importer([fichierDe(`FAUX${u.toUpperCase()} Paul.pdf`, contenu)], contexte);
+    expect(ligne.issue).toBe("CREEE");
+    const cvs = await db.document.findMany({ where: { candidatId: ligne.candidatId as string }, orderBy: { creeLe: "asc" } });
+    expect(cvs.map((d) => d.nomFichier)).toEqual([`FAUX${u.toUpperCase()} Paul.docx`]);
+    // Ré-importé sous son faux nom : retrouvé, pas recréé.
+    const [encore] = await importer([fichierDe(`FAUX${u.toUpperCase()} Paul.pdf`, contenu)], contexte);
+    expect(encore.candidatId).toBe(ligne.candidatId);
   });
 });

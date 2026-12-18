@@ -309,6 +309,9 @@ describe("règle 9 — tout champ d'un objet journalisé est suivi par le journa
     // Lot « Recherche de profils par l'IA » : le texte LU dans un CV, dérivé
     // du fichier, jamais saisi — une donnée technique, comme une clé externe.
     "texteCv",
+    // Import CV robuste (18/12/2026) : l'empreinte SHA-256 du fichier,
+    // calculée au dépôt, jamais saisie — pour retrouver un CV ré-importé.
+    "empreinteContenu",
     // Horodatages d'étape : posés automatiquement au changement d'étape, que
     // le journal trace déjà.
     "propositionLe",
