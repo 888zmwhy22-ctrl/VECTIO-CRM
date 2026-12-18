@@ -537,6 +537,14 @@ FOUNDER).
   puisque ce n'est l'action de personne (origine « Système » au journal). Un
   classement figé ne bouge plus si une donnée source est corrigée après
   coup ; un participant parti (règle 31) y reste.
+- **Bonus et malus manuels** (18/12/2026, décision de Louis) : qui gère les
+  challenges ajoute à la main des points à un participant (« RDV physique
+  +1 », « action spéciale +5 », ou un malus), motif obligatoire. Le total =
+  les points comptés + la somme de ses bonus et malus ; une équipe reçoit
+  ceux de ses membres. Chaque ligne et son motif sont VISIBLES de tous ceux
+  qui voient le challenge. Une ligne posée par erreur se retire (elle reste
+  au journal). Plus rien une fois le challenge terminé, ni sur un challenge
+  de chiffre d'affaires ou de marge (des euros, pas des points).
 - **Accès** : entrée « Challenge » du menu (section Management, lot 10h),
   pour qui gère les challenges ou participe à au moins un challenge public —
   absente pour les autres ; la liste `/challenges` montre les challenges en

@@ -4900,6 +4900,7 @@ async function main() {
     await lesListesParBm(utilisateurs);
     await lesAppelsFlunterDeLEquipe(utilisateurs);
     await laVisibiliteDesConsultantsEtLeRetourArriere(utilisateurs);
+    await lesBonusEtMalusDeChallenge(utilisateurs);
 
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
@@ -7361,5 +7362,71 @@ async function laVisibiliteDesConsultantsEtLeRetourArriere(utilisateurs: Personn
     await db.besoin.updateMany({ where: { id: { in: [besoinA.id, besoinB.id, besoinD.id] } }, data: { archiveLe: fin } });
     await db.candidat.updateMany({ where: { id: { in: [pris.id, libre.id, enRt.id, enRPlus.id, demarre.id] } }, data: { archiveLe: fin } });
     await db.compte.updateMany({ where: { id: { in: [compteA.id, compteB.id] } }, data: { archiveLe: fin } });
+  }
+}
+
+/**
+ * 93. BONUS / MALUS MANUEL D'UN CHALLENGE (18/12/2026). Un challenge public,
+ * deux participants, un bonus « RDV physique » : un PARTICIPANT voit la ligne
+ * et son motif, et son total compte le bonus ; seul qui gère les challenges
+ * voit « Ajouter un bonus / malus ». Le challenge est archivé ensuite.
+ * Éprouvé dans les deux sens.
+ */
+async function lesBonusEtMalusDeChallenge(utilisateurs: Personne[]) {
+  titre("93. Challenge : bonus et malus manuels, visibles de tous les participants, ajoutés par qui gère");
+  const fondatrice = await db.utilisateur.findFirst({
+    orderBy: ORDRE_FIXE,
+    where: { actif: true, anonymiseLe: null, habilitation: { code: "COSMIC_FOUNDER" } },
+    select: { id: true },
+  });
+  const bms = await db.utilisateur.findMany({
+    orderBy: ORDRE_FIXE,
+    where: { actif: true, anonymiseLe: null, habilitation: { code: "MANAGER" }, societes: { some: { societeCode: "mistral" } } },
+    select: { id: true },
+    take: 2,
+  });
+  const founder = utilisateurs.find((u) => u.id === fondatrice?.id);
+  const [a, b] = bms.map((bm) => utilisateurs.find((u) => u.id === bm.id));
+  if (!founder || !a || !b) return verifier("un COSMIC FOUNDER et deux Business Managers MISTRAL existent", false);
+
+  const motif = `RDV physique ${Date.now().toString(36)}`;
+  const challenge = await db.challenge.create({
+    data: {
+      nom: `Challenge bonus ${Date.now().toString(36)}`,
+      creeParId: founder.id,
+      entite: "mistral",
+      visibilite: "PUBLIC",
+      mode: "INDIVIDUEL",
+      periodeType: "DEPUIS_DEBUT",
+      periodeDebut: "2026-01-01",
+      indicateurs: { create: [{ indicateur: "RT", points: 1 }] },
+      participants: { create: [{ utilisateurId: a.id }, { utilisateurId: b.id }] },
+    },
+  });
+  try {
+    const avant = await ouvrir(`/challenges/${challenge.id}`, b);
+    const totalDe = (html: string) => {
+      const valeur = new RegExp(`data-total-challenge="${a.id}"[^>]*>([^<]+)<`).exec(html.replace(/<!-- -->/g, ""));
+      return valeur ? Number(valeur[1].replace(/[^\d-]/g, "")) : null;
+    };
+    const totalAvant = totalDe(avant.html);
+    await db.ajustementChallenge.create({ data: { challengeId: challenge.id, utilisateurId: a.id, points: 7, motif, creeParId: founder.id } });
+
+    const pourB = await ouvrir(`/challenges/${challenge.id}`, b);
+    verifier(
+      "un autre participant voit le bonus et son motif",
+      pourB.statut === 200 && pourB.html.includes("data-ajustements-challenge") && pourB.texte.includes(motif),
+      `Statut ${pourB.statut}.`,
+    );
+    verifier(
+      "le total du participant compte le bonus (+7)",
+      totalAvant !== null && totalDe(pourB.html) === totalAvant + 7,
+      `Avant ${totalAvant}, après ${totalDe(pourB.html)}.`,
+    );
+    verifier("un participant ne voit pas « Ajouter un bonus / malus »", !pourB.html.includes("data-ajouter-ajustement"));
+    const pourFounder = await ouvrir(`/challenges/${challenge.id}`, founder);
+    verifier("qui gère les challenges voit « Ajouter un bonus / malus »", pourFounder.html.includes("data-ajouter-ajustement"));
+  } finally {
+    await db.challenge.update({ where: { id: challenge.id }, data: { archiveLe: new Date(), archiveParId: founder.id } });
   }
 }

@@ -94,3 +94,33 @@ export async function archiverChallengeAction(id: string): Promise<void> {
   await serviceChallenges.archiverChallenge(id, await contexteCourant());
   rafraichir(id);
 }
+
+/* Bonus / malus manuel (18/12/2026) : transport seulement — le service décide. */
+export async function ajouterAjustementChallengeAction(
+  challengeId: string,
+  _etatPrecedent: ResultatAction | null,
+  donnees: FormData,
+): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () =>
+      serviceChallenges.ajouterAjustementChallenge(
+        challengeId,
+        String(donnees.get("utilisateurId") ?? ""),
+        donnees.get("points"),
+        donnees.get("motif"),
+        await contexteCourant(),
+      ),
+    "Le bonus ou le malus n'a pas pu être ajouté.",
+  );
+  if (!resultat.succes) return echecFormulaire(resultat, donnees);
+  rafraichir(challengeId);
+  return { succes: true, id: resultat.donnees.id };
+}
+
+export async function retirerAjustementChallengeAction(challengeId: string, ajustementId: string): Promise<void> {
+  await appelerService(
+    async () => serviceChallenges.retirerAjustementChallenge(ajustementId, await contexteCourant()),
+    "Le bonus ou le malus n'a pas pu être retiré.",
+  );
+  rafraichir(challengeId);
+}

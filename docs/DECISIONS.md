@@ -168,6 +168,29 @@ refusée, donc **Flunter ne marche probablement pas en recette aujourd'hui**
 des lectures DÉFENSIVES (ci-dessous), à vérifier en recette quand la clé
 sera remplacée.
 
+## Bonus / malus manuel de challenge (18/12/2026)
+
+Demande de Louis : ajouter à la main des points ponctuels dans un challenge,
+sans rien coder dans le comptage. Choix pris :
+
+- **Une table, `ajustements_challenge`**, avec ce qu'il demandait (challenge,
+  participant, points, motif, date, auteur) PLUS `archiveLe` / `archiveParId` :
+  « une ligne posée par erreur se retire » sans suppression (règle 8) exige
+  ces deux colonnes. Migration additive.
+- **Le total se calcule dans `classementVrai`**, le seul calcul du score : le
+  classement en direct, la place d'il y a sept jours et le classement figé à
+  l'échéance comptent donc les mêmes ajustements. Pour la place d'il y a sept
+  jours, un ajustement compte s'il était posé et pas encore retiré à cette
+  date.
+- **Une équipe reçoit les ajustements de ses membres** : l'ajustement vise
+  toujours une PERSONNE, comme demandé, même dans un challenge par équipes.
+- **Refusé** : sur un challenge financier (son score est en euros, pas en
+  points), sur un challenge figé OU échu (le classement d'un challenge échu
+  se fige à la prochaine lecture : un ajustement posé juste avant ce gel
+  serait arbitraire), et pour une personne qui n'y participe pas.
+- **Points** : un entier non nul, au plus 10 000 en valeur absolue (garde-fou
+  contre une faute de frappe).
+
 ## Visibilité des consultants et retour arrière dans Besoin & RT (17/12/2026)
 
 **Visibilité.** Décision de Louis : un consultant EN MISSION (ou « à

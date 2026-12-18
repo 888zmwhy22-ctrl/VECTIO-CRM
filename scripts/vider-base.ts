@@ -195,6 +195,7 @@ async function main() {
   await db.challengeClassementFige.deleteMany();
   await db.challengeEquipeMembre.deleteMany();
   await db.challengeEquipe.deleteMany();
+  await db.ajustementChallenge.deleteMany();
   await db.challengeParticipant.deleteMany();
   await db.challengeIndicateur.deleteMany();
   await db.challenge.deleteMany();
