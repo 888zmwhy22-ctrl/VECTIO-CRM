@@ -594,6 +594,20 @@ décision, pas paraphraser le *quoi* du code.
       Les opposés et les archivés restent cachés ; le Mode appel ne change
       pas (`filtreComptesProspection`). `tests/services/comptes-contacts-grises.test.ts` ;
       `npm run test:ecrans` (contrôle 95).
+    - **LES MISSIONS EN COURS EXISTENT POUR TOUT LE GROUPE** (décision de
+      Louis du 18/12/2026) : le DÉTAIL reste borné au périmètre ET à la
+      société (`filtreMissions`, `listerMissions`, `lireFicheMission` —
+      inchangés, jamais élargis), mais un calcul À PART, en lecture seule,
+      `lireMissionsDuGroupe` (`services/missions-groupe.ts`), rend à toute
+      personne connectée le NOMBRE de missions en cours et de consultants en
+      mission PAR SOCIÉTÉ, et chaque mission en cours qu'elle ne peut pas
+      ouvrir en LIGNE RÉSUMÉE — société, client (nom du compte), consultant,
+      intitulé (titre du besoin). Rien d'autre : ni TJM, coût, marge, CA, HNO,
+      ni date, ni identifiant — le `select` nomme chaque champ
+      (`CHAMPS_DU_RESUME`) et l'objet rendu se construit champ par champ, donc
+      l'écran n'a rien pour faire un lien. L'onglet Missions les montre sous
+      les siennes. `tests/services/missions-groupe.test.ts` (chaque champ
+      interdit cassé exprès) ; `npm run test:ecrans` (contrôle 105).
     - **LE VIVIER EST ENTRE LES DEUX** : une personne DISPONIBLE est visible de
       tous, une personne EN MISSION (ou à démarrer) ne l'est que de ceux qui
       la SUIVENT — son porteur ET le porteur de sa mission, la ligne de
@@ -722,6 +736,14 @@ décision, pas paraphraser le *quoi* du code.
       (`lireEffectifConsultants`, le même calcul que la liste sans le filtre
       du vivier — `consultantsAvecOccupation`, `effectifDe`) ; seul le filtre
       « Société » les restreint. Des nombres, jamais un nom ni un client.
+      **DEPUIS LE 18/12/2026, LE CONSULTANT EN MISSION AILLEURS SE NOMME**
+      (décision de Louis, règle 17) : sous la liste, « En mission ailleurs
+      dans le groupe » dit « <nom> · en mission chez <client> (<société>) »
+      pour chaque consultant en mission que la liste ne montre pas
+      (`lireConsultantsEnMissionAilleurs`, `services/missions-groupe.ts`) —
+      sans lien vers sa fiche, sans chiffre ni date. Sa fiche reste cloisonnée
+      (`personneVisible`), et son salaire comme le TJM de sa mission restent
+      sous les règles ci-dessous.
     - **`salaireAnnuel` est la donnée réservée du CRM**, et depuis le lot 8 sa
       visibilité tient à DEUX conditions, jamais à une seule : la permission
       « voir les salaires et les TJM d'achat » ET le périmètre. Un responsable
@@ -1698,6 +1720,12 @@ décision, pas paraphraser le *quoi* du code.
       qui, quel Founder référent (`decrireCompteAilleurs`) — rien d'autre. Le
       refus porte `compteDejaOuvert` pour que l'écran offre « Demander
       l'accès » ; la recherche de comptes rend ces cas dans `ailleurs`.
+    - **CE QU'ON DIT D'UNE MISSION D'UNE AUTRE SOCIÉTÉ** (18/12/2026) : la
+      même idée — elle EXISTE pour tout le groupe, en résumé (société,
+      client, consultant, intitulé) et comptée par société
+      (`lireMissionsDuGroupe`, règle 17) ; ses chiffres, ses dates et sa fiche
+      restent à son rattachement. Un accès partagé au compte ouvre toujours la
+      mission elle-même, sans ses chiffres (ci-dessus).
     - **LE JOURNAL ET LES MENUS AUSSI** : `lireJournal` rend vide l'historique
       d'une fiche qu'on ne voit pas, et les listes d'options des formulaires
       prennent le périmètre en premier paramètre, obligatoire.

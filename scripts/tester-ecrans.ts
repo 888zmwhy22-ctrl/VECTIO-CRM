@@ -4956,6 +4956,7 @@ async function main() {
     await lesRendezVousClairs(utilisateurs);
     await lesRdvOutlookActionnables(utilisateurs);
     await lEditionDUnChallengeEnCours(utilisateurs);
+    await lesMissionsDuGroupe(utilisateurs);
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
       console.log("  ✅ LES ÉCRANS DISENT LA VÉRITÉ");
@@ -7770,6 +7771,89 @@ async function lEditionDUnChallengeEnCours(utilisateurs: Personne[]) {
     verifier("l'action ne change rien à un challenge clôturé", (await participantsDe(clos.id)).join() === a.id);
   } finally {
     await db.challenge.updateMany({ where: { id: { in: [enCours.id, clos.id] } }, data: { archiveLe: new Date(), archiveParId: founder.id } });
+  }
+}
+
+/**
+ * 105. LES MISSIONS DU GROUPE (18/12/2026, décision de Louis). Une mission EN
+ * COURS de CONSULTING, montée ici avec un TJM et un coût reconnaissables, se
+ * lit par un Business Manager rattaché à MISTRAL SEULEMENT : sur Missions, le
+ * nombre par société et une ligne résumée (client, consultant), sans lien vers
+ * sa fiche ; sur Consultants, « en mission chez <client> ». Jamais son TJM, son
+ * coût ni ses dates ; sa fiche reste « introuvable ». Le BM CONSULTING qui la
+ * porte la voit en détail, avec son lien. Éprouvé dans les deux sens.
+ */
+async function lesMissionsDuGroupe(utilisateurs: Personne[]) {
+  titre("105. Missions : l'existence se voit dans tout le groupe, le détail reste au rattachement");
+  const seulement = (code: string) =>
+    db.utilisateur.findFirst({
+      orderBy: ORDRE_FIXE,
+      where: {
+        actif: true,
+        anonymiseLe: null,
+        habilitation: { code: "MANAGER" },
+        societes: { some: { societeCode: code }, none: { societeCode: { not: code } } },
+      },
+      select: { id: true },
+    });
+  const [cMistral, cConsulting] = await Promise.all([seulement("mistral"), seulement("consulting")]);
+  const bmMistral = utilisateurs.find((u) => u.id === cMistral?.id);
+  const bmConsulting = utilisateurs.find((u) => u.id === cConsulting?.id);
+  if (!bmMistral || !bmConsulting) return verifier("un Business Manager MISTRAL seul et un CONSULTING seul existent", false);
+
+  const marque = Date.now().toString(36);
+  const client = `Atlas${marque}`;
+  const nom = `Diop${marque}`;
+  const compte = await db.compte.create({ data: { nom: client, entite: "consulting", proprietaireId: bmConsulting.id } });
+  const besoin = await db.besoin.create({
+    data: { titre: `Architecte ${marque}`, compteId: compte.id, entite: "consulting", proprietaireId: bmConsulting.id },
+  });
+  const candidat = await db.candidat.create({
+    data: { prenom: "Awa", nom, cleNom: cleNom("Awa", nom), statut: "CONSULTANT", source: "SAISIE_MANUELLE", proprietaireId: bmConsulting.id, entite: "consulting" },
+  });
+  const mission = await db.mission.create({
+    data: {
+      candidatId: candidat.id,
+      compteId: compte.id,
+      besoinId: besoin.id,
+      proprietaireId: bmConsulting.id,
+      entite: "consulting",
+      statut: "EN_COURS",
+      tjmVendu: 7_531,
+      coutJournalier: 5_317,
+      demarragePrevuLe: new Date("2026-03-04T00:00:00"),
+      demarrageReelLe: new Date("2026-03-04T00:00:00"),
+      finPrevueLe: new Date("2027-05-06T00:00:00"),
+    },
+  });
+  try {
+    const missions = await ouvrir("/missions", bmMistral);
+    const ligne = /<tr[^>]*data-mission-ailleurs="consulting"[^>]*>([\s\S]*?)<\/tr>/g;
+    const lignes = [...missions.html.matchAll(ligne)].map((m) => m[1]).filter((html) => html.includes(client));
+    verifier(
+      "Missions : un BM MISTRAL voit le nombre des missions CONSULTING",
+      missions.statut === 200 && missions.html.includes('data-comptage-societe="consulting"'),
+      `Statut ${missions.statut}.`,
+    );
+    verifier("… et la ligne résumée (client, consultant)", lignes.length === 1 && lignes[0].includes(nom), `${lignes.length} ligne(s).`);
+    verifier("… sans lien vers la fiche, ni TJM, ni coût, ni date", lignes.length === 1 && !lignes[0].includes("href") && !/7[\s\u202f]?531|5[\s\u202f]?317|04\/03\/2026|06\/05\/2027/.test(lignes[0]) && !missions.html.includes(`/missions/${mission.id}`));
+    const fiche = await ouvrir(`/missions/${mission.id}`, bmMistral);
+    verifier("sa fiche reste introuvable pour lui", fiche.statut === 404 || !fiche.html.includes(nom), `Statut ${fiche.statut}.`);
+
+    const consultants = await ouvrir("/consultants", bmMistral);
+    verifier(
+      "Consultants : « en mission chez <client> », sans lien vers la fiche",
+      consultants.statut === 200 && new RegExp(`en mission chez\\s*${client}`).test(consultants.texte) && !consultants.html.includes(`/consultants/${candidat.id}`),
+      `Statut ${consultants.statut}.`,
+    );
+
+    const porteur = await ouvrir("/missions", bmConsulting);
+    verifier(
+      "le BM CONSULTING la lit en détail, avec son lien et son TJM, pas en résumé",
+      porteur.html.includes(`/missions/${mission.id}`) && /7[\s\u202f]?531/.test(porteur.texte) && ![...porteur.html.matchAll(ligne)].some((m) => m[1].includes(client)),
+    );
+  } finally {
+    await db.mission.update({ where: { id: mission.id }, data: { archiveLe: new Date(), archiveParId: bmConsulting.id } });
   }
 }
 
