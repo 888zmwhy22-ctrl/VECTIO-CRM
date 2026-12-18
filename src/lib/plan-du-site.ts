@@ -915,6 +915,8 @@ export const ROUTES: Record<string, readonly PointAcces[]> = {
   "/echanges": [technique("masquée depuis le lot S1 : Graph ne l'ouvre pas en ligne")],
   "/import": [tuile("import"), lien("src/app/comptes/liste-contacts.tsx"), lien("src/app/candidats/page.tsx"), ALLER],
   "/import/[id]": [lien("src/app/import/page.tsx")],
+  // 18/12/2026 : l'import de CV en masse, ouvert depuis la page d'import.
+  "/import/cv": [lien("src/app/import/page.tsx")],
 
   // --- Recrutement ---
   "/candidats": [menu("candidats")],

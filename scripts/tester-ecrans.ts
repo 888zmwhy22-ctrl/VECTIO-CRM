@@ -42,6 +42,7 @@ import { encoderPrincipal } from "../src/lib/principal-client";
 import { cleJour } from "../src/lib/periodes";
 import { ACTIF } from "../src/lib/archivage";
 import { cleNom } from "../src/lib/dedoublonnage";
+import { pdfAvecTexte, pdfSansTexte } from "../tests/cv/fabriquer-cv";
 import { estPermission } from "../src/lib/permissions";
 import { TYPES_DOCUMENT_DEPOSABLES, estIndicateurQualite } from "../src/lib/referentiels";
 import {
@@ -4949,6 +4950,7 @@ async function main() {
     await lAttributionEtLaRecherche(utilisateurs);
     await lesRdvOutlookAConfirmer(utilisateurs);
     await lesObjectifsPersoATouteEchelle(utilisateurs);
+    await lImportDeCvEnMasse(utilisateurs);
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
       console.log("  ✅ LES ÉCRANS DISENT LA VÉRITÉ");
@@ -7784,5 +7786,90 @@ async function lesObjectifsPersoATouteEchelle(utilisateurs: Personne[]) {
       `vue ${periodicite} : ${periodicite === "TRIMESTRE" || periodicite === "ANNEE" ? "l'écran dit que la valeur se répartit dans les mois" : "pas d'aide à la répartition"}`,
       periodicite === "TRIMESTRE" || periodicite === "ANNEE" ? aide : !aide,
     );
+  }
+}
+
+/**
+ * 98. IMPORT DE CV EN MASSE (18/12/2026). La page d'import mène à « Importer
+ * des CV » ; la VRAIE action reçoit un lot de deux CV — un lisible, un scanné —
+ * et le bilan nomme chacun : la fiche naît avec son CV, le scanné est un
+ * échec et le lot continue. Relancer le même CV ne recrée rien. En « voir
+ * comme », l'écran se ferme et l'action n'écrit rien. Éprouvé dans les deux sens.
+ */
+async function lImportDeCvEnMasse(utilisateurs: Personne[]) {
+  titre("98. Importer des CV en masse : un lot, un bilan nommé, rien de recréé");
+  const fondateur = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  if (!fondateur) return verifier("un COSMIC FOUNDER existe", false);
+
+  const accueil = await ouvrir("/import", fondateur);
+  verifier("la page d'import mène à « Importer des CV »", accueil.statut === 200 && accueil.html.includes('href="/import/cv"'));
+  const page = await ouvrir("/import/cv", fondateur);
+  verifier(
+    "l'écran s'ouvre, avec la zone de dépôt à plusieurs fichiers",
+    page.statut === 200 && /data-lancer-import-cv=""/.test(page.html) && /<input[^>]*type="file"[^>]*multiple/.test(page.html),
+    `Statut ${page.statut}.`,
+  );
+
+  const id = idActionServeur("src/app/import/cv/actions.ts", "importerUnLotDeCv");
+  if (!id) return verifier("l'action « importerUnLotDeCv » est au manifeste de Next", false);
+  const marque = `Lotcv${Date.now().toString(36).replace(/\d/g, (c) => "abcdefghij"[Number(c)])}`;
+  const email = `${marque.toLowerCase()}@exemple.test`;
+  const lisible = pdfAvecTexte([`Camille ${marque.toUpperCase()}`, "Ingénieur DevOps", "44000 Nantes", email, "Compétences : Kubernetes, AWS"]);
+  const scanne = pdfSansTexte();
+  // `importerUnLotDeCv(donnees)` : un seul argument, le FormData en « $K1 »,
+  // ses champs préfixés « _1_ ».
+  const envoyer = async (qui: Personne, fichiers: { nom: string; contenu: Uint8Array }[], observateur = false) => {
+    const corps = new FormData();
+    corps.append("_1_choix", JSON.stringify({ entite: "mistral", source: "VIVIER_INTERNE", sourceParId: "" }));
+    for (const fichier of fichiers) corps.append("_1_fichiers", new Blob([new Uint8Array(fichier.contenu)], { type: "application/pdf" }), fichier.nom);
+    corps.append("0", JSON.stringify(["$K1"]));
+    const enTetes = enTetesDe(qui, "mistral");
+    const autre = utilisateurs.find((u) => u.id !== qui.id && u.habilitation !== "COSMIC_FOUNDER");
+    const reponse = await fetch(`${BASE}/import/cv`, {
+      method: "POST",
+      headers: {
+        ...enTetes,
+        ...(observateur && autre ? { cookie: `${enTetes.cookie}; vectio-voir-comme=${autre.id}.${Date.now()}` } : {}),
+        "next-action": id,
+        accept: "text/x-component",
+      },
+      body: corps,
+      redirect: "manual",
+    });
+    return reponse.text();
+  };
+  const fiches = () => db.candidat.findMany({ where: { nom: { contains: marque, mode: "insensitive" } }, orderBy: ORDRE_FIXE, select: { id: true } });
+
+  const reponse = await envoyer(fondateur, [
+    { nom: "CV_scanne_controle.pdf", contenu: scanne },
+    { nom: `CV_${marque}.pdf`, contenu: lisible },
+  ]);
+  const creees = await fiches();
+  try {
+    verifier(
+      "le CV lisible crée sa fiche, avec son CV attaché",
+      creees.length === 1 && (await db.document.count({ where: { candidatId: creees[0]?.id, type: "CV" } })) === 1,
+      `Fiches : ${creees.length}.`,
+    );
+    verifier(
+      "le bilan nomme le CV scanné en échec, et le lot a continué",
+      reponse.includes("CV_scanne_controle.pdf") && reponse.includes('"ECHEC"') && reponse.includes('"CREEE"'),
+    );
+    const relance = await envoyer(fondateur, [{ nom: `CV_${marque}.pdf`, contenu: lisible }]);
+    verifier("relancer le même CV ne recrée pas la fiche", (await fiches()).length === 1 && relance.includes('"DEJA_CONNU"'));
+
+    const autreId = utilisateurs.find((u) => u.id !== fondateur.id && u.habilitation !== "COSMIC_FOUNDER")?.id;
+    if (autreId) {
+      const autreMarque = `${marque}bis`;
+      const autreCv = pdfAvecTexte([`Lou ${autreMarque.toUpperCase()}`, "Data engineer", `${autreMarque.toLowerCase()}@exemple.test`]);
+      await envoyer(fondateur, [{ nom: "CV_voir_comme.pdf", contenu: autreCv }], true);
+      verifier(
+        "en « voir comme », l'action n'écrit rien",
+        (await db.candidat.count({ where: { nom: { contains: autreMarque, mode: "insensitive" } } })) === 0,
+      );
+    }
+  } finally {
+    // Archivé, jamais supprimé (règle 8) : la démonstration ne le montre plus.
+    await db.candidat.updateMany({ where: { id: { in: (await fiches()).map((f) => f.id) } }, data: { archiveLe: new Date() } });
   }
 }

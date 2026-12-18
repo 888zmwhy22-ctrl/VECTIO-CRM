@@ -48,6 +48,8 @@ export function ZoneDepot({
   requis = false,
   desactive = false,
   compacte = false,
+  multiple = false,
+  surChoixMultiple,
   className,
   "aria-label": etiquette,
 }: {
@@ -66,6 +68,12 @@ export function ZoneDepot({
   desactive?: boolean;
   /** Une ligne au lieu d'un bloc, pour une liste de pièces. */
   compacte?: boolean;
+  /**
+   * PLUSIEURS fichiers d'un coup (import de CV en masse, 18/12/2026) : le
+   * même champ, `multiple`, et toute la liste remise à `surChoixMultiple`.
+   */
+  multiple?: boolean;
+  surChoixMultiple?: (fichiers: File[]) => void;
   className?: string;
   "aria-label"?: string;
 }) {
@@ -73,6 +81,7 @@ export function ZoneDepot({
   const identifiant = useId();
   const [fichierChoisi, setFichier] = useState<File | null>(null);
   const [survol, setSurvol] = useState(false);
+  const [nombre, setNombre] = useState(0);
   const fichier = fichierControle !== undefined ? fichierControle : fichierChoisi;
 
   // Oublié par l'appelant : le champ natif se vide aussi, sinon choisir de
@@ -89,16 +98,20 @@ export function ZoneDepot({
     if (!formulaire) return;
     function surReinitialisation() {
       setFichier(null);
+      setNombre(0);
       surChoix?.(null);
+      surChoixMultiple?.([]);
     }
     formulaire.addEventListener("reset", surReinitialisation);
     return () => formulaire.removeEventListener("reset", surReinitialisation);
-  }, [surChoix]);
+  }, [surChoix, surChoixMultiple]);
 
   function retenir(liste: FileList | null) {
     const premier = liste?.[0] ?? null;
     setFichier(premier);
+    setNombre(liste?.length ?? 0);
     surChoix?.(premier);
+    if (multiple) surChoixMultiple?.(Array.from(liste ?? []));
   }
 
   function surDepot(evenement: DragEvent<HTMLLabelElement>) {
@@ -135,6 +148,7 @@ export function ZoneDepot({
           name={name}
           accept={formats.accept}
           required={requis}
+          multiple={multiple}
           disabled={desactive}
           aria-label={etiquette}
           onChange={(evenement) => retenir(evenement.target.files)}
@@ -144,8 +158,14 @@ export function ZoneDepot({
           <>
             <FileText aria-hidden className="size-5 shrink-0 text-marque-texte" />
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-sm font-semibold text-texte">{fichier.name}</span>
-              <span className="block text-xs text-texte-doux">{tailleLisible(fichier.size)}</span>
+              {multiple && nombre > 1 ? (
+                <span className="block truncate text-sm font-semibold text-texte">{nombre} fichiers choisis</span>
+              ) : (
+                <>
+                  <span className="block truncate text-sm font-semibold text-texte">{fichier.name}</span>
+                  <span className="block text-xs text-texte-doux">{tailleLisible(fichier.size)}</span>
+                </>
+              )}
             </span>
             {/* Un <span> et non un <button> : le clic remonte au <label>, qui
                 rouvre le sélecteur — un bouton dans un label est invalide. */}
