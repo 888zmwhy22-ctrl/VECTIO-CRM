@@ -31,6 +31,7 @@ import {
 } from "@/components/ui/tableau";
 import {
   STATUTS_CONTACT,
+  STATUTS_CONTACT_PROPOSES,
   SENIORITES,
   SOURCES_CONTACT,
   lireReferentiel,
@@ -199,7 +200,7 @@ export async function ListeContacts({
         <BarreFiltres
           placeholderRecherche="Rechercher un nom, un email, un poste, une entreprise…"
           filtres={[
-            { parametre: "statut", libelle: "Statut", options: STATUTS_CONTACT },
+            { parametre: "statut", libelle: "Statut", options: STATUTS_CONTACT_PROPOSES },
             { parametre: "seniorite", libelle: "Séniorité", options: SENIORITES },
             { parametre: "source", libelle: "Source", options: SOURCES_CONTACT },
           ]}

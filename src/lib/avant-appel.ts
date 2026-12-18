@@ -62,7 +62,8 @@ export function resultatDe(echange: Pick<EchangeBrut, "type" | "issueAppel" | "e
   if (issue) return { libelle: issue.libelle, ton: issue.ton };
   if (estRendezVous(echange)) {
     const etat = ETATS_RENDEZ_VOUS.find((entree) => entree.valeur === echange.etatRendezVous);
-    return etat ? { libelle: `RDV ${etat.libelle.toLowerCase()}`, ton: etat.ton } : { libelle: "RDV", ton: "succes" };
+    // 18/12/2026 : le libellé dit déjà « RDV planifié », « RDV effectué »…
+    return etat ? { libelle: etat.libelle, ton: etat.ton } : { libelle: "RDV", ton: "succes" };
   }
   const type = TYPES_ACTIVITE.find((entree) => entree.valeur === echange.type);
   return { libelle: type?.libelle ?? echange.type, ton: type?.ton ?? "neutre" };

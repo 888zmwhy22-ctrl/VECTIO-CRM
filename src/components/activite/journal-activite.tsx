@@ -39,6 +39,7 @@ import {
 import { Carte, EnTeteCarte, Bouton, Champ, ZoneTexte, EtatVide } from "@/components/ui/primitives";
 import { ListeChoix, optionsDeFiches } from "@/components/ui/liste-choix";
 import { Badge } from "@/components/ui/badge";
+import { rendezVousAffiche } from "@/lib/rendez-vous-affichage";
 import { IconeLinkedin } from "@/components/ui/icone-linkedin";
 import {
   ChampFormulaire,
@@ -46,7 +47,6 @@ import {
 } from "@/components/ui/champ-formulaire";
 import {
   ETAPES_BUSINESS,
-  ETATS_RENDEZ_VOUS,
   NATURES_COMPTE,
   TYPES_ACTIVITE,
   SENS_ACTIVITE,
@@ -264,6 +264,9 @@ function LigneActivite({
     activite.etapeBusiness === "P_PLUS" && activite.etatRendezVous === "REALISE"
       ? "RDV"
       : (activite.etapeBusiness ?? "");
+  // 18/12/2026 : un rendez-vous a UN badge d'état et sa date en évidence,
+  // au lieu de « Rendez-vous / P+ / Pris ».
+  const rdv = rendezVousAffiche(activite.etatRendezVous, activite.dateActivite);
   // Un rendez-vous encore « pris » dont l'heure est passée attend son issue.
   const issueAttendue =
     !archivee && activite.etatRendezVous === "PRIS" && new Date(activite.dateActivite) < new Date();
@@ -287,16 +290,29 @@ function LigneActivite({
         {Icone ? <Icone className="size-4" /> : <IconeLinkedin className="size-3.5" />}
       </span>
 
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1" data-echange={activite.id} data-echange-rdv={rdv ? rdv.etat : undefined}>
+        {rdv ? (
+          <p className="mb-1 flex flex-wrap items-center gap-2">
+            <Badge ton={rdv.ton} title={rdv.aide} className="font-semibold">
+              <span data-rdv-etat={rdv.etat}>{rdv.libelle}</span>
+            </Badge>
+            <span className="text-sm font-semibold text-texte" data-rdv-date="">
+              {rdv.date}
+            </span>
+          </p>
+        ) : null}
         <div className="flex flex-wrap items-center gap-2">
           <p className="text-sm font-medium text-texte">{activite.sujet}</p>
-          <Badge ton={type.ton} petit>
-            {type.libelle}
-          </Badge>
+          {rdv ? null : (
+            <Badge ton={type.ton} petit>
+              {type.libelle}
+            </Badge>
+          )}
           {/* La marche de l'entonnoir : c'est elle qui compte dans les taux
               de transformation, et la voir ici évite de se demander si
-              l'échange a bien été pris en compte. */}
-          {activite.etapeBusiness ? (
+              l'échange a bien été pris en compte. Sur un rendez-vous, le
+              badge d'état la dit déjà (planifié = P+, effectué = RDV). */}
+          {activite.etapeBusiness && !rdv ? (
             <Badge
               ton={lireReferentiel(ETAPES_BUSINESS, marcheAffichee).ton}
               petit
@@ -307,16 +323,7 @@ function LigneActivite({
           ) : null}
           {/* Lot 10a : l'état d'un rendez-vous, et l'étiquette figée à sa
               prise. Un P+ « réalisé » est un RDV ; annulé, il reste un P+. */}
-          {activite.etatRendezVous && activite.etatRendezVous !== "REALISE" ? (
-            <Badge
-              ton={lireReferentiel(ETATS_RENDEZ_VOUS, activite.etatRendezVous).ton}
-              petit
-              title={lireReferentiel(ETATS_RENDEZ_VOUS, activite.etatRendezVous).aide}
-            >
-              {lireReferentiel(ETATS_RENDEZ_VOUS, activite.etatRendezVous).libelle}
-            </Badge>
-          ) : null}
-          {activite.natureCompte ? (
+          {activite.natureCompte && !rdv ? (
             <Badge ton="neutre" petit title={lireReferentiel(NATURES_COMPTE, activite.natureCompte).aide}>
               {lireReferentiel(NATURES_COMPTE, activite.natureCompte).libelle.toLowerCase()}
             </Badge>
@@ -336,7 +343,7 @@ function LigneActivite({
               {lireReferentiel(SOURCES_ECHANGE, activite.sourceExterne).libelle}
             </Badge>
           ) : null}
-          {activite.sens ? (
+          {activite.sens && !rdv ? (
             <span
               title={lireReferentiel(SENS_ACTIVITE, activite.sens).aide}
               className={cn(
@@ -382,8 +389,22 @@ function LigneActivite({
         ) : null}
 
         <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-texte-faible">
-          <span>{formaterDateHeure(activite.dateActivite)}</span>
-          {activite.auteur ? (
+          {/* Un rendez-vous a déjà sa date en évidence : ici, le sens et
+              l'étiquette prospect / client, discrets. */}
+          {rdv ? (
+            <span data-rdv-details="">
+              {[
+                activite.sens ? lireReferentiel(SENS_ACTIVITE, activite.sens).libelle : null,
+                activite.natureCompte ? lireReferentiel(NATURES_COMPTE, activite.natureCompte).libelle.toLowerCase() : null,
+                activite.auteur ? `par ${nomComplet(activite.auteur.prenom, activite.auteur.nom)}` : null,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </span>
+          ) : (
+            <span>{formaterDateHeure(activite.dateActivite)}</span>
+          )}
+          {activite.auteur && !rdv ? (
             <span>· {nomComplet(activite.auteur.prenom, activite.auteur.nom)}</span>
           ) : null}
           {activite.provenanceFlunter?.listeNom ? (

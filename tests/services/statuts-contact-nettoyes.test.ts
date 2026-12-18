@@ -1,7 +1,8 @@
 /**
  * STATUTS DE CONTACT ET RÉSULTATS D'APPEL NETTOYÉS (décision de Louis du
  * 14/12/2026). Règle 14 : on change des LIBELLÉS, jamais des valeurs.
- *   · EN_DISCUSSION se lit « À relancer », INTERESSE se lit « Rencontré » ;
+ *   · (18/12/2026) EN_DISCUSSION est RETIRÉ (relu, jamais proposé), INTERESSE
+ *     se relit « Intéressé », « Rencontré » a sa valeur RENCONTRE ;
  *   · « Besoin détecté » (BESOIN) n'est plus PROPOSÉ ni accepté à la saisie,
  *     mais reste RECONNU : un ancien appel qui le porte s'affiche et se corrige ;
  *   · un besoin se crée toujours sur le compte, et se compte comme avant.
@@ -12,6 +13,7 @@ import {
   ISSUES_APPEL,
   ISSUES_APPEL_PROPOSEES,
   STATUTS_CONTACT,
+  STATUTS_CONTACT_PROPOSES,
   libelle,
   lireReferentiel,
 } from "@/lib/referentiels";
@@ -40,22 +42,26 @@ async function unBusinessManager() {
 }
 
 describe("les libellés changent, les valeurs restent (règle 14)", () => {
-  it("« À relancer » et « Rencontré », les autres inchangés", () => {
-    expect(STATUTS_CONTACT.map((s) => [s.valeur, s.libelle])).toEqual([
-      ["A_CONTACTER", "À contacter"],
-      ["CONTACTE", "Contacté"],
-      ["EN_DISCUSSION", "À relancer"],
-      ["INTERESSE", "Rencontré"],
-      ["NRP", "Ne répond pas"],
-      ["PAS_INTERESSE", "Pas intéressé"],
-      ["INJOIGNABLE", "Injoignable"],
+  it("18/12/2026 : « Intéressé », « Rencontré », « Pas le bon interlocuteur » ; « À relancer » relu, jamais proposé", () => {
+    expect(STATUTS_CONTACT_PROPOSES.map((s) => [s.valeur, s.libelle, s.ton])).toEqual([
+      ["A_CONTACTER", "À contacter", "neutre"],
+      ["CONTACTE", "Contacté", "info"],
+      ["INTERESSE", "Intéressé", "accent"],
+      ["RENCONTRE", "Rencontré", "succes"],
+      ["PAS_BON_INTERLOCUTEUR", "Pas le bon interlocuteur", "neutre"],
+      ["NRP", "Ne répond pas", "attention"],
+      ["PAS_INTERESSE", "Pas intéressé", "danger"],
+      ["INJOIGNABLE", "Injoignable", "danger"],
     ]);
-    expect(lireReferentiel(STATUTS_CONTACT, "EN_DISCUSSION").aide).toBe("On a échangé, pas fermé, pas encore de RDV — à rappeler.");
-    expect(lireReferentiel(STATUTS_CONTACT, "INTERESSE").aide).toBe("Rendez-vous réalisé.");
+    expect(lireReferentiel(STATUTS_CONTACT, "RENCONTRE").aide).toBe("Un rendez-vous a eu lieu.");
+    expect(lireReferentiel(STATUTS_CONTACT, "PAS_BON_INTERLOCUTEUR").aide).toBe("Intermédiaire : créer le vrai décideur chez ce compte.");
+    // L'ancienne valeur se RELIT (journal, anciens réglages), jamais proposée.
+    expect(lireReferentiel(STATUTS_CONTACT, "EN_DISCUSSION").libelle).toMatch(/ancien/);
+    expect(STATUTS_CONTACT_PROPOSES.some((s) => (s.valeur as string) === "EN_DISCUSSION")).toBe(false);
   });
 
-  it("le panel d'import suit : RDV → Rencontré, ECHANGE → À relancer, CHAOTIQUE → Contacté, X → Pas intéressé", () => {
-    const attendus: Record<string, string> = { RDV: "Rencontré", ECHANGE: "À relancer", CHAOTIQUE: "Contacté", X: "Pas intéressé" };
+  it("le panel d'import suit : RDV et ECHANGE → Intéressé, CHAOTIQUE → Contacté, X → Pas intéressé", () => {
+    const attendus: Record<string, string> = { RDV: "Intéressé", ECHANGE: "Intéressé", CHAOTIQUE: "Contacté", X: "Pas intéressé" };
     for (const [code, libelleAttendu] of Object.entries(attendus)) {
       const lu = lireCodeSuivi(code);
       expect(lu, code).toBe(code);
@@ -73,7 +79,7 @@ describe("« Besoin détecté » : relu, plus proposé", () => {
 
   // 16/12/2026 : un RDV PRIS ne fait plus « Rencontré » — seul un RDV réalisé
   // le pose (tests/services/rdv-rencontre.test.ts).
-  it("« RDV pris » laisse « Contacté », « Rappeler » pose « À relancer »", async () => {
+  it("« RDV pris » laisse « Contacté », « Rappeler » pose « Contacté » (18/12/2026)", async () => {
     const { utilisateur, contexte } = await unBusinessManager();
     const compte = await creerCompte("Statuts Lumen");
     const rdv = await creerContact({ compteId: compte.id, proprietaireId: utilisateur.id });
@@ -87,7 +93,7 @@ describe("« Besoin détecté » : relu, plus proposé", () => {
     );
     const statutDe = async (id: string) => (await db.contact.findUniqueOrThrow({ where: { id } })).statut;
     expect(libelle(STATUTS_CONTACT, await statutDe(rdv.id))).toBe("Contacté");
-    expect(libelle(STATUTS_CONTACT, await statutDe(rappel.id))).toBe("À relancer");
+    expect(libelle(STATUTS_CONTACT, await statutDe(rappel.id))).toBe("Contacté");
   });
 
   it("un appel ne pose plus BESOIN, ni par le Mode appel ni par la saisie d'un échange", async () => {
@@ -154,8 +160,8 @@ describe("le besoin se crée toujours sur le compte, et se compte", () => {
   });
 });
 
-describe("Flunter : un lead chaud est « À relancer », un rendez-vous pris « Contacté » (défaut du code)", () => {
-  it("Warm lead, Hot lead, Intéressé → EN_DISCUSSION ; RDV, meeting → CONTACTE ; gagné → INTERESSE", () => {
+describe("Flunter : un lead chaud est « Intéressé », un rendez-vous pris « Contacté » (défaut du code, 18/12/2026)", () => {
+  it("Warm lead, Hot lead, Intéressé → INTERESSE ; RDV, meeting, rappel → CONTACTE ; gagné → INTERESSE ; jamais RENCONTRE", () => {
     for (const [cle, libelleLead] of [
       ["warm_lead", "Warm lead"],
       ["hot_lead", "Hot lead"],
@@ -163,7 +169,7 @@ describe("Flunter : un lead chaud est « À relancer », un rendez-vous pris « 
       ["outcome.interested", null],
       ["custom_2", "Lead chaud"],
     ] as const) {
-      expect(statutParDefaut(cle, libelleLead), `${cle} ${libelleLead}`).toBe("EN_DISCUSSION");
+      expect(statutParDefaut(cle, libelleLead), `${cle} ${libelleLead}`).toBe("INTERESSE");
     }
     for (const [cle, libelleLead] of [
       ["custom_3", "RDV pris"],
@@ -177,6 +183,8 @@ describe("Flunter : un lead chaud est « À relancer », un rendez-vous pris « 
     // « Pas intéressé » reste un refus, jamais « À relancer ».
     expect(statutParDefaut("not_interested")).toBe("PAS_INTERESSE");
     expect(statutParDefaut("custom_5", "Pas intéressé")).toBe("PAS_INTERESSE");
-    expect(libelle(STATUTS_CONTACT, statutParDefaut("warm_lead", "Warm lead")!)).toBe("À relancer");
+    expect(libelle(STATUTS_CONTACT, statutParDefaut("warm_lead", "Warm lead")!)).toBe("Intéressé");
+    expect(statutParDefaut("custom_6", "À rappeler")).toBe("CONTACTE");
+    expect(statutParDefaut("follow_up")).toBe("CONTACTE");
   });
 });

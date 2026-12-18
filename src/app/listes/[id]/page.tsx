@@ -42,7 +42,7 @@ import {
 } from "@/components/ui/tableau";
 import {
   SENIORITES,
-  STATUTS_CONTACT,
+  STATUTS_CONTACT_PROPOSES,
   TRIS_PROSPECTION,
   TRI_PROSPECTION_PAR_DEFAUT,
 } from "@/lib/referentiels";
@@ -251,7 +251,7 @@ export default async function DetailListe({
         <BarreFiltres
           placeholderRecherche="Nom, entreprise, poste, ville, information…"
           filtres={[
-            { parametre: "statut", libelle: "Statut", options: STATUTS_CONTACT },
+            { parametre: "statut", libelle: "Statut", options: STATUTS_CONTACT_PROPOSES },
             { parametre: "seniorite", libelle: "Séniorité", options: SENIORITES },
             {
               parametre: "tri",
@@ -464,7 +464,7 @@ export default async function DetailListe({
                         <div className="flex w-full flex-col items-end gap-1">
                           <SelecteurRapide
                             valeurInitiale={contact.statut}
-                            options={STATUTS_CONTACT}
+                            options={STATUTS_CONTACT_PROPOSES}
                             libelle={`Statut de ${nom}`}
                             desactive={!peutEcrire}
                             largeur="w-full"

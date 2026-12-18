@@ -70,6 +70,7 @@ import { formaterDate, formaterDateHeure, initiales, nomComplet } from "@/lib/ut
 import { contexteLecture } from "@/lib/utilisateur-courant";
 import { aLaPermission } from "@/lib/services/droits";
 import { fichesModifiables } from "@/lib/services/perimetre";
+import { InterlocuteurRapide } from "@/app/prospection/appel/interlocuteur-rapide";
 import { CelluleSurPlace } from "@/components/ui/cellule-sur-place";
 import { SelecteurRapide } from "@/components/ui/selecteur-rapide";
 import { BoutonRelancer } from "@/components/contacts/bouton-relancer";
@@ -189,6 +190,18 @@ export default async function FicheContact({
               </Badge>
             </span>
             {contact.intitulePoste ?? "Poste non renseigné"}
+            {/* « PAS LE BON INTERLOCUTEUR » (18/12/2026) : le geste qui suit est
+                de créer le vrai décideur chez ce compte — par le même service
+                que le Mode appel (`creerInterlocuteur`, règle 67). */}
+            {contact.statut === "PAS_BON_INTERLOCUTEUR" && contact.compte && surPlace ? (
+              <span data-creer-bon-interlocuteur="">
+                <InterlocuteurRapide
+                  compteId={contact.compte.id}
+                  compteNom={contact.compte.nom}
+                  libelle={`Créer le bon interlocuteur chez ${contact.compte.nom}`}
+                />
+              </span>
+            ) : null}
             {contact.compte ? (
               <>
                 <span className="text-texte-faible">·</span>

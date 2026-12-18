@@ -29,6 +29,7 @@
  * =============================================================================
  */
 
+import { statutApresIssue } from "@/lib/business";
 import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
 import { lireContactFlunter, type AppelFlunter, type LecteurFlunter } from "@/lib/flunter/appels";
@@ -134,7 +135,9 @@ export async function refleterEtatFlunter(
     if (!voulu) continue;
 
     const actuel = await db.contact.findUnique({ where: { id: contactId }, include: SOCIETES_DU_CONTACT });
-    if (!actuel || actuel.optOut || actuel.archiveLe || actuel.supprimeLe || actuel.statut === voulu) continue;
+    // Jamais vers le bas (18/12/2026) : Flunter ne fait pas redescendre un
+    // « Rencontré » confirmé dans le CRM.
+    if (!actuel || actuel.optOut || actuel.archiveLe || actuel.supprimeLe || !statutApresIssue(voulu, actuel.statut)) continue;
     const refus = await exigerDroitSurFiche(contexte, "modifier", "CONTACT", actuel);
     if (refus) {
       bilan.statutsRefuses += 1;

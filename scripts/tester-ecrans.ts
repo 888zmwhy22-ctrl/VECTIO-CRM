@@ -4953,6 +4953,7 @@ async function main() {
     await lImportDeCvEnMasse(utilisateurs);
     await laCompositionSansRefus(utilisateurs);
     await plusieursListesSansRefus(utilisateurs);
+    await lesRendezVousClairs(utilisateurs);
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
       console.log("  ✅ LES ÉCRANS DISENT LA VÉRITÉ");
@@ -6374,11 +6375,12 @@ async function laBulleDeplacable(utilisateurs: Personne[]) {
 /**
  * 82. STATUTS ET RÉSULTATS D'APPEL NETTOYÉS (14/12/2026, règle 14 : des
  * libellés, jamais des valeurs). Le Mode appel ne PROPOSE plus « Besoin
- * détecté » ; un ancien appel qui le porte s'affiche encore sur la fiche ; les
- * statuts EN_DISCUSSION et INTERESSE se lisent « À relancer » et « Rencontré ».
+ * détecté » ; un ancien appel qui le porte s'affiche encore sur la fiche.
+ * Depuis le 18/12/2026, « Rencontré » a sa valeur (RENCONTRE), INTERESSE se
+ * relit « Intéressé », et EN_DISCUSSION, retiré, se relit « ancien statut ».
  */
 async function lesStatutsNettoyes(utilisateurs: Personne[]) {
-  titre("82. Statuts nettoyés : « Rencontré », « À relancer », « Besoin détecté » relu mais plus proposé");
+  titre("82. Statuts nettoyés : « Rencontré », « Intéressé », « Besoin détecté » relu mais plus proposé");
   const bm = await unBusinessManagerSansEquipe(utilisateurs);
   if (!bm) return verifier("un Business Manager existe", false);
   const marque = `Ecrans82x${Date.now()}`;
@@ -6387,7 +6389,7 @@ async function lesStatutsNettoyes(utilisateurs: Personne[]) {
       data: { prenom: "Statut", nom: `${marque} ${nom}`, statut, telephone, proprietaireId: bm.id, entite: "mistral", societes: { create: [{ societeCode: "mistral" }] } },
       select: { id: true },
     });
-  const rencontre = await nouveau("Rencontre", "INTERESSE", "01 45 82 00 01");
+  const rencontre = await nouveau("Rencontre", "RENCONTRE", "01 45 82 00 01");
   const aRelancer = await nouveau("Relance", "EN_DISCUSSION", "01 45 82 00 02");
   const ancien = await db.activite.create({
     data: {
@@ -6418,12 +6420,12 @@ async function lesStatutsNettoyes(utilisateurs: Personne[]) {
       fiche.statut === 200 && fiche.html.includes(marque) && fiche.texte.includes("Besoin détecté"),
       `Statut ${fiche.statut}.`,
     );
-    verifier("INTERESSE se lit « Rencontré », jamais « Intéressé »", fiche.texte.includes("Rencontré") && !fiche.texte.includes("Intéressé"));
+    verifier("RENCONTRE se lit « Rencontré »", /data-statut-contact="RENCONTRE"[\s\S]{0,400}Rencontré/.test(fiche.html));
 
     const autre = await ouvrir(`/contacts/${aRelancer.id}`, bm, "mistral");
     verifier(
-      "EN_DISCUSSION se lit « À relancer », jamais « En discussion »",
-      autre.statut === 200 && autre.texte.includes("À relancer") && !autre.texte.includes("En discussion"),
+      "EN_DISCUSSION, retiré, se relit « ancien statut », jamais « En discussion »",
+      autre.statut === 200 && autre.texte.includes("ancien statut") && !autre.texte.includes("En discussion"),
       `Statut ${autre.statut}.`,
     );
   } finally {
@@ -6913,7 +6915,7 @@ async function lesRendezVous(utilisateurs: Personne[]) {
     ]);
     verifier(
       "« Réalisé » depuis la fiche conclut le RDV et fait passer le contact « Rencontré »",
-      reponse.status === 200 && conclu.etatRendezVous === "REALISE" && apres.statut === "INTERESSE",
+      reponse.status === 200 && conclu.etatRendezVous === "REALISE" && apres.statut === "RENCONTRE",
       `Statut ${reponse.status}, RDV ${conclu.etatRendezVous}, contact ${apres.statut}.`,
     );
   } finally {
@@ -8146,5 +8148,70 @@ async function lImportDeCvRobuste(
   } finally {
     // Archivées, jamais supprimées (règle 8).
     await db.candidat.updateMany({ where: { id: { in: [rate.id, ...(await fiches()).map((f) => f.id)] } }, data: { archiveLe: new Date() } });
+  }
+}
+
+/**
+ * 102. RDV PLUS CLAIRS ET STATUTS EN COULEUR (18/12/2026). Sur la fiche
+ * contact, un RDV planifié a UN badge d'état coloré et sa date en évidence,
+ * sans les trois étiquettes « Rendez-vous / P+ / Pris » ; le contact reste
+ * « Contacté » tant que le RDV n'a pas eu lieu. Un contact « Pas le bon
+ * interlocuteur » offre « Créer le bon interlocuteur ».
+ */
+async function lesRendezVousClairs(utilisateurs: Personne[]) {
+  titre("102. RDV plus clairs : un badge coloré, sa date, et « Rencontré » seulement une fois effectué");
+  const bm = await unBusinessManagerSansEquipe(utilisateurs);
+  if (!bm) return verifier("un Business Manager existe", false);
+  const marque = `Ecrans102x${Date.now()}`;
+  const compte = await db.compte.create({ data: { nom: `${marque} SA`, entite: "mistral", proprietaireId: bm.id }, select: { id: true } });
+  const nouveau = (nom: string, statut: string) =>
+    db.contact.create({
+      data: { prenom: "Rdv", nom: `${marque} ${nom}`, statut, compteId: compte.id, proprietaireId: bm.id, entite: "mistral", societes: { create: [{ societeCode: "mistral" }] } },
+      select: { id: true },
+    });
+  const planifie = await nouveau("Planifie", "CONTACTE");
+  const intermediaire = await nouveau("Intermediaire", "PAS_BON_INTERLOCUTEUR");
+  const date = new Date();
+  date.setDate(date.getDate() + 20);
+  date.setHours(14, 0, 0, 0);
+  const rdv = await db.activite.create({
+    data: { type: "RDV", sens: "SORTANT", sujet: `Démo ${marque}`, etapeBusiness: "P_PLUS", etatRendezVous: "PRIS", dateActivite: date, contactId: planifie.id, compteId: compte.id, auteurId: bm.id },
+    select: { id: true },
+  });
+  try {
+    const fiche = await ouvrir(`/contacts/${planifie.id}`, bm, "mistral");
+    const debut = fiche.html.indexOf(`data-echange="${rdv.id}"`);
+    const carte = debut < 0 ? "" : fiche.html.slice(debut, fiche.html.indexOf("</li>", debut));
+    const texteCarte = carte.replace(/<!-- -->/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+    const deux = (n: number) => String(n).padStart(2, "0");
+    const attendue = `${deux(date.getDate())}/${deux(date.getMonth() + 1)}/${date.getFullYear()} à 14h00`;
+    verifier(
+      "le RDV planifié a son badge « RDV planifié » et sa date en évidence",
+      fiche.statut === 200 && carte.includes('data-rdv-etat="PRIS"') && texteCarte.includes("RDV planifié") && texteCarte.includes(attendue),
+      `Statut ${fiche.statut} ; carte : ${texteCarte.slice(0, 160)}.`,
+    );
+    verifier(
+      "plus d'étiquettes redondantes « Rendez-vous », « P+ » ni « Pris » sur la carte",
+      carte !== "" && !/>\s*(Rendez-vous|P\+|Pris)\s*</.test(carte),
+      texteCarte.slice(0, 160),
+    );
+    verifier("le badge porte la couleur de son ton (bordure pleine, jamais une couleur en dur)", /border-marque[" ]/.test(carte) && !/#[0-9a-f]{3,6}\b/i.test(carte));
+    verifier(
+      "un RDV seulement planifié laisse le contact « Contacté », jamais « Rencontré »",
+      /data-statut-contact="CONTACTE"/.test(fiche.html) && !/data-statut-contact="RENCONTRE"/.test(fiche.html),
+    );
+
+    const autre = await ouvrir(`/contacts/${intermediaire.id}`, bm, "mistral");
+    verifier(
+      "« Pas le bon interlocuteur » se lit, et offre « Créer le bon interlocuteur »",
+      autre.statut === 200 && autre.texte.includes("Pas le bon interlocuteur") && autre.html.includes("data-creer-bon-interlocuteur") && autre.texte.includes("Créer le bon interlocuteur"),
+      `Statut ${autre.statut}.`,
+    );
+  } finally {
+    // Archivés, jamais supprimés (règle 8) : la démonstration ne les montre plus.
+    const maintenant = new Date();
+    await db.activite.updateMany({ where: { id: rdv.id }, data: { archiveLe: maintenant } });
+    await db.contact.updateMany({ where: { id: { in: [planifie.id, intermediaire.id] } }, data: { archiveLe: maintenant } });
+    await db.compte.updateMany({ where: { id: compte.id }, data: { archiveLe: maintenant } });
   }
 }

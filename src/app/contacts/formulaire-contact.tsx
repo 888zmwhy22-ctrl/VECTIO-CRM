@@ -33,7 +33,7 @@ import {
   SOURCE_CONTACT_PAR_DEFAUT,
   SOURCES_CONTACT,
   STATUT_CONTACT_PAR_DEFAUT,
-  STATUTS_CONTACT,
+  STATUTS_CONTACT_PROPOSES,
 } from "@/lib/referentiels";
 import type { ResultatAction } from "@/lib/validations";
 import { ListeManques } from "@/components/manques/liste-manques";
@@ -523,7 +523,7 @@ export function FormulaireContact({
             <ListeChoix
               id="statut"
               name="statut"
-              options={STATUTS_CONTACT}
+              options={STATUTS_CONTACT_PROPOSES}
               valeurInitiale={v("statut", contact?.statut) || STATUT_CONTACT_PAR_DEFAUT}
             />
           </ChampFormulaire>

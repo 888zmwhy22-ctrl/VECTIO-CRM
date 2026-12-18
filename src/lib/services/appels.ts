@@ -13,7 +13,8 @@
  *    · RDV pris                 → un rendez-vous à venir : le service des
  *                                 échanges le compte en P+ maintenant, puis en
  *                                 RDV une fois réalisé (règle 33) ; le
- *                                 contact passe en « Rencontré ».
+ *                                 contact passe « Rencontré » une fois le RDV
+ *                                 effectué (18/12/2026), jamais à la prise.
  *
  *  « BESOIN DÉTECTÉ » N'EST PLUS PROPOSÉ (14/12/2026, décision de Louis) : un
  *  besoin se crée depuis un rendez-vous ou sur la fiche du compte. Le schéma
@@ -30,6 +31,7 @@
  */
 
 import { format } from "date-fns";
+import { statutApresIssue } from "@/lib/business";
 import { db } from "@/lib/db";
 import { SOCIETES_DU_CONTACT } from "@/lib/perimetre";
 import { ISSUES_APPEL } from "@/lib/referentiels";
@@ -176,7 +178,8 @@ export async function enregistrerResultatAppel(
     const information = donnees.information === undefined ? actuel.notes : donnees.information.trim() || null;
     const modifications = {
       // Une issue sans statut (« RDV pris ») laisse celui que l'appel a posé.
-      ...(issue.statutContact && issue.statutContact !== actuel.statut ? { statut: issue.statutContact } : {}),
+      // Jamais vers le bas : un rappel ne fait pas redescendre un « Rencontré ».
+      ...(statutApresIssue(issue.statutContact, actuel.statut) ? { statut: statutApresIssue(issue.statutContact, actuel.statut) as string } : {}),
       ...(information !== actuel.notes ? { notes: information } : {}),
     };
     if (Object.keys(modifications).length > 0) {
