@@ -82,10 +82,10 @@ function premierLinkedin(texte: string): string | null {
 // -----------------------------------------------------------------------------
 
 /** Mots qui disent qu'une ligne n'est PAS un nom de personne. */
-const PAS_UN_NOM =
+export const PAS_UN_NOM =
   /curriculum|vitae|\bcv\b|profil|contact|email|e-mail|tel|telephone|adresse|linkedin|experience|competences|formation|ingenieur|developpeur|consultant|chef|data|devops|engineer|manager|architecte|analyste|freelance|disponible|permis|\bne\b|\bnee\b/;
 
-function capitaliser(mot: string): string {
+export function capitaliser(mot: string): string {
   return mot
     .toLowerCase()
     .replace(/(^|[-' ’])(\p{L})/gu, (_tout, avant: string, lettre: string) => avant + lettre.toUpperCase());

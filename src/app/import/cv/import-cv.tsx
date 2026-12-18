@@ -42,11 +42,12 @@ function enLots(fichiers: readonly File[]): File[][] {
   return lots;
 }
 
-const SECTIONS: { issue: IssueCv | "RECREABLE"; titre: string; aide: string }[] = [
-  { issue: "CREEE", titre: "Fiches créées", aide: "Chacune avec son CV, son parcours lu et sa source." },
+const SECTIONS: { issue: IssueCv | "NOM_CORRIGE"; titre: string; aide: string }[] = [
+  { issue: "CREEE", titre: "Fiches créées", aide: "Chacune avec son CV, son nom tiré du nom du fichier (sinon du CV) et sa source." },
   { issue: "CV_ATTACHE", titre: "CV attachés à une fiche existante", aide: "La fiche n'avait pas de CV ; seuls ses champs vides ont été complétés." },
-  { issue: "DEJA_CONNU", titre: "Déjà dans le CRM", aide: "Rien n'a été ajouté (ou seulement des champs vides) : la fiche a déjà un CV, ou on ne la voit pas." },
-  { issue: "RECREABLE", titre: "Sans email ni autre clé : à surveiller", aide: "Créées, mais un second import de ces CV les RECRÉERAIT en double." },
+  { issue: "COMPLETEE", titre: "Fiches existantes complétées", aide: "Retrouvées (même CV, email, téléphone ou profil) : seuls leurs champs vides ont été remplis." },
+  { issue: "NOM_CORRIGE", titre: "Noms corrigés", aide: "Fiches d'un précédent import nommées d'après une mauvaise lecture du CV : elles prennent le nom du fichier." },
+  { issue: "DEJA_CONNU", titre: "Déjà dans le CRM", aide: "Rien à ajouter : la fiche a déjà ce CV, ou on ne la voit pas, ou le CV désigne plusieurs fiches." },
   { issue: "ECHEC", titre: "Échecs", aide: "Rien n'a été gardé pour ces CV : à reprendre un par un dans le sourcing éclair." },
 ];
 
@@ -131,7 +132,7 @@ export function ImportCv({
       <Carte>
         <EnTeteCarte
           titre="2. Les CV"
-          sousTitre={`Plusieurs fichiers d'un coup. Envoyés par lots de ${CV_PAR_LOT} : relancer ne recrée pas une fiche déjà là (même email, téléphone ou profil).`}
+          sousTitre={`Nommez chaque fichier « NOM Prénom » : c'est de là que vient le nom de la fiche. Envoyés par lots de ${CV_PAR_LOT} ; relancer ne recrée aucune fiche (même CV, email, téléphone ou profil).`}
         />
         <div className="space-y-4 p-5">
           <ZoneDepot
@@ -191,8 +192,10 @@ export function ImportCv({
 }
 
 function Bilan({ lignes, termine }: { lignes: LigneImportCv[]; termine: boolean }) {
-  const parSection = (issue: IssueCv | "RECREABLE") =>
-    issue === "RECREABLE" ? lignes.filter((ligne) => ligne.recreable && ligne.issue === "CREEE") : lignes.filter((ligne) => ligne.issue === issue);
+  // « Noms corrigés » relit les fiches retrouvées : une même ligne peut y
+  // figurer ET dans « complétées » ou « CV attachés ».
+  const parSection = (issue: IssueCv | "NOM_CORRIGE") =>
+    issue === "NOM_CORRIGE" ? lignes.filter((ligne) => ligne.nomCorrige) : lignes.filter((ligne) => ligne.issue === issue);
 
   return (
     <Carte>
@@ -216,7 +219,7 @@ function Bilan({ lignes, termine }: { lignes: LigneImportCv[]; termine: boolean 
                           {ligne.nom}
                         </Link>
                       ) : null}
-                      <span className="text-texte-doux">{ligne.message}</span>
+                      <span className="text-texte-doux">{section.issue === "NOM_CORRIGE" ? ligne.nomCorrige : ligne.message}</span>
                       {ligne.opposition && <span className="text-texte">· Opposé au démarchage commercial (avertissement)</span>}
                     </li>
                   ))}

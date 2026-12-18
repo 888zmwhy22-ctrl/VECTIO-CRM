@@ -3570,11 +3570,34 @@ décision, pas paraphraser le *quoi* du code.
     naît par `sourcerCandidat` (issue « FICHE ») ; une fiche CONNUE reçoit le
     CV seulement si elle n'en a pas, et ses champs VIDES (règle 5), dans une
     transaction, le fichier retiré si elle échoue (règle 37). Un échec est
-    NOMMÉ et le lot continue ; un CV sans email, téléphone ni profil est créé
-    et dit « recréable » — un second passage le recréerait. L'opposition
-    n'est qu'un avertissement (règle 23). Écran et service À PART : un petit
-    lot les retire. `tests/services/import-cv.test.ts` ; `npm run test:ecrans`
-    (contrôle 98).
+    NOMMÉ et le lot continue. L'opposition n'est qu'un avertissement
+    (règle 23). Écran et service À PART : un petit lot les retire.
+    **IMPORT ROBUSTE** (18/12/2026, ré-import des ~436 CV de Louis) :
+    - **LE NOM VIENT DU NOM DU FICHIER, EN PREMIER** (convention « NOM(S)
+      Prénom.ext », `nomDuFichier`, `src/lib/cv/nom-du-fichier.ts`, pur, sans
+      IA ni réseau) : un mot en MAJUSCULES est le nom ; sinon, si le texte a
+      lu les mêmes mots, son découpage ; sinon le dernier mot est le prénom.
+      Mots parasites retirés (« CV », « 2024 », « (1) ») ; un intitulé de
+      poste (`PAS_UN_NOM`) n'est pas un nom. Le texte du CV n'est qu'un secours.
+    - **RIEN NE COÛTE LE CV** : un CV illisible (scanné, protégé) crée la fiche
+      du nom du fichier, CV attaché, champs du texte vides ; un faux « .pdf »
+      repasse `verifierFichierDocument` sous l'extension de sa SIGNATURE (le
+      contrôle du contenu n'est jamais contourné) ; un email lu invalide est
+      ignoré ; un autre champ refusé fait recréer avec le nom et l'email seuls.
+    - **ZÉRO DOUBLON** : une fiche est retrouvée par le CV qu'elle PORTE —
+      même empreinte (`Document.empreinteContenu`, SHA-256, posée par
+      `ecrireDocument`, vidée avec le fichier ; migration additive
+      `20261231380000_empreinte_document`) ou même nom de fichier (NFC ou NFD)
+      — en plus des clés du lot 4, toute la base, visibilité jugée ensuite
+      (règle 17). Plusieurs fiches désignées : rien n'est touché, à trancher.
+      Ré-importer un paquet ne crée rien.
+    - **LE NOM FAUX D'UN PREMIER IMPORT SE RÉPARE** — seule exception à la
+      règle 5 : une fiche retrouvée PAR SON FICHIER dont le nom ne partage
+      AUCUN mot avec celui du fichier (`nomsConcordent`) et sans modification
+      de « prénom » ou « nom » au journal prend le nom du fichier, journalisé
+      (`nomCorrige`, section « Noms corrigés » du bilan).
+    `tests/services/import-cv.test.ts`, `tests/nom-du-fichier.test.ts` ;
+    `npm run test:ecrans` (contrôles 98 et 101).
 
 72. **Qui a sourcé, d'où vient le candidat** (décision de Louis du
     09/12/2026, `services/sources-candidat.ts`). Aucune prime de sourcing :

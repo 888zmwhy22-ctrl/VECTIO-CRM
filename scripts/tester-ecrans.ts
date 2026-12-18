@@ -7817,7 +7817,10 @@ async function lImportDeCvEnMasse(utilisateurs: Personne[]) {
   const marque = `Lotcv${Date.now().toString(36).replace(/\d/g, (c) => "abcdefghij"[Number(c)])}`;
   const email = `${marque.toLowerCase()}@exemple.test`;
   const lisible = pdfAvecTexte([`Camille ${marque.toUpperCase()}`, "Ingénieur DevOps", "44000 Nantes", email, "Compétences : Kubernetes, AWS"]);
-  const scanne = pdfSansTexte();
+  // Un contenu UNIQUE à chaque passage : depuis l'import robuste, un même
+  // fichier retrouve la fiche d'un passage précédent (son empreinte).
+  const unique = (octets: Uint8Array) => new Uint8Array([...octets, ...new TextEncoder().encode(`\n%${marque}\n`)]);
+  const scanne = unique(pdfSansTexte());
   // `importerUnLotDeCv(donnees)` : un seul argument, le FormData en « $K1 »,
   // ses champs préfixés « _1_ ».
   const envoyer = async (qui: Personne, fichiers: { nom: string; contenu: Uint8Array }[], observateur = false) => {
@@ -7843,7 +7846,8 @@ async function lImportDeCvEnMasse(utilisateurs: Personne[]) {
   const fiches = () => db.candidat.findMany({ where: { nom: { contains: marque, mode: "insensitive" } }, orderBy: ORDRE_FIXE, select: { id: true } });
 
   const reponse = await envoyer(fondateur, [
-    { nom: "CV_scanne_controle.pdf", contenu: scanne },
+    // Ni nom dans le fichier ni texte lisible : l'échec nommé.
+    { nom: "scan_0001.pdf", contenu: scanne },
     { nom: `CV_${marque}.pdf`, contenu: lisible },
   ]);
   const creees = await fiches();
@@ -7855,7 +7859,7 @@ async function lImportDeCvEnMasse(utilisateurs: Personne[]) {
     );
     verifier(
       "le bilan nomme le CV scanné en échec, et le lot a continué",
-      reponse.includes("CV_scanne_controle.pdf") && reponse.includes('"ECHEC"') && reponse.includes('"CREEE"'),
+      reponse.includes("scan_0001.pdf") && reponse.includes('"ECHEC"') && reponse.includes('"CREEE"'),
     );
     const relance = await envoyer(fondateur, [{ nom: `CV_${marque}.pdf`, contenu: lisible }]);
     verifier("relancer le même CV ne recrée pas la fiche", (await fiches()).length === 1 && relance.includes('"DEJA_CONNU"'));
@@ -7864,7 +7868,7 @@ async function lImportDeCvEnMasse(utilisateurs: Personne[]) {
     if (autreId) {
       const autreMarque = `${marque}bis`;
       const autreCv = pdfAvecTexte([`Lou ${autreMarque.toUpperCase()}`, "Data engineer", `${autreMarque.toLowerCase()}@exemple.test`]);
-      await envoyer(fondateur, [{ nom: "CV_voir_comme.pdf", contenu: autreCv }], true);
+      await envoyer(fondateur, [{ nom: "CV_voir_comme.pdf", contenu: unique(autreCv) }], true);
       verifier(
         "en « voir comme », l'action n'écrit rien",
         (await db.candidat.count({ where: { nom: { contains: autreMarque, mode: "insensitive" } } })) === 0,
@@ -7874,6 +7878,7 @@ async function lImportDeCvEnMasse(utilisateurs: Personne[]) {
     // Archivé, jamais supprimé (règle 8) : la démonstration ne le montre plus.
     await db.candidat.updateMany({ where: { id: { in: (await fiches()).map((f) => f.id) } }, data: { archiveLe: new Date() } });
   }
+  await lImportDeCvRobuste(fondateur, envoyer, unique);
 }
 
 /**
@@ -8085,5 +8090,61 @@ async function plusieursListesSansRefus(utilisateurs: Personne[]) {
     await db.activite.updateMany({ where: { id: { in: [appel.id, ...creees] } }, data: { archiveLe: maintenant } });
     await db.contact.updateMany({ where: { id: { in: [double.id, chezClient.id, reserve.id, oppose.id] } }, data: { archiveLe: maintenant } });
     await db.compte.updateMany({ where: { id: { in: [prospect.id, client.id] } }, data: { archiveLe: maintenant } });
+  }
+}
+
+/**
+ * 101. Import CV robuste (18/12/2026) : par la VRAIE action, un CV scanné
+ * « NOM Prénom.pdf » crée sa fiche du nom du fichier, CV attaché ; ré-importé,
+ * il la RETROUVE (zéro doublon) ; une fiche d'un premier import nommée
+ * « Centres d'intérêt », retrouvée par son fichier, prend le nom du fichier,
+ * et le bilan le dit ; un email invalide n'empêche pas la fiche. Appelé par
+ * le contrôle 98, dont il reprend l'envoi.
+ */
+async function lImportDeCvRobuste(
+  fondateur: Personne,
+  envoyer: (qui: Personne, fichiers: { nom: string; contenu: Uint8Array }[]) => Promise<string>,
+  unique: (octets: Uint8Array) => Uint8Array,
+) {
+  titre("101. Import CV robuste : nom du fichier, CV scanné, zéro doublon, nom réparé");
+  const marque = `Robuste${Date.now().toString(36).replace(/\d/g, (c) => "abcdefghij"[Number(c)])}`;
+  const MARQUE = marque.toUpperCase();
+  const fiches = () => db.candidat.findMany({ where: { nom: { contains: marque, mode: "insensitive" } }, orderBy: ORDRE_FIXE, select: { id: true, prenom: true, nom: true } });
+  const scanne = { nom: `${MARQUE} Jean.pdf`, contenu: unique(pdfSansTexte()) };
+  const rate = await db.candidat.create({
+    data: { prenom: "Centres", nom: `D'intérêt ${marque}x`, entite: "mistral", source: "VIVIER_INTERNE", dateCollecte: new Date(), cleNom: `centres-${marque}` },
+  });
+  // Le nom bidon contient la marque (pour le nettoyage) : on le garde hors du
+  // nom réparé en ajoutant « x », qui ne partage aucun mot avec « Lou ».
+  const fichierRate = `RATE${MARQUE} Lou.pdf`;
+  await db.document.create({
+    data: { candidatId: rate.id, type: "CV", nomFichier: fichierRate, typeMime: "application/pdf", tailleOctets: 10, cleStockage: `controle/${marque}` },
+  });
+  try {
+    const premier = await envoyer(fondateur, [scanne]);
+    const apresPremier = (await fiches()).filter((f) => f.id !== rate.id);
+    verifier(
+      "un CV scanné « NOM Prénom.pdf » crée la fiche du nom du fichier, CV attaché",
+      premier.includes('"CREEE"') && apresPremier.length === 1 && apresPremier[0].prenom === "Jean" &&
+        (await db.document.count({ where: { candidatId: apresPremier[0]?.id, type: "CV" } })) === 1,
+      `Fiches : ${apresPremier.length}.`,
+    );
+    const second = await envoyer(fondateur, [scanne]);
+    verifier(
+      "ré-importé, il RETROUVE sa fiche : zéro doublon",
+      second.includes('"DEJA_CONNU"') && (await fiches()).filter((f) => f.id !== rate.id).length === 1,
+    );
+    const repare = await envoyer(fondateur, [{ nom: fichierRate, contenu: unique(pdfAvecTexte(["Centres d'intérêt", "Lecture"])) }]);
+    const apres = await db.candidat.findUniqueOrThrow({ where: { id: rate.id }, select: { prenom: true, nom: true } });
+    verifier(
+      "une fiche « Centres d'intérêt » retrouvée par son fichier prend le nom du fichier, et le bilan le dit",
+      apres.prenom === "Lou" && apres.nom.toLowerCase() === `rate${marque.toLowerCase()}` && repare.includes("Centres D") && repare.includes("nomCorrige"),
+      `Nom : ${apres.prenom} ${apres.nom}.`,
+    );
+    const mail = await envoyer(fondateur, [{ nom: `MAIL${MARQUE} Ines.pdf`, contenu: unique(pdfAvecTexte(["Ines MAIL", `ines..${marque.toLowerCase()}@exemple.test`])) }]);
+    verifier("un email invalide n'empêche pas la fiche", mail.includes('"CREEE"') && (await fiches()).some((f) => f.prenom === "Ines"));
+  } finally {
+    // Archivées, jamais supprimées (règle 8).
+    await db.candidat.updateMany({ where: { id: { in: [rate.id, ...(await fiches()).map((f) => f.id)] } }, data: { archiveLe: new Date() } });
   }
 }

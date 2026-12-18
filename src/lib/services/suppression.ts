@@ -744,7 +744,7 @@ export async function supprimerDefinitivement(
     if (effaces.length > 0) {
       await transaction.document.updateMany({
         where: { id: { in: effaces } },
-        data: { fichierEffaceLe: maintenant, texteCv: null, supprimeLe: maintenant },
+        data: { fichierEffaceLe: maintenant, texteCv: null, empreinteContenu: null, supprimeLe: maintenant },
       });
     }
     await plan.masquer(transaction, maintenant);

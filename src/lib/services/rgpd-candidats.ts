@@ -417,7 +417,7 @@ export async function anonymiserCandidat(
     await transaction.document.updateMany({
       where: { id: { in: idsDocuments } },
       // Le texte lu d'un CV part avec son fichier (lot « Recherche de profils »).
-      data: { nomFichier: "document-anonymise", fichierEffaceLe: maintenant, texteCv: null },
+      data: { nomFichier: "document-anonymise", fichierEffaceLe: maintenant, texteCv: null, empreinteContenu: null },
     });
     // Lot I : ce que Claude a écrit sur cette personne part aussi — le
     // dossier rédigé (sous trigramme, mais c'est son parcours) et ses raisons
