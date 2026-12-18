@@ -128,10 +128,21 @@ export type CibleLien =
 export type DescriptionChamp = { libelle: string } & (
   | { genre: "texte" | "nombre" | "montant" | "booleen" | "date" | "dateHeure" }
   | { genre: "referentiel"; referentiel: readonly EntreeReferentiel<string>[] }
-  | { genre: "lien"; vers: CibleLien }
+  /**
+   * `multiple` (18/12/2026) : la valeur est une LISTE d'identifiants, triés et
+   * séparés par « , » — les participants d'un challenge. Chacun se traduit en
+   * nom à l'affichage, comme un lien seul : un partant anonymisé change de nom
+   * partout, jusque dans cette liste (règle 31).
+   */
+  | { genre: "lien"; vers: CibleLien; multiple?: boolean }
 );
 
 const texte = (libelleChamp: string): DescriptionChamp => ({ libelle: libelleChamp, genre: "texte" });
+
+/** Les identifiants d'une valeur de lien `multiple`, dans l'ordre stocké. */
+export const SEPARER_LIENS = (valeur: string): string[] => valeur.split(",").map((id) => id.trim()).filter(Boolean);
+/** L'écriture d'une liste d'identifiants : triée, pour qu'un même ensemble donne la même valeur. */
+export const JOINDRE_LIENS = (ids: readonly string[]): string => [...new Set(ids)].sort().join(", ");
 const nombre = (libelleChamp: string): DescriptionChamp => ({ libelle: libelleChamp, genre: "nombre" });
 /** Un entier de CENTIMES, lu en euros (« 52 000 € ») — règle 27. */
 const montant = (libelleChamp: string): DescriptionChamp => ({ libelle: libelleChamp, genre: "montant" });
@@ -959,6 +970,12 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     nom: texte("Nom"),
     creeParId: lien("Créé par", "utilisateur"),
     entite: lien("Société porteuse", "societe"),
+    // 18/12/2026 (lot « Éditer un challenge en cours ») : ajouter ou retirer un
+    // participant, ou changer le barème, laisse une trace. Valeurs CALCULÉES
+    // par `etatJournaliseDuChallenge` (`services/challenges.ts`), pas des colonnes.
+    participants: { libelle: "Participants", genre: "lien", vers: "utilisateur", multiple: true },
+    equipes: texte("Équipes"),
+    bareme: texte("Barème"),
     visibilite: referentiel("Visibilité", VISIBILITES_CHALLENGE),
     mode: referentiel("Mode", MODES_CHALLENGE),
     calculEquipe: referentiel("Calcul d'équipe", CALCULS_EQUIPE_CHALLENGE),
@@ -1319,6 +1336,9 @@ export function formaterValeurJournal(
     case "referentiel":
       return libelle(description.referentiel, valeur);
     case "lien":
+      if (description.multiple) {
+        return valeur === "" ? "aucun" : SEPARER_LIENS(valeur).map((id) => noms.get(id) ?? id).join(", ");
+      }
       return noms.get(valeur) ?? valeur;
     default:
       return valeur;

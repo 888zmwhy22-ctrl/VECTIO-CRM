@@ -28,6 +28,26 @@ Six états, et un seul fichier pour les quatre du milieu.
 
 
 
+## Éditer un challenge en cours (18/12/2026)
+
+Branche `lot/editer-challenge`, aucune migration. Règle 88 d'AGENTS.md.
+
+- **Écart au prompt, assumé** : « le service ne change pas » — sauf le
+  JOURNAL. `modifierChallenge` ne comparait que la fiche : ajouter ou retirer
+  un participant (ou changer le barème) ne laissait AUCUNE trace, ce que la
+  règle 9 interdit et que le test demandé exigeait. Il compare désormais aussi
+  trois valeurs calculées — participants, équipes, barème —, sans changer
+  ses refus ni ses écritures.
+- **Choix pris sans attendre** (à confirmer) :
+  - les participants sont journalisés par IDENTIFIANTS (un lien `multiple`)
+    et lus en noms : un partant anonymisé change de nom jusque dans cette
+    liste (règle 31), et sa présence y compte comme une trace ;
+  - un participant actuel HORS du périmètre de qui modifie reste affiché dans
+    le formulaire : à l'enregistrement, le service refuse plutôt que de le
+    retirer en silence ;
+  - « Modifier » est un bouton secondaire (règle 64), dans l'en-tête, à côté
+    de « Rendre public/privé ».
+
 ## Outlook : alerte offline_access + RDV inconnus actionnables (18/12/2026)
 
 Branche `lot/outlook-rdv-inconnus`, migration additive

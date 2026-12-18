@@ -4955,6 +4955,7 @@ async function main() {
     await plusieursListesSansRefus(utilisateurs);
     await lesRendezVousClairs(utilisateurs);
     await lesRdvOutlookActionnables(utilisateurs);
+    await lEditionDUnChallengeEnCours(utilisateurs);
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
       console.log("  ✅ LES ÉCRANS DISENT LA VÉRITÉ");
@@ -7658,6 +7659,117 @@ async function lesBonusEtMalusDeChallenge(utilisateurs: Personne[]) {
     verifier("qui gère les challenges voit « Ajouter un bonus / malus »", pourFounder.html.includes("data-ajouter-ajustement"));
   } finally {
     await db.challenge.update({ where: { id: challenge.id }, data: { archiveLe: new Date(), archiveParId: founder.id } });
+  }
+}
+
+/**
+ * 104. ÉDITER UN CHALLENGE EN COURS (18/12/2026). Sur un challenge EN COURS,
+ * qui gère les challenges voit « Modifier », qui ouvre le formulaire
+ * PRÉ-REMPLI ; un participant ne le voit pas. La VRAIE action ajoute un
+ * Business Manager : il apparaît au classement, et le journal le dit. Sur un
+ * challenge CLÔTURÉ, ni « Modifier » ni formulaire (retour au classement), et
+ * l'action ne change rien. Éprouvé dans les deux sens.
+ */
+async function lEditionDUnChallengeEnCours(utilisateurs: Personne[]) {
+  titre("104. Challenge : « Modifier » un challenge en cours, jamais un challenge clôturé");
+  const fondatrice = await db.utilisateur.findFirst({
+    orderBy: ORDRE_FIXE,
+    where: { actif: true, anonymiseLe: null, habilitation: { code: "COSMIC_FOUNDER" } },
+    select: { id: true },
+  });
+  const bms = await db.utilisateur.findMany({
+    orderBy: ORDRE_FIXE,
+    where: { actif: true, anonymiseLe: null, habilitation: { code: "MANAGER" }, societes: { some: { societeCode: "mistral" } } },
+    select: { id: true },
+    take: 2,
+  });
+  const founder = utilisateurs.find((u) => u.id === fondatrice?.id);
+  const [a, b] = bms.map((bm) => utilisateurs.find((u) => u.id === bm.id));
+  if (!founder || !a || !b) return verifier("un COSMIC FOUNDER et deux Business Managers MISTRAL existent", false);
+  const idAction = idActionServeur("src/app/challenges/actions.ts", "modifierChallengeAction");
+  if (!idAction) return verifier("l'action « modifierChallengeAction » est au manifeste de Next", false);
+
+  const marque = Date.now().toString(36);
+  const creer = (nom: string, clotureLe: Date | null) =>
+    db.challenge.create({
+      data: {
+        nom,
+        creeParId: founder.id,
+        entite: "mistral",
+        visibilite: "PUBLIC",
+        mode: "INDIVIDUEL",
+        periodeType: "DEPUIS_DEBUT",
+        periodeDebut: "2026-01-01",
+        clotureLe,
+        indicateurs: { create: [{ indicateur: "RT", points: 1 }] },
+        participants: { create: [{ utilisateurId: a.id }] },
+      },
+    });
+  const enCours = await creer(`En cours ${marque}`, null);
+  const clos = await creer(`Clos ${marque}`, new Date("2026-06-30T20:00:00Z"));
+
+  // `modifierChallengeAction(id, etatPrecedent, donnees)` : l'identifiant lié,
+  // l'état précédent (null), puis le FormData en « $K1 », champs préfixés « _1_ ».
+  const modifier = async (id: string, participants: string[]) => {
+    const corps = new FormData();
+    const champs: [string, string][] = [
+      ["nom", `En cours ${marque}`],
+      ["visibilite", "PUBLIC"],
+      ["mode", "INDIVIDUEL"],
+      ["periodeType", "DEPUIS_DEBUT"],
+      ["periodeDebut", "2026-01-01"],
+      ["ind_RT", "on"],
+      ["pts_RT", "1"],
+      ...participants.map((p): [string, string] => ["utilisateurIds", p]),
+    ];
+    for (const [cle, valeur] of champs) corps.append(`_1_${cle}`, valeur);
+    corps.append("0", JSON.stringify([id, null, "$K1"]));
+    const reponse = await fetch(`${BASE}/challenges/${id}/modifier`, {
+      method: "POST",
+      headers: { ...enTetesDe(founder, "mistral"), "next-action": idAction, accept: "text/x-component" },
+      body: corps,
+      redirect: "manual",
+    });
+    return reponse.status;
+  };
+  const participantsDe = async (id: string) =>
+    (await db.challengeParticipant.findMany({ where: { challengeId: id }, orderBy: { utilisateurId: "asc" }, select: { utilisateurId: true } })).map(
+      (p) => p.utilisateurId,
+    );
+
+  try {
+    const pourFounder = await ouvrir(`/challenges/${enCours.id}`, founder);
+    verifier("sur un challenge en cours, qui gère voit « Modifier »", pourFounder.statut === 200 && pourFounder.html.includes("data-modifier-challenge"), `Statut ${pourFounder.statut}.`);
+    const pourParticipant = await ouvrir(`/challenges/${enCours.id}`, a);
+    verifier("un participant ne voit pas « Modifier »", pourParticipant.statut === 200 && !pourParticipant.html.includes("data-modifier-challenge"), `Statut ${pourParticipant.statut}.`);
+
+    const formulaire = await ouvrir(`/challenges/${enCours.id}/modifier`, founder);
+    verifier(
+      "« Modifier » ouvre le formulaire PRÉ-REMPLI",
+      formulaire.statut === 200 && formulaire.html.includes(`value="En cours ${marque}"`) && formulaire.html.includes(`value="${a.id}"`) && formulaire.texte.includes("Enregistrer les modifications"),
+      `Statut ${formulaire.statut}.`,
+    );
+
+    const statut = await modifier(enCours.id, [a.id, b.id]);
+    const apres = await ouvrir(`/challenges/${enCours.id}`, founder);
+    const journalise = await db.journalModification.count({ where: { objet: "CHALLENGE", objetId: enCours.id, champ: "participants" } });
+    verifier(
+      "ajouter un Business Manager le fait apparaître au classement, au journal",
+      statut === 200 && (await participantsDe(enCours.id)).length === 2 && apres.html.includes(`data-total-challenge="${b.id}"`) && journalise === 1,
+      `Statut ${statut}, participants ${(await participantsDe(enCours.id)).length}, journal ${journalise}.`,
+    );
+    await modifier(enCours.id, [b.id]);
+    const retire = await ouvrir(`/challenges/${enCours.id}`, founder);
+    verifier("en retirer un le fait disparaître du classement", !retire.html.includes(`data-total-challenge="${a.id}"`) && retire.html.includes(`data-total-challenge="${b.id}"`));
+
+    const closPage = await ouvrir(`/challenges/${clos.id}`, founder);
+    verifier("un challenge clôturé n'offre pas « Modifier »", closPage.statut === 200 && !closPage.html.includes("data-modifier-challenge"), `Statut ${closPage.statut}.`);
+    const closFormulaire = await fetch(`${BASE}/challenges/${clos.id}/modifier`, { headers: enTetesDe(founder, "mistral"), redirect: "manual" });
+    verifier("son formulaire ramène au classement", [303, 307, 308].includes(closFormulaire.status) || (closFormulaire.status === 200 && !(await closFormulaire.text()).includes("Enregistrer les modifications")), `Statut ${closFormulaire.status}.`);
+    await modifier(clos.id, [a.id, b.id]);
+    verifier("l'action ne change rien à un challenge clôturé", (await participantsDe(clos.id)).join() === a.id);
+  } finally {
+    await db.challenge.updateMany({ where: { id: { in: [enCours.id, clos.id] } }, data: { archiveLe: new Date(), archiveParId: founder.id } });
   }
 }
 

@@ -42,6 +42,7 @@ import { PORTEE_GROUPE } from "@/lib/entite";
 import { typeConnecteurFacturation, typeConnecteurPaie } from "@/lib/finance/source";
 import { type IndicateurChallenge } from "@/lib/referentiels";
 import { nomComplet } from "@/lib/utils";
+import { JOINDRE_LIENS } from "@/lib/journal";
 import {
   schemaBrancheChallenge,
   schemaChallenge,
@@ -740,6 +741,36 @@ async function verifierParticipantsDansLePerimetre(
 
 type EntreeChallenge = z.infer<typeof schemaChallenge>;
 
+/**
+ * CE QUE LE JOURNAL COMPARE EN PLUS DE LA FICHE (18/12/2026) : les
+ * participants, les équipes et le barème vivent dans des lignes filles,
+ * réécrites de zéro à chaque modification — sans ces trois valeurs, ajouter
+ * ou retirer un Business Manager d'un challenge en cours ne laisserait AUCUNE
+ * trace (règle 9). Relues DANS la transaction, avant et après l'écriture.
+ */
+async function etatJournaliseDuChallenge(
+  transaction: ClientTransaction,
+  challengeId: string,
+): Promise<{ participants: string; equipes: string; bareme: string }> {
+  const [participants, membres, equipes, indicateurs] = await Promise.all([
+    transaction.challengeParticipant.findMany({ where: { challengeId }, select: { utilisateurId: true } }),
+    transaction.challengeEquipeMembre.findMany({ where: { challengeId }, select: { utilisateurId: true } }),
+    transaction.challengeEquipe.findMany({
+      where: { challengeId },
+      select: { nom: true, _count: { select: { membres: true } } },
+      orderBy: { nom: "asc" },
+    }),
+    transaction.challengeIndicateur.findMany({ where: { challengeId }, orderBy: { indicateur: "asc" } }),
+  ]);
+  return {
+    participants: JOINDRE_LIENS([...participants, ...membres].map((p) => p.utilisateurId)),
+    equipes: equipes.map((e) => `${e.nom} (${e._count.membres})`).join(", "),
+    bareme: indicateurs
+      .map((i) => `${i.indicateur} : ${i.points} pt${i.points > 1 ? "s" : ""}${i.prospectsSeulement ? " (prospects)" : ""}`)
+      .join(", "),
+  };
+}
+
 async function ecrireChallenge(
   transaction: ClientTransaction,
   id: string | null,
@@ -840,7 +871,14 @@ export async function creerChallenge(entree: unknown, contexte: Contexte): Promi
   const id = await db.$transaction(async (tx) => {
     const cree = await ecrireChallenge(tx, null, analyse.data, societe.donnees, contexte);
     await journaliserCreation(tx, "CHALLENGE", cree.id, contexte);
-    await journaliserModification(tx, "CHALLENGE", cree.id, {}, cree, contexte);
+    await journaliserModification(
+      tx,
+      "CHALLENGE",
+      cree.id,
+      {},
+      { ...cree, ...(await etatJournaliseDuChallenge(tx, cree.id)) },
+      contexte,
+    );
     return cree.id;
   });
 
@@ -882,12 +920,59 @@ export async function modifierChallenge(
   if (horsPerimetre) return horsPerimetre;
 
   await db.$transaction(async (tx) => {
-    const avant = actuel;
+    // La fiche ET ses lignes filles, relues dans la transaction (règle 9).
+    const avant = { ...actuel, ...(await etatJournaliseDuChallenge(tx, id)) };
     const modifie = await ecrireChallenge(tx, id, analyse.data, actuel.entite, contexte);
-    await journaliserModification(tx, "CHALLENGE", id, avant, modifie, contexte);
+    const apres = { ...modifie, ...(await etatJournaliseDuChallenge(tx, id)) };
+    await journaliserModification(tx, "CHALLENGE", id, avant, apres, contexte);
   });
 
   return reussite({ id });
+}
+
+/** Ce que le formulaire de modification reçoit, pré-rempli (18/12/2026). */
+export type ChallengeAModifier = {
+  id: string;
+  nom: string;
+  visibilite: string;
+  recompense: string | null;
+  periodeType: string;
+  periodeDebut: string;
+  periodeFin: string | null;
+  mode: string;
+  calculEquipe: string | null;
+  bareme: { indicateur: string; points: number; prospectsSeulement: boolean }[];
+  utilisateurIds: string[];
+  equipes: { nom: string; utilisateurIds: string[] }[];
+};
+
+/**
+ * LE CHALLENGE À MODIFIER, tel que le formulaire le pré-remplit. `null` quand
+ * on ne peut pas le modifier : sans `GERER_CHALLENGES`, archivé, ou CLÔTURÉ
+ * — un classement figé ne change plus, la page n'offre alors pas « Modifier ».
+ * `modifierChallenge` revérifie tout : cette lecture ne décide de rien.
+ */
+export async function lireChallengePourModification(
+  id: string,
+  contexte: Contexte,
+): Promise<ChallengeAModifier | null> {
+  if (!aLaPermission(contexte, "GERER_CHALLENGES")) return null;
+  const challenge = await chargerChallenge(id);
+  if (!challenge || challenge.archiveLe || challenge.clotureLe) return null;
+  return {
+    id: challenge.id,
+    nom: challenge.nom,
+    visibilite: challenge.visibilite,
+    recompense: challenge.recompense,
+    periodeType: challenge.periodeType,
+    periodeDebut: challenge.periodeDebut,
+    periodeFin: challenge.periodeFin,
+    mode: challenge.mode,
+    calculEquipe: challenge.calculEquipe,
+    bareme: baremeDe(challenge),
+    utilisateurIds: challenge.participants.map((p) => p.utilisateurId),
+    equipes: challenge.equipes.map((e) => ({ nom: e.nom, utilisateurIds: e.membres.map((m) => m.utilisateurId) })),
+  };
 }
 
 /** Changer seulement la visibilité — le geste le plus courant, sans rouvrir tout le formulaire. */
