@@ -6,6 +6,7 @@
  *      saisie manuelle.
  */
 
+import type { FiltresComposition } from "@/lib/filtres-composition";
 import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { executerImport } from "@/lib/import/moteur-import";
@@ -19,6 +20,7 @@ async function importer(
   listeId?: string,
   /** Colonnes du fichier, quand elles diffèrent du jeu par défaut. */
   colonnes: Record<number, string> = correspondance,
+  filtresListe?: FiltresComposition,
 ) {
   const lot = await db.importBatch.create({ data: { nomFichier: "essai.xlsx", tailleOctets: 1 } });
   return executerImport({
@@ -26,6 +28,7 @@ async function importer(
     lignes,
     correspondance: colonnes,
     listeId,
+    filtresListe,
     contexte: contexteDe(null, { origine: "IMPORT" }),
   });
 }
@@ -109,7 +112,9 @@ describe("règle 4 — un contact opposé n'est jamais remis en campagne", () =>
  * =============================================================================
  */
 
-describe("lot 9b — un import ne remet pas un compte client en prospection", () => {
+// 18/12/2026 (règle 80) : à l'import, « client » est une CASE de la porte
+// d'une liste, décochée par défaut — ces tests la cochent.
+describe("lot 9b — la case « clients » tient un compte client hors de la liste importée", () => {
   /** Un compte ouvert (son D+ a eu lieu), et un contact qui lui appartient. */
   async function compteOuvert(nom: string) {
     const compte = await db.compte.create({ data: { nom, statut: "CLIENT" } });
@@ -129,6 +134,7 @@ describe("lot 9b — un import ne remet pas un compte client en prospection", ()
       ],
       liste.id,
       { 0: "prenom", 1: "nom", 2: "email", 3: "intitulePoste", 4: "notes", 5: "compte.nom" },
+      { exclureClients: true, exclureRdvAVenir: false, exclureAppelesRecemment: false, exclureReservesCollegue: true },
     );
 
     // La FICHE est bien créée : seul le rattachement à la liste est refusé.
@@ -136,7 +142,8 @@ describe("lot 9b — un import ne remet pas un compte client en prospection", ()
     expect(await db.contactDansListe.count({ where: { listeId: liste.id } })).toBe(0);
     // NOMMÉ, jamais compté en silence : un import qui annonce « ajoutés » sans
     // dire ce qu'il a écarté fait croire à une liste complète.
-    expect(resultat.avertissements.join(" ")).toContain(compte.nom);
+    expect(resultat.avertissements.join(" ")).toMatch(/Non ajoutés à la liste : Léa Fontaine — Client/);
+    expect(resultat.ecartesDeLaListe.map((e) => e.filtre)).toEqual(["exclureClients"]);
   });
 
   it("n'y ajoute pas non plus un contact DÉJÀ en base — l'autre branche", async () => {
@@ -157,6 +164,7 @@ describe("lot 9b — un import ne remet pas un compte client en prospection", ()
       ],
       liste.id,
       { 0: "prenom", 1: "nom", 2: "email", 3: "intitulePoste", 4: "notes", 5: "compte.nom" },
+      { exclureClients: true, exclureRdvAVenir: false, exclureAppelesRecemment: false, exclureReservesCollegue: true },
     );
 
     expect(resultat.contactsMaj).toBe(1);

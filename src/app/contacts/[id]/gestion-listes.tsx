@@ -7,6 +7,9 @@
  * optimiste : l'interface réagit tout de suite, et revient en arrière si le
  * serveur refuse — ce qui arrive notamment pour un contact en opposition RGPD.
  *
+ * 18/12/2026 : un refus qui tient à une CASE (réservé par un collègue, par
+ * défaut) offre « Ajouter quand même » ; l'opposition, jamais.
+ *
  * 11/12/2026 : l'anticipation passe par `useOptimistic`, posé SUR les listes
  * reçues du serveur. L'ancienne copie locale (`useState(listes)`) ne suivait
  * plus le serveur après coup — le piège de `SelecteurRapide` ; désormais, la
@@ -44,18 +47,18 @@ export function GestionListes({
   const [etats, anticiper] = useOptimistic(listes, (actuelles, bascule: { listeId: string; present: boolean }) =>
     actuelles.map((l) => (l.id === bascule.listeId ? { ...l, present: bascule.present } : l)),
   );
-  const [erreur, setErreur] = useState<string | null>(null);
+  const [erreur, setErreur] = useState<{ message: string; listeId: string | null } | null>(null);
 
-  function basculer(listeId: string, present: boolean) {
+  function basculer(listeId: string, present: boolean, quandMeme = false) {
     if (enCours) return;
     setErreur(null);
     demarrerTransition(async () => {
       anticiper({ listeId, present });
-      const resultat = await basculerContactDansListe(contactId, listeId, present);
+      const resultat = await basculerContactDansListe(contactId, listeId, present, quandMeme);
       if (!resultat.succes) {
         // Retour à l'état antérieur (fin de la transition) : l'interface ne
         // doit jamais afficher quelque chose que la base ne contient pas.
-        setErreur(resultat.message);
+        setErreur({ message: resultat.message, listeId: resultat.inclusible ? listeId : null });
         return;
       }
       router.refresh();
@@ -123,7 +126,18 @@ export function GestionListes({
 
       {erreur ? (
         <p role="alert" className="mt-2 text-xs text-danger">
-          {erreur}
+          {erreur.message}
+          {erreur.listeId ? (
+            <button
+              type="button"
+              className="ml-2 font-semibold text-marque-texte hover:text-marque-texte-fort"
+              disabled={enCours}
+              onClick={() => erreur.listeId && basculer(erreur.listeId, true, true)}
+              data-ajouter-quand-meme=""
+            >
+              Ajouter quand même
+            </button>
+          ) : null}
         </p>
       ) : null}
     </div>

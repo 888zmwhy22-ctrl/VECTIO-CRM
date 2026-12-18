@@ -1,21 +1,18 @@
 /**
  * =============================================================================
- *  Service — une seule liste active par contact (lot « Listes par BM »)
+ *  Service — les listes actives d'un contact (lot « Listes par BM »)
  * =============================================================================
- *  Lit, pour des centaines de contacts d'un coup, ce que la règle pure
- *  (`src/lib/listes-actives.ts`) a besoin de savoir, puis la rend contact par
- *  contact. TOUTES les portes d'entrée dans une liste l'appellent : case et
- *  ajout en masse (`refusDEntreeEnMasse`), déplacement, liste depuis une
- *  sélection, import, répartition. Écrite une fois : une porte qui la
- *  recopierait finirait par l'oublier.
- *
- *  La règle vaut partout depuis le 18/12/2026 (interrupteur `LISTES_PAR_BM`
- *  retiré). Aucun droit ici : c'est la porte de l'appelant qui l'a vérifié.
+ *  Lit, pour des centaines de contacts d'un coup, leurs listes actives et
+ *  celles de leur compte. DEPUIS LE 18/12/2026, ce n'est plus une porte : un
+ *  contact peut être dans plusieurs listes (décision de Louis), et seule
+ *  l'opposition refuse l'entrée (`services/porte-des-listes.ts`). Ces lectures
+ *  ne servent qu'à la répartition (`repartition.ts`) et à l'écran des
+ *  chevauchements. Aucun droit ici : c'est l'appelant qui l'a vérifié.
  * =============================================================================
  */
 
 import { db } from "@/lib/db";
-import { libelleBm, refusDeChevauchement, type ListeOccupee, type SituationContact } from "@/lib/listes-actives";
+import { libelleBm, type ListeOccupee, type SituationContact } from "@/lib/listes-actives";
 import { nomComplet } from "@/lib/utils";
 
 /** Une liste ACTIVE : ordinaire (pas « Déjà rencontré ») et non terminée. */
@@ -147,25 +144,6 @@ export async function situationsDesContacts(
     }
   }
   return situations;
-}
-
-/**
- * LA PORTE : le refus de chaque contact qui ne peut pas entrer dans la liste
- * visée (de BM `bmId`). Vide quand l'interrupteur est éteint.
- */
-export async function refusDeListeActive(
-  contactIds: readonly string[],
-  visee: { listeId: string | null; bmId: string | null },
-  { sortantDe = null }: { sortantDe?: string | null } = {},
-): Promise<Map<string, string>> {
-  const refus = new Map<string, string>();
-  if (contactIds.length === 0) return refus;
-  const situations = await situationsDesContacts(contactIds, { viseeId: visee.listeId, sortantDe });
-  for (const [contactId, situation] of situations) {
-    const message = refusDeChevauchement(situation, { bmId: visee.bmId });
-    if (message) refus.set(contactId, message);
-  }
-  return refus;
 }
 
 /** Le BM d'une liste existante (`null` si elle n'existe plus). */

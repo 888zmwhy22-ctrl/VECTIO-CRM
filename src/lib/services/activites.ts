@@ -11,7 +11,6 @@
  * =============================================================================
  */
 
-import { retirerDeFlunterApresSortie } from "@/lib/services/flunter-sorties";
 import { signalerActivite } from "@/lib/signaux-activite";
 import { db } from "@/lib/db";
 import { exigerAccesAuCompte } from "@/lib/services/societes";
@@ -280,9 +279,6 @@ export async function creerActivite(
   if (!preparation.succes) return preparation;
   const activite = await db.$transaction(preparation.donnees);
   signalerActivite();
-  // Lot « Listes par BM » 2 : un P+ sort le contact de ses listes, donc de
-  // leurs campagnes Flunter (rien interrupteur éteint).
-  if (activite.etapeBusiness === "P_PLUS" && activite.contactId) await retirerDeFlunterApresSortie([activite.contactId]);
   return reussite(activite);
 }
 
@@ -390,8 +386,9 @@ export async function preparerCreationActivite(
     });
     await journaliserCreation(transaction, "ACTIVITE", creee.id, contexte);
 
-    // 11/12/2026 : un rendez-vous pris sort le contact de la prospection et le
-    // range dans « Déjà rencontré » de son auteur — dans CETTE transaction.
+    // Un rendez-vous pris range le contact dans « Déjà rencontré » de son
+    // auteur — dans CETTE transaction —, sans le sortir de ses autres listes
+    // (18/12/2026).
     if (estRendezVous && champs.contactId) {
       await rangerDansDejaRencontre(transaction, champs.contactId, champs.auteurId ?? contexte.utilisateurId, contexte);
     }

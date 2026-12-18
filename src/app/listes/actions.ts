@@ -10,6 +10,7 @@
  * =============================================================================
  */
 
+import { AUCUN_FILTRE_COMPOSITION, type FiltresComposition } from "@/lib/filtres-composition";
 import { revalidatePath } from "next/cache";
 import * as serviceActivites from "@/lib/services/activites";
 import * as serviceContacts from "@/lib/services/contacts";
@@ -62,21 +63,29 @@ export async function supprimerListe(id: string): Promise<ResultatAction> {
   return { succes: true };
 }
 
-/** Case à cocher « membre de cette liste » de la fiche contact. */
+/**
+ * Case à cocher « membre de cette liste » de la fiche contact. `quandMeme`
+ * (« Ajouter quand même », 18/12/2026) décoche toutes les cases de la porte :
+ * seule l'opposition refuse encore. Un refus dit s'il est « inclusible ».
+ */
 export async function basculerContactDansListe(
   contactId: string,
   listeId: string,
   present: boolean,
-): Promise<ResultatAction> {
+  quandMeme = false,
+): Promise<ResultatAction & { inclusible?: boolean }> {
   const resultat = await appelerService(
     async () =>
       serviceListes.basculerContactDansListe(
-        { contactId, listeId, present },
+        { contactId, listeId, present, ...(quandMeme ? { filtres: AUCUN_FILTRE_COMPOSITION } : {}) },
         await contexteCourant(),
       ),
     "L'opération a échoué.",
   );
-  if (!resultat.succes) return resultat;
+  if (!resultat.succes) {
+    const filtre = "filtre" in resultat ? resultat.filtre : null;
+    return { succes: false, message: resultat.message, inclusible: Boolean(filtre) };
+  }
 
   revalidatePath("/listes");
   revalidatePath(`/listes/${listeId}`);
@@ -243,9 +252,9 @@ export async function envoyerListeVersFlunter(listeId: string, depuis: number = 
  * Comptes & contacts : les contacts cochés entrent dans une liste d'un geste.
  * Le bilan nomme chaque contact écarté et pourquoi.
  */
-export async function ajouterContactsAListeEnMasse(listeId: string, contactIds: string[]) {
+export async function ajouterContactsAListeEnMasse(listeId: string, contactIds: string[], filtres?: FiltresComposition) {
   const resultat = await appelerService(
-    async () => serviceListes.ajouterContactsAListe(listeId, contactIds, await contexteCourant()),
+    async () => serviceListes.ajouterContactsAListe(listeId, contactIds, await contexteCourant(), new Date(), filtres),
     "L'ajout à la liste n'a pas abouti.",
   );
   if (!resultat.succes) return { succes: false as const, message: resultat.message };

@@ -28,7 +28,7 @@ describe("service des listes", () => {
       ),
     );
 
-    expect(echec.message).toMatch(/opposé au démarchage/);
+    expect(echec.message).toMatch(/opposé\(e\) au démarchage/i);
     expect(await db.contactDansListe.count()).toBe(0);
   });
 

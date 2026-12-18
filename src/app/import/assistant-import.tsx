@@ -48,6 +48,8 @@ import { RapportImport } from "@/app/import/rapport-import";
 import { OBJETS_IMPORT, type ObjetImport } from "@/lib/referentiels";
 import { cn, formaterNombre } from "@/lib/utils";
 import type { OptionSimple } from "@/lib/options-formulaire";
+import { FILTRES_COMPOSITION_PAR_DEFAUT } from "@/lib/filtres-composition";
+import { BilanComposition, CasesComposition } from "@/app/prospection/composition-liste";
 
 /** Ce que l'écran dit des fiches, selon ce que le fichier alimente. */
 export function AssistantImport({
@@ -74,6 +76,7 @@ export function AssistantImport({
   const [correspondance, setCorrespondance] = useState<Record<number, string>>({});
   const [proprietaireId, setProprietaireId] = useState("");
   const [listeId, setListeId] = useState("");
+  const [filtresListe, setFiltresListe] = useState(FILTRES_COMPOSITION_PAR_DEFAUT);
   const [entite, setEntite] = useState(societeParDefaut);
   /** Valeur de la colonne BM → collaborateur, NON_ATTRIBUE, ou "" (automatique). */
   const [choixResponsables, setChoixResponsables] = useState<Record<string, string>>({});
@@ -140,6 +143,7 @@ export function AssistantImport({
       const resultat = await confirmerImport(analyse.batchId, correspondance, {
         proprietaireId: proprietaireId || null,
         listeId: listeId || null,
+        filtresListe,
         entite: objet === "CONTACT" || objet === "CANDIDAT" ? entite || null : null,
         // Seules les valeurs de la colonne BM réellement choisies partent :
         // ce sont elles que le service mémorise pour les imports suivants.
@@ -229,6 +233,19 @@ export function AssistantImport({
                 </li>
               ))}
             </ul>
+          ) : null}
+
+          {/* 18/12/2026 : les contacts tenus hors de la liste, nommés, et
+              « Ajouter quand même » pour ceux qu'une case a écartés. */}
+          {confirmation.listeId && confirmation.ecartesDeLaListe.length > 0 ? (
+            <div className="mt-6 w-full max-w-lg text-left" data-ecartes-import="">
+              <BilanComposition
+                liste={{ id: confirmation.listeId, nom: listes.find((l) => l.id === confirmation.listeId)?.libelle ?? "la liste" }}
+                ajoutes={0}
+                ecartes={confirmation.ecartesDeLaListe}
+                entete="Hors de la liste"
+              />
+            </div>
           ) : null}
 
           <div className="mt-8 flex flex-wrap items-center justify-center gap-2.5">
@@ -488,9 +505,11 @@ export function AssistantImport({
                   libelleVide="Aucune liste"
                   messageVide="Aucune liste de prospection pour l'instant."
                 />
-                <p className="mt-1.5 text-xs leading-relaxed text-texte-faible">
-                  Les contacts en opposition RGPD sont automatiquement exclus de la liste.
-                </p>
+                {listeId ? (
+                  <div className="mt-2">
+                    <CasesComposition filtres={filtresListe} changer={setFiltresListe} />
+                  </div>
+                ) : null}
               </div>
             ) : (
               <p className="self-end text-xs leading-relaxed text-texte-faible">

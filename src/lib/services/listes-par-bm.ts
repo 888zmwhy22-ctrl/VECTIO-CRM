@@ -36,7 +36,7 @@ import { echec, echecIntrouvable, reussite, type Contexte, type ResultatService 
 import { aLaPermission, exigerPermission } from "@/lib/services/droits";
 import { journaliserModification, journaliserModificationsEnMasse } from "@/lib/services/journal";
 import { CHAMPS_DROITS } from "@/lib/services/listes";
-import { bmDe, CLAUSE_LISTE_ACTIVE, libellesDesBm, refusDeListeActive } from "@/lib/services/listes-actives";
+import { bmDe, CLAUSE_LISTE_ACTIVE, libellesDesBm } from "@/lib/services/listes-actives";
 import { exigerDroitSurFiche, gardeSonEquipe, refusHorsEquipe } from "@/lib/services/perimetre";
 
 /** Qui peut changer le BM d'une liste et voir les chevauchements : les Founders. */
@@ -164,9 +164,9 @@ export type BilanReouverture = {
 /**
  * ROUVRIR une liste terminée — un geste MANUEL seulement (une répartition ne
  * rouvre jamais, décision de Louis du 16/12/2026). Chaque contact est
- * REVÉRIFIÉ : celui qui est entre-temps entré dans une autre liste active,
- * dont le compte est chez un autre BM ou qui est opposé au démarchage SORT de
- * la liste, nommé avec sa raison, dans la transaction de la réouverture
+ * REVÉRIFIÉ : celui qui est entre-temps devenu opposé au démarchage SORT de
+ * la liste — seul refus depuis le 18/12/2026 : un contact peut être dans
+ * plusieurs listes —, nommé avec sa raison, dans la transaction de la réouverture
  * (journal « Listes » de chaque contact). Refusé si la même répartition a
  * déjà une liste active pour ce BM : deux listes actives d'une répartition
  * ne cohabitent pas.
@@ -196,12 +196,8 @@ export async function rouvrirListe(listeId: string, contexte: Contexte): Promise
     orderBy: { ajouteLe: "asc" },
     select: { contactId: true, contact: { select: { prenom: true, nom: true, optOut: true } } },
   });
-  const refus = await refusDeListeActive(
-    membres.map((m) => m.contactId),
-    { listeId, bmId },
-  );
   const ecartes = membres.flatMap((m) => {
-    const raison = m.contact.optOut ? "opposé au démarchage" : refus.get(m.contactId);
+    const raison = m.contact.optOut ? "opposé au démarchage" : null;
     return raison ? [{ contactId: m.contactId, contact: nomComplet(m.contact.prenom, m.contact.nom), raison }] : [];
   });
 

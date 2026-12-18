@@ -78,7 +78,7 @@ describe("Comptes & contacts : cocher plusieurs contacts, « Ajouter à une list
     expect(bilan.ajoutes).toBe(2);
     expect(bilan.ecartes).toHaveLength(1);
     expect(bilan.ecartes[0].nom).toContain("Opposé");
-    expect(bilan.ecartes[0].raison).toMatch(/opposé au démarchage/);
+    expect(bilan.ecartes[0].raison).toMatch(/opposé\(e\) au démarchage/i);
     expect(await db.contactDansListe.count({ where: { listeId: liste.id } })).toBe(2);
   });
 

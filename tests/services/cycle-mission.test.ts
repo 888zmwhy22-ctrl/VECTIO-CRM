@@ -629,7 +629,8 @@ describe("le D+ ouvre le compte", () => {
     expect(await db.contactDansListe.count({ where: { listeId: liste.id } })).toBe(1);
   });
 
-  it("refuse ensuite de les remettre dans une liste à la main", async () => {
+  // 18/12/2026 (règle 80) : à la main, « client » est une case de la porte.
+  it("ensuite, la case « clients » les tient hors d'une liste ; décochée, ils entrent", async () => {
     const { mission, compte, porteur, contexte } = await pretPourLeDPlus();
     const [liste, contact] = await Promise.all([
       // Créée PAR le porteur : sans cela c'est le contrôle des droits qui
@@ -645,13 +646,15 @@ describe("le D+ ouvre le compte", () => {
 
     const echec = attendreEchec(
       await listes.basculerContactDansListe(
-        { contactId: contact.id, listeId: liste.id, present: true },
+        { contactId: contact.id, listeId: liste.id, present: true, filtres: { exclureClients: true, exclureRdvAVenir: false, exclureAppelesRecemment: false, exclureReservesCollegue: true } },
         contexte,
       ),
     );
 
-    expect(echec.message).toMatch(/compte client/);
+    expect(echec.message).toMatch(/^Client/);
     expect(await db.contactDansListe.count({ where: { listeId: liste.id } })).toBe(0);
+    attendreReussite(await listes.basculerContactDansListe({ contactId: contact.id, listeId: liste.id, present: true }, contexte));
+    expect(await db.contactDansListe.count({ where: { listeId: liste.id } })).toBe(1);
   });
 
   it("n'ouvre le compte qu'UNE fois, même au second D+", async () => {

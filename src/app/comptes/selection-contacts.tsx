@@ -16,11 +16,13 @@
  */
 
 import { createContext, useCallback, useContext, useMemo, useState, useTransition, type ReactNode } from "react";
-import Link from "next/link";
 import { ArrowRightLeft, ListMinus, ListPlus, X } from "lucide-react";
 import { Bouton } from "@/components/ui/primitives";
 import { ListeChoix } from "@/components/ui/liste-choix";
 import { ajouterContactsAListeEnMasse, sortirContactsDeListeEnMasse } from "@/app/listes/actions";
+import { FILTRES_COMPOSITION_PAR_DEFAUT } from "@/lib/filtres-composition";
+import type { EcarteDeComposition } from "@/lib/services/listes-selection";
+import { BilanComposition, CasesComposition } from "@/app/prospection/composition-liste";
 
 type Selection = {
   choisis: ReadonlySet<string>;
@@ -92,7 +94,7 @@ export function CaseToutLaPage({ ids }: { ids: readonly string[] }) {
   );
 }
 
-type Bilan = { ajoutes: number; ecartes: { contactId: string; nom: string; raison: string }[] };
+type Bilan = { ajoutes: number; ecartes: EcarteDeComposition[] };
 
 /** La barre collée en bas dès qu'un contact est coché. */
 export function BarreSelectionContacts({ listes }: { listes: readonly { id: string; nom: string }[] }) {
@@ -100,13 +102,15 @@ export function BarreSelectionContacts({ listes }: { listes: readonly { id: stri
   const [listeId, setListeId] = useState("");
   const [enCours, demarrer] = useTransition();
   const [retour, setRetour] = useState<{ listeId: string; bilan: Bilan } | { erreur: string } | null>(null);
+  // 18/12/2026 : les cases de la porte d'une liste, comme à la composition.
+  const [filtres, setFiltres] = useState(FILTRES_COMPOSITION_PAR_DEFAUT);
   const nombre = choisis.size;
 
   function ajouter() {
     if (!listeId) return;
     const ids = [...choisis];
     demarrer(async () => {
-      const resultat = await ajouterContactsAListeEnMasse(listeId, ids);
+      const resultat = await ajouterContactsAListeEnMasse(listeId, ids, filtres);
       if (!resultat.succes) {
         setRetour({ erreur: resultat.message });
         return;
@@ -131,28 +135,28 @@ export function BarreSelectionContacts({ listes }: { listes: readonly { id: stri
             {"erreur" in retour ? (
               <p className="text-danger">{retour.erreur}</p>
             ) : (
-              <div className="flex flex-col gap-1">
-                <p className="font-semibold text-texte" data-bilan-ajout={retour.bilan.ajoutes}>
-                  {retour.bilan.ajoutes} contact{retour.bilan.ajoutes > 1 ? "s" : ""} ajouté{retour.bilan.ajoutes > 1 ? "s" : ""} à la liste.{" "}
-                  <Link href={`/listes/${retour.listeId}`} className="text-marque-texte hover:text-marque-texte-fort">
-                    Ouvrir la liste
-                  </Link>
-                </p>
-                {retour.bilan.ecartes.length > 0 ? (
-                  <ul className="list-disc pl-5 text-xs text-texte-doux" data-contacts-ecartes={retour.bilan.ecartes.length}>
-                    {retour.bilan.ecartes.map((ecarte) => (
-                      <li key={ecarte.contactId}>
-                        <span className="font-semibold text-texte">{ecarte.nom}</span> : {ecarte.raison}
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
+              <div className="flex flex-col gap-1" data-bilan-ajout={retour.bilan.ajoutes}>
+                <BilanComposition
+                  liste={{ id: retour.listeId, nom: listes.find((l) => l.id === retour.listeId)?.nom ?? "la liste" }}
+                  ajoutes={retour.bilan.ajoutes}
+                  ecartes={retour.bilan.ecartes}
+                  entete="Ajout terminé"
+                />
               </div>
             )}
             <button type="button" onClick={() => setRetour(null)} aria-label="Fermer le compte rendu" className="rounded p-1 text-texte-faible hover:text-texte">
               <X className="size-3.5" />
             </button>
           </div>
+        ) : null}
+
+        {nombre > 0 ? (
+          <details className="rounded-xl border border-bordure bg-surface-haute px-3 py-2 text-xs shadow-lg" data-filtres-ajout-masse="">
+            <summary className="cursor-pointer font-semibold text-texte-doux">Ce que la liste écarte</summary>
+            <div className="mt-2">
+              <CasesComposition filtres={filtres} changer={setFiltres} desactive={enCours} />
+            </div>
+          </details>
         ) : null}
 
         {nombre > 0 ? (

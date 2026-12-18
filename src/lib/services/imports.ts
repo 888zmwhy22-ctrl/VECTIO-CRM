@@ -52,7 +52,7 @@ import {
 } from "@/lib/services/contexte";
 import { exigerDroit } from "@/lib/services/droits";
 import { choisirSocieteDuCandidat, choisirSocietePorteuse } from "@/lib/services/societes";
-import type { LigneRapport } from "@/lib/import/moteur-import";
+import type { LigneRapport, ResultatImport } from "@/lib/import/moteur-import";
 import { correspondAuxInitiales } from "@/lib/import/suivi-prospection";
 import { normaliser } from "@/lib/utils";
 
@@ -152,6 +152,9 @@ export type BilanImport = {
    * inconnu, fiches archivées restaurées par l'import…
    */
   avertissements: string[];
+  /** La liste où l'import a versé les contacts, et ceux que sa porte a tenus dehors (18/12/2026). */
+  listeId: string | null;
+  ecartesDeLaListe: ResultatImport["ecartesDeLaListe"];
   /** Le compte rendu chiffré (import de contacts), vide sinon. */
   rapport: LigneRapport[];
 };
@@ -376,7 +379,7 @@ export async function confirmerImport(
   const analyse = schemaConfirmationImport.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
 
-  const { batchId, correspondance, proprietaireId, listeId, entite, correspondancesResponsables } =
+  const { batchId, correspondance, proprietaireId, listeId, entite, correspondancesResponsables, filtresListe } =
     analyse.data;
 
   const batch = await db.importBatch.findUnique({ where: { id: batchId } });
@@ -464,6 +467,7 @@ export async function confirmerImport(
             fichesCreees: bilan.signauxRetenus,
             fichesCompletees: bilan.signauxDejaConnus,
             rapport: [] as LigneRapport[],
+            ecartesDeLaListe: [] as BilanImport["ecartesDeLaListe"],
           }))
         : objet === "CANDIDAT"
         ? await executerImportCandidats({
@@ -479,6 +483,7 @@ export async function confirmerImport(
             fichesCompletees: bilan.candidatsCompletes,
             comptesCrees: 0,
             rapport: [] as LigneRapport[],
+            ecartesDeLaListe: [] as BilanImport["ecartesDeLaListe"],
           }))
         : await executerImport({
             batchId,
@@ -486,6 +491,7 @@ export async function confirmerImport(
             correspondance,
             proprietaireId,
             listeId,
+            filtresListe,
             entite: societeChoisie,
             fonds: feuille.fonds,
             contexte,
@@ -528,6 +534,8 @@ export async function confirmerImport(
       lignesIgnorees: resultat.lignesIgnorees,
       avertissements: resultat.avertissements,
       rapport: resultat.rapport,
+      listeId: listeId || null,
+      ecartesDeLaListe: resultat.ecartesDeLaListe,
     });
   } catch (erreur) {
     console.error("Échec de l'import :", erreur);
