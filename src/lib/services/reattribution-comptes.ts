@@ -5,7 +5,7 @@
  *  Décision de Louis : « Répartir » envoie un compte attribué à son BM ; si
  *  presque tous les comptes sont portés par la même personne, la répartition
  *  ne sert à rien. D'où, pour les Founders (`REPARTIR_SES_COMPTES`,
- *  interrupteur `LISTES_PAR_BM`, jamais en « voir comme ») :
+ *  jamais en « voir comme ») :
  *
  *  · LA RÉPARTITION DES COMPTES PAR PORTEUR, société par société ;
  *  · LA RÉATTRIBUTION EN MASSE : les filtres de l'onglet Comptes, une
@@ -22,7 +22,6 @@
 
 import type { z } from "zod";
 import { db } from "@/lib/db";
-import { refusFonctionEteinte } from "@/lib/interrupteurs";
 import { estDeSonEquipe, filtreComptes, filtreContacts } from "@/lib/perimetre";
 import { CLAUSE_COMPTE_CLIENT } from "@/lib/prospection";
 import { estRattacheAuGroupe, SELECTION_RATTACHEMENT } from "@/lib/rattachement-groupe";
@@ -42,7 +41,7 @@ export const REATTRIBUTION_MAX = 20_000;
 const PAQUET = 500;
 
 function refusReattribution(contexte: Contexte) {
-  return refusFonctionEteinte("LISTES_PAR_BM") ?? exigerPermission(contexte, "REPARTIR_SES_COMPTES");
+  return exigerPermission(contexte, "REPARTIR_SES_COMPTES");
 }
 
 export type LignePorteur = {

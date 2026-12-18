@@ -40,7 +40,6 @@ import { aLaPermission } from "@/lib/services/droits";
 import { BoutonExportPersonne } from "@/components/rgpd/bouton-export-personne";
 import { SelecteurRapide } from "@/components/ui/selecteur-rapide";
 import { BoutonDossierCompetences } from "@/components/dossier/bouton-dossier-competences";
-import { dossierCompetencesOuvert } from "@/lib/services/activation-claude";
 import { changerStatutPersonne } from "@/app/candidats/actions";
 import { STATUTS_PERSONNE, remunerationDe, statutPersonneDe } from "@/lib/referentiels";
 
@@ -65,7 +64,6 @@ export default async function FicheConsultantPage({
 }) {
   const { id } = await params;
   const contexte = await contexteLecture();
-  const dossierOuvert = await dossierCompetencesOuvert();
 
   const [resultat, journal] = await Promise.all([
     lireFicheConsultant(id, contexte),
@@ -139,7 +137,7 @@ export default async function FicheConsultantPage({
               Fiche de recrutement
             </BoutonLien>
             {consultant.anonymiseLe ? null : (
-              <BoutonDossierCompetences candidatId={consultant.id} ouvert={dossierOuvert} taille="md" />
+              <BoutonDossierCompetences candidatId={consultant.id} taille="md" />
             )}
           </>
         }

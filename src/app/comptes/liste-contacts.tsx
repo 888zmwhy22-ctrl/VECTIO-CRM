@@ -281,6 +281,7 @@ export async function ListeContacts({
                         // « Demander l'accès » à son compte.
                         className={contact.grise ? "bg-fond text-texte-doux" : undefined}
                         data-grise={contact.grise ? "oui" : undefined}
+                        data-ligne-contact={contact.id}
                       >
                         {selectionPossible ? (
                           <Td>

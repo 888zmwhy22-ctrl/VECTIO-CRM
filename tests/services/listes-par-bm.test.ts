@@ -5,7 +5,7 @@
  *  Un BM par liste ; une seule liste ACTIVE par contact ; un compte chez un
  *  seul BM ; « Terminer / Rouvrir » ; changer le BM d'une liste ; répartir
  *  entre BM, puis compléter le mois suivant ; les chevauchements d'avant lus,
- *  jamais corrigés. Interrupteur éteint : rien ne change.
+ *  jamais corrigés. Partout, production comprise, depuis le 18/12/2026.
  * =============================================================================
  */
 
@@ -114,13 +114,15 @@ describe("une seule liste active par contact, un compte chez un seul BM", () => 
     attendreReussite(await mettre(c.id, (await listeDe(basile)).id, f));
   });
 
-  it("interrupteur éteint (production) : rien ne change, le double passe comme avant", async () => {
+  // 18/12/2026 : l'interrupteur `LISTES_PAR_BM` est retiré — la règle vaut
+  // AUSSI en production (avant : « éteint, le double passe comme avant »).
+  it("en production aussi : le double est refusé, et une liste se termine", async () => {
     const { aline, basile, f } = await trio();
     const c = await prospect((await creerCompte(`Libre ${unique()}`)).id);
     attendreReussite(await mettre(c.id, (await listeDe(aline)).id, f));
     await enProduction(async () => {
-      attendreReussite(await mettre(c.id, (await listeDe(basile)).id, f));
-      expect((await parBm.terminerListe((await listeDe(aline)).id, f)).succes).toBe(false);
+      expect((await mettre(c.id, (await listeDe(basile)).id, f)).succes).toBe(false);
+      attendreReussite(await parBm.terminerListe((await listeDe(aline)).id, f));
     });
   });
 });

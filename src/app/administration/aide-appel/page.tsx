@@ -32,7 +32,7 @@ export default async function PageAideAppel() {
   // Lot « Flunter » : absent si la connexion Flunter est éteinte.
   const issues = await lireReglageIssuesFlunter(contexte);
   const statuts = await lireReglageStatutsFlunter(contexte);
-  // Lot « Listes par BM » 3 : absent tant que LISTES_PAR_BM est éteint.
+  // Lot « Listes par BM » 3 : les correspondances d'auteurs Flunter.
   const correspondances = await lireCorrespondancesFlunter(contexte);
   return (
     <>

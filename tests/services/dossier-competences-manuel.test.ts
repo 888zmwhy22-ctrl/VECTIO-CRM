@@ -8,18 +8,38 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { fonctionActive } from "@/lib/interrupteurs";
+import { INTERRUPTEURS } from "@/lib/interrupteurs";
+import { etatActivationClaude } from "@/lib/services/activation-claude";
 import { TYPES_DOCUMENT_DEPOSABLES } from "@/lib/referentiels";
 import { lireFicheCandidat } from "@/lib/services/candidats";
 import { deposerDocument } from "@/lib/services/documents";
-import { genererDossierCompetences } from "@/lib/services/dossier-competences";
+import { preparerDossierCompetences } from "@/lib/services/dossier-competences";
 import { docxAvecTexte, pdfAvecTexte } from "../cv/fabriquer-cv";
 import { attendreReussite, contexteDUn, creerCandidatEnBase, creerUtilisateur } from "../outils";
 
 describe("le dossier de compétences, déposé à la main", () => {
-  it("le générateur est éteint en recette et en production", () => {
-    expect(fonctionActive("DOSSIER_COMPETENCES", { ENVIRONNEMENT: "recette" })).toBe(false);
-    expect(fonctionActive("DOSSIER_COMPETENCES", { ENVIRONNEMENT: "prod" })).toBe(false);
+  // 18/12/2026 (lot Attribution, partie G) : l'interrupteur est RETIRÉ — le
+  // générateur par règles est permanent, en recette comme en production ;
+  // seule la rédaction « avec Claude » dépend d'Administration › IA.
+  it("le générateur par règles est ouvert en recette, Claude éteint", async () => {
+    const avant = process.env.ENVIRONNEMENT;
+    process.env.ENVIRONNEMENT = "recette";
+    try {
+      const bm = await creerUtilisateur("MANAGER");
+      const candidat = await creerCandidatEnBase({ prenom: "Camille", nom: "Ferrand", proprietaireId: bm.id });
+      const cv = await docxAvecTexte(["Camille Ferrand", "Data Engineer", "Compétences : Spark, Python"]);
+      attendreReussite(
+        await deposerDocument({ candidatId: candidat.id, type: "CV" }, { nom: "cv.docx", tailleOctets: cv.byteLength, contenu: cv }, contexteDUn(bm)),
+      );
+      expect((await etatActivationClaude()).dossier).toBe(false);
+      const preparation = attendreReussite(await preparerDossierCompetences({ candidatId: candidat.id }, contexteDUn(bm)));
+      expect(preparation.dossier.trigramme).toBe("C_FE");
+      // Le dépôt d'un modèle de dossier est proposé, lui aussi.
+      expect(Object.keys(INTERRUPTEURS)).not.toContain("DOSSIER_COMPETENCES");
+    } finally {
+      if (avant === undefined) delete process.env.ENVIRONNEMENT;
+      else process.env.ENVIRONNEMENT = avant;
+    }
   });
 
   it("« Dossier de compétences » est une pièce du dépôt ordinaire", () => {
@@ -60,9 +80,4 @@ describe("le dossier de compétences, déposé à la main", () => {
     expect(ids).toEqual(expect.arrayContaining([enWord.id, enPdf.id]));
   });
 
-  it("sur le poste, rien ne change : le générateur reste allumé pour les tests", async () => {
-    // Éteint par l'environnement de livraison seulement : le code reste.
-    expect(fonctionActive("DOSSIER_COMPETENCES", {})).toBe(true);
-    expect(typeof genererDossierCompetences).toBe("function");
-  });
 });

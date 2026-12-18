@@ -22,11 +22,9 @@
  * =============================================================================
  */
 
-import { dossierCompetencesOuvert } from "@/lib/services/activation-claude";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
-import { refusFonctionEteinte } from "@/lib/interrupteurs";
 import { analyserModeleDossier } from "@/lib/documents/dossier-docx";
 import { AVEC_QUI_POINT_SUIVI, SIGNAUX_POINT_SUIVI, libelle, remunerationDe } from "@/lib/referentiels";
 import { lireChamps, ModeleIllisible, remplirModele, texteDuDocx } from "@/lib/documents/docx";
@@ -174,14 +172,10 @@ function versVersion(
  * qu'il n'est pas ouvert (règle 48).
  */
 async function typesOuverts() {
-  // Le dossier de compétences s'ouvre par la case « Dossier de compétences »
-  // d'Administration › IA (décision de Louis du 08/12/2026) : son modèle doit
-  // pouvoir se déposer dès qu'elle est cochée, sinon le bouton paraîtrait
-  // sans rien pouvoir générer.
-  const dossierOuvert = await dossierCompetencesOuvert();
-  return TYPES_MODELE_DOCUMENT.filter((type) =>
-    type.valeur === "DOSSIER_COMPETENCES" ? dossierOuvert : true,
-  );
+  // Tous, dossier de compétences compris : son générateur est permanent depuis
+  // le 18/12/2026 (interrupteur `DOSSIER_COMPETENCES` retiré). En production,
+  // le fichier attend toujours SharePoint (`refusDepotSansSharePoint`, règle 13).
+  return TYPES_MODELE_DOCUMENT;
 }
 
 export async function listerModelesDocuments(contexte: Contexte): Promise<ResultatService<ModelesDocuments>> {
@@ -250,7 +244,7 @@ export async function deposerVersionModele(
   const analyse = schemaDepotModele.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
   if (!(await typesOuverts()).some((type) => type.valeur === analyse.data.type)) {
-    return refusFonctionEteinte("DOSSIER_COMPETENCES") ?? echecIntrouvable("Le dossier de compétences n'est pas encore ouvert ici.");
+    return echecIntrouvable("Ce type de modèle n'existe pas.");
   }
   const refus = exigerPermission(contexte, "GERER_MODELES_DOCUMENTS");
   if (refus) return refus;

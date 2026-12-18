@@ -65,21 +65,11 @@ export type Environnement = Partial<Record<string, string | undefined>>;
  *   if (eteinte) return eteinte;
  */
 export const INTERRUPTEURS = {
-  // Lot « Listes par BM » (16/12/2026, décisions de Louis) : un BM par liste,
-  // une seule liste ACTIVE par contact (et un compte chez un seul BM), le
-  // bouton « Répartir » des Founders. Éteint en production jusqu'à sa
-  // validation en recette.
-  LISTES_PAR_BM: {
-    libelle: "Listes par BM : une seule liste active par contact, répartition entre BM",
-    chantier: "Lot « Listes par BM »",
-    recette: true,
-    production: false,
-  },
   // NETTOYAGE DU 10/12/2026 (décision de Louis) : les fonctions terminées et
   // allumées partout ont perdu leur interrupteur (règle 40). Restent les
   // COUPE-CIRCUITS d'un appel externe ou payant — Annuaire, Qonto, Payfit,
-  // Flunter, la correspondance besoin — et le dossier de compétences, éteint,
-  // qui s'ouvre par Administration › IA (règle 48).
+  // Flunter, la correspondance besoin. (Le dossier de compétences et « Listes
+  // par BM » ont perdu le leur le 18/12/2026 : permanents.)
   // Corrections terrain V1, point 10 : compléter un compte depuis l'Annuaire
   // des entreprises (recherche-entreprises.api.gouv.fr). Validé par Louis le
   // 27/11/2026, ALLUMÉ en production dès la mise en production du lot
@@ -146,25 +136,6 @@ export const INTERRUPTEURS = {
     libelle: "Lire le coût employeur dans le journal comptable de Payfit",
     chantier: "Lot « Payfit — journal comptable »",
     recette: true,
-    production: false,
-  },
-  // Lot « Dossier de compétences » (03/12/2026) : le CV mis en forme VECTIO,
-  // anonymisé, depuis la fiche candidat — sans IA.
-  // Éteint en recette le 04/12/2026 (point I2 non tranché, dossiers faits
-  // hors du CRM).
-  // Lot 20 (07/12/2026) : ÉTEINT PARTOUT DANS LE CODE, mais le dossier
-  // s'ouvre aussi quand le COSMIC FOUNDER active Claude pour le dossier
-  // (Administration › IA, `dossierCompetencesOuvert`) — sans livraison.
-  // DÉCISION DE LOUIS DU 08/12/2026 : c'est la case qui décide, en recette
-  // comme en production — bouton, page, préparation, génération ET dépôt du
-  // modèle (`typesOuverts`, `documents-mission.ts`). L'interrupteur reste donc
-  // éteint : allumé, il ouvrirait le dossier même case décochée. En
-  // production, les FICHIERS (modèle, Word) attendent en plus SharePoint
-  // (règle 13).
-  DOSSIER_COMPETENCES: {
-    libelle: "Dossier de compétences sans Claude — avec Claude, c'est la case d'Administration › IA qui l'ouvre",
-    chantier: "Lot « Dossier de compétences », puis lot 20",
-    recette: false,
     production: false,
   },
   // Lot 19 (07/12/2026) : « X profils correspondent » sur un besoin,

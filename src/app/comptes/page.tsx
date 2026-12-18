@@ -266,6 +266,7 @@ export default async function PageComptes({
                         // modification sur place.
                         className={compte.grise ? "bg-fond text-texte-doux" : undefined}
                         data-grise={compte.grise ? "oui" : undefined}
+                        data-ligne-compte={compte.id}
                       >
                         {selectionnable ? (
                           <Td className="w-10">

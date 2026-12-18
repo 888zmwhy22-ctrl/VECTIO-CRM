@@ -291,6 +291,11 @@ describe("règle 9 — tout champ d'un objet journalisé est suivi par le journa
     "cleTelephone",
     "cleLinkedin",
     "cleNom",
+    // Recherche sans accents (18/12/2026) : colonnes GÉNÉRÉES par PostgreSQL
+    // depuis le nom, le prénom, l'email… eux-mêmes journalisés. Le code ne
+    // les écrit jamais — la base refuserait.
+    "nomSansAccents",
+    "rechercheSansAccents",
     // Date du dernier échange : mise à jour par chaque échange consigné,
     // lui-même journalisé. La recopier ferait une ligne de plus par appel.
     "dernierContactLe",
