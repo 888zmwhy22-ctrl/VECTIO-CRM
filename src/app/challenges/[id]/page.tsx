@@ -10,7 +10,7 @@
 import { BoutonSoumettre } from "@/components/ui/bouton-soumettre";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { Trophy, Lock, Globe, Archive } from "lucide-react";
+import { Trophy, Lock, Globe, Archive, Pencil } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Carte, BoutonLien } from "@/components/ui/primitives";
 import { EnTetePage } from "@/components/layout/en-tete-page";
@@ -83,6 +83,13 @@ export default async function PageChallenge({ params }: { params: Promise<{ id: 
         actions={
           peutGerer ? (
             <div className="flex items-center gap-2">
+              {!challenge.clos ? (
+                // 18/12/2026 : ajouter ou retirer un participant d'un challenge en
+                // cours. Clôturé, le classement est figé : pas de « Modifier ».
+                <BoutonLien href={`/challenges/${challenge.id}/modifier`} variante="secondaire" taille="sm" data-modifier-challenge="">
+                  <Pencil className="h-4 w-4" aria-hidden /> Modifier
+                </BoutonLien>
+              ) : null}
               {!challenge.clos ? (
                 <form action={changerVisibiliteChallengeAction.bind(
                   null,

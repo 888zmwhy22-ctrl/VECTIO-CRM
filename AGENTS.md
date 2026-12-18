@@ -4273,6 +4273,19 @@ décision, pas paraphraser le *quoi* du code.
     TOUS ceux qui voient le challenge : pas de bonus opaque.
     `tests/services/ajustements-challenge.test.ts` ; `npm run test:ecrans`
     (contrôle 93).
+    **UN CHALLENGE EN COURS SE MODIFIE, UN CLÔTURÉ JAMAIS** (18/12/2026) :
+    « Modifier » sur sa page (`GERER_CHALLENGES`, challenge non clôturé)
+    ouvre `/challenges/[id]/modifier`, le formulaire de création PRÉ-REMPLI
+    (`FormulaireChallenge` avec `challenge`, `lireChallengePourModification`,
+    `null` pour un clôturé), qui soumet à `modifierChallenge` — inchangé dans
+    ses refus. Rien ne se recalcule à part : un participant ajouté compte sur
+    toute la fenêtre, un retiré quitte le classement. Participants, équipes et
+    barème sont des LIGNES FILLES réécrites de zéro : le journal les compare
+    comme trois champs calculés (`etatJournaliseDuChallenge`), les participants
+    en lien `multiple` vers des utilisateurs (`JOINDRE_LIENS`, lu en noms,
+    compté comme trace au départ d'un collaborateur, règle 31).
+    `tests/services/editer-challenge.test.ts` ; `npm run test:ecrans`
+    (contrôle 104).
 
 89. **Un rendez-vous de l'agenda Outlook se confirme en P+, il ne s'écrit
     jamais tout seul** (18/12/2026, coupe-circuit `AGENDA_OUTLOOK`, allumé

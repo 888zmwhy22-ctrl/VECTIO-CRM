@@ -24,6 +24,7 @@ import {
   CHAMPS_SUIVIS,
   decrireChamp,
   formaterValeurJournal,
+  SEPARER_LIENS,
   serialiserValeur,
   tronquer,
   type CibleLien,
@@ -730,7 +731,8 @@ async function resoudreNoms(
     const description = decrireChamp(objet, ligne.champ);
     if (description.genre !== "lien") continue;
     for (const valeur of [ligne.ancienneValeur, ligne.nouvelleValeur]) {
-      if (valeur) aResoudre[description.vers].add(valeur);
+      if (!valeur) continue;
+      for (const id of description.multiple ? SEPARER_LIENS(valeur) : [valeur]) aResoudre[description.vers].add(id);
     }
   }
 

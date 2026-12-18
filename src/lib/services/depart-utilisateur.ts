@@ -306,11 +306,13 @@ export const REFERENCES_A_UN_UTILISATEUR: readonly Reference[] = [
  * identifiant à la place de son nom. Calculés depuis `CHAMPS_SUIVIS`, pour
  * qu'un champ ajouté demain soit compté sans qu'on y pense.
  */
-function champsQuiDesignentUnUtilisateur(): { objet: ObjetJournalise; champ: string }[] {
+function champsQuiDesignentUnUtilisateur(): { objet: ObjetJournalise; champ: string; multiple: boolean }[] {
   return OBJETS_JOURNALISES.flatMap(({ valeur: objet }) =>
-    Object.entries(CHAMPS_SUIVIS[objet])
-      .filter(([, description]) => description.genre === "lien" && description.vers === "utilisateur")
-      .map(([champ]) => ({ objet, champ })),
+    Object.entries(CHAMPS_SUIVIS[objet]).flatMap(([champ, description]) =>
+      description.genre === "lien" && description.vers === "utilisateur"
+        ? [{ objet, champ, multiple: description.multiple === true }]
+        : [],
+    ),
   );
 }
 
@@ -326,8 +328,14 @@ export async function lireTraces(id: string): Promise<Trace[]> {
 
   const citations = await db.journalModification.count({
     where: {
-      OR: champsQuiDesignentUnUtilisateur().map(({ objet, champ }) => ({ objet, champ })),
-      AND: [{ OR: [{ ancienneValeur: id }, { nouvelleValeur: id }] }],
+      // Une liste d'identifiants (`multiple`, les participants d'un challenge)
+      // le cite aussi : on y cherche l'identifiant, qui ne se confond avec
+      // aucun autre (cuid).
+      OR: champsQuiDesignentUnUtilisateur().map(({ objet, champ, multiple }) =>
+        multiple
+          ? { objet, champ, OR: [{ ancienneValeur: { contains: id } }, { nouvelleValeur: { contains: id } }] }
+          : { objet, champ, OR: [{ ancienneValeur: id }, { nouvelleValeur: id }] },
+      ),
     },
   });
 

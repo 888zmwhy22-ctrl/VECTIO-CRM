@@ -871,6 +871,8 @@ export const ROUTES: Record<string, readonly PointAcces[]> = {
   "/challenges": [menu("challenges")],
   "/challenges/[id]": [lien("src/app/challenges/page.tsx"), lien("src/components/challenges/bandeau-challenge.tsx"), BULLE],
   "/challenges/nouveau": [lien("src/app/challenges/page.tsx"), lien("src/app/challenges/[id]/page.tsx")],
+  // 18/12/2026 : « Modifier » un challenge en cours, depuis son classement.
+  "/challenges/[id]/modifier": [lien("src/app/challenges/[id]/page.tsx")],
 
   // --- Prospection ---
   "/prospection/appel": [menu("mode-appel"), BULLE],
