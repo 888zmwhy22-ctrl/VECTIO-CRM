@@ -28,6 +28,39 @@ Six états, et un seul fichier pour les quatre du milieu.
 
 
 
+## Outlook : alerte offline_access + RDV inconnus actionnables (18/12/2026)
+
+Branche `lot/outlook-rdv-inconnus`, migration additive
+`20261231400000_rdvs_outlook_traites`. Règle 89 d'AGENTS.md.
+
+- **Choix pris sans attendre** (à confirmer) :
+  - les gestes vivent dans **Ma journée** (carte « Rendez-vous Outlook à
+    confirmer »), pas dans *Mes échanges*, masqué (règle 34) : c'est là que
+    l'inconnu s'affichait. La remontée de *Mes échanges* ne recompte plus un
+    rendez-vous écarté ;
+  - la table ne garde que les rendez-vous ÉCARTÉS (`IGNORE`,
+    `DEJA_CONSIGNE`) : un rendez-vous lié ou créé disparaît déjà par son P+
+    (`sourceExterneId` de l'échange). `sourceExterneId` est unique seul (le test
+    d'architecture l'exige), un identifiant d'occurrence Outlook étant propre à
+    chaque agenda ;
+  - « Lier » à une fiche qui a DÉJÀ un email : le P+ est consigné, l'email
+    gardé, et l'écran le dit — l'adresse de l'invité n'est pas mise en
+    `emailPerso` (une adresse pro n'a rien à y faire) ;
+  - « Lier » refuse un contact opposé au démarchage, et ne propose ni les
+    fiches grisées d'un collègue ni les opposés ;
+  - l'entreprise proposée : le compte que portent déjà les contacts du même
+    domaine s'il est UNIQUE, sinon le nom tiré du domaine
+    (« acme-industrie.fr » → « Acme Industrie ») — seulement une proposition,
+    `preparerCreationCompte` tranche ;
+  - « déjà consigné » automatique : un P+ (non archivé) du contact à 24 h
+    près de l'heure de l'agenda, quel que soit son état ou son auteur ;
+  - un domaine du groupe = celui d'une adresse de collaborateur (hors
+    messagerie grand public) : rien à régler quand une société s'ajoute.
+- **Limite connue** : sur le poste, sans compte Microsoft connecté, le
+  contrôle d'écran 103 n'éprouve que les refus et la page vide ; les chemins
+  réussis le sont contre un faux Microsoft. À voir en recette avec un vrai
+  agenda.
+
 ## Le CRM ne refuse rien PARTOUT, et un contact peut être dans plusieurs listes (18/12/2026)
 
 Suite de la décision du même jour (section suivante) : le principe « le CRM

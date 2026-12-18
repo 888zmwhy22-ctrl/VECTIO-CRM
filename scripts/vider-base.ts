@@ -110,6 +110,7 @@ async function main() {
   await db.contactFlunter.deleteMany();
   await db.lectureFlunter.deleteMany();
   await db.appelFlunterInconnu.deleteMany();
+  await db.rdvOutlookTraite.deleteMany();
   await db.provenanceAppelFlunter.deleteMany();
   await db.appelFlunterSansAuteur.deleteMany();
   await db.correspondanceFlunter.deleteMany();

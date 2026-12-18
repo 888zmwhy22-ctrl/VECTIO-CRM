@@ -259,8 +259,19 @@ export async function remonterEchanges(
     else bilan.refus.push({ sujet: message.sujet, motif: resultat.message });
   }
 
+  // 18/12/2026 : un rendez-vous écarté (« Ignorer », « Déjà consigné ») depuis
+  // Ma journée ne revient pas non plus ici.
+  const ecartes = new Set(
+    (
+      await db.rdvOutlookTraite.findMany({
+        where: { sourceExterneId: { in: rendezVous.donnees.map((rdv) => rdv.id) } },
+        select: { sourceExterneId: true },
+      })
+    ).map((ligne) => ligne.sourceExterneId),
+  );
+
   for (const rdv of rendezVous.donnees) {
-    if (connus.has(rdv.id)) continue;
+    if (connus.has(rdv.id) || ecartes.has(rdv.id)) continue;
 
     const contact = interlocuteur(rdv.adresses, table);
     if (!contact) {

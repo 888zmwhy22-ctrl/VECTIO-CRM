@@ -280,9 +280,22 @@ export function oublierTousLesJetons(): void {
   cacheJetons.clear();
 }
 
+/**
+ * Les portées OpenID Connect : Microsoft les accorde, mais ne les RECOPIE
+ * JAMAIS dans le champ `scope` de sa réponse de jeton, qui ne liste que les
+ * portées de ressource (User.Read, Mail.Send, Calendars.Read). Les compter
+ * comme manquantes affichait « Permissions accordées incomplètes :
+ * offline_access » sur une connexion qui marche. Leur accord se prouve
+ * autrement : `demanderJeton` EXIGE un `refresh_token`, que Microsoft ne rend
+ * qu'avec `offline_access`.
+ */
+const PORTEES_OIDC_NON_RECOPIEES = new Set(["offline_access", "openid", "profile", "email"]);
+
 /** Les portées accordées qui manquent par rapport à celles demandées. */
 export function porteesManquantes(accordees: string): string[] {
   const obtenues = new Set(accordees.toLowerCase().split(/\s+/).filter(Boolean));
 
-  return PORTEES_DEMANDEES.filter((portee) => !obtenues.has(portee.toLowerCase()));
+  return PORTEES_DEMANDEES.filter(
+    (portee) => !PORTEES_OIDC_NON_RECOPIEES.has(portee.toLowerCase()) && !obtenues.has(portee.toLowerCase()),
+  );
 }

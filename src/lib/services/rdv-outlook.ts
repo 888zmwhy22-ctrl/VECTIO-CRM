@@ -40,9 +40,10 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { fonctionActive, refusFonctionEteinte } from "@/lib/interrupteurs";
 import { listerRendezVous, type RendezVousOutlook } from "@/lib/graph/outlook";
+import { domaineDeLAdresse, estDomaineGrandPublic } from "@/lib/domaines-email";
 import { porteeOuverte, porteesManquantes } from "@/lib/graph/jeton-graph";
 import { contactVisible, estConnecte, SOCIETES_DU_CONTACT } from "@/lib/perimetre";
-import { nomComplet } from "@/lib/utils";
+import { formaterDateHeure, nomComplet } from "@/lib/utils";
 import { creerActivite } from "@/lib/services/activites";
 import { jetonDAccesDe } from "@/lib/services/connexions";
 import { estContactLibre } from "@/lib/services/contacts";
@@ -60,6 +61,8 @@ import type { Activite } from "@/generated/prisma/client";
 /** La fenêtre relue : deux semaines en arrière (à conclure), un mois devant (pris). */
 export const JOURS_AVANT = 14;
 export const JOURS_APRES = 30;
+/** « La même date » d'un P+ déjà saisi : à un jour près (fuseau, heure tapée de mémoire). */
+export const FENETRE_DEJA_CONSIGNE_MS = 24 * 60 * 60 * 1000;
 /** Au-delà, l'écran dit combien il en reste : jamais tronqué en silence. */
 export const LIGNES_RDV_OUTLOOK_MAX = 20;
 
@@ -70,9 +73,30 @@ export type RdvOutlookAConfirmer = {
   date: Date;
   enLigne: boolean;
   contact: { id: string; nom: string; intitulePoste: string | null; compte: { id: string; nom: string } | null };
+  /**
+   * 18/12/2026 : le contact a DÉJÀ un P+ à cette date (à un jour près) —
+   * saisi à la main, venu de Flunter ou d'ailleurs. Calculé à l'affichage
+   * (règle 20) : la ligne est pré-marquée « déjà consigné » et se retire d'un
+   * clic, sans jamais créer un second P+.
+   */
+  dejaConsigne: { le: Date } | null;
 };
 
-export type RdvOutlookInconnu = { sourceId: string; sujet: string; date: Date };
+/** Un invité EXTERNE qu'aucun contact du CRM ne reconnaît : il se lie ou se crée. */
+export type InviteInconnu = { adresse: string; nom: string | null };
+
+export type RdvOutlookInconnu = {
+  sourceId: string;
+  sujet: string;
+  date: Date;
+  enLigne: boolean;
+  /**
+   * Les invités à LIER ou à CRÉER (18/12/2026). Vide quand le seul externe est
+   * un contact qu'on ne voit pas : il n'est ni nommé, ni recréable — on ne
+   * peut alors qu'« Ignorer ».
+   */
+  invites: InviteInconnu[];
+};
 
 export type LectureRdvOutlook =
   /** Coupe-circuit éteint, personne de connecté, ou « voir comme » : rien à montrer. */
@@ -104,10 +128,7 @@ function fenetreAutourDe(maintenant: Date) {
   return { depuis, jusquA };
 }
 
-function domaineDe(adresse: string | null | undefined): string | null {
-  const arobase = adresse?.lastIndexOf("@") ?? -1;
-  return adresse && arobase > 0 ? adresse.slice(arobase + 1).toLowerCase() : null;
-}
+const domaineDe = domaineDeLAdresse;
 
 /**
  * Les rendez-vous Outlook que J'AI à confirmer. Ne lève jamais : une panne de
@@ -126,11 +147,16 @@ export async function lireRdvOutlookAConfirmer(contexte: Contexte, options: Opti
   };
 }
 
-type Candidats =
+export type Candidats =
   | Exclude<LectureRdvOutlook, { etat: "ok" }>
   | { etat: "ok"; lignes: RdvOutlookAConfirmer[]; inconnus: RdvOutlookInconnu[] };
 
-async function candidatsDe(contexte: Contexte, options: Options): Promise<Candidats> {
+/**
+ * Les rendez-vous de SON agenda, relus chez Microsoft, rangés en « à
+ * confirmer » et « inconnus ». Exporté pour `rdv-outlook-inconnus.ts`, dont
+ * les gestes RELISENT l'agenda : rien ne vient de la demande que l'identifiant.
+ */
+export async function candidatsDe(contexte: Contexte, options: Options): Promise<Candidats> {
   const utilisateurId = contexte.utilisateurId;
   if (!utilisateurId) return { etat: "ferme" };
   const appeler = options.appeler ?? fetch;
@@ -155,25 +181,27 @@ async function candidatsDe(contexte: Contexte, options: Options): Promise<Candid
   const lus = await listerRendezVous(fenetreAutourDe(maintenant), { jeton: jeton.donnees, appeler });
   if (!lus.succes) return { etat: "erreur", message: messageGraph(lus.echec) };
 
-  // Un rendez-vous consigné disparaît : son identifiant est en base.
-  const consignes = await identifiantsDejaConsignes(lus.donnees.map((rdv) => rdv.id));
-  const aExaminer = lus.donnees.filter((rdv) => !consignes.has(rdv.id));
+  // Un rendez-vous consigné disparaît : son identifiant est en base. Un
+  // rendez-vous ÉCARTÉ (« Ignorer », 18/12/2026) aussi : sa ligne technique.
+  const identifiants = lus.donnees.map((rdv) => rdv.id);
+  const [consignes, ecartes] = await Promise.all([
+    identifiantsDejaConsignes(identifiants),
+    identifiantsEcartes(identifiants),
+  ]);
+  const aExaminer = lus.donnees.filter((rdv) => !consignes.has(rdv.id) && !ecartes.has(rdv.id));
   if (aExaminer.length === 0) return { etat: "ok", lignes: [], inconnus: [] };
 
   // Les participants INTERNES ne comptent pas : même domaine que le compte
-  // Microsoft connecté, ou adresse d'un collaborateur du CRM.
+  // Microsoft connecté, adresse d'un collaborateur du CRM, ou — 18/12/2026 —
+  // DOMAINE D'UNE SOCIÉTÉ DU GROUPE, lu sur les adresses des collaborateurs :
+  // un collègue de l'autre société n'est jamais un « inconnu » à créer.
   const monDomaine = domaineDe(connexion.compteMicrosoft);
-  const adressesCandidates = [...new Set(aExaminer.flatMap((rdv) => rdv.adresses))];
-  const collegues = new Set(
-    (
-      await db.utilisateur.findMany({
-        where: { email: { in: adressesCandidates, mode: "insensitive" } },
-        select: { email: true },
-      })
-    ).map((u) => u.email.toLowerCase()),
-  );
+  const { collegues, domainesDuGroupe } = await internesDuGroupe();
   const externes = (rdv: RendezVousOutlook) =>
-    rdv.adresses.filter((adresse) => domaineDe(adresse) !== monDomaine && !collegues.has(adresse));
+    rdv.adresses.filter((adresse) => {
+      const domaine = domaineDe(adresse);
+      return domaine !== monDomaine && !collegues.has(adresse) && !(domaine && domainesDuGroupe.has(domaine));
+    });
 
   const toutesExternes = [...new Set(aExaminer.flatMap(externes))];
   const contacts = toutesExternes.length
@@ -234,7 +262,13 @@ async function candidatsDe(contexte: Contexte, options: Options): Promise<Candid
       }
     }
     if (!retenu) {
-      inconnus.push({ sourceId: rdv.id, sujet: rdv.sujet, date: rdv.date });
+      // Seuls les invités qu'AUCUN contact ne porte se lient ou se créent : un
+      // contact hors de vue n'est ni nommé, ni recréé (règle 17).
+      const noms = new Map(rdv.participants.map((p) => [p.adresse, p.nom]));
+      const invites = adresses
+        .filter((adresse) => !parAdresse.has(adresse))
+        .map((adresse) => ({ adresse, nom: noms.get(adresse) ?? null }));
+      inconnus.push({ sourceId: rdv.id, sujet: rdv.sujet, date: rdv.date, enLigne: rdv.enLigne, invites });
       continue;
     }
     lignes.push({
@@ -248,7 +282,31 @@ async function candidatsDe(contexte: Contexte, options: Options): Promise<Candid
         intitulePoste: retenu.intitulePoste,
         compte: retenu.compte,
       },
+      dejaConsigne: null,
     });
+  }
+
+  // Un P+ déjà dans la fiche à la même date (à un jour près) pré-marque la
+  // ligne : même esprit que « aucun P+ depuis l'appel » de `rdv-flunter.ts`.
+  if (lignes.length > 0) {
+    const pPlus = await db.activite.findMany({
+      where: {
+        contactId: { in: [...new Set(lignes.map((ligne) => ligne.contact.id))] },
+        etapeBusiness: "P_PLUS",
+        archiveLe: null,
+        supprimeLe: null,
+      },
+      select: { contactId: true, dateActivite: true },
+      orderBy: { dateActivite: "asc" },
+    });
+    for (const ligne of lignes) {
+      const proche = pPlus.find(
+        (p) =>
+          p.contactId === ligne.contact.id &&
+          Math.abs(p.dateActivite.getTime() - ligne.date.getTime()) <= FENETRE_DEJA_CONSIGNE_MS,
+      );
+      if (proche) ligne.dejaConsigne = { le: proche.dateActivite };
+    }
   }
 
   // Le plus proche d'aujourd'hui d'abord : c'est celui qu'on a en tête.
@@ -258,7 +316,33 @@ async function candidatsDe(contexte: Contexte, options: Options): Promise<Candid
   return { etat: "ok", lignes, inconnus };
 }
 
-const schemaConfirmation = z.object({
+/** Les rendez-vous qu'on a écartés (« Ignorer ») : ils ne reviennent jamais. */
+export async function identifiantsEcartes(sourceIds: string[]): Promise<Set<string>> {
+  if (sourceIds.length === 0) return new Set();
+  const lignes = await db.rdvOutlookTraite.findMany({
+    where: { sourceExterne: SOURCE_RDV_OUTLOOK, sourceExterneId: { in: sourceIds } },
+    select: { sourceExterneId: true },
+  });
+  return new Set(lignes.map((ligne) => ligne.sourceExterneId));
+}
+
+/** La source des P+ consignés depuis l'agenda, et des rendez-vous écartés. */
+export const SOURCE_RDV_OUTLOOK = "OUTLOOK_RDV";
+
+/**
+ * Qui est « de la maison » : les adresses des collaborateurs, et les domaines
+ * qu'elles portent — sauf une messagerie grand public, qui ne dit rien.
+ */
+async function internesDuGroupe(): Promise<{ collegues: Set<string>; domainesDuGroupe: Set<string> }> {
+  const utilisateurs = await db.utilisateur.findMany({ select: { email: true }, orderBy: { id: "asc" } });
+  const collegues = new Set(utilisateurs.map((u) => u.email.toLowerCase()));
+  const domainesDuGroupe = new Set(
+    [...collegues].map(domaineDe).filter((d): d is string => !!d && !estDomaineGrandPublic(d)),
+  );
+  return { collegues, domainesDuGroupe };
+}
+
+export const schemaConfirmation = z.object({
   sourceId: z.string().trim().min(1, "Ce rendez-vous n'a pas d'identifiant Outlook."),
   compteRendu: z.string().trim().max(5000).optional(),
   prochaineActionTitre: z.string().trim().max(200).optional(),
@@ -305,21 +389,48 @@ export async function confirmerRdvOutlook(
     );
   }
 
-  const { compteRendu, prochaineActionTitre, prochaineActionEcheanceLe } = analyse.data;
+  // JAMAIS DE DOUBLON (18/12/2026) : le contact a déjà un P+ à cette date —
+  // on marque le rendez-vous « déjà consigné », on n'en écrit pas un second.
+  if (rdv.dejaConsigne) {
+    return echec(
+      `${rdv.contact.nom} a déjà un P+ le ${formaterDateHeure(rdv.dejaConsigne.le)} : marquez ce rendez-vous « déjà consigné » plutôt que d'en créer un second.`,
+    );
+  }
+
+  return consignerLeRdv(rdv, { id: rdv.contact.id, compteId: rdv.contact.compte?.id ?? null }, analyse.data, contexte, options.maintenant);
+}
+
+/** Ce que la personne ajoute au P+ : le reste vient d'Outlook. */
+export type ComplementPPlus = { compteRendu?: string; prochaineActionTitre?: string; prochaineActionEcheanceLe?: string };
+
+/**
+ * LE P+ D'UN RENDEZ-VOUS OUTLOOK, écrit une fois pour les trois chemins —
+ * contact reconnu, invité lié à une fiche, contact créé (18/12/2026) — par
+ * le service ordinaire des échanges, avec l'identifiant Outlook pour clé :
+ * le même rendez-vous ne fait jamais deux P+ (règle 25).
+ */
+export function consignerLeRdv(
+  rdv: { sourceId: string; sujet: string; date: Date },
+  contact: { id: string; compteId: string | null },
+  complement: ComplementPPlus,
+  contexte: Contexte,
+  maintenant: Date = new Date(),
+): Promise<ResultatService<Activite>> {
+  const { compteRendu, prochaineActionTitre, prochaineActionEcheanceLe } = complement;
   return creerActivite(
     {
       type: "RDV",
       sens: "SORTANT",
       sujet: rdv.sujet.slice(0, 200),
       dateActivite: rdv.date.toISOString(),
-      contactId: rdv.contact.id,
-      compteId: rdv.contact.compte?.id ?? "",
+      contactId: contact.id,
+      compteId: contact.compteId ?? "",
       ...(compteRendu ? { compteRendu } : {}),
       ...(prochaineActionTitre ? { prochaineActionTitre } : {}),
       ...(prochaineActionEcheanceLe ? { prochaineActionEcheanceLe } : {}),
     },
     contexte,
-    { source: "OUTLOOK_RDV", sourceId: rdv.sourceId },
-    options.maintenant ?? new Date(),
+    { source: SOURCE_RDV_OUTLOOK, sourceId: rdv.sourceId },
+    maintenant,
   );
 }

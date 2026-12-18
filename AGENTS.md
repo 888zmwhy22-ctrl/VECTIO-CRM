@@ -4294,8 +4294,33 @@ décision, pas paraphraser le *quoi* du code.
     (AADSTS50011) — jamais `nextUrl.origin` pour une adresse déclarée chez un
     tiers. Le coupe-circuit ferme aussi *Mes échanges*. La manip Entra est
     dans `docs/EXPLOITATION.md` (§ 3, « Ouvrir Microsoft Graph en ligne »).
+    **LES RDV INCONNUS SONT ACTIONNABLES, LES RECONNUS S'ÉCARTENT** (lot
+    « Outlook : RDV inconnus actionnables », 18/12/2026,
+    `services/rdv-outlook-inconnus.ts`) : un rendez-vous dont aucun invité
+    EXTERNE n'est un contact porte ses invités inconnus (un domaine d'une
+    société du groupe, lu sur les adresses des collaborateurs, n'en est jamais
+    un ; plusieurs externes se choisissent). Trois gestes, chacun RELIT
+    l'agenda, rien en « voir comme » : LIER à une fiche existante
+    (`lierRdvOutlook` : P+ sur elle, et l'adresse écrite SEULEMENT si son email
+    est vide — règle 5 —, dédoublonnée par `verifierEmailLibre`, journalisée) ;
+    CRÉER le contact (« Nouveau contact » `?rdvOutlook=…&invite=<rang>`, jamais
+    l'email dans l'adresse ; entreprise PROPOSÉE d'après le domaine,
+    `src/lib/domaines-email.ts`, aucune pour une messagerie grand public ;
+    `creerContactPrerempli` : dédoublonnage, opposition, puis le P+) ; IGNORER.
+    Un rendez-vous RECONNU se retire aussi (« Déjà consigné », « Ignorer »), et
+    il est PRÉ-MARQUÉ « déjà consigné » quand le contact a un P+ à un jour près
+    (`FENETRE_DEJA_CONSIGNE_MS`, calculé à l'affichage) : sa confirmation est
+    alors REFUSÉE, jamais un second P+. Un rendez-vous écarté a sa ligne
+    technique (`rdvs_outlook_traites`, `sourceExterneId` UNIQUE, issue `IGNORE`
+    ou `DEJA_CONSIGNE`, aucune identité ; règle 31 : `REFERENCES_A_UN_UTILISATEUR`)
+    et ne revient ni dans Ma journée ni dans la remontée. Un rendez-vous lié ou
+    créé disparaît par son P+, comme avant. **`porteesManquantes` ignore
+    `offline_access`, `openid`, `profile`, `email`** : Microsoft ne les recopie
+    jamais dans `scope`, et `demanderJeton` exige déjà le jeton de
+    rafraîchissement qui prouve `offline_access`.
     `tests/services/rdv-outlook.test.ts`, `tests/adresse-retour-microsoft.test.ts` ;
-    `npm run test:ecrans` (contrôle 96).
+    `npm run test:ecrans` (contrôles 96 et 103) ; `tests/services/rdv-outlook-inconnus.test.ts`,
+    `tests/domaines-email.test.ts`.
 
 ## Avant de livrer
 

@@ -149,9 +149,11 @@ export function FormulaireContact({
    * Même lecture qu'un export LinkedIn (compte proposé, doublon, opposition),
    * même création ordinaire, qui revérifie tout.
    */
-  depuisAppel?: { lecture: LectureContact; resume: string };
+  /** 18/12/2026 : `origine` « RDV_OUTLOOK » — la fiche part d'un invité d'un rendez-vous Outlook. */
+  depuisAppel?: { lecture: LectureContact; resume: string; origine?: "APPEL_FLUNTER" | "RDV_OUTLOOK" };
 }) {
-  const debut = depuisAppel ? fusionnerLecture(depuisAppel.lecture, {}, "APPEL_FLUNTER") : null;
+  const origineAppel = depuisAppel?.origine ?? "APPEL_FLUNTER";
+  const debut = depuisAppel ? fusionnerLecture(depuisAppel.lecture, {}, origineAppel) : null;
   const router = useRouter();
   const [etat, envoyer] = useActionState(action, null);
   const formulaire = useRef<HTMLFormElement>(null);
@@ -280,11 +282,23 @@ export function FormulaireContact({
 
         {depuisAppel ? (
           <SectionFormulaire
-            titre="Depuis un appel Flunter"
-            description="Les champs vides sont remplis avec ce que Flunter sait de la personne : vérifiez avant d'enregistrer."
+            titre={origineAppel === "RDV_OUTLOOK" ? "Depuis un rendez-vous Outlook" : "Depuis un appel Flunter"}
+            description={
+              origineAppel === "RDV_OUTLOOK"
+                ? "Les champs vides sont remplis avec ce qu'Outlook sait de l'invité, l'entreprise d'après son adresse : vérifiez avant d'enregistrer."
+                : "Les champs vides sont remplis avec ce que Flunter sait de la personne : vérifiez avant d'enregistrer."
+            }
           >
-            <p className="text-sm text-texte-doux sm:col-span-2">{depuisAppel.resume}</p>
-            <EtatDeLecture enCours={false} lecture={lecture} message={null} remplis={remplis} libelle="Appel Flunter lu. " />
+            <p className="text-sm text-texte-doux sm:col-span-2" data-depuis-rdv-outlook={origineAppel === "RDV_OUTLOOK" ? "" : undefined}>
+              {depuisAppel.resume}
+            </p>
+            <EtatDeLecture
+              enCours={false}
+              lecture={lecture}
+              message={null}
+              remplis={remplis}
+              libelle={origineAppel === "RDV_OUTLOOK" ? "Rendez-vous Outlook lu. " : "Appel Flunter lu. "}
+            />
           </SectionFormulaire>
         ) : null}
 

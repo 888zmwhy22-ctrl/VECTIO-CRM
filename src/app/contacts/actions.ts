@@ -104,6 +104,29 @@ export async function creerContactDepuisAppelFlunter(
   return { succes: true, id: resultat.donnees.id };
 }
 
+/**
+ * 18/12/2026 : le même formulaire, parti d'un invité inconnu d'un rendez-vous
+ * Outlook. Le service relit l'agenda, crée par la voie ordinaire, puis
+ * consigne le P+ sur la fiche. Liée par `.bind(null, sourceId, adresse)`.
+ */
+export async function creerContactDepuisRdvOutlook(
+  sourceId: string,
+  adresse: string,
+  _etatPrecedent: ResultatAction | null,
+  donnees: FormData,
+): Promise<ResultatAction> {
+  const { creerContactDepuisRdvOutlook: creer } = await import("@/lib/services/rdv-outlook-inconnus");
+  const resultat = await appelerService(
+    async () => creer(sourceId, adresse, lireFormulaireContact(donnees), lireNouveauCompte(donnees), await contexteCourant()),
+    "Le contact n'a pas pu être enregistré. Réessayez.",
+  );
+  if (!resultat.succes) return echecFormulaire(resultat, donnees);
+  revalidatePath("/");
+  revalidatePath("/comptes");
+  if (resultat.donnees.compteId) revalidatePath(`/comptes/${resultat.donnees.compteId}`);
+  return { succes: true, id: resultat.donnees.id };
+}
+
 export async function modifierContact(
   id: string,
   _etatPrecedent: ResultatAction | null,
