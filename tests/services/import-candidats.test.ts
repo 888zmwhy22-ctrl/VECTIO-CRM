@@ -305,7 +305,10 @@ describe("lecture des valeurs libres d'un fichier de suivi", () => {
     expect(lireTypeContrat("Stage")).toBeNull();
   });
 
-  it("ne recopie jamais une nationalité dans l'autorisation de travail", () => {
+  // Décision de Louis du 18/12/2026 : la nationalité a désormais sa colonne
+  // (`nationalite`), mais une nationalité n'est toujours pas une autorisation
+  // de travail — « Française » ne vaut pas « UE », elle reste à vérifier.
+  it("ne lit pas une nationalité comme une autorisation de travail", () => {
     expect(lireAutorisationTravail("UE")).toBe("UE");
     expect(lireAutorisationTravail("Titre de séjour")).toBe("TITRE_SEJOUR");
     expect(lireAutorisationTravail("Française")).toBe("A_VERIFIER");
@@ -332,9 +335,11 @@ describe("lecture des valeurs libres d'un fichier de suivi", () => {
     expect(lireNombre("55", true)).toBe(55);
   });
 
-  it("ne propose aucune colonne de nationalité", () => {
+  // Décision de Louis du 18/12/2026, qui INVERSE l'ancienne règle 16 (« jamais
+  // de colonne nationalité ») : la colonne du fichier de suivi est reconnue.
+  it("reconnaît la colonne « Nationalité » d'office", () => {
     const correspondance = proposerCorrespondance(["Nationalité", "Prétention TJM"], CHAMPS_CANDIDATS);
-    expect(correspondance).toEqual({ 1: "pretentionTjm" });
+    expect(correspondance).toEqual({ 0: "nationalite", 1: "pretentionTjm" });
   });
 });
 

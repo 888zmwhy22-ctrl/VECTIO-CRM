@@ -168,6 +168,30 @@ refusée, donc **Flunter ne marche probablement pas en recette aujourd'hui**
 des lectures DÉFENSIVES (ci-dessous), à vérifier en recette quand la clé
 sera remplacée.
 
+## Nationalité sur la fiche candidat (18/12/2026)
+
+Décision de Louis : la nationalité est collectée. Elle INVERSE l'ancienne
+règle 16 (« jamais de colonne nationalité : seule compte l'autorisation de
+travailler en France »), voulu et assumé ; les deux tests qui l'interdisaient
+(`import-candidats.test.ts`) ont été changés en conséquence, pas contournés.
+Choix pris :
+
+- **Texte libre** (`Candidat.nationalite`), aucune liste fermée, migration
+  additive. Visible de TOUS ceux qui voient la fiche, aucune permission
+  dédiée (demande explicite).
+- **Absente d'une modification complète = inchangée** (`texteGarde`) : le
+  formulaire « Modifier » ne porte pas le champ, il ne doit pas l'effacer.
+  Elle se saisit et se corrige sur place, sur la fiche candidat et consultant.
+- **L'autorisation de travail reste un champ distinct** : « Française » lu
+  dans la colonne de l'autorisation reste « À vérifier » (test gardé, renommé).
+- **RGPD** : vidée à l'anonymisation (et dite dans la confirmation), rendue
+  par l'export du droit d'accès, ajoutée au registre (`docs/RGPD-REGISTRE.md`).
+- **Rien n'est imprimé dans un document généré** : le catalogue des champs de
+  modèle (`CHAMPS_MODELE`) ne la propose pas — `PLAN-BIBLIOTHEQUE-DOCUMENTAIRE`
+  D3 inchangé. À décider si un contrat doit la porter un jour.
+- **À vérifier par Louis** : l'information RGPD envoyée aux candidats sourcés
+  et la mention d'information du registre ne citent pas encore cette donnée.
+
 ## Visibilité des consultants et retour arrière dans Besoin & RT (17/12/2026)
 
 **Visibilité.** Décision de Louis : un consultant EN MISSION (ou « à

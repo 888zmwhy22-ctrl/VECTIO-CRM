@@ -23,6 +23,7 @@ import { lireFicheConsultant, lireNomConsultant, type FicheConsultant } from "@/
 import { listerSocietes } from "@/lib/services/societes";
 import { fichesModifiables } from "@/lib/services/perimetre";
 import { ChampSurPlace } from "@/components/ui/champ-sur-place";
+import { CelluleSurPlace } from "@/components/ui/cellule-sur-place";
 import { modifierChampCandidatSurPlace } from "@/app/candidats/actions";
 import { FormulaireSalaire } from "@/app/consultants/[id]/formulaire-salaire";
 import { CoutsSaisis } from "@/app/consultants/[id]/couts-saisis";
@@ -178,6 +179,21 @@ export default async function FicheConsultantPage({
               </LigneInfo>
               <LigneInfo libelle="Localisation">
                 {consultant.localisation ?? <Vide />}
+              </LigneInfo>
+              {/* 18/12/2026 : le même champ que la fiche candidat (même enregistrement). */}
+              <LigneInfo libelle="Nationalité">
+                <span data-nationalite-candidat={consultant.id}>
+                  {societeSurPlace ? (
+                    <CelluleSurPlace
+                      valeur={consultant.nationalite}
+                      libelle={`Nationalité de ${nomComplet(consultant.prenom, consultant.nom)}`}
+                      modifiable
+                      enregistrer={modifierChampCandidatSurPlace.bind(null, consultant.id, "nationalite")}
+                    />
+                  ) : (
+                    consultant.nationalite ?? <Vide />
+                  )}
+                </span>
               </LigneInfo>
               <LigneInfo libelle="Consultant depuis">
                 {consultant.consultantDepuisLe ? (

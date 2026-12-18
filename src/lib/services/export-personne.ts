@@ -286,6 +286,7 @@ async function exporterCandidat(id: string, contexte: Contexte): Promise<Resulta
     Séniorité: candidat.seniorite,
     "Années d'expérience": candidat.anneesExperience,
     Localisation: candidat.localisation,
+    Nationalité: candidat.nationalite,
     Mobilité: candidat.mobilite,
     "Précision sur la mobilité": candidat.mobiliteDetail,
     Télétravail: candidat.teletravail,

@@ -293,8 +293,10 @@ export const CHAMPS_IMPORTABLES: ChampImportable[] = [
  *  - l'ÉTAPE du fichier (EC1, EC2…) n'est pas appliquée : un candidat
  *    n'avance que si les règles de passage sont remplies (CV, disponibilité…),
  *    et un import n'apporte pas de CV. Elle est recopiée dans les notes.
- *  - aucune colonne de NATIONALITÉ n'est proposée, et aucune ne le sera : seule
- *    compte l'autorisation de travailler en France.
+ *  - la colonne NATIONALITÉ est reconnue depuis le 18/12/2026 (décision de
+ *    Louis, qui inverse l'ancienne règle 16) : texte libre, recopié tel quel,
+ *    et seulement dans une case vide (règle 5). L'autorisation de travailler
+ *    en France reste un champ à part, qu'une nationalité ne remplit jamais.
  */
 export const CHAMPS_CANDIDATS: ChampImportable[] = [
   // --- Identité ---
@@ -339,6 +341,13 @@ export const CHAMPS_CANDIDATS: ChampImportable[] = [
     groupe: "Identité",
     alias: ["localisation", "ville", "location", "city", "lieu", "region", "lieu de residence"],
   },
+  {
+    // 18/12/2026 : texte libre, recopié tel quel.
+    cle: "nationalite",
+    libelle: "Nationalité",
+    groupe: "Identité",
+    alias: ["nationalite", "nationality", "pays de nationalite", "citoyennete", "citizenship"],
+  },
 
   // --- Profil ---
   {
@@ -380,7 +389,7 @@ export const CHAMPS_CANDIDATS: ChampImportable[] = [
     cle: "autorisationTravail",
     libelle: "Autorisation de travail en France",
     groupe: "Conditions",
-    aide: "« UE », « Titre de séjour » ou « À vérifier ». Jamais de nationalité.",
+    aide: "« UE », « Titre de séjour » ou « À vérifier ». La nationalité a sa propre colonne.",
     alias: ["autorisation de travail", "autorisation travail", "permis de travail", "work permit", "droit au travail"],
   },
   {

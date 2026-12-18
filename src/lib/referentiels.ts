@@ -566,9 +566,10 @@ export const STATUTS_CANDIDAT = [
 export type StatutCandidat = (typeof STATUTS_CANDIDAT)[number]["valeur"];
 
 /**
- * Autorisation de travailler en France. On ne collecte JAMAIS la nationalité :
- * seul compte le droit de travailler, et la loi interdit de discriminer sur
- * l'origine. La copie du titre n'est demandée qu'au passage en RH+.
+ * Autorisation de travailler en France : le droit de travailler, que la
+ * nationalité ne décide pas à elle seule (elle a sa propre colonne depuis le
+ * 18/12/2026, décision de Louis). La copie du titre n'est demandée qu'au
+ * passage en RH+.
  */
 export const AUTORISATIONS_TRAVAIL = [
   { valeur: "UE", libelle: "Oui — UE / EEE / Suisse", ton: "succes" },

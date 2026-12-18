@@ -1247,6 +1247,10 @@ model Candidat {
   levierCommentaire         String?
   /// Ville où il vit.
   localisation              String?
+  /// Nationalité (18/12/2026, décision de Louis, qui inverse l'ancienne règle
+  /// 16) : texte libre, aucune liste fermée. Vidée à l'anonymisation, rendue
+  /// par l'export du droit d'accès.
+  nationalite               String?
   /// Voir MOBILITES.
   mobilite                  String?
   /// Précision : rayon, régions acceptées (« Lyon + 50 km, Grenoble »).
