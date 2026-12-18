@@ -75,8 +75,6 @@ import { tracerEnvoiFlunter } from "@/lib/services/journal";
 import { echec, echecDroit, echecIntrouvable, reussite, type Contexte, type ResultatService } from "@/lib/services/contexte";
 import { exigerDroit } from "@/lib/services/droits";
 import { perimetreDe } from "@/lib/services/perimetre";
-import { blocagesDeDemarchage, reservationsDesContacts } from "@/lib/services/reservations";
-import { reserveAUnAutre } from "@/lib/reservation-contact";
 import { bmDe } from "@/lib/services/listes-actives";
 import { alignerCampagneSurLeBm, type EtatCampagneDuBm } from "@/lib/services/flunter-campagne-bm";
 import { retirerLesSortisDesCampagnes } from "@/lib/services/flunter-sorties";
@@ -153,17 +151,6 @@ export type BilanEnvoiFlunter = {
    */
   campagneDuBm?: { bm: string; consigne: string | null };
 };
-
-/**
- * Pourquoi un contact réservé par un collègue ne part pas (14/12/2026,
- * règle 54 étendue à Flunter) : qui, et jusqu'à quand.
- */
-export function motifReserveParUnCollegue(parNom: string | null, jusquAu: Date | null): string {
-  const qui = parNom ?? "un collègue";
-  if (!jusquAu) return `Réservé par ${qui}.`;
-  const date = jusquAu.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit", timeZone: "Europe/Paris" });
-  return `Réservé par ${qui} jusqu'au ${date}.`;
-}
 
 const attendre = (ms: number) => (ms > 0 ? new Promise<void>((fin) => setTimeout(fin, ms)) : Promise.resolve());
 
@@ -242,70 +229,14 @@ export async function signalerOppositionsAFlunter(options: Options = {}): Promis
     const pose2 = await db.contactFlunter.updateMany({ where: { contactId, nePasAppelerLe: null }, data: { nePasAppelerLe: maintenant } });
     signales += pose2.count;
   }
-  // 14/12/2026 : le même rattrapage, PAR CAMPAGNE, pour la réservation.
-  await retirerLesReservesDesCampagnes({ lire, maintenant, pause });
+  // 18/12/2026 (décision de Louis) : la réservation ne retire PLUS personne
+  // d'une campagne — c'est ce qui en a vidé une de 457 contacts. Seules
+  // l'opposition (ci-dessus) et la sortie réelle d'une liste (ci-dessous)
+  // retirent.
   // Lot « Listes par BM » 2 : les contacts sortis d'une liste quittent sa
   // campagne. Ne fait RIEN interrupteur éteint.
   await retirerLesSortisDesCampagnes({ lire, maintenant, pause });
   return signales;
-}
-
-/**
- * LA SYNCHRO VIVANTE DE LA RÉSERVATION (décision de Louis du 14/12/2026,
- * règle 54 étendue à Flunter). Un contact travaillé APRÈS l'envoi d'une liste
- * est réservé à qui l'a travaillé : il SORT de la campagne de chacun des
- * autres, et RESTE dans celle de qui l'a réservé. Par campagne
- * (`DELETE /campaigns/{campagne}/contacts/{contact}`), jamais un « ne pas
- * appeler » global, qui l'aurait retiré à tout le monde.
- *
- * Même place que les opposés : avant chaque envoi et à chaque relecture
- * FLUNTER_AUTO — une action humaine, aucun minuteur (règle 20). Une
- * PROTECTION, sans droit à vérifier : elle ne touche que des campagnes, et le
- * miroir technique `membres_campagnes_flunter` (`retireLe`). Un lot par
- * passage (limite horaire de Flunter) ; le reste part au suivant. La
- * réservation est celle du mode appel (`reservationsDesContacts`,
- * `reserveAUnAutre`), jugée du point de vue du PROPRIÉTAIRE de chaque
- * campagne. Rien ne revient tout seul : une réservation tombée, le contact
- * rentre au prochain envoi de la liste. Rend le nombre de retraits faits.
- */
-export async function retirerLesReservesDesCampagnes(options: Options = {}): Promise<number> {
-  const cle = secretDeLEnvironnement("FLUNTER_CLE_API");
-  if (!cle || refusFonctionEteinte("ENVOI_FLUNTER")) return 0;
-  const { lire, maintenant, pause } = ouvert(options);
-
-  const membres = await db.membreCampagneFlunter.findMany({
-    where: { retireLe: null, contact: { is: { optOut: false, contactFlunter: { isNot: null } } } },
-    orderBy: [{ ajouteLe: "asc" }, { contactId: "asc" }],
-    select: {
-      campagneId: true,
-      contactId: true,
-      campagne: { select: { campagneUuid: true, utilisateurId: true } },
-      contact: { select: { contactFlunter: { select: { flunterUuid: true } } } },
-    },
-  });
-  if (membres.length === 0) return 0;
-  const reservations = await reservationsDesContacts([...new Set(membres.map((m) => m.contactId))], maintenant);
-  const aRetirer = membres
-    .filter((m) => reserveAUnAutre(reservations.get(m.contactId) ?? null, m.campagne.utilisateurId))
-    .slice(0, CONTACTS_PAR_LOT);
-
-  let retires = 0;
-  for (const membre of aRetirer) {
-    const uuid = membre.contact.contactFlunter?.flunterUuid;
-    if (!uuid) continue;
-    const retrait = await retirerDeLaCampagne(lire, cle, membre.campagne.campagneUuid, uuid);
-    await attendre(pause);
-    if (!retrait.succes) {
-      if (estBloquant(retrait)) break;
-      continue;
-    }
-    const fait = await db.membreCampagneFlunter.updateMany({
-      where: { campagneId: membre.campagneId, contactId: membre.contactId, retireLe: null },
-      data: { retireLe: maintenant },
-    });
-    retires += fait.count;
-  }
-  return retires;
 }
 
 // -----------------------------------------------------------------------------
@@ -455,34 +386,14 @@ export async function envoyerListeAFlunter(
     return faits ? champsContexte(faits, champs.disponibles) : {};
   };
 
-  // PAS DE DOUBLE APPEL PAR FLUNTER (14/12/2026, règle 54) : un contact
-  // réservé par un COLLÈGUE ne part pas — jamais par soi-même. Jugé ICI, au
-  // moment d'envoyer, quelle que soit la façon dont la liste a été composée.
-  // Il garde son RANG (il est sauté, pas retiré de `partants`) : une
-  // réservation posée entre deux lots ne décale pas la reprise. Les clients
-  // restent appelables (`clientsAppelables`) : seule la réservation écarte.
-  // Lot « Listes par BM » 2 : la réservation se juge du point de vue du
-  // PROPRIÉTAIRE de la campagne (le BM) — comme la synchro vivante. Éteint :
-  // celui de qui envoie, comme avant (c'est le même).
-  const pointDeVue = proprietaireId === contexte.utilisateurId ? contexte : { ...contexte, utilisateurId: proprietaireId };
-  const reservesDuLot = await blocagesDeDemarchage(
-    lot.map((c) => c.id),
-    pointDeVue,
-    maintenant,
-    { clientsAppelables: true },
-  );
-
+  // LA LISTE PART EN ENTIER (décision de Louis du 18/12/2026) : l'envoi ne
+  // juge plus la réservation. Un contact suivi par un collègue s'écarte, s'il
+  // le faut, à la COMPOSITION de la liste (case décochable,
+  // `src/lib/filtres-composition.ts`) — jamais en silence au moment d'envoyer.
   let rang = depuis;
   for (const contact of lot) {
     // Le budget du lot : on s'arrête ENTRE deux contacts, jamais au milieu.
     if (rang > depuis && chrono() - debutDuLot > BUDGET_LOT_MS) break;
-    const reserve = reservesDuLot.get(contact.id);
-    if (reserve?.type === "RESERVE") {
-      // Nommé ici, une fois : chaque rang n'est traité que par un lot.
-      bilan.ecartes.push({ repere: contact.repere, motif: motifReserveParUnCollegue(reserve.parNom, reserve.jusquAu) });
-      rang += 1;
-      continue;
-    }
     let uuid = uuidDe.get(contact.id);
     const valeurs = await contexteDe(contact.id);
     if (uuid && Object.keys(valeurs).length > 0) {
@@ -546,17 +457,10 @@ export async function envoyerListeAFlunter(
   // Le dernier lot retire de la campagne ceux qui ne doivent plus y être :
   // sortis de la liste, devenus opposés, ou sans numéro français. Sous le
   // même budget : s'il est dépassé, le lot suivant reprend les retraits —
-  // chacun est écrit en base dès qu'il est fait, rien ne se refait.
-  // Un contact déjà dans ma campagne et réservé depuis par un collègue en sort
-  // aussi : il reste dans la campagne de qui l'a réservé.
+  // chacun est écrit en base dès qu'il est fait, rien ne se refait. Une
+  // réservation ne retire personne (18/12/2026).
   const gardes = new Set(partants.map((c) => c.id));
-  const reservesPresents = await blocagesDeDemarchage(
-    [...dansLaCampagne].filter((id) => gardes.has(id)),
-    pointDeVue,
-    maintenant,
-    { clientsAppelables: true },
-  );
-  const aRetirer = [...dansLaCampagne].filter((id) => !gardes.has(id) || reservesPresents.get(id)?.type === "RESERVE");
+  const aRetirer = [...dansLaCampagne].filter((id) => !gardes.has(id));
   if (aRetirer.length > 0) {
     const uuids = await db.contactFlunter.findMany({ where: { contactId: { in: aRetirer } }, select: { contactId: true, flunterUuid: true } });
     for (const { contactId, flunterUuid } of uuids) {

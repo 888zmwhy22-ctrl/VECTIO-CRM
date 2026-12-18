@@ -28,6 +28,40 @@ Six états, et un seul fichier pour les quatre du milieu.
 
 
 
+## Flunter & composition de liste : le CRM ne refuse rien tout seul (18/12/2026)
+
+Suite de l'incident du même jour (457 contacts retirés d'une campagne live).
+Décision de Louis : à la composition d'une liste et à l'envoi vers Flunter, le
+CRM n'exclut RIEN automatiquement, SAUF l'opposition au démarchage (règle 4).
+
+- **La réservation ne retire plus personne d'une campagne** :
+  `retirerLesReservesDesCampagnes` est supprimée, et l'envoi ne saute ni ne
+  retire plus un réservé. Restent les retraits de l'opposé
+  (`signalerOppositionsAFlunter`) et du sorti de la liste
+  (`retirerLesSortisDesCampagnes`). Règles 25 et 54.
+- **Quatre cases à la composition** (Mode appel et onglet Contacts) : clients,
+  RDV à venir, appelés ces 14 derniers jours, réservés par un collègue ; seule
+  la dernière est cochée par défaut. « Ajouter quand même » fait entrer un
+  écarté d'un clic. Règle 80.
+- **Choix pris sans attendre** (à confirmer par Louis) :
+  - « appelé récemment » = un APPEL consigné par N'IMPORTE QUI dans les
+    14 derniers jours (la fenêtre « sans réponse » de la réservation), quelle
+    qu'en soit l'issue ;
+  - la réservation d'un collègue se juge du point de vue du BM de la liste
+    (qui la crée, ou son BM pour une liste existante), et suit la définition
+    de la règle 54 (vrai échange 90 jours, sans réponse 14 jours) ;
+  - l'archive reste exclue (une fiche archivée n'est plus suivie) ;
+  - la règle « un contact dans UNE seule liste active, un compte chez un seul
+    BM » (règle 87) reste un refus, nommé, que « Ajouter quand même » ne lève
+    pas — elle n'était pas dans la décision ;
+  - la case de la fiche, l'ajout en masse depuis Comptes & contacts, le
+    déplacement et l'import gardent leur porte (`refusDEntreeEnMasse` : client
+    et réservé refusés) — seule la COMPOSITION depuis une sélection change.
+- **À tester à l'écran** : les cases sous « Nouvelle liste depuis cette
+  sélection » et « Ajouter ces N contacts », le bilan nommé, « Ajouter quand
+  même ». Après la mise en production : renvoyer la liste depuis la prod — les
+  457 contacts doivent revenir dans la campagne.
+
 ## Import de CV en masse (18/12/2026)
 
 Besoin de Louis : reprendre ~300 CV de candidats déjà rencontrés sans passer
@@ -70,7 +104,8 @@ nouvelle, rangement ordinaire pour une fiche connue.
 - `signalerOppositionsAFlunter` (`flunter-envoi.ts`) — les contacts OPPOSÉS
   seulement (« ne pas appeler » puis retrait) ;
 - `retirerLesReservesDesCampagnes` (même fichier) — tout membre RÉSERVÉ par un
-  autre que le propriétaire de la campagne (règle 54) ;
+  autre que le propriétaire de la campagne (règle 54) — SUPPRIMÉE le même jour
+  (« Flunter & composition de liste », ci-dessus) ;
 - `retirerLesSortisDesCampagnes` (`flunter-sorties.ts`) — tout membre sorti de
   la liste, d'une liste terminée ou d'une campagne REMPLACÉE ;
 - le dernier lot d'un envoi (`envoyerListeAFlunter`) — sortis et réservés de
@@ -476,7 +511,7 @@ automatique, suppression) sur un faux Flunter, interrupteur éteint, et
 compare à un INSTANTANÉ pris sur le code de `main` d'avant les lots (vérifié
 identique sur `main` dans une copie de travail à part) : chaque requête à
 l'API Flunter et chaque écriture en base. Un appel réseau réel fait échouer
-le test. `flunter-envoi.test.ts` et `flunter-reservation.test.ts` tournent
+le test. `flunter-envoi.test.ts` et `flunter-sans-retrait-reservation.test.ts` tournent
 aussi interrupteur éteint ; le mode allumé est dans
 `listes-par-bm-flunter.test.ts`.
 

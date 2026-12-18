@@ -1,9 +1,11 @@
 /**
  * « Nouvelle liste depuis cette sélection » (décision de Louis du 11/12/2026) :
- * les critères du Mode appel deviennent une liste figée, avec EXACTEMENT les
- * contacts de `selectionnerProspects` qui peuvent entrer dans une liste ; les
- * autres (client, suivi par un collègue) sont NOMMÉS. Éprouvé dans les deux
- * sens : un contact hors critères, hors périmètre ou opposé n'y entre pas.
+ * les critères du Mode appel deviennent une liste figée, avec les contacts de
+ * `selectionnerProspects`. Depuis le 18/12/2026, le CRM ne refuse rien tout
+ * seul : seul l'opposé est toujours exclu ; un client entre, un réservé par un
+ * collègue est écarté PAR DÉFAUT (case décochable), nommé, et s'ajoute d'un
+ * clic. Éprouvé dans les deux sens : hors critères, hors périmètre ou opposé,
+ * il n'y entre pas.
  */
 
 import { describe, expect, it } from "vitest";
@@ -11,12 +13,14 @@ import { db } from "@/lib/db";
 import { FILTRES_PAR_DEFAUT, versRequete, type FiltresBase } from "@/lib/filtres-prospection";
 import { selectionnerProspects } from "@/lib/services/prospection";
 import {
+  ajouterEcartesALaListe,
   ajouterALaListeDepuisContacts,
   creerListeDepuisContacts,
   creerListeDepuisSelection,
   LISTE_DEPUIS_SELECTION_MAX,
 } from "@/lib/services/listes-selection";
 import { listerContacts } from "@/lib/services/contacts";
+import { AUCUN_FILTRE_COMPOSITION } from "@/lib/filtres-composition";
 import { attendreReussite, contexteDUn, creerCompte, creerContact, creerUtilisateur } from "../outils";
 
 const unique = () => Math.random().toString(36).slice(2, 10);
@@ -60,7 +64,7 @@ async function membres(listeId: string) {
 }
 
 describe("une liste naît d'une sélection du Mode appel", () => {
-  it("avec EXACTEMENT les contacts de la sélection qui peuvent entrer ; les autres sont nommés", async () => {
+  it("avec les contacts de la sélection, client compris ; le réservé par un collègue est écarté par défaut et nommé", async () => {
     const p = await unPanel();
     const contexte = contexteDUn(p.moi);
     const selection = await selectionnerProspects(p.filtres, contexte);
@@ -71,12 +75,13 @@ describe("une liste naît d'une sélection du Mode appel", () => {
     // La liste = la sélection, moins les écartés : rien de plus, rien de moins.
     const ecartes = new Set(bilan.ecartes.map((e) => e.contactId));
     expect(await membres(bilan.liste.id)).toEqual([...affiches].filter((id) => !ecartes.has(id)).sort());
-    expect(await membres(bilan.liste.id)).toEqual([p.a.id, p.b.id].sort());
-    expect(bilan.ajoutes).toBe(2);
+    expect(await membres(bilan.liste.id)).toEqual([p.a.id, p.b.id, p.chezClient.id].sort());
+    expect(bilan.ajoutes).toBe(3);
 
-    // Le réservé et le client étaient dans la sélection : ils sont NOMMÉS, avec leur raison.
-    expect(bilan.ecartes.map((e) => e.contactId).sort()).toEqual([p.reserve.id, p.chezClient.id].sort());
-    expect(bilan.ecartes.find((e) => e.contactId === p.reserve.id)?.raison).toMatch(/suivi/i);
+    // Le réservé était dans la sélection : écarté par la case cochée par défaut, NOMMÉ, avec la case.
+    expect(bilan.ecartes.map((e) => e.contactId)).toEqual([p.reserve.id]);
+    expect(bilan.ecartes[0].raison).toMatch(/^Réservé par .* jusqu'au \d{2}\/\d{2}/);
+    expect(bilan.ecartes[0].filtre).toBe("exclureReservesCollegue");
     for (const e of bilan.ecartes) expect(e.nom).not.toBe("Contact introuvable");
 
     // Hors critères, hors périmètre, opposé : ni dans la sélection, ni dans la liste.
@@ -103,7 +108,7 @@ describe("une liste naît d'une sélection du Mode appel", () => {
     const p = await unPanel();
     const bilan = attendreReussite(await creerListeDepuisSelection({ nom: `Instantané ${unique()}`, requete: versRequete(p.filtres) }, contexteDUn(p.moi)));
     await creerContact({ nom: `Tardif ${unique()}`, intitulePoste: "Chief Data Officer", mobile: unNumero(), compteId: p.a.compteId, proprietaireId: p.moi.id });
-    expect(await membres(bilan.liste.id)).toEqual([p.a.id, p.b.id].sort());
+    expect(await membres(bilan.liste.id)).toEqual([p.a.id, p.b.id, p.chezClient.id].sort());
   });
 
   it("refuse une sélection vide sans rien créer, et refuse en « voir comme »", async () => {
@@ -144,7 +149,7 @@ describe("une liste naît des filtres de l'onglet Contacts de Comptes & contacts
     return { ...p, mot, archive };
   }
 
-  it("TOUS les contacts que la vue montre, clients et suivis par un collègue compris ; seul l'opposé est nommé", async () => {
+  it("TOUS les contacts que la vue montre, clients compris ; l'opposé et (par défaut) le réservé par un collègue sont nommés", async () => {
     const p = await unPanelContacts();
     const contexte = contexteDUn(p.moi);
     const requete = new URLSearchParams({ onglet: "contacts", q: p.mot }).toString();
@@ -157,14 +162,13 @@ describe("une liste naît des filtres de l'onglet Contacts de Comptes & contacts
 
     const bilan = attendreReussite(await creerListeDepuisContacts({ nom: `Contacts ${unique()}`, requete }, contexte));
 
-    // La liste = ce que l'écran montre, moins l'opposé : rien de plus, rien de moins.
-    expect(await membres(bilan.liste.id)).toEqual(montres.filter((id) => id !== p.oppose.id).sort());
-    // Le client et le contact suivi par un collègue (règle 54) ENTRENT : pas de
-    // blocage du Mode appel ici. Pas de filtre de métier : le comptable aussi.
-    expect(await membres(bilan.liste.id)).toEqual([p.a.id, p.b.id, p.horsMetier.id, p.reserve.id, p.chezClient.id].sort());
-    // Seul l'opposé (règle 4) est écarté, et nommé.
-    expect(bilan.ecartes.map((e) => e.contactId)).toEqual([p.oppose.id]);
-    expect(bilan.ecartes[0].raison).toMatch(/opposé/i);
+    // La liste = ce que l'écran montre, moins l'opposé et le réservé : rien de plus, rien de moins.
+    expect(await membres(bilan.liste.id)).toEqual(montres.filter((id) => id !== p.oppose.id && id !== p.reserve.id).sort());
+    // Le client ENTRE. Pas de filtre de métier : le comptable aussi.
+    expect(await membres(bilan.liste.id)).toEqual([p.a.id, p.b.id, p.horsMetier.id, p.chezClient.id].sort());
+    // L'opposé (règle 4, dur) et le réservé (case par défaut) : écartés et nommés.
+    expect(bilan.ecartes.map((e) => e.contactId).sort()).toEqual([p.oppose.id, p.reserve.id].sort());
+    expect(bilan.ecartes.find((e) => e.contactId === p.oppose.id)).toMatchObject({ raison: expect.stringMatching(/opposé/i), filtre: null });
     // Hors périmètre et archivé : ni montrés, ni dans la liste.
     for (const absent of [p.horsPerimetre, p.archive]) expect(await membres(bilan.liste.id)).not.toContain(absent.id);
   });
@@ -173,8 +177,8 @@ describe("une liste naît des filtres de l'onglet Contacts de Comptes & contacts
     const p = await unPanelContacts();
     const requete = new URLSearchParams({ q: p.mot, archives: "tous" }).toString();
     const bilan = attendreReussite(await creerListeDepuisContacts({ nom: `Tous ${unique()}`, requete }, contexteDUn(p.moi)));
-    expect(bilan.ecartes.map((e) => e.contactId).sort()).toEqual([p.oppose.id, p.archive.id].sort());
-    expect(bilan.ecartes.find((e) => e.contactId === p.archive.id)?.raison).toMatch(/archivé/i);
+    expect(bilan.ecartes.map((e) => e.contactId).sort()).toEqual([p.oppose.id, p.archive.id, p.reserve.id].sort());
+    expect(bilan.ecartes.find((e) => e.contactId === p.archive.id)?.raison).toMatch(/archivée/i);
     expect(await membres(bilan.liste.id)).not.toContain(p.archive.id);
   });
 
@@ -224,20 +228,20 @@ describe("« Ajouter depuis la base » remplit une liste EXISTANTE avec les filt
     const bilan = attendreReussite(await ajouterALaListeDepuisContacts({ listeId: p.liste.id, requete }, contexte));
 
     expect(bilan.liste).toEqual(p.liste);
-    // Le métier filtre : le comptable n'entre pas ; client et suivi par un collègue entrent.
-    expect(await membres(p.liste.id)).toEqual([p.a.id, p.b.id, p.reserve.id, p.chezClient.id].sort());
+    // Le métier filtre : le comptable n'entre pas ; le client entre, le réservé est écarté par défaut.
+    expect(await membres(p.liste.id)).toEqual([p.a.id, p.b.id, p.chezClient.id].sort());
     expect(await membres(p.liste.id)).not.toContain(p.horsMetier.id);
     expect(await membres(p.liste.id)).not.toContain(p.horsPerimetre.id);
     // Alpha y était : ni dupliqué, ni compté comme ajouté.
     expect(bilan.dejaPresents).toBe(1);
-    expect(bilan.ajoutes).toBe(3);
+    expect(bilan.ajoutes).toBe(2);
     expect(await db.contactDansListe.count({ where: { listeId: p.liste.id, contactId: p.a.id } })).toBe(1);
-    // Opposé et archivé : écartés et NOMMÉS.
-    expect(bilan.ecartes.map((e) => e.contactId).sort()).toEqual([p.oppose.id, p.archive.id].sort());
+    // Opposé, archivé et réservé : écartés et NOMMÉS.
+    expect(bilan.ecartes.map((e) => e.contactId).sort()).toEqual([p.oppose.id, p.archive.id, p.reserve.id].sort());
     expect(bilan.ecartes.find((e) => e.contactId === p.oppose.id)?.raison).toMatch(/opposé/i);
-    expect(bilan.ecartes.find((e) => e.contactId === p.archive.id)?.raison).toMatch(/archivé/i);
+    expect(bilan.ecartes.find((e) => e.contactId === p.archive.id)?.raison).toMatch(/archivée/i);
     // Chaque ajout est journalisé (champ « Listes »), pas le déjà présent.
-    for (const id of [p.b.id, p.reserve.id, p.chezClient.id]) {
+    for (const id of [p.b.id, p.chezClient.id]) {
       expect(await db.journalModification.count({ where: { objet: "CONTACT", objetId: id, champ: "listes", auteurId: p.moi.id } })).toBe(1);
     }
     expect(await db.journalModification.count({ where: { objet: "CONTACT", objetId: p.a.id, champ: "listes" } })).toBe(0);
@@ -268,5 +272,83 @@ describe("« Ajouter depuis la base » remplit une liste EXISTANTE avec les filt
     expect((await ajouterALaListeDepuisContacts({ listeId: p.liste.id, requete: `q=introuvable-${unique()}` }, contexteDUn(p.moi))).succes).toBe(false);
     expect((await ajouterALaListeDepuisContacts({ listeId: "inconnue", requete }, contexteDUn(p.moi))).succes).toBe(false);
     expect(await membres(p.liste.id)).toEqual([p.a.id]);
+  });
+});
+
+describe("le CRM ne refuse rien tout seul : des cases, l'opposition seule est dure (18/12/2026)", () => {
+  /** Le panel, plus un contact avec un RDV à venir et un appelé hier (sans réservation : un collègue désactivé ne réserve rien). */
+  async function unPanelComplet() {
+    const p = await unPanel();
+    const rdv = await creerContact({ nom: `Rdv ${unique()}`, intitulePoste: "Head of Data", mobile: unNumero(), compteId: p.a.compteId, proprietaireId: p.moi.id });
+    const appele = await creerContact({ nom: `Appelé ${unique()}`, intitulePoste: "Head of Data", mobile: unNumero(), compteId: p.a.compteId, proprietaireId: p.moi.id });
+    const demain = new Date(Date.now() + 86_400_000);
+    await db.activite.create({
+      data: { type: "RDV", etapeBusiness: "P_PLUS", etatRendezVous: "PRIS", sujet: "RDV", dateActivite: demain, rendezVousPrisLe: new Date(), contactId: rdv.id, auteurId: p.moi.id },
+    });
+    await db.activite.create({
+      data: { type: "APPEL", sens: "SORTANT", issueAppel: "REPONDEUR", sujet: "Appel", dateActivite: new Date(Date.now() - 86_400_000), contactId: appele.id, auteurId: p.moi.id },
+    });
+    return { ...p, rdv, appele };
+  }
+
+  it("rien coché : clients, RDV à venir, appelés récemment et réservés par un collègue entrent ; l'opposé reste dehors", async () => {
+    const p = await unPanelComplet();
+    const bilan = attendreReussite(
+      await creerListeDepuisSelection({ nom: `Tout ${unique()}`, requete: versRequete(p.filtres), filtres: AUCUN_FILTRE_COMPOSITION }, contexteDUn(p.moi)),
+    );
+    const dedans = await membres(bilan.liste.id);
+    for (const contact of [p.a, p.b, p.chezClient, p.reserve, p.rdv, p.appele]) expect(dedans).toContain(contact.id);
+    expect(dedans).not.toContain(p.oppose.id);
+    expect(bilan.ecartes).toEqual([]);
+  });
+
+  it("l'opposition reste exclue QUOI QU'ON COCHE, et elle est nommée", async () => {
+    // Un panel par combinaison : un contact n'est que dans UNE liste active (règle 87).
+    for (const filtres of [AUCUN_FILTRE_COMPOSITION, undefined]) {
+      const p = await unPanel();
+      const mot = `zz${unique()}`;
+      for (const c of [p.a, p.oppose]) await db.contact.update({ where: { id: c.id }, data: { prenom: mot } });
+      const bilan = attendreReussite(await creerListeDepuisContacts({ nom: `Opp ${unique()}`, requete: `q=${mot}`, filtres }, contexteDUn(p.moi)));
+      expect(await membres(bilan.liste.id)).toEqual([p.a.id]);
+      expect(bilan.ecartes).toEqual([{ contactId: p.oppose.id, nom: expect.any(String), raison: expect.stringMatching(/opposé/i), filtre: null }]);
+    }
+  });
+
+  it("chaque case écarte ce qu'elle dit, et le NOMME avec sa raison", async () => {
+    const p = await unPanelComplet();
+    const toutes = { exclureClients: true, exclureRdvAVenir: true, exclureAppelesRecemment: true, exclureReservesCollegue: true };
+    const bilan = attendreReussite(await creerListeDepuisSelection({ nom: `Cases ${unique()}`, requete: versRequete(p.filtres), filtres: toutes }, contexteDUn(p.moi)));
+    const parId = new Map(bilan.ecartes.map((e) => [e.contactId, e]));
+    expect(parId.get(p.chezClient.id)).toMatchObject({ filtre: "exclureClients", raison: expect.stringMatching(/^Client/) });
+    expect(parId.get(p.rdv.id)).toMatchObject({ filtre: "exclureRdvAVenir", raison: expect.stringMatching(/Rendez-vous prévu le/) });
+    expect(parId.get(p.appele.id)).toMatchObject({ filtre: "exclureAppelesRecemment", raison: expect.stringMatching(/Appelé le/) });
+    expect(parId.get(p.reserve.id)).toMatchObject({ filtre: "exclureReservesCollegue", raison: expect.stringMatching(/Réservé par/) });
+    expect(await membres(bilan.liste.id)).toEqual([p.a.id, p.b.id].sort());
+  });
+
+  it("un réservé par un collègue, écarté par défaut, s'ajoute d'un clic ; un opposé jamais", async () => {
+    const p = await unPanel();
+    const bilan = attendreReussite(await creerListeDepuisSelection({ nom: `Clic ${unique()}`, requete: versRequete(p.filtres) }, contexteDUn(p.moi)));
+    expect(await membres(bilan.liste.id)).not.toContain(p.reserve.id);
+
+    const clic = attendreReussite(
+      await ajouterEcartesALaListe({ listeId: bilan.liste.id, contactIds: [p.reserve.id, p.oppose.id] }, contexteDUn(p.moi)),
+    );
+    expect(clic.ajoutes).toBe(1);
+    expect(await membres(bilan.liste.id)).toContain(p.reserve.id);
+    expect(await membres(bilan.liste.id)).not.toContain(p.oppose.id);
+    expect(clic.ecartes).toEqual([{ contactId: p.oppose.id, nom: expect.any(String), raison: expect.stringMatching(/opposé/i), filtre: null }]);
+
+    // Jamais en « voir comme », jamais sur la liste d'un autre, jamais un contact qu'on ne voit pas.
+    const observateur = await creerUtilisateur("COSMIC_FOUNDER");
+    const vu = await ajouterEcartesALaListe(
+      { listeId: bilan.liste.id, contactIds: [p.b.id] },
+      contexteDUn(p.moi, { observateur: { utilisateurId: observateur.id, prenom: "O", nom: "B", depuisLe: new Date() } }),
+    );
+    expect(vu.succes).toBe(false);
+    expect((await ajouterEcartesALaListe({ listeId: bilan.liste.id, contactIds: [p.b.id] }, contexteDUn(p.collegue))).succes).toBe(false);
+    const horsVue = attendreReussite(await ajouterEcartesALaListe({ listeId: bilan.liste.id, contactIds: [p.horsPerimetre.id] }, contexteDUn(p.moi)));
+    expect(horsVue.ajoutes).toBe(0);
+    expect(await membres(bilan.liste.id)).not.toContain(p.horsPerimetre.id);
   });
 });
