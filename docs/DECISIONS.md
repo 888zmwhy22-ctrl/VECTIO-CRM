@@ -32,6 +32,7 @@ Chacune bloque quelque chose. La date est celle où la question s'est posée.
 
 | Depuis | Question | Ce qui en dépend | Qui tranche |
 |---|---|---|---|
+| 18/12/2026 | **Ouvrir Microsoft Graph en ligne pour l'agenda (lot « RDV Outlook à confirmer »)** — trois gestes de Louis, sur la manip d'EXPLOITATION (§ 3, « Ouvrir Microsoft Graph en ligne ») : (1) l'affectation de l'inscription Outlook — **A** ne plus l'exiger (recommandé, comme la connexion au CRM depuis le 04/12/2026), ou **B** y affecter chaque collaborateur ; (2) créer, ou non, une inscription « Outlook (recette) » pour vérifier en recette avant la production (sinon, la première vérification se fait en production) ; (3) rouvrir ensuite *Mes échanges* dans ⌘K et la bulle, ou la laisser masquée — les rendez-vous arrivent de toute façon dans Ma journée. | Le coupe-circuit `AGENDA_OUTLOOK` (éteint partout) ; la connexion Microsoft de chacun en ligne, donc aussi l'email d'information RGPD (`Mail.Send`) | Le propriétaire |
 | 09/12/2026 | **Attribuer chaque étape du recrutement à son auteur exact, et fixer des objectifs de recrutement ?** Le tableau de bord compte RT, R+ et D+ du recrutement pour le porteur du CANDIDAT, et un sourcé pour son porteur actuel : aucune colonne ne dit qui a créé un candidat, et `etapeParId` ne garde que la dernière étape d'un positionnement. Ajouter `rtParId`, `rPlusParId`… (migration additive, remplies à partir de leur mise en service) et des objectifs « Sourcés » / « Entretiens » au catalogue (`INDICATEURS_OBJECTIF`) rendrait « ce que J'AI fait » exact à l'étape près, et allumerait les anneaux du bloc Recrutement. | Bloc Recrutement du tableau de bord, « Mon équipe » | Le propriétaire |
 | 04/12/2026 | **Les dossiers de compétences : générés par le CRM, ou faits ailleurs ?** Le point I2 n'est **pas tranché**. *En attendant, option C retenue par Louis le 04/12/2026 :* il garde son agent sur son Mac pour les dossiers de compétences, et les DÉPOSE À LA MAIN sur la fiche candidat (pièce « Dossier de compétences », dépôt ordinaire, .docx ou PDF, rangée sous la référence du candidat et visible comme les autres pièces). L'interrupteur `DOSSIER_COMPETENCES` est donc **éteint en recette comme en production** ; le code du générateur reste en place, allumé sur le poste pour les tests. Rallumer = passer `recette: true` dans `src/lib/interrupteurs.ts`. *Depuis le lot 20 (07/12/2026)*, le dossier s'ouvre AUSSI quand le COSMIC FOUNDER active « Claude · Dossier de compétences » (Administration › IA, clé posée) : la décision se prend alors à l'écran, sans livraison. | Le bouton « Dossier de compétences » de la fiche candidat et sa page | Le propriétaire |
 | 25/11/2026 | **Quel service d'IA pour l'assistant de compte (point I2) ?** *Décision reportée par Louis le 25/11/2026 : `ASSISTANT_COMPTE` reste éteint.* L'interface est prête (`src/lib/ia/assistant-compte.ts`, `assisterSurUnCompte` dans `services/ia.ts`), branchée sur aucun adaptateur, derrière l'interrupteur `ASSISTANT_COMPTE` éteint partout. Ce qui partirait ne porte ni nom de personne ni donnée de candidat ou de consultant. Brancher = choisir le service, écrire `assisterSurUnCompte` dans son adaptateur, allumer l'interrupteur en recette. | Résumé de compte, questions sur la carte, suggestions | Le propriétaire |
@@ -167,6 +168,42 @@ refusée, donc **Flunter ne marche probablement pas en recette aujourd'hui**
 (envoi, import). Louis a décidé de ne pas attendre : lots 2 et 3 codés avec
 des lectures DÉFENSIVES (ci-dessous), à vérifier en recette quand la clé
 sera remplacée.
+
+## RDV Outlook à confirmer dans Ma journée (18/12/2026)
+
+**Le diagnostic.** Le jeton délégué Graph ne s'obtenait pas en ligne pour une
+raison de CODE, pas d'Easy Auth : l'adresse de retour était calculée par
+`requete.nextUrl.origin`, que la version construite (`node server.js`)
+reconstruit derrière App Service avec l'hôte et le port du CONTENEUR.
+Microsoft refusait donc toute connexion (AADSTS50011). Corrigé par
+`src/lib/graph/adresse-retour.ts` (hôte et protocole transmis par le
+frontal). S'y ajoutent deux points d'Entra, à faire par Louis : l'affectation
+requise sur l'inscription Outlook (AADSTS50105) et l'absence d'inscription en
+recette. Le magasin de jetons d'Easy Auth a été écarté (deux chemins de code,
+renouvellement par le navigateur seulement, droits Outlook imposés à la
+connexion au CRM). Détail : EXPLOITATION § 3, « Ouvrir Microsoft Graph en
+ligne ».
+
+**Choix pris sans attendre.**
+- Fenêtre relue : 14 jours en arrière, 30 jours devant. Un RDV passé se
+  consigne en P+ réalisé (compte rendu et prochaine action facultatifs,
+  Business first — règle 63), un RDV à venir en P+ « pris ».
+- La confirmation RELIT l'agenda : objet, date, contact et compte ne viennent
+  jamais de la demande, seuls le compte rendu et la prochaine action.
+- Une réunion sans participant EXTERNE (même domaine que le compte Microsoft
+  connecté, ou collaborateur du CRM) est ignorée. Un contact opposé fait
+  taire le rendez-vous entier, même comme « inconnu ». Un contact hors de vue
+  n'est pas nommé : le rendez-vous se lit comme celui d'un inconnu.
+- « Interlocuteur inconnu » : listé à part (replié), NON consignable ; pas de
+  création de contact depuis la carte (le plus simple, à ajouter si besoin).
+- Pas de « C'est déjà fait » (le RDV saisi à la main avant) : un RDV Outlook
+  ne disparaît que consigné par la carte. À ajouter si le doublon gêne.
+- Le coupe-circuit `AGENDA_OUTLOOK` ferme aussi *Mes échanges*
+  (`remonterEchanges`, `consignerRendezVous`) : tout ce qui lit Graph en
+  dehors de l'email RGPD. La connexion du compte et l'email RGPD ne sont PAS
+  derrière lui (ils n'en dépendaient pas avant).
+- `creerActivite` reçoit l'heure de l'appelant (quatrième paramètre
+  facultatif), transmise à `preparerCreationActivite`.
 
 ## Visibilité des consultants et retour arrière dans Besoin & RT (17/12/2026)
 
@@ -1826,6 +1863,16 @@ Choix pris sans attendre :
 > et que « Attribuer » n'est proposé qu'à qui peut répartir.
 > Ce qui reste ci-dessous est ce qu'aucun contrôle automatique ne peut dire :
 > les parcours que l'on fait en cliquant.
+
+### RDV de l'agenda Outlook à confirmer (18/12/2026)
+
+Coupe-circuit `AGENDA_OUTLOOK` ÉTEINT en recette et en production. Couvert
+par `tests/services/rdv-outlook.test.ts`, `tests/adresse-retour-microsoft.test.ts`
+et `npm run test:ecrans` (contrôle 93) — tous contre un faux Microsoft : la
+connexion RÉELLE à un tenant n'a jamais été faite en ligne. À voir : après la
+manip d'EXPLOITATION, connecter son compte en recette (ou en production),
+poser un RDV Outlook avec l'adresse d'un contact, ouvrir Ma journée, le
+consigner, vérifier qu'il disparaît et que le P+ est sur la fiche.
 
 ### Ma journée refondue : le business d'abord (10/12/2026)
 

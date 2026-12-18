@@ -65,6 +65,17 @@ export type Environnement = Partial<Record<string, string | undefined>>;
  *   if (eteinte) return eteinte;
  */
 export const INTERRUPTEURS = {
+  // Lot « RDV Outlook à confirmer » (18/12/2026) : COUPE-CIRCUIT de la
+  // lecture de l'agenda par Microsoft Graph — les rendez-vous Outlook à
+  // confirmer en P+ dans Ma journée, et Mes échanges. ÉTEINT partout tant
+  // que Louis n'a pas fait la manip Entra (EXPLOITATION § 2 quater) et
+  // vérifié la recette ; il l'allume par environnement, recette d'abord.
+  AGENDA_OUTLOOK: {
+    libelle: "Agenda Outlook : rendez-vous à confirmer dans Ma journée, et Mes échanges",
+    chantier: "Lot « RDV Outlook à confirmer »",
+    recette: false,
+    production: false,
+  },
   // Lot « Listes par BM » (16/12/2026, décisions de Louis) : un BM par liste,
   // une seule liste ACTIVE par contact (et un compte chez un seul BM), le
   // bouton « Répartir » des Founders. Éteint en production jusqu'à sa

@@ -46,6 +46,7 @@ import {
 } from "@/lib/graph/outlook";
 import type { EchecGraph } from "@/lib/graph/appel";
 import { porteeOuverte } from "@/lib/graph/jeton-graph";
+import { refusFonctionEteinte } from "@/lib/interrupteurs";
 import { creerActivite } from "@/lib/services/activites";
 import { jetonDAccesDe } from "@/lib/services/connexions";
 import {
@@ -102,7 +103,7 @@ function fenetreDe(jours: number | null | undefined, maintenant: Date): Fenetre 
 }
 
 /** Message lisible pour un refus de Graph, selon ce qu'il faut aller corriger. */
-function messageGraph(echecGraph: EchecGraph): string {
+export function messageGraph(echecGraph: EchecGraph): string {
   if (echecGraph.statut === 403) {
     return "Microsoft refuse l'accès à votre boîte : la permission correspondante n'a peut-être pas été accordée. Voir vos connexions.";
   }
@@ -162,7 +163,7 @@ export function interlocuteur(
 }
 
 /** Les identifiants externes déjà consignés, pour ne rien écrire deux fois. */
-async function dejaConsignes(sourceIds: string[]): Promise<Set<string>> {
+export async function identifiantsDejaConsignes(sourceIds: string[]): Promise<Set<string>> {
   if (sourceIds.length === 0) return new Set();
 
   const existantes = await db.activite.findMany({
@@ -191,6 +192,9 @@ export async function remonterEchanges(
   // comme si `Mail.Read` était ouvert.
   options: { appeler?: typeof fetch; maintenant?: Date; porteesDemandees?: readonly string[] } = {},
 ): Promise<ResultatService<BilanRemontee>> {
+  // Coupe-circuit de la lecture de Microsoft Graph (18/12/2026, règle 40).
+  const eteinte = refusFonctionEteinte("AGENDA_OUTLOOK");
+  if (eteinte) return eteinte;
   if (!contexte.utilisateurId) {
     return echecDroit("Déclarez qui vous êtes avant de remonter vos échanges.");
   }
@@ -219,7 +223,7 @@ export async function remonterEchanges(
     ...messages.donnees.flatMap((message) => message.adresses),
     ...rendezVous.donnees.flatMap((rdv) => rdv.adresses),
   ]);
-  const connus = await dejaConsignes([
+  const connus = await identifiantsDejaConsignes([
     ...messages.donnees.map((message) => message.id),
     ...rendezVous.donnees.map((rdv) => rdv.id),
   ]);
@@ -321,9 +325,11 @@ export async function consignerRendezVous(
   },
   contexte: Contexte,
 ): Promise<ResultatService<{ id: string }>> {
+  const eteinte = refusFonctionEteinte("AGENDA_OUTLOOK");
+  if (eteinte) return eteinte;
   if (!entree.sourceId?.trim()) return echec("Ce rendez-vous n'a pas d'identifiant Outlook.");
 
-  const deja = await dejaConsignes([entree.sourceId]);
+  const deja = await identifiantsDejaConsignes([entree.sourceId]);
   if (deja.has(entree.sourceId)) {
     // Double clic, ou deux onglets ouverts : on ne double pas l'historique.
     return echec("Ce rendez-vous est déjà consigné.");

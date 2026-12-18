@@ -23,6 +23,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import type { NextRequest } from "next/server";
+import { adresseDeRetourMicrosoft } from "@/lib/graph/adresse-retour";
 import { urlAutorisation } from "@/lib/graph/jeton-graph";
 import { utilisateurCourant } from "@/lib/utilisateur-courant";
 
@@ -31,9 +32,13 @@ export const dynamic = "force-dynamic";
 export const COOKIE_DEPART = "vectio-depart-microsoft";
 const DUREE_SECONDES = 10 * 60;
 
-/** L'adresse de retour, telle que Microsoft l'exige : identique au caractère près. */
+/**
+ * L'adresse de retour, telle que Microsoft l'exige : identique au caractère
+ * près à celle de l'inscription — donc celle que le NAVIGATEUR voit, jamais
+ * l'adresse interne du conteneur (`src/lib/graph/adresse-retour.ts`).
+ */
 export function adresseDeRetour(requete: NextRequest): string {
-  return `${requete.nextUrl.origin}/utilisateur/connexions/retour`;
+  return adresseDeRetourMicrosoft(requete.headers, requete.nextUrl.origin);
 }
 
 export async function GET(requete: NextRequest) {

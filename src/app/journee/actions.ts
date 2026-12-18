@@ -10,8 +10,22 @@ import { revalidatePath } from "next/cache";
 import { appelerService } from "@/lib/actions-serveur";
 import { confirmerRdvFlunter as confirmer, marquerRdvFlunterDejaConsigne as marquerDejaConsigne } from "@/lib/services/rdv-flunter";
 import { relireAppelsFlunterSiDu } from "@/lib/services/flunter-envoi";
+import {
+  confirmerRdvOutlook as confirmerOutlook,
+  lireRdvOutlookAConfirmer as lireRdvOutlook,
+  type LectureRdvOutlook,
+} from "@/lib/services/rdv-outlook";
 import { contexteCourant } from "@/lib/utilisateur-courant";
 import type { ResultatAction } from "@/lib/validations";
+
+/** La lecture telle qu'elle traverse vers l'écran : les dates en texte ISO. */
+type AvecDateTexte<T> = T extends { date: Date } ? Omit<T, "date"> & { date: string } : T;
+export type LectureRdvOutlookEcran =
+  | Exclude<LectureRdvOutlook, { etat: "ok" }>
+  | (Omit<Extract<LectureRdvOutlook, { etat: "ok" }>, "lignes" | "inconnus"> & {
+      lignes: AvecDateTexte<Extract<LectureRdvOutlook, { etat: "ok" }>["lignes"][number]>[];
+      inconnus: AvecDateTexte<Extract<LectureRdvOutlook, { etat: "ok" }>["inconnus"][number]>[];
+    });
 
 export async function confirmerRdvFlunter(entree: {
   contactId: string;
@@ -56,4 +70,42 @@ export async function relireMesAppelsFlunter(): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/**
+ * Les rendez-vous de l'agenda Outlook à confirmer (18/12/2026), lus APRÈS
+ * l'affichage de Ma journée : la page ne les attend pas. Rend des dates en
+ * texte ISO (elles traversent la frontière client). Ne lève jamais : une
+ * panne devient un état affiché.
+ */
+export async function lireMesRdvOutlook(): Promise<LectureRdvOutlookEcran> {
+  try {
+    const lecture = await lireRdvOutlook(await contexteCourant());
+    if (lecture.etat !== "ok") return lecture;
+    return {
+      ...lecture,
+      lignes: lecture.lignes.map((ligne) => ({ ...ligne, date: ligne.date.toISOString() })),
+      inconnus: lecture.inconnus.map((ligne) => ({ ...ligne, date: ligne.date.toISOString() })),
+    };
+  } catch {
+    return { etat: "erreur", message: "La lecture de votre agenda Outlook n'a pas abouti." };
+  }
+}
+
+/** « Consigner le P+ » d'un rendez-vous Outlook : compte rendu et prochaine action. */
+export async function confirmerRdvOutlook(entree: {
+  sourceId: string;
+  compteRendu?: string;
+  prochaineActionTitre?: string;
+  prochaineActionEcheanceLe?: string;
+}): Promise<ResultatAction> {
+  const resultat = await appelerService(async () => {
+    const r = await confirmerOutlook(entree, await contexteCourant());
+    return r.succes ? { succes: true as const, donnees: r.donnees.contactId } : r;
+  }, "Le rendez-vous n'a pas pu être enregistré.");
+  if (!resultat.succes) return resultat;
+  revalidatePath("/");
+  revalidatePath("/tableau-de-bord");
+  if (resultat.donnees) revalidatePath(`/contacts/${resultat.donnees}`);
+  return { succes: true, message: "Rendez-vous consigné en P+." };
 }

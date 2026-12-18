@@ -60,6 +60,14 @@ param identifiantClientEntraRecette string
 @description('Identifiant de l inscription « VECTIO CRM — Outlook (prod) ». Vide : connexion Microsoft des collaborateurs inactive.')
 param identifiantClientGraph string = ''
 
+// 18/12/2026 (lot « RDV Outlook à confirmer ») : une inscription Outlook
+// PROPRE à la recette, pour y vérifier la connexion Microsoft avant la
+// production (règle 40). Vide par défaut : la recette reste sans connexion
+// Microsoft tant que Louis n'a pas décidé d'en créer une
+// (docs/EXPLOITATION.md, « Ouvrir Microsoft Graph en ligne »).
+@description('Identifiant de l inscription « VECTIO CRM — Outlook (recette) ». Vide : pas de connexion Microsoft en recette.')
+param identifiantClientGraphRecette string = ''
+
 @description('Bibliotheques SharePoint des documents (drive id). Vide : disque de l application ; en production, depot ferme.')
 param idBibliothequeSharePointProd string = ''
 param idBibliothequeSharePointRecette string = ''
@@ -162,9 +170,11 @@ module siteRecette 'modules/site.bicep' = {
     chaineConnexionSuivi: suivis[1].properties.ConnectionString
     identifiantClientEntra: identifiantClientEntraRecette
     idBibliothequeSharePoint: idBibliothequeSharePointRecette
-    // Pas d'inscription Outlook en recette : une connexion Microsoft y
-    // ouvrirait de vraies boîtes aux lettres sur des données de démonstration.
-    identifiantClientGraph: ''
+    // Pas d'inscription Outlook en recette PAR DÉFAUT : une connexion
+    // Microsoft y lit de vrais agendas face à des données de démonstration.
+    // Depuis le 18/12/2026, Louis peut en poser une, à part de la production,
+    // pour vérifier la recette avant d'allumer `AGENDA_OUTLOOK` en production.
+    identifiantClientGraph: identifiantClientGraphRecette
     certificatBase: certificatBase
   }
 }

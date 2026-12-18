@@ -4115,6 +4115,29 @@ décision, pas paraphraser le *quoi* du code.
     - `tests/repartition.test.ts`, `tests/services/listes-par-bm.test.ts` ;
       `npm run test:ecrans` (contrôle 90).
 
+88. **Un rendez-vous de l'agenda Outlook se confirme en P+, il ne s'écrit
+    jamais tout seul** (18/12/2026, coupe-circuit `AGENDA_OUTLOOK`, éteint
+    partout ; `services/rdv-outlook.ts`). Le jumeau du RDV Flunter (règle 25) :
+    les rendez-vous de SON agenda (14 jours en arrière, 30 devant) avec un
+    contact du CRM apparaissent dans SA Ma journée (« Rendez-vous Outlook à
+    confirmer », lus APRÈS l'affichage par `lireMesRdvOutlook`, jamais en
+    « voir comme »). Rien n'est stocké (règle 20) : un rendez-vous consigné
+    disparaît parce que son identifiant Outlook est en base (`sourceExterneId`
+    unique, source `OUTLOOK_RDV`). « Consigner le P+ » (`confirmerRdvOutlook`)
+    RELIT l'agenda — objet, date, contact, compte ne viennent jamais de la
+    demande — et passe par `creerActivite` au nom de qui confirme, avec compte
+    rendu et prochaine action facultatifs. Participants internes ignorés ; un
+    contact opposé fait taire le rendez-vous ; un contact hors de vue n'est pas
+    nommé (« interlocuteur inconnu », non consignable). Ni description ni lieu
+    ne sont lus. **L'ADRESSE DE RETOUR MICROSOFT EST CELLE DU NAVIGATEUR**
+    (`src/lib/graph/adresse-retour.ts`) : derrière App Service, l'adresse de
+    la requête est celle du conteneur, et Microsoft refusait toute connexion
+    (AADSTS50011) — jamais `nextUrl.origin` pour une adresse déclarée chez un
+    tiers. Le coupe-circuit ferme aussi *Mes échanges*. La manip Entra est
+    dans `docs/EXPLOITATION.md` (§ 3, « Ouvrir Microsoft Graph en ligne »).
+    `tests/services/rdv-outlook.test.ts`, `tests/adresse-retour-microsoft.test.ts` ;
+    `npm run test:ecrans` (contrôle 93).
+
 ## Avant de livrer
 
 ```bash
