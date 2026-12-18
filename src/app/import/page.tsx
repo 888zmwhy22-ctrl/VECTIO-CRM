@@ -10,7 +10,7 @@ import type { Metadata } from "next";
 import { FileSpreadsheet } from "lucide-react";
 import { db } from "@/lib/db";
 import { EnTetePage } from "@/components/layout/en-tete-page";
-import { Carte, EnTeteCarte, EtatVide } from "@/components/ui/primitives";
+import { BoutonLien, Carte, EnTeteCarte, EtatVide } from "@/components/ui/primitives";
 import { Badge } from "@/components/ui/badge";
 import { AssistantImport } from "@/app/import/assistant-import";
 import { listerOptionsUtilisateurs } from "@/lib/options-formulaire";
@@ -57,6 +57,10 @@ export default async function PageImport({
       <EnTetePage
         titre="Import de fichiers"
         sousTitre="Versez vos exports de prospection, votre fichier de suivi des candidats ou les signaux de votre outil de veille."
+        actions={
+          // 18/12/2026 : un paquet de CV (PDF, Word), à part de l'import Excel.
+          <BoutonLien href="/import/cv">Importer des CV</BoutonLien>
+        }
       />
 
       <div className="max-w-5xl space-y-6 p-8">

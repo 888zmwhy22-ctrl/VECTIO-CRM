@@ -27,6 +27,38 @@ Six états, et un seul fichier pour les quatre du milieu.
 ---
 
 
+
+## Import de CV en masse (18/12/2026)
+
+Besoin de Louis : reprendre ~300 CV de candidats déjà rencontrés sans passer
+par le sourcing éclair un par un. **Ce n'est pas le moteur d'import Excel** :
+chaque CV suit la porte du sourcing éclair (règle 71) — lecture
+(`lireProfil`), dédoublonnage du lot 4, `sourcerCandidat` pour une fiche
+nouvelle, rangement ordinaire pour une fiche connue.
+
+- **Le dédoublonnage lit l'email, le téléphone ET le profil** : le prompt
+  disait email puis profil ; le téléphone est une clé du lot 4 que
+  `sourcerCandidat` refuserait de toute façon. Sans lui, un CV au même numéro
+  tomberait en « échec » au lieu de compléter sa fiche.
+- **« Recréable » = ni email, ni téléphone, ni profil** : seul ce cas se
+  recrée au second passage (prouvé par le test). Un CV sans email mais avec un
+  numéro est dit « sans email », reconnu au passage suivant.
+- **Une fiche connue qu'on ne voit pas** (vivier, règle 17) n'est pas
+  touchée : « elle existe, suivie par X ». Deux fiches différentes pour les
+  clés d'un même CV : rien n'est modifié, à trancher à la main.
+- **Les compétences** ne se complètent que si la fiche n'en a AUCUNE
+  (règle 5) : le sourcing éclair, lui, ajoute à la liste — ici personne ne
+  relit.
+- **Le parcours lu** naît avec la fiche nouvelle (30 lignes au plus), comme au
+  sourcing éclair où il est gardé par défaut ; sur une fiche connue, il n'est
+  pas ajouté.
+- **SharePoint de la recette** : la recette n'a PAS de SharePoint (décision
+  du 25/11/2026, EXPLOITATION étape 11) — `idBibliothequeSharePointRecette`
+  est un paramètre à part, vide, et l'identité managée de la recette n'a
+  aucun droit `Sites.Selected` sur le site de production. Ses dépôts vont sur
+  le disque de son application. Aucun essai n'a touché le SharePoint de
+  production.
+
 ## Incident Flunter du 18/12/2026 — la recette n'écrit plus chez Flunter
 
 **Constat** : 457 contacts retirés d'une campagne Flunter LIVE entre 10 h 52 et

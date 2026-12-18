@@ -3558,6 +3558,20 @@ décision, pas paraphraser le *quoi* du code.
     du besoin, règle 41). Un nouveau lien de création d'un candidat pointe
     vers `/candidats/sourcing`, jamais ailleurs. `tests/services/sourcing.test.ts` ;
     `npm run test:ecrans` (contrôle 55).
+    **UN PAQUET DE CV, PAR LA MÊME PORTE** (18/12/2026, `/import/cv`, ouvert
+    depuis la page d'import, `services/import-cv.ts`, `RECRUTEMENT_IMPORTER`
+    par `exigerPermission`, jamais en « voir comme ») : société, source et
+    « Sourcé par » choisis une fois ; l'écran envoie des LOTS (`CV_PAR_LOT`,
+    12 Mo) et cumule le bilan. Chaque CV, seul : lecture du sourcing,
+    dédoublonnage du lot 4 (email, téléphone, profil) ; une fiche NOUVELLE
+    naît par `sourcerCandidat` (issue « FICHE ») ; une fiche CONNUE reçoit le
+    CV seulement si elle n'en a pas, et ses champs VIDES (règle 5), dans une
+    transaction, le fichier retiré si elle échoue (règle 37). Un échec est
+    NOMMÉ et le lot continue ; un CV sans email, téléphone ni profil est créé
+    et dit « recréable » — un second passage le recréerait. L'opposition
+    n'est qu'un avertissement (règle 23). Écran et service À PART : un petit
+    lot les retire. `tests/services/import-cv.test.ts` ; `npm run test:ecrans`
+    (contrôle 98).
 
 72. **Qui a sourcé, d'où vient le candidat** (décision de Louis du
     09/12/2026, `services/sources-candidat.ts`). Aucune prime de sourcing :
