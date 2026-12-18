@@ -97,6 +97,11 @@ export function RechercheCombinee({ resultat, onglets }: { resultat: RechercheCo
                               .join(" · ") || "—"}
                           </span>
                         </span>
+                        {compte.grise ? (
+                          <span className="shrink-0 text-xs text-texte-doux" data-suivi-par>
+                            Suivi par {compte.suiviPar ?? "—"}
+                          </span>
+                        ) : null}
                       </Link>
                     </li>
                   ))}
@@ -129,6 +134,11 @@ export function RechercheCombinee({ resultat, onglets }: { resultat: RechercheCo
                             {[contact.intitulePoste, contact.compte?.nom].filter(Boolean).join(" · ") || "—"}
                           </span>
                         </span>
+                        {contact.grise ? (
+                          <span className="shrink-0 text-xs text-texte-doux" data-suivi-par>
+                            Suivi par {contact.suiviPar ?? "—"}
+                          </span>
+                        ) : null}
                       </Link>
                     </li>
                   ))}

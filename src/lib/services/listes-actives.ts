@@ -9,13 +9,12 @@
  *  sélection, import, répartition. Écrite une fois : une porte qui la
  *  recopierait finirait par l'oublier.
  *
- *  Interrupteur `LISTES_PAR_BM` : éteint, rien n'est refusé (comportement
- *  d'avant). Aucun droit ici : c'est la porte de l'appelant qui l'a vérifié.
+ *  La règle vaut partout depuis le 18/12/2026 (interrupteur `LISTES_PAR_BM`
+ *  retiré). Aucun droit ici : c'est la porte de l'appelant qui l'a vérifié.
  * =============================================================================
  */
 
 import { db } from "@/lib/db";
-import { fonctionActive } from "@/lib/interrupteurs";
 import { libelleBm, refusDeChevauchement, type ListeOccupee, type SituationContact } from "@/lib/listes-actives";
 import { nomComplet } from "@/lib/utils";
 
@@ -28,11 +27,6 @@ export const CLAUSE_LISTE_ACTIVE = { role: null, termineeLe: null } as const;
  */
 export function bmDe(liste: { proprietaireId: string | null; creeParId: string | null }): string | null {
   return liste.proprietaireId ?? liste.creeParId;
-}
-
-/** La règle s'applique-t-elle ici ? */
-export function listesParBmActives(): boolean {
-  return fonctionActive("LISTES_PAR_BM");
 }
 
 const PAQUET = 2_000;
@@ -165,7 +159,7 @@ export async function refusDeListeActive(
   { sortantDe = null }: { sortantDe?: string | null } = {},
 ): Promise<Map<string, string>> {
   const refus = new Map<string, string>();
-  if (!listesParBmActives() || contactIds.length === 0) return refus;
+  if (contactIds.length === 0) return refus;
   const situations = await situationsDesContacts(contactIds, { viseeId: visee.listeId, sortantDe });
   for (const [contactId, situation] of situations) {
     const message = refusDeChevauchement(situation, { bmId: visee.bmId });

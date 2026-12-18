@@ -15,11 +15,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { db } from "@/lib/db";
 import type { LecteurFlunter } from "@/lib/flunter/appels";
 import { envoyerListeAFlunter, retirerLesReservesDesCampagnes } from "@/lib/services/flunter-envoi";
-import { eteindrePendantCeFichier, attendreReussite, contexteDUn, creerCompte, creerUtilisateur } from "../outils";
+import { attendreReussite, contexteDUn, creerCompte, creerUtilisateur } from "../outils";
 
-// Le comportement de PRODUCTION, où « Listes par BM » est éteint : le mode
-// allumé a ses propres tests (`listes-par-bm-flunter.test.ts`).
-eteindrePendantCeFichier("LISTES_PAR_BM");
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -125,31 +122,27 @@ describe("A — l'envoi écarte un contact réservé par un collègue", () => {
 });
 
 describe("B — la synchro vivante, par campagne", () => {
-  it("travaillé après l'envoi : il sort de la campagne de l'autre, reste dans celle du réserveur ; rejouer ne refait rien", async () => {
+  // 18/12/2026 : « Listes par BM » partout — une liste n'a plus qu'UNE campagne,
+  // celle de son BM. Le cas « deux campagnes de la même liste » (une par
+  // personne qui envoie) n'existe plus ; reste la synchro vivante elle-même.
+  it("travaillé après l'envoi par un collègue : il sort de ma campagne, jamais d'un « ne pas appeler » global ; rejouer ne refait rien", async () => {
     vi.stubEnv("FLUNTER_CLE_API", "cle-de-test");
     const { a, b, liste, contacts } = await deuxPersonnesEtUneListe(2);
     const flunter = fauxFlunter([a, b]);
     await envoyer(liste.id, a, flunter.lire);
-    await envoyer(liste.id, b, flunter.lire);
     const [cible, autre] = contacts;
     expect((await membre(liste.id, a.id, cible.id))?.retireLe).toBeNull();
-    expect((await membre(liste.id, b.id, cible.id))?.retireLe).toBeNull();
 
-    // Bruno appelle la cible APRÈS les deux envois.
+    // Bruno appelle la cible APRÈS l'envoi.
     await travaille(cible.id, b.id);
     const campagneAlice = await db.campagneFlunter.findFirstOrThrow({ where: { listeId: liste.id, utilisateurId: a.id } });
-    const campagneBruno = await db.campagneFlunter.findFirstOrThrow({ where: { listeId: liste.id, utilisateurId: b.id } });
     const avant = flunter.requetes.length;
 
     expect(await retirerLesReservesDesCampagnes({ lire: flunter.lire, pause: 0 })).toBeGreaterThanOrEqual(1);
     const nouvelles = flunter.requetes.slice(avant);
-    // Un retrait PAR CAMPAGNE (celle d'Alice), jamais dans celle de Bruno, et
-    // jamais un « ne pas appeler » global (un PUT sur le contact).
     expect(nouvelles.some((r) => r.methode === "DELETE" && r.chemin.includes(`/campaigns/${campagneAlice.campagneUuid}/`))).toBe(true);
-    expect(nouvelles.some((r) => r.chemin.includes(`/campaigns/${campagneBruno.campagneUuid}/`))).toBe(false);
     expect(nouvelles.some((r) => r.methode === "PUT")).toBe(false);
     expect((await membre(liste.id, a.id, cible.id))?.retireLe).not.toBeNull();
-    expect((await membre(liste.id, b.id, cible.id))?.retireLe).toBeNull();
     expect((await membre(liste.id, a.id, autre.id))?.retireLe).toBeNull();
 
     // Idempotent : un second passage ne retire plus rien de cette liste.

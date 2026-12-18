@@ -193,7 +193,7 @@ describe("le vivier des disponibles est commun", () => {
 });
 
 describe("les contacts suivent le périmètre, le compte reste partagé", () => {
-  it("un contact suivi par quelqu'un d'autre sort de la liste, et sa fiche se refuse", async () => {
+  it("un contact suivi par quelqu'un d'autre est grisé dans la liste, sans coordonnées, et sa fiche se refuse", async () => {
     const { moi, autre } = await deuxEquipes();
     const compte = await creerCompte();
     const sien = await db.contact.create({
@@ -207,28 +207,30 @@ describe("les contacts suivent le périmètre, le compte reste partagé", () => 
       },
     });
 
+    // 18/12/2026 (décision de Louis) : la liste le montre, grisé.
     const liste = await listerContacts({}, contexteDUn(moi));
-    expect(liste.lignes.map((ligne) => ligne.id)).not.toContain(sien.id);
+    expect(liste.lignes.find((ligne) => ligne.id === sien.id)).toMatchObject({ grise: true, email: null, telephone: null });
 
     const refus = attendreEchec(await lireFicheContact(sien.id, {}, contexteDUn(moi)));
     expect(refus.code).toBe("PERIMETRE");
     expect(refus.message).toContain("transférer");
   });
 
-  it("la fiche du compte d'un collègue s'ouvre et dit qui le suit ; la liste ne le montre plus", async () => {
-    // La fiche : on voit que l'entreprise est prise, et par qui, donc on
-    // demande un transfert au lieu d'ouvrir une seconde fiche. La liste
-    // (décision de Louis du 08/12/2026) ne montre que les siens et les libres.
+  it("le compte d'un collègue est grisé dans la liste ; sa fiche ne dit que qui le suit", async () => {
+    // Décision de Louis du 18/12/2026 (qui remplace celle du 08/12) : la liste
+    // montre toute la société, le compte d'un collègue grisé ; sa fiche ne
+    // s'ouvre pas, elle dit qui le suit et offre de demander l'accès.
     const { moi, autre } = await deuxEquipes();
     const compte = await db.compte.create({
       data: { nom: "Méridien Assurances", proprietaireId: autre.id },
     });
 
     const liste = await listerComptes({}, contexteDUn(moi));
-    expect(liste.lignes.map((ligne) => ligne.id)).not.toContain(compte.id);
+    expect(liste.lignes.find((ligne) => ligne.id === compte.id)).toMatchObject({ grise: true, suiviPar: expect.stringContaining("Yanis") });
 
-    const fiche = attendreReussite(await lireFicheCompte(compte.id, {}, contexteDUn(moi)));
-    expect(fiche.proprietaire?.prenom).toBe("Yanis");
+    const refus = await lireFicheCompte(compte.id, {}, contexteDUn(moi));
+    expect(refus.succes).toBe(false);
+    expect(!refus.succes && refus.compteDejaOuvert?.phrase).toContain("Yanis");
   });
 
   it("la fiche du compte ANNONCE les contacts qu'elle ne montre pas", async () => {

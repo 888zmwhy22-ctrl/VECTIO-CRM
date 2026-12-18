@@ -13,11 +13,8 @@ import {
   relireAppelsFlunterSiDu,
   signalerOppositionsAFlunter,
 } from "@/lib/services/flunter-envoi";
-import { eteindrePendantCeFichier, attendreEchec, attendreReussite, contexteDUn, creerCompte, creerContact, creerUtilisateur } from "../outils";
+import { attendreEchec, attendreReussite, contexteDUn, creerCompte, creerContact, creerUtilisateur } from "../outils";
 
-// Le comportement de PRODUCTION, où « Listes par BM » est éteint : le mode
-// allumé a ses propres tests (`listes-par-bm-flunter.test.ts`).
-eteindrePendantCeFichier("LISTES_PAR_BM");
 
 const MAINTENANT = new Date(2026, 11, 8, 10, 0);
 let numero = 0;
@@ -113,9 +110,14 @@ describe("envoyer une liste de prospection à Flunter", () => {
 
     const flunter = fauxFlunter(moi.email);
     const bilan = attendreReussite(await envoyerListeAFlunter(liste.id, contexteDUn(moi), { lire: flunter.lire, pause: 0 }));
-    expect(bilan).toMatchObject({ campagneCreee: false, ajoutes: 1, dejaPresents: 1, retires: 1 });
+    expect(bilan).toMatchObject({ campagneCreee: false, ajoutes: 1, dejaPresents: 1 });
     expect(flunter.ecritures().filter((r) => r.chemin === "/v1/campaigns")).toEqual([]);
+    // Le sortant quitte la campagne une fois. Depuis le 18/12/2026 (« Listes
+    // par BM » partout), c'est le rattrapage des sorties (`flunter-sorties.ts`)
+    // qui le retire, au début de l'envoi — pas le décompte de l'envoi lui-même.
     expect(flunter.ecritures().filter((r) => r.methode === "DELETE")).toHaveLength(1);
+    const membre = await db.membreCampagneFlunter.findFirstOrThrow({ where: { contactId: second.id } });
+    expect(membre.retireLe).not.toBeNull();
   });
 
   it("une limite de Flunter arrête l'envoi sans rien perdre : le renvoi reprend", async () => {
@@ -193,6 +195,51 @@ describe("relire ses appels à l'ouverture de l'écran", () => {
     const autre = await creerUtilisateur("MANAGER");
     const observe = contexteDUn(moi, { observateur: { utilisateurId: autre.id, prenom: autre.prenom, nom: autre.nom, depuisLe: MAINTENANT } });
     expect(await relireAppelsFlunterSiDu(observe, { lire, maintenant: new Date(MAINTENANT.getTime() + 60 * 60_000) })).toBe(false);
+  });
+
+  it("la toute première lecture remonte 90 jours, une fois ; les suivantes, 2 jours (18/12/2026)", async () => {
+    vi.stubEnv("FLUNTER_CLE_API", "cle-de-test");
+    const moi = await creerUtilisateur("MANAGER");
+    const debuts: string[] = [];
+    const { lire: lireBase } = fauxFlunter(moi.email);
+    const lire: LecteurFlunter = async (adresse, init) => {
+      const url = new URL(adresse);
+      if (url.pathname.endsWith("/calls")) debuts.push(url.searchParams.get("search[dateRange][from]") ?? "");
+      return lireBase(adresse, init);
+    };
+    const jour = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+    expect(await relireAppelsFlunterSiDu(contexteDUn(moi), { lire, maintenant: MAINTENANT })).toBe(true);
+    expect(debuts).toEqual([jour(new Date(2026, 11, 8 - 89))]);
+
+    const plusTard = new Date(MAINTENANT.getTime() + 6 * 60_000);
+    expect(await relireAppelsFlunterSiDu(contexteDUn(moi), { lire, maintenant: plusTard })).toBe(true);
+    expect(debuts[1]).toBe(jour(new Date(2026, 11, 7)));
+
+    // Une première lecture EN ÉCHEC ne compte pas : la suivante refait 90 jours.
+    const tiers = await creerUtilisateur("MANAGER");
+    const panne: LecteurFlunter = async () => {
+      throw new Error("réseau coupé");
+    };
+    await relireAppelsFlunterSiDu(contexteDUn(tiers), { lire: panne, maintenant: MAINTENANT });
+    expect(await db.lectureFlunter.count({ where: { utilisateurId: tiers.id } })).toBe(0);
+    const reprise: string[] = [];
+    const { lire: lireTiers } = fauxFlunter(tiers.email);
+    await relireAppelsFlunterSiDu(contexteDUn(tiers), {
+      lire: async (adresse, init) => {
+        const url = new URL(adresse);
+        if (url.pathname.endsWith("/calls")) reprise.push(url.searchParams.get("search[dateRange][from]") ?? "");
+        return lireTiers(adresse, init);
+      },
+      maintenant: plusTard,
+    });
+    expect(reprise).toEqual([jour(new Date(2026, 11, 8 - 89))]);
+
+    // « Voir comme » : ni la première lecture ni rien d'autre (règle 15).
+    const autre = await creerUtilisateur("MANAGER");
+    const observe = contexteDUn(autre, { observateur: { utilisateurId: moi.id, prenom: moi.prenom, nom: moi.nom, depuisLe: MAINTENANT } });
+    expect(await relireAppelsFlunterSiDu(observe, { lire, maintenant: MAINTENANT })).toBe(false);
+    expect(await db.lectureFlunter.count({ where: { utilisateurId: autre.id } })).toBe(0);
   });
 
   it("sans clé, rien ne se lit et la page ne voit rien", async () => {

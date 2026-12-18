@@ -28,7 +28,6 @@
  * =============================================================================
  */
 
-import { listesParBmActives } from "@/lib/services/listes-actives";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
@@ -458,7 +457,7 @@ export async function importerAppelsFlunter(
     if (resultat.succes) {
       // Lot « Listes par BM » 3 : la liste et son BM au moment de l'appel.
       // Rien interrupteur éteint : l'import reste celui d'avant le lot.
-      if (listesParBmActives() && appel.campagneUuid) await noterProvenanceFlunter(resultat.donnees.id, appel.campagneUuid);
+      if (appel.campagneUuid) await noterProvenanceFlunter(resultat.donnees.id, appel.campagneUuid);
       bilan.consignes += 1;
       appelsParContact.set(contact.id, [...(appelsParContact.get(contact.id) ?? []), appel]);
       const blocage = blocages.get(contact.id);

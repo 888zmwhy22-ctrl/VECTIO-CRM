@@ -10,7 +10,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import PizZip from "pizzip";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import {
   brouillonDuDossier,
@@ -404,8 +404,11 @@ describe("le service", () => {
   });
 });
 
-describe("en production, la case « Dossier de compétences » d'Administration › IA suffit (08/12/2026)", () => {
-  it("interrupteur éteint : sans la case, ni modèle ni dossier ; avec elle, le dossier s'ouvre ; ses fichiers attendent SharePoint", async () => {
+// 18/12/2026 (lot Attribution, partie G) : l'interrupteur DOSSIER_COMPETENCES
+// est retiré — avant, « sans la case, ni modèle ni dossier ». Le générateur par
+// règles est permanent ; la case ne gouverne plus que Claude (règle 60).
+describe("en production, le dossier de compétences se prépare sans Claude", () => {
+  it("sans la case d'Administration › IA, le dossier se prépare ; ses fichiers attendent SharePoint", async () => {
     const code = `s${String(Date.now()).slice(-9)}${Math.floor(Math.random() * 1000)}`;
     await db.societe.create({ data: { code, nom: `VECTIO ${code.toUpperCase()}` } });
     const fondateur = await creerUtilisateur("COSMIC_FOUNDER");
@@ -416,24 +419,11 @@ describe("en production, la case « Dossier de compétences » d'Administration 
     const depot = () =>
       deposerVersionModele({ type: "DOSSIER_COMPETENCES", entite: code }, { nom: "m.docx", tailleOctets: modele("mistral").byteLength, contenu: modele("mistral") }, contexteDUn(fondateur));
 
-    vi.stubEnv("IA_FOURNISSEUR", "claude");
-    vi.stubEnv("CLE_API_ANTHROPIC", "cle-de-test");
-    try {
-      await enProduction(async () => {
-        // Sans la case : fermé, par l'interrupteur — avant même le fichier.
-        expect(attendreEchec(await depot()).message).not.toContain("SharePoint");
-        attendreEchec(await preparerDossierCompetences({ candidatId: candidat.id }, contexteDUn(bm), MAINTENANT));
-
-        // Avec la case : ouvert. Le dossier se prépare ; tout FICHIER (modèle
-        // compris) attend SharePoint en production (règle 13, audit I8), et le
-        // refus le dit.
-        await db.parametresPilotage.upsert({ where: { id: "GENERAL" }, create: { id: "GENERAL", claudeDossierActif: true }, update: { claudeDossierActif: true } });
-        attendreReussite(await preparerDossierCompetences({ candidatId: candidat.id }, contexteDUn(bm), MAINTENANT));
-        expect(attendreEchec(await depot()).message).toContain("SharePoint");
-      });
-    } finally {
-      vi.unstubAllEnvs();
-      await db.parametresPilotage.update({ where: { id: "GENERAL" }, data: { claudeDossierActif: false } });
-    }
+    await enProduction(async () => {
+      attendreReussite(await preparerDossierCompetences({ candidatId: candidat.id }, contexteDUn(bm), MAINTENANT));
+      // Tout FICHIER (modèle compris) attend SharePoint en production (règle 13,
+      // audit I8), et le refus le dit — `refusDepotSansSharePoint` est gardé.
+      expect(attendreEchec(await depot()).message).toContain("SharePoint");
+    });
   });
 });

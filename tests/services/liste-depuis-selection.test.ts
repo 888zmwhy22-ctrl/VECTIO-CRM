@@ -148,7 +148,12 @@ describe("une liste naît des filtres de l'onglet Contacts de Comptes & contacts
     const p = await unPanelContacts();
     const contexte = contexteDUn(p.moi);
     const requete = new URLSearchParams({ onglet: "contacts", q: p.mot }).toString();
-    const montres = (await listerContacts({ recherche: p.mot, page: 1, parPage: 100 }, contexte)).lignes.map((c) => c.id);
+    // Depuis le 18/12/2026, la vue montre aussi, GRISÉ, le contact d'un collègue
+    // hors de son équipe : il n'entre pas dans une liste — on ne prospecte que
+    // ce qu'on peut ouvrir.
+    const lues = (await listerContacts({ recherche: p.mot, page: 1, parPage: 100 }, contexte)).lignes;
+    expect(lues.find((c) => c.id === p.horsPerimetre.id)?.grise).toBe(true);
+    const montres = lues.filter((c) => !c.grise).map((c) => c.id);
 
     const bilan = attendreReussite(await creerListeDepuisContacts({ nom: `Contacts ${unique()}`, requete }, contexte));
 

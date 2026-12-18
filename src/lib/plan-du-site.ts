@@ -427,7 +427,7 @@ export const TUILES_ADMINISTRATION: readonly Tuile[] = [
     libelle: "Chevauchements des listes",
     description: "Les contacts présents dans plusieurs listes actives, avec leurs BM. Lecture seule.",
     href: "/administration/chevauchements",
-    condition: fonction("LISTES_PAR_BM", permission("REPARTIR_SES_COMPTES")),
+    condition: permission("REPARTIR_SES_COMPTES"),
     ouvreLAdministration: true,
   },
   {
@@ -437,7 +437,7 @@ export const TUILES_ADMINISTRATION: readonly Tuile[] = [
     libelle: "Appels Flunter de l'équipe",
     description: "Relire les appels de toute l'équipe, et confirmer l'auteur de ceux que le CRM ne reconnaît pas.",
     href: "/administration/appels-equipe",
-    condition: fonction(["LISTES_PAR_BM", "CONNEXION_FLUNTER"], permission("REPARTIR_SES_COMPTES")),
+    condition: fonction("CONNEXION_FLUNTER", permission("REPARTIR_SES_COMPTES")),
     ouvreLAdministration: true,
   },
   {

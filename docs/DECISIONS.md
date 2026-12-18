@@ -33,7 +33,6 @@ Chacune bloque quelque chose. La date est celle où la question s'est posée.
 | Depuis | Question | Ce qui en dépend | Qui tranche |
 |---|---|---|---|
 | 09/12/2026 | **Attribuer chaque étape du recrutement à son auteur exact, et fixer des objectifs de recrutement ?** Le tableau de bord compte RT, R+ et D+ du recrutement pour le porteur du CANDIDAT, et un sourcé pour son porteur actuel : aucune colonne ne dit qui a créé un candidat, et `etapeParId` ne garde que la dernière étape d'un positionnement. Ajouter `rtParId`, `rPlusParId`… (migration additive, remplies à partir de leur mise en service) et des objectifs « Sourcés » / « Entretiens » au catalogue (`INDICATEURS_OBJECTIF`) rendrait « ce que J'AI fait » exact à l'étape près, et allumerait les anneaux du bloc Recrutement. | Bloc Recrutement du tableau de bord, « Mon équipe » | Le propriétaire |
-| 04/12/2026 | **Les dossiers de compétences : générés par le CRM, ou faits ailleurs ?** Le point I2 n'est **pas tranché**. *En attendant, option C retenue par Louis le 04/12/2026 :* il garde son agent sur son Mac pour les dossiers de compétences, et les DÉPOSE À LA MAIN sur la fiche candidat (pièce « Dossier de compétences », dépôt ordinaire, .docx ou PDF, rangée sous la référence du candidat et visible comme les autres pièces). L'interrupteur `DOSSIER_COMPETENCES` est donc **éteint en recette comme en production** ; le code du générateur reste en place, allumé sur le poste pour les tests. Rallumer = passer `recette: true` dans `src/lib/interrupteurs.ts`. *Depuis le lot 20 (07/12/2026)*, le dossier s'ouvre AUSSI quand le COSMIC FOUNDER active « Claude · Dossier de compétences » (Administration › IA, clé posée) : la décision se prend alors à l'écran, sans livraison. | Le bouton « Dossier de compétences » de la fiche candidat et sa page | Le propriétaire |
 | 25/11/2026 | **Quel service d'IA pour l'assistant de compte (point I2) ?** *Décision reportée par Louis le 25/11/2026 : `ASSISTANT_COMPTE` reste éteint.* L'interface est prête (`src/lib/ia/assistant-compte.ts`, `assisterSurUnCompte` dans `services/ia.ts`), branchée sur aucun adaptateur, derrière l'interrupteur `ASSISTANT_COMPTE` éteint partout. Ce qui partirait ne porte ni nom de personne ni donnée de candidat ou de consultant. Brancher = choisir le service, écrire `assisterSurUnCompte` dans son adaptateur, allumer l'interrupteur en recette. | Résumé de compte, questions sur la carte, suggestions | Le propriétaire |
 | 25/11/2026 | **Revenir sur PostgreSQL Azure, et quand ?** La base est chez Supabase (Paris) depuis le 25/11/2026 : Microsoft n'a plus de capacité Burstable en France Central (support, demande n° 2611180050004621), et General Purpose coûte ≈ 10 fois plus. Le retour est écrit pas à pas (`EXPLOITATION.md` §3 bis) : `BASE_AZURE=true`, rôles, adresses au coffre, `transferer-la-base --source en-ligne`. Seule une création réussie prouve que la place est revenue. | Le coût (≈ 23 €/mois de Supabase Pro contre 0 € de B1ms pendant les gratuités) ; un seul fournisseur | Le propriétaire |
 | 25/11/2026 | **Fermer la base Supabase par adresse IP (option B) ?** Option A retenue le 25/11/2026 : joignable depuis Internet, protégée par mot de passe long, chiffrement et rôles fermés. L'option B (adresses de sortie d'App Service seulement, migrations lancées depuis Azure) se fait sans rien défaire. | La surface d'attaque de la base | Le propriétaire |
@@ -167,6 +166,48 @@ refusée, donc **Flunter ne marche probablement pas en recette aujourd'hui**
 (envoi, import). Louis a décidé de ne pas attendre : lots 2 et 3 codés avec
 des lectures DÉFENSIVES (ci-dessous), à vérifier en recette quand la clé
 sera remplacée.
+
+## Attribution, visibilité, recherche, Flunter, interrupteurs (18/12/2026)
+
+Lot demandé par Louis en sept parties (A à G). Choix pris en le faisant :
+
+- **A — Import sans porteur** : le repli sur qui importe disparaît de TOUS
+  les imports (contacts, signaux, panels). Un compte créé par l'import prend
+  le porteur de la ligne qui le CRÉE : sans BM sur cette ligne, il naît sans
+  porteur, même si une ligne suivante en désigne un (règle 5 : un porteur
+  vide se remplit au réimport). La TÂCHE d'un signal reste assignée à qui
+  importe : une tâche sans personne ne serait faite par personne.
+- **B — « Libérer »** : seulement les comptes de SON équipe
+  (`estDeSonEquipe`, comme `attribuerComptes`), clients exclus et nommés,
+  par paquets de 500, journal fiche par fiche. Le mode « fiches d'un import »
+  part des CONTACTS de ce lot et de leurs comptes.
+- **C — Fiches d'un collègue grisées** : une recherche par email ou numéro
+  trouve aussi la ligne grisée — elle ne dit que le nom, l'entreprise et qui
+  suit, ce que le dédoublonnage disait déjà (règle 17). L'export de la liste
+  garde ses coordonnées masquées. Une fiche compte s'ouvre en entier dès
+  qu'on y voit un besoin, une mission ou un contact.
+- **D — Sans accents par des colonnes GÉNÉRÉES** (`translate`, PostgreSQL de
+  base), pas par l'extension `unaccent` : chez Supabase, le rôle de
+  l'application ne peut pas créer d'extension, et Prisma ne sait pas appeler
+  `unaccent` dans une clause. Les deux tables (migration, `sansAccents`) sont
+  confrontées par un test. Étendue au Mode appel et à ⌘K (qui relit les
+  listes). La migration, d'abord datée avant les lots fusionnés le même
+  jour, a été redatée (`20261231360000`) pour s'appliquer après eux.
+- **E — Première lecture Flunter sur 90 jours** : « première » = aucune ligne
+  `lectures_flunter`. Une première lecture EN ÉCHEC retire la ligne, pour que
+  la reprise de 90 jours ne se perde pas ; tant que Flunter est en panne, la
+  relecture est donc retentée à chaque ouverture d'écran (une requête, qui se
+  tait), au lieu de toutes les cinq minutes.
+- **F — `LISTES_PAR_BM` retiré** : l'instantané « éteint = comme avant »
+  (`flunter-sans-listes-par-bm.test.ts`) est supprimé, il décrivait un mode
+  qui n'existe plus. Deux tests Flunter ont été réécrits : une liste n'a plus
+  qu'UNE campagne (celle de son BM), donc « deux campagnes de la même liste »
+  ne se produit plus ; et un sortant quitte la campagne par le rattrapage des
+  sorties, au début de l'envoi, plus par le décompte de l'envoi. La tuile
+  « Chevauchements des listes » apparaît désormais en production.
+- **G — `DOSSIER_COMPETENCES` retiré** : le générateur par règles est ouvert
+  partout ; la page « Activez Claude pour l'ouvrir » disparaît. La case
+  « Dossier » d'Administration › IA ne gouverne plus que Claude.
 
 ## Bonus / malus manuel de challenge (18/12/2026)
 

@@ -406,17 +406,21 @@ describe("les filtres enregistrés", () => {
 });
 
 describe("la recherche ⌘K et la bulle d'actions", () => {
-  it("ne trouvent que ce que les listes montrent", async () => {
+  it("ne trouvent que ce que les listes montrent — le contact d'un collègue, grisé, dit qui le suit", async () => {
     const { manager, collegue } = await equipe();
     const compte = await creerCompte("Zephyr Industrie");
     const visible = await creerContact({ compteId: compte.id, proprietaireId: manager.id, nom: "Zephyrin" });
-    const cache = await creerContact({ compteId: compte.id, proprietaireId: collegue.id, nom: "Zephyrine" });
+    const grise = await creerContact({ compteId: compte.id, proprietaireId: collegue.id, nom: "Zephyrine" });
+    const oppose = await creerContact({ compteId: compte.id, proprietaireId: collegue.id, nom: "Zephyrette", optOut: true });
     const ctx = contexteDUn(manager);
 
+    // 18/12/2026 : la liste montre le contact d'un collègue, grisé ; ⌘K aussi,
+    // et le dit. L'opposé d'un collègue reste caché.
     const trouves = attendreReussite(await recherche.rechercherPartout({ q: "zephyr" }, ctx));
     const ids = trouves.resultats.map((r) => r.id);
-    expect(ids).toEqual(expect.arrayContaining([compte.id, visible.id]));
-    expect(ids).not.toContain(cache.id);
+    expect(ids).toEqual(expect.arrayContaining([compte.id, visible.id, grise.id]));
+    expect(trouves.resultats.find((r) => r.id === grise.id)?.detail).toMatch(/Suivi par/);
+    expect(ids).not.toContain(oppose.id);
     attendreEchec(await recherche.rechercherPartout({ q: "z" }, ctx));
   });
 

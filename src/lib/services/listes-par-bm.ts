@@ -3,7 +3,8 @@
  *  Service — le BM d'une liste, sa fin, et les chevauchements (lot « Listes
  *  par BM »)
  * =============================================================================
- *  Décisions de Louis du 16/12/2026, interrupteur `LISTES_PAR_BM` :
+ *  Décisions de Louis du 16/12/2026 (interrupteur `LISTES_PAR_BM` retiré le
+ *  18/12/2026 : la règle vaut partout) :
  *
  *  · CHANGER LE BM D'UNE LISTE : un clic, par un Founder
  *    (`REPARTIR_SES_COMPTES`) qui peut modifier la liste ; journalisé (qui,
@@ -30,7 +31,6 @@ import {
   type BilanSorties,
 } from "@/lib/services/flunter-sorties";
 import { db } from "@/lib/db";
-import { refusFonctionEteinte } from "@/lib/interrupteurs";
 import { nomComplet } from "@/lib/utils";
 import { echec, echecIntrouvable, reussite, type Contexte, type ResultatService } from "@/lib/services/contexte";
 import { aLaPermission, exigerPermission } from "@/lib/services/droits";
@@ -41,7 +41,7 @@ import { exigerDroitSurFiche, gardeSonEquipe, refusHorsEquipe } from "@/lib/serv
 
 /** Qui peut changer le BM d'une liste et voir les chevauchements : les Founders. */
 export function peutRepartirLesListes(contexte: Contexte): boolean {
-  return !refusFonctionEteinte("LISTES_PAR_BM") && aLaPermission(contexte, "REPARTIR_SES_COMPTES");
+  return aLaPermission(contexte, "REPARTIR_SES_COMPTES");
 }
 
 export type ApercuChangementBm = {
@@ -60,7 +60,7 @@ export async function apercuChangementDeBm(
   nouveauBmId: string,
   contexte: Contexte,
 ): Promise<ResultatService<ApercuChangementBm>> {
-  const refus = refusFonctionEteinte("LISTES_PAR_BM") ?? exigerPermission(contexte, "REPARTIR_SES_COMPTES");
+  const refus = exigerPermission(contexte, "REPARTIR_SES_COMPTES");
   if (refus) return refus;
   const liste = await lireListe(listeId);
   if (!liste) return echecIntrouvable("Cette liste n'existe plus.");
@@ -139,8 +139,6 @@ export async function changerBmDeLaListe(
 
 /** TERMINER une liste : elle n'est plus active, ses contacts sont libres. */
 export async function terminerListe(listeId: string, contexte: Contexte, maintenant = new Date()): Promise<ResultatService<{ id: string }>> {
-  const eteinte = refusFonctionEteinte("LISTES_PAR_BM");
-  if (eteinte) return eteinte;
   const liste = await lireListe(listeId);
   if (!liste) return echecIntrouvable("Cette liste n'existe plus.");
   const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "LISTE", liste);
@@ -174,8 +172,6 @@ export type BilanReouverture = {
  * ne cohabitent pas.
  */
 export async function rouvrirListe(listeId: string, contexte: Contexte): Promise<ResultatService<BilanReouverture>> {
-  const eteinte = refusFonctionEteinte("LISTES_PAR_BM");
-  if (eteinte) return eteinte;
   const liste = await lireListe(listeId);
   if (!liste) return echecIntrouvable("Cette liste n'existe plus.");
   const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "LISTE", liste);
@@ -267,7 +263,7 @@ export async function terminerListesEnMasse(
   { ecrire }: { ecrire: boolean },
   maintenant = new Date(),
 ): Promise<ResultatService<BilanTerminaison>> {
-  const refus = refusFonctionEteinte("LISTES_PAR_BM") ?? exigerPermission(contexte, "REPARTIR_SES_COMPTES");
+  const refus = exigerPermission(contexte, "REPARTIR_SES_COMPTES");
   if (refus) return refus;
   const ids = [...new Set(listeIds)].slice(0, 500);
   if (ids.length === 0) return echec("Cochez au moins une liste.");
@@ -353,7 +349,7 @@ export async function lireChevauchements(
   contexte: Contexte,
   max = 200,
 ): Promise<ResultatService<{ total: number; lignes: Chevauchement[] }>> {
-  const refus = refusFonctionEteinte("LISTES_PAR_BM") ?? exigerPermission(contexte, "REPARTIR_SES_COMPTES");
+  const refus = exigerPermission(contexte, "REPARTIR_SES_COMPTES");
   if (refus) return refus;
   const groupes = await db.contactDansListe.groupBy({
     by: ["contactId"],
@@ -407,7 +403,6 @@ export type BmDeLaListe = {
 /** Ce que la page d'une liste montre du BM et de sa fin — la décision du service. */
 export async function lireBmDeLaListe(listeId: string, contexte: Contexte): Promise<BmDeLaListe> {
   const vide: BmDeLaListe = { actif: false, bm: null, termineeLe: null, peutChangerBm: false, peutTerminer: false, choix: [], flunter: null, sortiesFlunter: 0 };
-  if (refusFonctionEteinte("LISTES_PAR_BM")) return vide;
   const liste = await lireListe(listeId);
   if (!liste) return vide;
   const bmId = bmDe(liste);
@@ -446,8 +441,6 @@ export async function lireBmDeLaListe(listeId: string, contexte: Contexte): Prom
  * se fait au suivant.
  */
 export async function retirerLesSortisDeFlunter(listeId: string, contexte: Contexte): Promise<ResultatService<BilanSorties>> {
-  const eteinte = refusFonctionEteinte("LISTES_PAR_BM");
-  if (eteinte) return eteinte;
   const liste = await lireListe(listeId);
   if (!liste) return echecIntrouvable("Cette liste n'existe plus.");
   const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "LISTE", liste);

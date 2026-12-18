@@ -46,6 +46,7 @@ import { LienVoirArchives } from "@/components/archivage/lien-voir-archives";
 import { listerContacts } from "@/lib/services/contacts";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 import { fichesModifiables } from "@/lib/services/perimetre";
+import { DemanderAcces } from "@/components/acces/demander-acces";
 import { listerListesModifiables } from "@/lib/services/listes";
 import { BoutonRelancer } from "@/components/contacts/bouton-relancer";
 import {
@@ -135,7 +136,7 @@ export async function ListeContacts({
   // Le service revérifie tout (règle 15).
   // `fichesModifiables` est la décision du service, contacts libres compris.
   const modifiables = await fichesModifiables(contexte, "CONTACT", contacts);
-  const modifiable = (contact: (typeof contacts)[number]) => !contact.archiveLe && modifiables.has(contact.id);
+  const modifiable = (contact: (typeof contacts)[number]) => !contact.archiveLe && !contact.grise && modifiables.has(contact.id);
   // « Ajouter à une liste » (10/12/2026) : les listes où l'on peut ajouter ;
   // aucune en « voir comme », et les cases ne s'affichent pas.
   const listesModifiables = await listerListesModifiables(contexte);
@@ -273,11 +274,19 @@ export async function ListeContacts({
                     const peutEcrire = modifiable(contact);
                     const champ = (cle: string) => modifierChampContactSurPlace.bind(null, contact.id, cle);
                     return (
-                      <LigneTableau key={contact.id}>
+                      <LigneTableau
+                        key={contact.id}
+                        // 18/12/2026 : le contact d'un collègue, montré GRISÉ —
+                        // coordonnées vidées par le service, qui le suit, et
+                        // « Demander l'accès » à son compte.
+                        className={contact.grise ? "bg-fond text-texte-doux" : undefined}
+                        data-grise={contact.grise ? "oui" : undefined}
+                        data-ligne-contact={contact.id}
+                      >
                         {selectionPossible ? (
                           <Td>
                             {/* Un contact opposé ou archivé n'entre dans aucune liste (règle 4). */}
-                            {!contact.optOut && !contact.archiveLe ? <CaseContact id={contact.id} nom={nom} /> : null}
+                            {!contact.optOut && !contact.archiveLe && !contact.grise ? <CaseContact id={contact.id} nom={nom} /> : null}
                           </Td>
                         ) : null}
                         {/* --- Identité --- */}
@@ -351,6 +360,14 @@ export async function ListeContacts({
                             place (10/12/2026). Un contact opposé garde ses
                             coordonnées lisibles mais sans lien d'appel. --- */}
                         <Td libelle="Téléphone" className="max-w-[11rem] text-xs">
+                          {contact.grise ? (
+                            <span className="flex flex-col gap-1" data-suivi-par>
+                              <span>Suivi par {contact.suiviPar ?? "—"}</span>
+                              {contact.compte ? (
+                                <DemanderAcces compteId={contact.compte.id} phrase={`Suivi par ${contact.suiviPar ?? "—"}`} compact />
+                              ) : null}
+                            </span>
+                          ) : (
                           <div className="flex min-w-0 flex-col gap-0.5">
                             {contact.telephone || !contact.mobile ? (
                               <CelluleSurPlace
@@ -373,6 +390,7 @@ export async function ListeContacts({
                               />
                             ) : null}
                           </div>
+                          )}
                         </Td>
 
                         <Td libelle="Email" className="max-w-[13rem] text-xs">

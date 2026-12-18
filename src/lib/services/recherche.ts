@@ -106,14 +106,16 @@ export async function rechercherPartout(
       type: "COMPTE" as const,
       id: c.id,
       titre: c.nom,
-      detail: [c.secteur, c.ville].filter(Boolean).join(" · ") || null,
+      // 18/12/2026 : ⌘K trouve ce que les listes montrent, grisés compris — et
+      // dit alors qui suit la fiche, dont on n'ouvrira que le résumé.
+      detail: [c.secteur, c.ville, c.grise ? `Suivi par ${c.suiviPar ?? "—"}` : null].filter(Boolean).join(" · ") || null,
       href: `/comptes/${c.id}`,
     })),
     ...(contacts?.lignes ?? []).map((c) => ({
       type: "CONTACT" as const,
       id: c.id,
       titre: nomComplet(c.prenom, c.nom),
-      detail: [c.intitulePoste, c.compte?.nom].filter(Boolean).join(" · ") || null,
+      detail: [c.intitulePoste, c.compte?.nom, c.grise ? `Suivi par ${c.suiviPar ?? "—"}` : null].filter(Boolean).join(" · ") || null,
       href: `/contacts/${c.id}`,
     })),
     ...(besoins ?? []).slice(0, PAR_TYPE).map((b) => ({

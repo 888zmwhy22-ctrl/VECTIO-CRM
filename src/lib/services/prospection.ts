@@ -63,7 +63,7 @@ import {
   STATUTS_CONTACT,
   TYPES_COMPTE,
 } from "@/lib/referentiels";
-import { contientTexte, nomComplet } from "@/lib/utils";
+import { contientTexte, SANS_ACCENTS, nomComplet } from "@/lib/utils";
 import { reussite, type Contexte } from "@/lib/services/contexte";
 import { perimetreDe } from "@/lib/services/perimetre";
 import { aLaPermission } from "@/lib/services/droits";
@@ -185,6 +185,10 @@ function clauseCriteres(
         { compte: { is: { nom: contientTexte(q) } } },
         { compte: { is: { ville: contientTexte(q) } } },
         { compte: { is: { secteur: contientTexte(q) } } },
+        // SANS ACCENTS (18/12/2026) : « Neomi » trouve « Néomi », comme dans
+        // Comptes & contacts — les colonnes que PostgreSQL tient sans accents.
+        { rechercheSansAccents: contientTexte(q, SANS_ACCENTS) },
+        { compte: { is: { rechercheSansAccents: contientTexte(q, SANS_ACCENTS) } } },
       ],
     });
   }

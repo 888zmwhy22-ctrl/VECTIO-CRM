@@ -192,6 +192,27 @@ async function repond(): Promise<boolean> {
   }
 }
 
+/**
+ * Vrai quand ce harnais a démarré lui-même la version construite : ses
+ * actions serveur portent alors les identifiants de `.next/server`, quel que
+ * soit le manifeste le plus récent (un serveur de développement lancé plus tôt
+ * en laisse un autre, plus frais, dans `.next/dev` — 18/12/2026).
+ */
+let versionConstruiteDemarree = false;
+
+/**
+ * La ligne de tableau qui porte `attribut="id"` (`data-ligne-contact`,
+ * `data-ligne-compte`), ou `null`. Depuis le 18/12/2026, Comptes & contacts
+ * montre les fiches d'un collègue GRISÉES (`data-grise="oui"`, règle 17) : un
+ * contrôle juge la ligne, plus la seule présence d'un lien.
+ */
+function ligneDuTableau(html: string, attribut: string, id: string): string | null {
+  const debut = html.indexOf(`${attribut}="${id}"`);
+  if (debut === -1) return null;
+  return html.slice(html.lastIndexOf("<tr", debut), html.indexOf("</tr>", debut));
+}
+const estGrisee = (ligne: string | null) => !!ligne && ligne.includes('data-grise="oui"');
+
 async function demarrer(): Promise<ChildProcess | null> {
   if (await repond()) {
     console.log(`  L'application répond déjà sur ${BASE} : on s'en sert.`);
@@ -220,6 +241,7 @@ async function demarrer(): Promise<ChildProcess | null> {
     await new Promise((r) => setTimeout(r, 1000));
     if (await repond()) {
       console.log("  Démarrée.");
+      versionConstruiteDemarree = true;
       return processus;
     }
   }
@@ -3474,9 +3496,14 @@ async function lesComptesNonAttribues(utilisateurs: Personne[]) {
     data: { prenom: "Ninon", nom: `${marque}suivi`, compteId: pris.id, entite: societe, proprietaireId: collegue.id, telephone: numeroDeControle(), societes: { create: [{ societeCode: societe }] } },
   });
   try {
-    const liste = (await ouvrir(`/comptes?q=${marque}`, bm, societe)).texte;
+    const page = await ouvrir(`/comptes?onglet=comptes&q=${marque}`, bm, societe);
+    const liste = page.texte;
     verifier("la liste des comptes du BM montre le compte non attribué", liste.includes(`Prospect libre ${marque}`));
-    verifier("et pas celui d'un collègue", !liste.includes(`Prospect suivi ${marque}`));
+    // 18/12/2026 (décision de Louis, règle 17) : le compte d'un collègue de la
+    // même société est LISTÉ, mais GRISÉ — qui le suit, rien de plus.
+    const debutLigne = page.html.indexOf(`data-ligne-compte="${pris.id}"`);
+    const lignePris = debutLigne === -1 ? "" : page.html.slice(page.html.lastIndexOf("<tr", debutLigne), page.html.indexOf("</tr>", debutLigne));
+    verifier("celui d'un collègue apparaît GRISÉ, avec « Suivi par »", lignePris.includes('data-grise="oui"') && lignePris.includes("data-suivi-par"));
     const depuis = encodeURIComponent(new Date().toISOString());
     const appel = (await ouvrir(`/prospection/appel?statut=TOUS&porteur=libres&q=${marque}&depuis=${depuis}`, bm, societe)).texte;
     verifier(
@@ -3488,7 +3515,11 @@ async function lesComptesNonAttribues(utilisateurs: Personne[]) {
     const fiche = await ouvrir(`/contacts/${contactLibre.id}`, bm, societe);
     verifier("la fiche du contact libre s'ouvre", fiche.statut === 200, `Statut ${fiche.statut}.`);
     const autre = await ouvrir(`/contacts/${contactPris.id}`, bm, societe);
-    verifier("celle du contact d'un collègue reste introuvable", autre.statut === 404, `Statut ${autre.statut}.`);
+    verifier(
+      "celle du contact d'un collègue n'en montre que le résumé",
+      autre.statut === 200 && autre.html.includes("data-resume-ailleurs"),
+      `Statut ${autre.statut}.`,
+    );
   } finally {
     const maintenant = new Date();
     await db.contact.updateMany({ where: { id: { in: [contactLibre.id, contactPris.id] } }, data: { archiveLe: maintenant } });
@@ -4903,6 +4934,7 @@ async function main() {
     await lesBonusEtMalusDeChallenge(utilisateurs);
     await laNationaliteDuCandidat(utilisateurs);
 
+    await lAttributionEtLaRecherche(utilisateurs);
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
       console.log("  ✅ LES ÉCRANS DISENT LA VÉRITÉ");
@@ -6259,8 +6291,10 @@ async function lesVuesPartageesDesContacts(utilisateurs: Personne[]) {
     const parBm = await ouvrir(adresse, bm);
     verifier("un Business Manager voit la vue partagée", parBm.statut === 200 && parBm.html.includes(`data-vue-contacts="${vue.id}"`), `Statut ${parBm.statut}.`);
     verifier(
-      "ouverte par lui, elle montre son contact et JAMAIS celui d'un collègue",
-      parBm.html.includes(`/contacts/${aLui.id}`) && !parBm.html.includes(`/contacts/${auCollegue.id}`),
+      "ouverte par lui, elle montre son contact, et celui d'un collègue seulement GRISÉ",
+      parBm.html.includes(`/contacts/${aLui.id}`) &&
+        !estGrisee(ligneDuTableau(parBm.html, "data-ligne-contact", aLui.id)) &&
+        estGrisee(ligneDuTableau(parBm.html, "data-ligne-contact", auCollegue.id)),
     );
     verifier("aucun bouton pour créer une vue sans la permission", !parBm.html.includes("data-creer-vue-contacts"));
 
@@ -6281,8 +6315,11 @@ async function lesVuesPartageesDesContacts(utilisateurs: Personne[]) {
     });
     const htmlVu = await vu.text();
     verifier(
-      "en « voir comme » ce Business Manager : la vue, sans le contact du collègue ni la gestion",
-      vu.status === 200 && htmlVu.includes(`data-vue-contacts="${vue.id}"`) && !htmlVu.includes(`/contacts/${auCollegue.id}`) && !htmlVu.includes("data-creer-vue-contacts"),
+      "en « voir comme » ce Business Manager : la vue, le contact du collègue GRISÉ, sans la gestion",
+      vu.status === 200 &&
+        htmlVu.includes(`data-vue-contacts="${vue.id}"`) &&
+        estGrisee(ligneDuTableau(htmlVu, "data-ligne-contact", auCollegue.id)) &&
+        !htmlVu.includes("data-creer-vue-contacts"),
       `Statut ${vu.status}.`,
     );
 
@@ -6389,9 +6426,12 @@ function idActionServeur(fichier: string, nom: string): string | null {
   // développement ne donnent pas le même identifiant à une action, et un
   // manifeste resté d'une construction précédente fait répondre « Server
   // Action unavailable » au serveur de développement.
-  const manifestes = [".next/server/server-reference-manifest.json", ".next/dev/server/server-reference-manifest.json"]
+  const construit = ".next/server/server-reference-manifest.json";
+  const manifestes = [construit, ".next/dev/server/server-reference-manifest.json"]
     .filter((chemin) => existsSync(chemin))
-    .sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs);
+    .sort((a, b) =>
+      versionConstruiteDemarree ? Number(b === construit) - Number(a === construit) : statSync(b).mtimeMs - statSync(a).mtimeMs,
+    );
   for (const chemin of manifestes) {
     const manifeste = JSON.parse(readFileSync(chemin, "utf8")) as { node: Record<string, { filename?: string; exportedName?: string }> };
     const trouve = Object.entries(manifeste.node).find(([, action]) => action.filename === fichier && action.exportedName === nom);
@@ -6875,7 +6915,8 @@ async function lesRendezVous(utilisateurs: Personne[]) {
  *   · une saisie qui touche un compte ET un contact montre « Comptes (N) » et
  *     « Contacts (N) », chaque ligne vers sa fiche ;
  *   · « prénom nom » trouve le contact (la recherche se fait par mots) ;
- *   · rien hors de vue : ni le compte ni le contact d'un collègue ;
+ *   · le compte et le contact d'un collègue de la même société s'y montrent
+ *     avec « Suivi par » (18/12/2026, règle 17), les siens sans ;
  *   · une saisie vide ramène les onglets.
  */
 async function laRechercheComptesEtContacts(utilisateurs: Personne[]) {
@@ -6927,9 +6968,19 @@ async function laRechercheComptesEtContacts(utilisateurs: Personne[]) {
     );
     // Les sections sont lues (le compte et Jean y sont) : « absent » ne passe pas à vide.
     const lue = combinee.html.includes(`data-resultat-contact="${jean.id}"`);
+    // Le lien d'un résultat, de son ouverture à sa fermeture.
+    const lien = (attribut: string, id: string) => {
+      const debut = combinee.html.indexOf(`${attribut}="${id}"`);
+      return debut === -1 ? null : combinee.html.slice(debut, combinee.html.indexOf("</a>", debut));
+    };
+    const autreContact = lien("data-resultat-contact", cache.id);
+    const autreCompte = lien("data-resultat-compte", compteAutre.id);
     verifier(
-      "rien hors de vue : ni le compte ni le contact d'un collègue",
-      lue && !combinee.html.includes(`data-resultat-contact="${cache.id}"`) && !combinee.html.includes(`data-resultat-compte="${compteAutre.id}"`),
+      "ceux d'un collègue s'y montrent avec « Suivi par », les siens sans",
+      lue &&
+        !!autreContact?.includes("data-suivi-par") &&
+        !!autreCompte?.includes("data-suivi-par") &&
+        !lien("data-resultat-contact", jean.id)?.includes("data-suivi-par"),
     );
     for (const saisie of [`Jean Dupont${marque}`, `Dupont${marque} Jean`]) {
       const page = await ouvrir(`/comptes?q=${encodeURIComponent(saisie)}`, moi, societe);
@@ -7493,5 +7544,125 @@ async function laNationaliteDuCandidat(utilisateurs: Personne[]) {
       where: { id: { in: [candidat.id, consultant.id, sans.id] } },
       data: { archiveLe: new Date(), archiveParId: founder.id },
     });
+  }
+}
+
+/**
+ * 95. LOT « ATTRIBUTION, VISIBILITÉ, RECHERCHE » (18/12/2026).
+ *   · Comptes & contacts : un compte et un contact SUIVIS PAR UN COLLÈGUE de la
+ *     même société apparaissent GRISÉS, « Suivi par » nommé, « Demander
+ *     l'accès » offert — et l'email du contact N'EST PAS dans la page ;
+ *   · la fiche de ce contact ne montre que son résumé, sans l'email ;
+ *   · « Neomi » trouve « Néomi » (recherche sans accents) ;
+ *   · Porteurs des comptes offre « Libérer » à un Founder ;
+ *   · le dossier de compétences s'ouvre sans Claude (interrupteur retiré).
+ * Éprouvé dans les deux sens.
+ */
+async function lAttributionEtLaRecherche(utilisateurs: Personne[]) {
+  titre("95. Attribution : fiches d'un collègue grisées, recherche sans accents, « Libérer », dossier sans Claude");
+  const fondatrice = await db.utilisateur.findFirst({
+    orderBy: ORDRE_FIXE,
+    where: { actif: true, anonymiseLe: null, habilitation: { code: "COSMIC_FOUNDER" } },
+    select: { id: true },
+  });
+  const bms = await db.utilisateur.findMany({
+    orderBy: ORDRE_FIXE,
+    where: { actif: true, anonymiseLe: null, responsableId: { not: null }, habilitation: { code: "MANAGER" }, societes: { some: { societeCode: "mistral" } } },
+    select: { id: true },
+    take: 6,
+  });
+  const founder = utilisateurs.find((u) => u.id === fondatrice?.id);
+  // Deux BM dont aucun n'est dans la ligne de l'autre.
+  let lecteur: Personne | undefined;
+  let collegue: Personne | undefined;
+  for (const a of bms) {
+    for (const b of bms) {
+      if (a.id === b.id) continue;
+      const lignesB = await db.utilisateur.findMany({ orderBy: ORDRE_FIXE, where: { responsableId: b.id }, select: { id: true } });
+      const lignesA = await db.utilisateur.findMany({ orderBy: ORDRE_FIXE, where: { responsableId: a.id }, select: { id: true } });
+      if (lignesA.length === 0 && lignesB.length === 0) {
+        lecteur = utilisateurs.find((u) => u.id === a.id);
+        collegue = utilisateurs.find((u) => u.id === b.id);
+        break;
+      }
+    }
+    if (lecteur) break;
+  }
+  if (!founder || !lecteur || !collegue) return verifier("un COSMIC FOUNDER et deux Business Managers MISTRAL sans équipe existent", false);
+
+  const marque = `Attr${Date.now().toString(36)}`;
+  const email = `neomi.${marque.toLowerCase()}@exemple.test`;
+  const compte = await db.compte.create({ data: { nom: `Énergie Boréale ${marque}`, entite: "mistral", proprietaireId: collegue.id } });
+  const contact = await db.contact.create({
+    data: {
+      prenom: "Néomi",
+      nom: `Hélène${marque}`,
+      email,
+      compteId: compte.id,
+      entite: "mistral",
+      proprietaireId: collegue.id,
+      source: "SAISIE_MANUELLE",
+      dateCollecte: new Date(),
+      societes: { create: [{ societeCode: "mistral" }] },
+    },
+  });
+  const candidat = await db.candidat.findFirst({
+    orderBy: [{ creeLe: "asc" }, { id: "asc" }],
+    where: { archiveLe: null, anonymiseLe: null, supprimeLe: null, statut: "EN_PROCESS" },
+    select: { id: true },
+  });
+  try {
+    const ligne = (html: string, attribut: string, id: string) => {
+      const debut = html.indexOf(`${attribut}="${id}"`);
+      if (debut === -1) return null;
+      const ouvre = html.lastIndexOf("<tr", debut);
+      const ferme = html.indexOf("</tr>", debut);
+      return html.slice(ouvre, ferme);
+    };
+    const contacts = await ouvrir(`/comptes?onglet=contacts&q=${encodeURIComponent(`Neomi Helene${marque}`)}&societe=toutes`, lecteur);
+    const ligneContact = ligne(contacts.html, "data-ligne-contact", contact.id);
+    verifier(
+      "« Neomi Helene » trouve « Néomi Hélène » (recherche sans accents)",
+      contacts.statut === 200 && ligneContact !== null,
+      `Statut ${contacts.statut}.`,
+    );
+    verifier(
+      "le contact d'un collègue est GRISÉ, nomme qui le suit et offre « Demander l'accès »",
+      !!ligneContact && ligneContact.includes('data-grise="oui"') && ligneContact.includes("data-suivi-par") && ligneContact.includes("data-demander-acces"),
+    );
+    verifier("… et son email n'est nulle part dans la page", !contacts.html.includes(email));
+
+    const comptes = await ouvrir(`/comptes?onglet=comptes&q=${encodeURIComponent(`Energie Boreale ${marque}`)}`, lecteur);
+    const ligneCompte = ligne(comptes.html, "data-ligne-compte", compte.id);
+    verifier(
+      "le compte d'un collègue est listé, GRISÉ, avec « Suivi par »",
+      comptes.statut === 200 && !!ligneCompte && ligneCompte.includes('data-grise="oui"') && ligneCompte.includes("data-suivi-par"),
+      `Statut ${comptes.statut}.`,
+    );
+    const pourLeCollegue = await ouvrir(`/comptes?onglet=contacts&q=${encodeURIComponent(`Neomi Helene${marque}`)}&societe=toutes`, collegue);
+    const sienne = ligne(pourLeCollegue.html, "data-ligne-contact", contact.id);
+    verifier("son porteur, lui, le voit en clair, email compris", !!sienne && !sienne.includes('data-grise="oui"') && pourLeCollegue.html.includes(email));
+
+    const fiche = await ouvrir(`/contacts/${contact.id}`, lecteur);
+    verifier(
+      "la fiche du contact d'un collègue n'en montre que le résumé, sans l'email",
+      fiche.statut === 200 && fiche.html.includes("data-resume-ailleurs") && !fiche.html.includes(email),
+      `Statut ${fiche.statut}.`,
+    );
+
+    const porteurs = await ouvrir("/comptes/porteurs", founder);
+    verifier("Porteurs des comptes offre « Libérer » à un Founder", porteurs.statut === 200 && porteurs.html.includes("data-formulaire-liberation"), `Statut ${porteurs.statut}.`);
+
+    if (candidat) {
+      const dossier = await ouvrir(`/candidats/${candidat.id}/dossier-competences`, founder);
+      verifier(
+        "le dossier de compétences s'ouvre sans Claude (plus d'invitation à l'activer)",
+        dossier.statut === 200 && !dossier.html.includes("data-dossier-a-activer"),
+        `Statut ${dossier.statut}.`,
+      );
+    }
+  } finally {
+    await db.contact.update({ where: { id: contact.id }, data: { archiveLe: new Date(), archiveParId: founder.id } });
+    await db.compte.update({ where: { id: compte.id }, data: { archiveLe: new Date(), archiveParId: founder.id } });
   }
 }

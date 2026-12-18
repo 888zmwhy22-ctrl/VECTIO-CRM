@@ -693,6 +693,12 @@ model Compte {
   // Audit du 16/11/2026 (index manquants, migration 20261117090000_index_audit).
   @@index([entite])
   @@map("comptes")
+
+  /// RECHERCHE SANS ACCENTS (18/12/2026) : colonnes GÉNÉRÉES par PostgreSQL —
+  /// minuscules, accents retirés —, que la recherche lit
+  /// (`contientTexte(mot, SANS_ACCENTS)`). Le code ne les écrit JAMAIS.
+  nomSansAccents       String?
+  rechercheSansAccents String?
 }
 
 // =============================================================================
@@ -870,6 +876,10 @@ model Contact {
   @@index([managerId])
   @@index([anonymiseLe])
   @@map("contacts")
+
+  /// RECHERCHE SANS ACCENTS (18/12/2026) : colonne GÉNÉRÉE par PostgreSQL
+  /// (prénom, nom, email, poste), que la recherche lit. Jamais écrite.
+  rechercheSansAccents String?
 }
 
 /// LISTE D'OPPOSITION QUI SURVIT À L'EFFACEMENT (lot I6, règle 4). Quand un

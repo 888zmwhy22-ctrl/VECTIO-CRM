@@ -77,7 +77,7 @@ import { exigerDroit } from "@/lib/services/droits";
 import { perimetreDe } from "@/lib/services/perimetre";
 import { blocagesDeDemarchage, reservationsDesContacts } from "@/lib/services/reservations";
 import { reserveAUnAutre } from "@/lib/reservation-contact";
-import { bmDe, listesParBmActives } from "@/lib/services/listes-actives";
+import { bmDe } from "@/lib/services/listes-actives";
 import { alignerCampagneSurLeBm, type EtatCampagneDuBm } from "@/lib/services/flunter-campagne-bm";
 import { retirerLesSortisDesCampagnes } from "@/lib/services/flunter-sorties";
 
@@ -98,6 +98,14 @@ export const BUDGET_LOT_MS = 60_000;
 export const DELAI_ENTRE_LECTURES_MINUTES = 5;
 /** Ce qu'une relecture automatique reprend : hier et aujourd'hui. */
 const JOURS_RELUS = 2;
+/**
+ * LA TOUTE PREMIÈRE LECTURE remonte 90 jours (18/12/2026, décision de Louis) :
+ * une personne qui ouvre Ma journée pour la première fois retrouve ses appels
+ * des trois derniers mois, puis la relecture ordinaire reprend à 2 jours.
+ * « Première » = aucune ligne `lectures_flunter` pour elle — la ligne naît
+ * une fois (clé primaire), donc la reprise ne se joue jamais deux fois.
+ */
+const JOURS_PREMIERE_LECTURE = 90;
 
 type Options = {
   lire?: LecteurFlunter;
@@ -176,7 +184,7 @@ export async function lireEnvoiFlunter(
     return { possible: false, dernierEnvoiLe: null };
   }
   // Lot « Listes par BM » 2 : la campagne de la liste est celle de son BM.
-  const liste = listesParBmActives() ? await db.liste.findUnique({ where: { id: listeId }, select: { proprietaireId: true, creeParId: true } }) : null;
+  const liste = await db.liste.findUnique({ where: { id: listeId }, select: { proprietaireId: true, creeParId: true } });
   const proprietaireId = (liste && bmDe(liste)) || contexte.utilisateurId;
   const campagne = await db.campagneFlunter.findUnique({
     where: { listeId_utilisateurId: { listeId, utilisateurId: proprietaireId } },
@@ -326,8 +334,7 @@ export async function envoyerListeAFlunter(
   // Lot « Listes par BM » 2 : interrupteur allumé, la campagne appartient au
   // BM de la liste, quelle que soit la personne qui envoie. Éteint : à qui
   // envoie, comme avant.
-  const parBm = listesParBmActives();
-  const proprietaireId = (parBm && bmDe(liste)) || contexte.utilisateurId;
+  const proprietaireId = bmDe(liste) || contexte.utilisateurId;
   const moi = await db.utilisateur.findUnique({ where: { id: proprietaireId }, select: { email: true } });
   if (!moi?.email) {
     return echec(
@@ -354,7 +361,7 @@ export async function envoyerListeAFlunter(
   // Lot « Listes par BM » 2 : les campagnes de la liste se rangent autour de
   // celle du BM, confiée à lui chez Flunter (une fois par envoi).
   let etatBm: EtatCampagneDuBm | null = null;
-  if (parBm && premierLot) etatBm = await alignerCampagneSurLeBm(listeId, { lire, maintenant, pause });
+  if (premierLot) etatBm = await alignerCampagneSurLeBm(listeId, { lire, maintenant, pause });
 
   // La liste à envoyer se relit à CHAQUE lot, dans un ordre STABLE (date
   // d'entrée, puis identifiant) : le rang `depuis` désigne le même contact
@@ -420,9 +427,9 @@ export async function envoyerListeAFlunter(
     });
     bilan.campagneCreee = true;
     // Créée au nom du BM : on vérifie que Flunter l'a bien prise.
-    if (parBm) etatBm = await alignerCampagneSurLeBm(listeId, { lire, maintenant, pause });
+    etatBm = await alignerCampagneSurLeBm(listeId, { lire, maintenant, pause });
   }
-  if (parBm && etatBm) bilan.campagneDuBm = { bm: etatBm.bm, consigne: etatBm.consigne };
+  if (etatBm) bilan.campagneDuBm = { bm: etatBm.bm, consigne: etatBm.consigne };
 
   // Interrompre garde le rang : le renvoi (ou « Reprendre ») repart de là.
   const interrompre = (rang: number, arret: string) => reussite({ ...bilan, interrompu: true, arret, suivant: rang });
@@ -570,7 +577,7 @@ export async function envoyerListeAFlunter(
 
   // Lot « Listes par BM » 2 : les campagnes remplacées de la liste rendent
   // leurs contacts (rien d'autre n'y est touché chez Flunter).
-  if (parBm) await retirerLesSortisDesCampagnes({ lire, maintenant, pause, listeId });
+  await retirerLesSortisDesCampagnes({ lire, maintenant, pause, listeId });
 
   await db.campagneFlunter.update({ where: { id: campagne.id }, data: { dernierEnvoiLe: maintenant } });
   return reussite(bilan);
@@ -599,7 +606,8 @@ export async function relireAppelsFlunterSiDu(contexte: Contexte, options: Optio
       data: [{ utilisateurId: contexte.utilisateurId, luLe: maintenant }],
       skipDuplicates: true,
     });
-    if (creee.count === 0) {
+    const premiere = creee.count === 1;
+    if (!premiere) {
       const prise = await db.lectureFlunter.updateMany({
         where: { utilisateurId: contexte.utilisateurId, luLe: { lt: seuil } },
         data: { luLe: maintenant },
@@ -607,7 +615,20 @@ export async function relireAppelsFlunterSiDu(contexte: Contexte, options: Optio
       if (prise.count === 0) return false;
     }
 
-    await importerAppelsFlunter({ jours: JOURS_RELUS }, contexte, options);
+    // L'idempotence de l'import (`sourceExterneId` unique) rend la reprise sans
+    // risque : un appel déjà connu n'est pas recréé.
+    let lu = false;
+    try {
+      const resultat = await importerAppelsFlunter({ jours: premiere ? JOURS_PREMIERE_LECTURE : JOURS_RELUS }, contexte, options);
+      lu = resultat.succes;
+    } finally {
+      // Une PREMIÈRE lecture qui échoue (Flunter en panne) rend la main : la
+      // ligne retirée, la prochaine ouverture refait la reprise sur 90 jours
+      // au lieu de la perdre. Une ligne technique, ni archivée ni journalisée.
+      if (premiere && !lu) {
+        await db.lectureFlunter.deleteMany({ where: { utilisateurId: contexte.utilisateurId, luLe: maintenant } });
+      }
+    }
     await signalerOppositionsAFlunter(options);
     return true;
   } catch (erreur) {

@@ -170,7 +170,11 @@ export type EchecService = {
    * plus : la phrase dit chez qui, suivi par qui, et à quel Founder référent
    * s'adresser.
    */
-  compteDejaOuvert?: { id: string; phrase: string };
+  /**
+   * Un compte qu'on ne peut pas ouvrir : d'une autre société, ou — depuis le
+   * 18/12/2026 — suivi par un collègue hors de son équipe (`collegue`).
+   */
+  compteDejaOuvert?: { id: string; phrase: string; collegue?: boolean };
   /**
    * Lot « Intelligence de compte » : des comptes au nom VOISIN existent
    * (« Méridien » face à « Méridien Tech »). Ce n'est pas un refus : l'écran

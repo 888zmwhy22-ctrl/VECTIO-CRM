@@ -17,10 +17,11 @@ import { SelecteurSegmente } from "@/components/ui/carte-chiffre";
 import { Tableau, EnTeteTableau, CorpsTableau, LigneTableau, Th, Td } from "@/components/ui/tableau";
 import { formaterNombre } from "@/lib/utils";
 import { contexteLecture } from "@/lib/utilisateur-courant";
-import { lirePorteursDesComptes } from "@/lib/services/reattribution-comptes";
+import { listerImportsALiberer, lirePorteursDesComptes } from "@/lib/services/reattribution-comptes";
 import { tousLesBm } from "@/lib/services/repartition";
 import { lireChoixSocietesContact } from "@/lib/services/societes";
 import { FormulaireReattribution } from "./formulaire-reattribution";
+import { FormulaireLiberation } from "./formulaire-liberation";
 
 export const metadata: Metadata = { title: "Porteurs des comptes" };
 export const dynamic = "force-dynamic";
@@ -34,8 +35,8 @@ export default async function PagePorteurs({ searchParams }: { searchParams: Pro
   if (contexte.observateur) notFound();
   const societes = await lireChoixSocietesContact(contexte);
   const societe = un(parametres.societe) || contexte.entite;
-  const [porteurs, bms] = await Promise.all([lirePorteursDesComptes(societe, contexte), tousLesBm(contexte)]);
-  if (!porteurs.succes || !bms.succes) notFound();
+  const [porteurs, bms, imports] = await Promise.all([lirePorteursDesComptes(societe, contexte), tousLesBm(contexte), listerImportsALiberer(contexte)]);
+  if (!porteurs.succes || !bms.succes || !imports.succes) notFound();
   const { lignes, comptes } = porteurs.donnees;
 
   return (
@@ -85,6 +86,13 @@ export default async function PagePorteurs({ searchParams }: { searchParams: Pro
             societe={societe}
             porteurs={lignes.map((l) => ({ valeur: l.porteurId ?? "sans", libelle: `${l.libelle} — ${l.comptes} compte(s)` }))}
             bms={bms.donnees}
+          />
+        </Carte>
+        <Carte className="overflow-visible p-6">
+          <FormulaireLiberation
+            societe={societe}
+            porteurs={lignes.map((l) => ({ valeur: l.porteurId ?? "sans", libelle: `${l.libelle} — ${l.comptes} compte(s)` }))}
+            imports={imports.donnees.map((i) => ({ valeur: i.id, libelle: i.libelle }))}
           />
         </Carte>
       </div>

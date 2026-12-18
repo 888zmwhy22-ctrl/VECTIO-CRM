@@ -24,7 +24,10 @@ import {
   estDeSonEquipe,
   etiquetteBesoin,
   filtreBesoins,
+  filtreComptes,
   filtreComptesProspection,
+  compteDeProspection,
+  idsOuverts,
   filtreContacts,
   filtreMissions,
   type Perimetre,
@@ -35,7 +38,7 @@ import { finQuiFaitFoi, STATUTS_MISSION_ACTIFS } from "@/lib/missions";
 import { masquerChiffres } from "@/lib/services/missions";
 import { lireChiffresFinanciers, SANS_ACTIVITE } from "@/lib/services/pilotage";
 import type { VueArchives } from "@/lib/referentiels";
-import { clausesRechercheMots, contientTexte, nomComplet } from "@/lib/utils";
+import { clausesRechercheMots, contientTexte, nomComplet, SANS_ACCENTS } from "@/lib/utils";
 import {
   schemaAttributionComptes,
   schemaClientHistorique,
@@ -93,12 +96,12 @@ export function clauseComptes(filtres: FiltresComptes): Prisma.CompteWhereInput 
   const clause: Prisma.CompteWhereInput = { ...filtreArchives(filtres.vue ?? "actifs") };
 
   // PAR MOTS (16/12/2026) : chaque mot dans le nom, le secteur, la ville ou
-  // le SIREN (`clausesRechercheMots`), dans n'importe quel ordre.
+  // le SIREN (`clausesRechercheMots`), dans n'importe quel ordre. SANS ACCENTS
+  // depuis le 18/12/2026 : ces quatre champs, PostgreSQL les range dans
+  // `rechercheSansAccents` — un mot ne contient pas d'espace, donc le trouver
+  // dans leur suite revient à le trouver dans l'un d'eux.
   const mots = clausesRechercheMots(filtres.recherche, (mot): Prisma.CompteWhereInput[] => [
-    { nom: contientTexte(mot) },
-    { secteur: contientTexte(mot) },
-    { ville: contientTexte(mot) },
-    { siren: contientTexte(mot) },
+    { rechercheSansAccents: contientTexte(mot, SANS_ACCENTS) },
   ]);
   if (mots.length > 0) clause.AND = mots;
   if (filtres.statut) clause.statut = filtres.statut;
@@ -135,9 +138,16 @@ export async function listerComptes(filtres: FiltresComptes, contexte: Contexte)
   // d'un accès partagé, et les comptes LIBRES de tout le groupe.
   // Sous `AND`, jamais étalés l'un dans l'autre : la recherche par mots et
   // le filtre de prospection portent chacun leur `AND` (16/12/2026).
-  const clause: Prisma.CompteWhereInput = { AND: [clauseComptes(filtres), filtreComptesProspection(perimetre)] };
+  //
+  // DEPUIS LE 18/12/2026 (décision de Louis), LA LISTE MONTRE TOUS LES COMPTES
+  // DE SES SOCIÉTÉS (`filtreComptes`, règle 32) : ceux d'un collègue hors de
+  // son équipe, ni libres ni partagés, reviennent GRISÉS (`grise`), avec qui
+  // les suit — la règle de la prospection (`filtreComptesProspection`) les
+  // reconnaît, relue sur la page, jamais réécrite. Le Mode appel, lui, ne
+  // change pas.
+  const clause: Prisma.CompteWhereInput = { AND: [clauseComptes(filtres), filtreComptes(perimetre)] };
 
-  const [total, comptes, ailleurs] = await Promise.all([
+  const [total, comptesLus, ailleurs] = await Promise.all([
     db.compte.count({ where: clause }),
     db.compte.findMany({
       where: clause,
@@ -157,10 +167,23 @@ export async function listerComptes(filtres: FiltresComptes, contexte: Contexte)
           },
         },
         compteParent: { select: { id: true, nom: true } },
+        proprietaire: { select: { prenom: true, nom: true } },
       },
     }),
     filtres.recherche ? comptesAilleurs(filtres, perimetre) : Promise.resolve([]),
   ]);
+  const ouverts = await idsOuverts(
+    comptesLus.map((compte) => compte.id),
+    (ids) => db.compte.findMany({ where: { AND: [{ id: { in: ids } }, filtreComptesProspection(perimetre)] }, select: { id: true } }),
+    perimetre,
+  );
+  const comptes = comptesLus.map((compte) => ({
+    ...compte,
+    // Grisé = attribué à quelqu'un hors de son équipe. Un compte sans porteur
+    // n'est celui de personne (`refusCompteDUnCollegue`).
+    grise: compte.proprietaireId !== null && !ouverts.has(compte.id),
+    suiviPar: compte.proprietaire ? nomComplet(compte.proprietaire.prenom, compte.proprietaire.nom) : null,
+  }));
 
   return { ...liste(comptes, total, bornes), ailleurs };
 }
@@ -266,6 +289,10 @@ export async function lireFicheCompte(
   // est, et à qui demander l'accès — l'écran en fait un bouton.
   const refusCompte = await refusCompteAilleurs(compte, perimetre);
   if (refusCompte) return refusCompte;
+  // NI CELUI D'UN COLLÈGUE (18/12/2026) : la liste le montre grisé, la fiche
+  // n'en dit que qui le suit, et offre de demander l'accès.
+  const refusCollegue = await refusCompteDUnCollegue(compte, perimetre);
+  if (refusCollegue) return refusCollegue;
 
   // Le nombre caché se DÉDUIT du total, il ne se compte pas par une négation :
   // `NOT (proprietaireId IN …)` vaut NULL sur un besoin sans porteur, qui
@@ -385,6 +412,37 @@ async function refusCompteAilleurs(
   return {
     ...echecDroit(`${phrase} Demandez l'accès pour le consulter.`, "PERIMETRE"),
     compteDejaOuvert: { id: compte.id, phrase },
+  };
+}
+
+/**
+ * LE COMPTE D'UN COLLÈGUE (décision de Louis du 18/12/2026, règle 17) : dans
+ * sa société, attribué à quelqu'un hors de son équipe, ni libre ni partagé —
+ * la règle même de la liste de prospection (`compteDeProspection`). Sa fiche
+ * ne s'ouvre pas : on dit qui le suit, et l'écran offre « Demander l'accès »
+ * (`acces_comptes`, règle 32). CE QU'ON SUIT y garde l'entrée : un besoin,
+ * une mission ou un contact de son périmètre sur ce compte ouvre la fiche. Un
+ * compte sans porteur n'est celui de personne : la règle d'avant s'applique.
+ */
+export async function refusCompteDUnCollegue(
+  compte: { id: string; entite: string; proprietaireId: string | null },
+  perimetre: Perimetre,
+): Promise<EchecService | null> {
+  // Un compte SANS porteur n'est le compte de personne : la règle d'avant.
+  if (perimetre.total || compte.proprietaireId === null) return null;
+  const libre = estConnecte(perimetre) && (await comptesLibres(db, [compte.id])).has(compte.id);
+  if (compteDeProspection(perimetre, compte, libre)) return null;
+  const [besoins, missions, contacts] = await Promise.all([
+    db.besoin.count({ where: { compteId: compte.id, ...filtreBesoins(perimetre) } }),
+    db.mission.count({ where: { compteId: compte.id, ...filtreMissions(perimetre) } }),
+    db.contact.count({ where: { compteId: compte.id, ...ACTIF, ...filtreContacts(perimetre) } }),
+  ]);
+  if (besoins + missions + contacts > 0) return null;
+  const ailleurs = await decrireCompteAilleurs(compte.id);
+  const phrase = ailleurs?.suiviPar ? `Ce compte est suivi par ${ailleurs.suiviPar}.` : "Ce compte n'a pas de porteur dans votre équipe.";
+  return {
+    ...echecDroit(`${phrase} Demandez l'accès pour le consulter.`, "PERIMETRE"),
+    compteDejaOuvert: { id: compte.id, phrase, collegue: true },
   };
 }
 
@@ -1216,6 +1274,7 @@ export async function lireResumeCompte(id: string, contexte: Contexte, maintenan
     },
   });
   if (!compte || !compteVisible(perimetre, compte)) return null;
+  if (await refusCompteDUnCollegue(compte, perimetre)) return null;
 
   const surLeCompte = {
     OR: [{ compteId: id }, { contact: { is: { compteId: id, ...ACTIF, ...filtreContacts(perimetre) } } }],

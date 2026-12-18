@@ -20,11 +20,20 @@ import { db } from "@/lib/db";
 import { manque } from "@/lib/manques";
 import { resoudreManques } from "@/lib/services/manques";
 import { ACTIF, filtreArchives } from "@/lib/archivage";
-import { contactVisible, estConnecte, etiquetteBesoin, filtreContactsProspection, SOCIETES_DU_CONTACT } from "@/lib/perimetre";
+import {
+  contactVisible,
+  estConnecte,
+  etiquetteBesoin,
+  filtreContacts,
+  filtreContactsDeSesSocietes,
+  filtreContactsProspection,
+  idsOuverts,
+  SOCIETES_DU_CONTACT,
+} from "@/lib/perimetre";
 import { comptesLibres } from "@/lib/prospection";
 import { societeDuFiltre } from "@/lib/filtres-contacts";
 import type { VueArchives } from "@/lib/referentiels";
-import { clausesRechercheMots, contientTexte, nomComplet } from "@/lib/utils";
+import { clausesRechercheMots, contientTexte, nomComplet, SANS_ACCENTS } from "@/lib/utils";
 import { cleLinkedin, cleTelephone } from "@/lib/dedoublonnage";
 import {
   schemaChampContactSurPlace,
@@ -104,12 +113,12 @@ function clauseContacts(filtres: FiltresContacts, societeActive: string): Prisma
   // Jean » — chaque mot dans le prénom, le nom, l'email, le poste ou
   // l'entreprise (`clausesRechercheMots`). `contientTexte` porte le
   // `mode: "insensitive"` qu'exige PostgreSQL (règle 2).
+  // SANS ACCENTS depuis le 18/12/2026 : prénom, nom, email et poste sont
+  // rangés par PostgreSQL dans `rechercheSansAccents`, le nom du compte dans
+  // `nomSansAccents` — « Neomi » trouve « Néomi ».
   const et: Prisma.ContactWhereInput[] = clausesRechercheMots(filtres.recherche, (mot) => [
-    { prenom: contientTexte(mot) },
-    { nom: contientTexte(mot) },
-    { email: contientTexte(mot) },
-    { intitulePoste: contientTexte(mot) },
-    { compte: { is: { nom: contientTexte(mot) } } },
+    { rechercheSansAccents: contientTexte(mot, SANS_ACCENTS) },
+    { compte: { is: { nomSansAccents: contientTexte(mot, SANS_ACCENTS) } } },
   ]);
   if (filtres.statut) clause.statut = filtres.statut;
   else if (filtres.statuts && filtres.statuts.length > 0) clause.statut = { in: [...filtres.statuts] };
@@ -155,11 +164,16 @@ export async function listerContacts(filtres: FiltresContacts, contexte: Context
   // attribué à un autre, et les contacts libres de tout le groupe.
   // Deux clauses côte à côte, jamais étalées : le filtre de périmètre rend la
   // sienne sous `AND`, qui écrasait le `AND` du filtre « sans téléphone ».
+  //
+  // DEPUIS LE 18/12/2026 (décision de Louis), TOUS LES CONTACTS DE SES SOCIÉTÉS
+  // (`filtreContactsDeSesSocietes`, règle 81) : ceux d'un collègue hors de son
+  // équipe reviennent GRISÉS, COORDONNÉES VIDÉES ICI, dans le service — jamais
+  // par l'écran —, avec qui les suit. Un opposé d'un collègue n'apparaît pas.
   const clause: Prisma.ContactWhereInput = {
-    AND: [clauseContacts(filtres, contexte.entite), filtreContactsProspection(perimetre)],
+    AND: [clauseContacts(filtres, contexte.entite), filtreContactsDeSesSocietes(perimetre)],
   };
 
-  const [total, contacts, compteFiltre] = await Promise.all([
+  const [total, contactsLus, compteFiltre] = await Promise.all([
     db.contact.count({ where: clause }),
     db.contact.findMany({
       where: clause,
@@ -168,17 +182,51 @@ export async function listerContacts(filtres: FiltresContacts, contexte: Context
       orderBy: [{ modifieLe: "desc" }],
       skip: bornes.skip,
       take: bornes.take,
-      include: { compte: { select: { id: true, nom: true } }, ...SOCIETES_DU_CONTACT },
+      include: {
+        compte: { select: { id: true, nom: true } },
+        proprietaire: { select: { prenom: true, nom: true } },
+        ...SOCIETES_DU_CONTACT,
+      },
     }),
     filtres.compteId
       ? db.compte.findUnique({ where: { id: filtres.compteId }, select: { id: true, nom: true } })
       : null,
   ]);
+  const ouverts = await idsOuverts(
+    contactsLus.map((contact) => contact.id),
+    // Ouvert = ce que sa FICHE ouvre (`filtreContacts`, jumeau de `contactVisible`).
+    (ids) => db.contact.findMany({ where: { AND: [{ id: { in: ids } }, filtreContacts(perimetre)] }, select: { id: true } }),
+    perimetre,
+  );
+  const contacts = contactsLus.map((contact) => {
+    const suiviPar = contact.proprietaire ? nomComplet(contact.proprietaire.prenom, contact.proprietaire.nom) : null;
+    return ouverts.has(contact.id) ? { ...contact, grise: false, suiviPar } : { ...masquerCoordonnees(contact), grise: true, suiviPar };
+  });
 
   return { ...liste(contacts, total, bornes), compteFiltre };
 }
 
 export type ContactListe = Awaited<ReturnType<typeof listerContacts>>["lignes"][number];
+
+/**
+ * Les COORDONNÉES d'un contact qu'on montre sans l'ouvrir (18/12/2026) : vidées
+ * dans le service, pour que ni l'écran, ni l'API, ni un export ne les portent.
+ * Le nom, le poste et l'entreprise restent : c'est ce qui dit « déjà suivi ».
+ */
+export function masquerCoordonnees<T extends object>(contact: T): T {
+  return {
+    ...contact,
+    ...("email" in contact ? { email: null } : {}),
+    ...("emailPerso" in contact ? { emailPerso: null } : {}),
+    ...("telephone" in contact ? { telephone: null } : {}),
+    ...("mobile" in contact ? { mobile: null } : {}),
+    ...("mobilePerso" in contact ? { mobilePerso: null } : {}),
+    ...("linkedinUrl" in contact ? { linkedinUrl: null } : {}),
+    ...("notes" in contact ? { notes: null } : {}),
+    ...("cleTelephone" in contact ? { cleTelephone: null } : {}),
+    ...("cleLinkedin" in contact ? { cleLinkedin: null } : {}),
+  };
+}
 
 /**
  * TOUS les identifiants que la liste montre, avec ses filtres et son
@@ -232,6 +280,43 @@ function refusContact(): EchecService {
 export async function estContactLibre(contact: { proprietaireId: string | null; compteId: string | null }): Promise<boolean> {
   if (contact.proprietaireId || !contact.compteId) return false;
   return (await comptesLibres(db, [contact.compteId])).has(contact.compteId);
+}
+
+/**
+ * CE QU'ON DIT D'UN CONTACT QU'ON NE PEUT PAS OUVRIR (18/12/2026, décision de
+ * Louis) : il est dans l'une de ses sociétés, actif et non opposé, mais suivi
+ * par un collègue hors de son équipe. Son nom, son poste, son entreprise et qui
+ * le suit — aucune coordonnée, aucun échange. L'écran offre « Demander
+ * l'accès » à son compte (`acces_comptes`, règle 32). `null` pour tout le
+ * reste : un contact qu'on ouvre se lit par sa fiche, un autre est introuvable.
+ */
+export async function lireResumeContactAilleurs(id: string, contexte: Contexte) {
+  const perimetre = await perimetreDe(contexte);
+  if (perimetre.total || !estConnecte(perimetre)) return null;
+  const contact = await db.contact.findFirst({
+    where: { AND: [{ id, ...ACTIF, supprimeLe: null, optOut: false }, filtreContactsDeSesSocietes(perimetre)] },
+    select: {
+      id: true,
+      prenom: true,
+      nom: true,
+      intitulePoste: true,
+      proprietaireId: true,
+      compteId: true,
+      compte: { select: { id: true, nom: true } },
+      proprietaire: { select: { prenom: true, nom: true } },
+      ...SOCIETES_DU_CONTACT,
+    },
+  });
+  if (!contact) return null;
+  if (contactVisible(perimetre, contact) || (await estContactLibre(contact))) return null;
+  return {
+    id: contact.id,
+    prenom: contact.prenom,
+    nom: contact.nom,
+    intitulePoste: contact.intitulePoste,
+    compte: contact.compte,
+    suiviPar: contact.proprietaire ? nomComplet(contact.proprietaire.prenom, contact.proprietaire.nom) : null,
+  };
 }
 
 export async function lireFicheContact(

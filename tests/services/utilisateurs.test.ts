@@ -713,7 +713,9 @@ describe("toute création renseigne propriétaire ou auteur", () => {
     expect(liste.creeParId).toBe(moi.id);
   });
 
-  it("l'import attribue à qui importe, sauf colonne BM ou choix dans l'assistant", async () => {
+  // 18/12/2026 (lot Attribution, partie A) : plus de repli sur qui importe —
+  // sans colonne BM ni « Attribuer à », la fiche naît SANS porteur.
+  it("l'import n'attribue qu'à la colonne BM ou au choix de l'assistant, jamais à qui importe", async () => {
     const [moi, bm] = await Promise.all([creerUtilisateur(), creerUtilisateur()]);
     await db.utilisateur.update({ where: { id: bm.id }, data: { prenom: "Inès", nom: "Garnier" } });
     const batch = await db.importBatch.create({ data: { nomFichier: "essai.xlsx", tailleOctets: 1 } });
@@ -733,9 +735,10 @@ describe("toute création renseigne propriétaire ou auteur", () => {
       db.contact.findUniqueOrThrow({ where: { email: "hugo@exemple.test" } }),
       db.compte.findFirstOrThrow({ where: { nom: "Nova Retail" } }),
     ]);
-    expect(lea.proprietaireId).toBe(moi.id);
+    expect(lea.proprietaireId).toBeNull();
     expect(hugo.proprietaireId).toBe(bm.id);
-    expect(compte.proprietaireId).toBe(moi.id);
+    // Le compte naît avec la première ligne (Léa, sans BM) : sans porteur.
+    expect(compte.proprietaireId).toBeNull();
   });
 
   it("le journal porte le nom de l'utilisateur courant", async () => {
