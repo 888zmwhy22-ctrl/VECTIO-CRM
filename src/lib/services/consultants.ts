@@ -39,7 +39,7 @@ import {
   joursEntre,
   type Occupation,
 } from "@/lib/missions";
-import { filtreMissions, filtrePyramide, filtreVivier } from "@/lib/perimetre";
+import { filtreMissions, filtrePyramide, filtreVivier, type Perimetre } from "@/lib/perimetre";
 import { masquerChiffres } from "@/lib/services/missions";
 import { contientTexte, nomComplet } from "@/lib/utils";
 import { remunerationDe } from "@/lib/referentiels";
@@ -199,23 +199,14 @@ export async function lireEffectifConsultants(
 export async function lireTauxIntercontrat(contexte: Contexte, maintenant = new Date()): Promise<TauxIntercontrat | null> {
   if (!contexte.utilisateurId) return null;
   const perimetre = await perimetreDe(contexte, { partages: false });
-  const enMission = { in: [...STATUTS_MISSION_ACTIFS] };
   const [tous, suivis, societes] = await Promise.all([
     consultantsAvecOccupation(clauseConsultants(null), maintenant),
-    perimetre.total
-      ? null
-      : db.candidat.findMany({
-          where: {
-            ...clauseConsultants(null),
-            AND: [{ OR: [filtrePyramide(perimetre), { missions: { some: { ...ACTIF, statut: enMission, ...filtreMissions(perimetre) } } }] }],
-          },
-          select: { id: true },
-        }),
+    db.candidat.findMany({ where: clauseConsultantsSuivis(perimetre), select: { id: true } }),
     db.societe.findMany({ where: { couvreLeGroupe: false }, orderBy: [{ nom: "asc" }], select: { code: true, nom: true } }),
   ]);
-  const ids = suivis ? new Set(suivis.map((candidat) => candidat.id)) : null;
+  const ids = new Set(suivis.map((candidat) => candidat.id));
   return {
-    soi: effectifDe(ids ? tous.filter((consultant) => ids.has(consultant.id)) : tous),
+    soi: effectifDe(tous.filter((consultant) => ids.has(consultant.id))),
     groupe: effectifDe(tous),
     parSociete: societes.map((societe) => ({
       societe: societe.code,
@@ -223,6 +214,55 @@ export async function lireTauxIntercontrat(contexte: Contexte, maintenant = new 
       effectif: effectifDe(tous.filter((consultant) => consultant.entite === societe.code)),
     })),
   };
+}
+
+/**
+ * LES CONSULTANTS QU'ON SUIT, écrits UNE fois (« Un seul taux d'intercontrat »,
+ * 19/12/2026, règle 21) : sa pyramide (le porteur du consultant), ou le
+ * porteur d'une de ses missions en cours ou à démarrer — comme la ligne d'un
+ * consultant en mission (règle 17). La carte « Toi » de la page Consultants et
+ * la tuile « Intercontrat » du tableau de bord (`lireChiffres`) la lisent
+ * toutes deux ; une mission terminée rend le consultant au vivier.
+ *
+ * `restriction` S'AJOUTE (jamais n'élargit) : la portée du tableau de bord
+ * (`entite`, posée sur le consultant ET sur sa mission) et son agence (sur la
+ * mission ; la pyramide passe déjà par un périmètre restreint à l'agence).
+ */
+export function clauseConsultantsSuivis(
+  perimetre: Perimetre,
+  restriction: { entite?: string; agenceId?: string } = {},
+): Prisma.CandidatWhereInput {
+  const entite = restriction.entite ? { entite: restriction.entite } : {};
+  const agence = restriction.agenceId ? { agenceId: restriction.agenceId } : {};
+  return {
+    ...clauseConsultants(null),
+    AND: [
+      {
+        OR: [
+          { AND: [filtrePyramide(perimetre), entite] },
+          {
+            missions: {
+              some: { ...ACTIF, statut: { in: [...STATUTS_MISSION_ACTIFS] }, ...filtreMissions(perimetre), ...entite, ...agence },
+            },
+          },
+        ],
+      },
+    ],
+  };
+}
+
+/**
+ * L'EFFECTIF DES CONSULTANTS QU'ON SUIT — le seul calcul du taux
+ * d'intercontrat hors de la page Consultants (le tableau de bord). Même
+ * occupation (`consultantsAvecOccupation`), même jugement (`effectifDe` :
+ * SALARIÉS seulement, « à démarrer » compris) que la carte.
+ */
+export async function lireEffectifSuivi(
+  perimetre: Perimetre,
+  restriction: { entite?: string; agenceId?: string } = {},
+  maintenant = new Date(),
+): Promise<EffectifConsultants> {
+  return effectifDe(await consultantsAvecOccupation(clauseConsultantsSuivis(perimetre, restriction), maintenant));
 }
 
 export type TauxIntercontrat = {

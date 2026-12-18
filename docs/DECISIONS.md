@@ -28,6 +28,26 @@ Six états, et un seul fichier pour les quatre du milieu.
 
 
 
+## Un seul taux d'intercontrat (19/12/2026)
+
+Branche `lot/un-seul-taux`, aucune migration. Règles 19 et 21 d'AGENTS.md.
+
+- La tuile « Intercontrat » du tableau de bord (`lireChiffres`) ne calcule
+  plus rien elle-même : elle lit `lireEffectifSuivi` (`consultants.ts`), la
+  même clause des consultants SUIVIS que la carte « Toi » et le même
+  `effectifDe`. Son ancien calcul (tous les consultants au dénominateur,
+  « à démarrer » hors intercontrat) est supprimé.
+- **Changements visibles, à confirmer** :
+  - le texte sous le chiffre devient « X % des N salariés » (il disait « sur
+    N consultants », ce qui n'était plus le dénominateur) ; la place, la
+    taille et le lien de la tuile ne changent pas ;
+  - un consultant dont la mission est TERMINÉE n'est plus compté par qui
+    portait cette mission, seulement par qui le SUIT (son porteur) — comme
+    sur la carte ; un consultant sans porteur et sans mission en cours ne
+    compte que dans le taux du groupe ;
+  - les comparaisons « Par entité » et « Par agence » relisent la même
+    tuile, donc changent de la même façon.
+
 ## Taux d'intercontrat : le sien, le groupe, par société (19/12/2026)
 
 Branche `lot/taux-intercontrat`, aucune migration. Règle 19 d'AGENTS.md.
@@ -36,12 +56,8 @@ Branche `lot/taux-intercontrat`, aucune migration. Règle 19 d'AGENTS.md.
   des SALARIÉS sans mission aujourd'hui, « à démarrer » compris ; un
   freelance ou un porté n'est jamais en intercontrat). Les trois taux en
   sortent.
-- **À trancher par Louis : deux définitions coexistent.** Le
-  `tauxIntercontrat` de `lireChiffres` (`pilotage.ts`), que lit le tableau de
-  bord, divise par TOUS les consultants, freelances compris, et ne compte pas
-  « à démarrer » comme intercontrat. Le tableau de bord étant figé (règle
-  34), ce lot ne l'a pas touché : les deux chiffres peuvent différer. Les
-  aligner sur `effectifDe` est un autre lot, avec son accord.
+- **Tranché le 19/12/2026 (lot « Un seul taux d'intercontrat »)** : le
+  tableau de bord lit désormais le calcul de la carte. Voir ci-dessus.
 - **« Toi »** = les consultants que l'on SUIT : sa pyramide, ou le porteur
   d'une de leurs missions en cours ou à démarrer (sans accès partagé, règle
   32). Pour un Founder au périmètre total, c'est le groupe.

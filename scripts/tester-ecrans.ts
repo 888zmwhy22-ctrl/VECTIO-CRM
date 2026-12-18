@@ -4958,6 +4958,7 @@ async function main() {
     await lEditionDUnChallengeEnCours(utilisateurs);
     await lesMissionsDuGroupe(utilisateurs);
     await leTauxDIntercontrat(utilisateurs);
+    await unSeulTauxDIntercontrat(utilisateurs);
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
       console.log("  ✅ LES ÉCRANS DISENT LA VÉRITÉ");
@@ -7915,6 +7916,51 @@ async function leTauxDIntercontrat(utilisateurs: Personne[]) {
   verifier("chaque taux est en danger si et seulement s'il dépasse 15 %", coherent, JSON.stringify(tauxA));
   const carte = /data-export-chiffre="Taux d&#x27;intercontrat"[\s\S]*?<\/a>/.exec(pageA.html)?.[0] ?? "";
   verifier("la carte ne porte aucun montant", carte.length > 0 && !carte.includes("€"), `${carte.length} caractères lus.`);
+}
+
+/**
+ * 107. UN SEUL TAUX D'INTERCONTRAT (19/12/2026, règle 21). Pour une même
+ * personne et un même périmètre — un responsable qui a une équipe, puis le
+ * COSMIC FOUNDER, en portée « groupe » —, la tuile « Intercontrat » du tableau
+ * de bord et la carte « Toi » de la page Consultants disent le MÊME taux, et
+ * le même nombre de salariés. Des invariants, jamais une valeur de la démo.
+ */
+async function unSeulTauxDIntercontrat(utilisateurs: Personne[]) {
+  titre("107. Un seul taux d'intercontrat : la tuile du tableau de bord = la carte Consultants");
+  const [fondatrice, responsable] = await Promise.all([
+    db.utilisateur.findFirst({
+      orderBy: ORDRE_FIXE,
+      where: { actif: true, anonymiseLe: null, habilitation: { code: "COSMIC_FOUNDER" } },
+      select: { id: true },
+    }),
+    db.utilisateur.findFirst({
+      orderBy: ORDRE_FIXE,
+      where: {
+        actif: true,
+        anonymiseLe: null,
+        habilitation: { code: { not: "COSMIC_FOUNDER" }, permissions: { some: { permission: "PLACEMENT_VOIR" } } },
+        equipe: { some: { actif: true } },
+      },
+      select: { id: true },
+    }),
+  ]);
+  const personnes = [responsable, fondatrice].map((p) => utilisateurs.find((u) => u.id === p?.id)).filter((p): p is Personne => p !== undefined);
+  if (personnes.length === 0) return verifier("un responsable avec une équipe ou un COSMIC FOUNDER existe", false);
+
+  for (const personne of personnes) {
+    const [tableau, consultants] = await Promise.all([
+      ouvrir("/tableau-de-bord?onglet=activite&portee=groupe", personne),
+      ouvrir("/consultants", personne),
+    ]);
+    const tuile = /data-export-chiffre="Intercontrat"[^>]*data-export-precision="(\d+) % des (\d+) salariés"/.exec(tableau.html);
+    const carte = /data-taux-intercontrat="soi"[^>]*title="\d+ salarié\(s\) sans mission sur (\d+)"[^>]*>([^<]*)</.exec(consultants.html.replace(/<!-- -->/g, ""));
+    const tauxCarte = carte ? (/\d+/.test(carte[2]) ? carte[2].replace(/[^\d]/g, "") : "0") : null;
+    verifier(
+      `${personne.prenom} : la tuile et la carte disent le même taux et le même nombre de salariés`,
+      tuile !== null && carte !== null && tuile[1] === tauxCarte && tuile[2] === carte[1],
+      `Tuile ${tuile?.[1]} % / ${tuile?.[2]}, carte ${tauxCarte} % / ${carte?.[1]} (statuts ${tableau.statut}, ${consultants.statut}).`,
+    );
+  }
 }
 
 /**

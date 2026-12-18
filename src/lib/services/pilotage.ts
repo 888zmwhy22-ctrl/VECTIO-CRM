@@ -101,6 +101,7 @@ import { echecIntrouvable, reussite, type Contexte, type ResultatService } from 
 import { societesPorteusesDe } from "@/lib/services/societes";
 import { peutVoirCouts, refusSansDirection, refusSansFinance, voitLaFinance } from "@/lib/services/droits";
 import { perimetreDe } from "@/lib/services/perimetre";
+import { lireEffectifSuivi } from "@/lib/services/consultants";
 import {
   decompterActivite,
   lireEvenementsActivite,
@@ -264,49 +265,19 @@ export async function lireChiffres(filtres: FiltresPilotage, contexte: Contexte,
       select: SELECTION_TARIF_BESOIN,
     }),
     /**
-     * Consultants du périmètre : ceux qui ont au moins une mission suivie ici.
-     *
-     * LA PORTÉE S'APPLIQUE ICI AUSSI, pour la même raison que l'agence juste
-     * au-dessus. Sans elle, la colonne « intercontrat » du tableau « Par
-     * entité » ne pouvait PAS varier : les deux marques recevaient le même
-     * ensemble de consultants, donc le même taux, et la comparaison ne
-     * comparait rien — un lecteur en concluait que le vivier est identique des
-     * deux côtés, ce que le tableau était incapable de lui dire. Le filtre
-     * d'agence, lui, était bien posé : c'est l'asymétrie qui trompait.
-     *
-     * Ce qui est borné, c'est l'ENSEMBLE des consultants comptés, jamais le
-     * calcul de leur occupation : celui-ci porte toujours sur TOUTES leurs
-     * missions (le `select` ci-dessous n'a aucun filtre de périmètre), parce
-     * qu'un consultant pris ailleurs est pris pour tout le monde — règle 19.
+     * UN SEUL TAUX D'INTERCONTRAT (19/12/2026, règle 21) : la tuile lit le
+     * calcul de la carte Consultants (`lireEffectifSuivi`) — SALARIÉS
+     * seulement, « à démarrer » compris, sur les consultants SUIVIS
+     * (`clauseConsultantsSuivis`). La portée et l'agence S'AJOUTENT, pour que
+     * les comparaisons « Par entité » et « Par agence » comparent encore
+     * quelque chose. L'occupation, elle, porte toujours sur TOUTES les
+     * missions du consultant (règle 19).
      */
-    db.candidat.findMany({
-      where: {
-        ...ACTIF,
-        anonymiseLe: null,
-        statut: "CONSULTANT",
-        missions: {
-          some: {
-            ...ACTIF,
-            ...besoinsDeLaPortee,
-            ...filtreMissions(perimetreDeLAgence),
-            ...agence,
-          },
-        },
-      },
-      select: {
-        id: true,
-        missions: {
-          where: { ...ACTIF, statut: { in: ["A_DEMARRER", "EN_COURS", "TERMINEE"] } },
-          select: {
-            demarragePrevuLe: true,
-            demarrageReelLe: true,
-            finPrevueLe: true,
-            finReelleLe: true,
-            renouvellements: { where: ACTIF, select: { finPrevueLe: true, signeLe: true } },
-          },
-        },
-      },
-    }),
+    lireEffectifSuivi(
+      perimetreDeLAgence,
+      { entite: besoinsDeLaPortee.entite, agenceId: filtres.agenceId ?? undefined },
+      maintenant,
+    ),
   ]);
 
   // Le coût CALCULÉ complète un coût vide, pour qui voit le salaire.
@@ -335,17 +306,6 @@ export async function lireChiffres(filtres: FiltresPilotage, contexte: Contexte,
     if (palier !== undefined && jours >= 0) finsParPalier[palier] += 1;
   }
 
-  // Taux d'intercontrat : part des consultants du périmètre sans mission en
-  // cours aujourd'hui. Calculé sur TOUTES leurs missions (règle 19).
-  const libres = consultants.filter(
-    (consultant) =>
-      !consultant.missions.some((mission) => {
-        const debut = mission.demarrageReelLe ?? mission.demarragePrevuLe;
-        const fin = mission.finReelleLe ?? finQuiFaitFoi(mission);
-        return debut <= maintenant && (fin === null || fin > maintenant);
-      }),
-  ).length;
-
   return {
     missionsEnCours: enCours.length,
     missionsADemarrer: aDemarrer.length,
@@ -359,9 +319,11 @@ export async function lireChiffres(filtres: FiltresPilotage, contexte: Contexte,
       (mission) => mission.demarrageReelLe === null && mission.demarragePrevuLe < maintenant,
     ).length,
     finsParPalier,
-    consultants: consultants.length,
-    enIntercontrat: libres,
-    tauxIntercontrat: consultants.length === 0 ? 0 : Math.round((libres / consultants.length) * 100),
+    consultants: consultants.consultants,
+    /** Le dénominateur du taux : un freelance ou un porté n'est jamais en intercontrat. */
+    salaries: consultants.salaries,
+    enIntercontrat: consultants.enIntercontrat,
+    tauxIntercontrat: consultants.tauxIntercontrat,
     besoinsActifs: besoinsActifs.length,
   };
 }

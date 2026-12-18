@@ -755,9 +755,19 @@ décision, pas paraphraser le *quoi* du code.
       (`Candidat.entite`) — groupe et sociétés sont les mêmes pour tous,
       jamais bornés au lecteur. Danger au-delà de 15 %
       (`tonDuTauxIntercontrat`, `src/lib/intercontrat.ts`). Le détail reste la
-      liste `?disponibilite=intercontrat`, qui suit le vivier. Le tableau de
-      bord n'a pas changé (règle 34). `tests/services/taux-intercontrat.test.ts` ;
-      `npm run test:ecrans` (contrôle 106).
+      liste `?disponibilite=intercontrat`, qui suit le vivier.
+      `tests/services/taux-intercontrat.test.ts` ; `npm run test:ecrans`
+      (contrôle 106).
+      **UN SEUL TAUX D'INTERCONTRAT** (19/12/2026, règle 21) : la tuile
+      « Intercontrat » du tableau de bord (`lireChiffres`) lit le MÊME calcul
+      — `lireEffectifSuivi` sur `clauseConsultantsSuivis` (`consultants.ts`),
+      la clause même de la carte « Toi », la portée et l'agence S'AJOUTANT.
+      Définition unique : SALARIÉS seulement (un freelance ou un porté sans
+      mission ne coûte rien), et tout salarié sans mission EN COURS
+      aujourd'hui est en intercontrat, « à démarrer » compris. La tuile dit
+      « X % des N salariés » ; mise en page inchangée (règle 34).
+      `tests/services/un-seul-taux.test.ts` ; `npm run test:ecrans`
+      (contrôle 107).
     - **`salaireAnnuel` est la donnée réservée du CRM**, et depuis le lot 8 sa
       visibilité tient à DEUX conditions, jamais à une seule : la permission
       « voir les salaires et les TJM d'achat » ET le périmètre. Un responsable
