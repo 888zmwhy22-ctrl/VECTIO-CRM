@@ -1883,55 +1883,67 @@ async function laCarteNExposePasUnCandidat(utilisateurs: Personne[]) {
     return;
   }
 
-  // Un compte dont le BM sans équipe ET le porteur ouvrent la carte. Le porteur
-  // n'était pas vérifié : sur un tirage sans tri, la CI est tombée sur un
-  // compte d'une société qu'il ne voit pas, et le contrôle a crié sur une
-  // fiche refusée au lieu de juger la carte (03/12/2026).
+  // UN COMPTE QUE LES DEUX OUVRENT, CRÉÉ ICI. Depuis le 18/12/2026 (règle
+  // 17), le compte d'un collègue ne s'ouvre qu'en RÉSUMÉ, sans carte : le
+  // tirage parmi les comptes de la démonstration ne trouvait un compte commun
+  // que sur un poste où d'anciens contrôles avaient laissé des comptes sans
+  // porteur — jamais sur la base fraîche de la CI (run #257). Un compte LIBRE
+  // (sans porteur, pas client) s'ouvre en entier pour toute personne
+  // connectée : la carte se juge alors sur lui, quelle que soit la démo.
   const ouvreLaCarte = async (id: string, personne: Personne) => {
     const page = await ouvrir(`/comptes/${id}?onglet=cartographie`, personne);
     return page.statut === 200 && page.texte.includes("Carte du compte");
   };
-  const comptes = await db.compte.findMany({ where: ACTIF, orderBy: { id: "asc" }, select: { id: true, nom: true }, take: 40 });
-  let compte: (typeof comptes)[number] | undefined;
-  for (const candidat of comptes) {
-    if ((await ouvreLaCarte(candidat.id, alternant)) && (await ouvreLaCarte(candidat.id, porteur))) {
-      compte = candidat;
-      break;
-    }
-  }
-  if (!compte) {
-    verifier("le BM sans équipe et le porteur de la mission ouvrent la carte d'un même compte", false);
-    return;
-  }
-
-  const INTERLOCUTEUR = "Interlocuteur du controle vingt-six";
-  const existante = await db.experienceCandidat.findFirst({
-    orderBy: ORDRE_FIXE,
-    where: { candidatId: choisie.candidatId, compteId: compte.id, interlocuteurNom: INTERLOCUTEUR },
+  const societe =
+    (
+      await db.utilisateurSociete.findFirst({
+        orderBy: { societeCode: "asc" },
+        where: { utilisateurId: alternant.id, societeCode: { not: "groupe" } },
+        select: { societeCode: true },
+      })
+    )?.societeCode ?? "mistral";
+  const compte = await db.compte.create({
+    data: { nom: `Compte libre du contrôle 26 ${Date.now().toString(36)}`, entite: societe },
+    select: { id: true, nom: true },
   });
-  if (!existante) {
-    await db.experienceCandidat.create({
-      data: { candidatId: choisie.candidatId, entreprise: compte.nom, compteId: compte.id, interlocuteurNom: INTERLOCUTEUR },
-    });
-  }
+  try {
+    if (!(await ouvreLaCarte(compte.id, alternant)) || !(await ouvreLaCarte(compte.id, porteur))) {
+      verifier("le BM sans équipe et le porteur de la mission ouvrent la carte d'un même compte", false);
+      return;
+    }
 
-  const nom = `${choisie.candidat.prenom} ${choisie.candidat.nom}`;
-  const vueAlternant = await ouvrir(`/comptes/${compte.id}?onglet=cartographie`, alternant);
-  verifier(
-    "le BM sans équipe ne lit ni le nom du candidat, ni l'interlocuteur qu'il a cité",
-    vueAlternant.statut === 200 && !vueAlternant.texte.includes(nom) && !vueAlternant.texte.includes(INTERLOCUTEUR),
-    `Statut ${vueAlternant.statut}.`,
-  );
-  verifier(
-    "il lit seulement qu'une personne est hors de son périmètre",
-    /hors de votre p[ée]rim[èe]tre/.test(vueAlternant.texte),
-  );
-  const vuePorteur = await ouvrir(`/comptes/${compte.id}?onglet=cartographie`, porteur);
-  verifier(
-    "le porteur de la mission, lui, voit le candidat sur la carte",
-    vuePorteur.statut === 200 && vuePorteur.texte.includes(nom),
-    `Statut ${vuePorteur.statut}.`,
-  );
+    const INTERLOCUTEUR = "Interlocuteur du controle vingt-six";
+    const existante = await db.experienceCandidat.findFirst({
+      orderBy: ORDRE_FIXE,
+      where: { candidatId: choisie.candidatId, compteId: compte.id, interlocuteurNom: INTERLOCUTEUR },
+    });
+    if (!existante) {
+      await db.experienceCandidat.create({
+        data: { candidatId: choisie.candidatId, entreprise: compte.nom, compteId: compte.id, interlocuteurNom: INTERLOCUTEUR },
+      });
+    }
+
+    const nom = `${choisie.candidat.prenom} ${choisie.candidat.nom}`;
+    const vueAlternant = await ouvrir(`/comptes/${compte.id}?onglet=cartographie`, alternant);
+    verifier(
+      "le BM sans équipe ne lit ni le nom du candidat, ni l'interlocuteur qu'il a cité",
+      vueAlternant.statut === 200 && !vueAlternant.texte.includes(nom) && !vueAlternant.texte.includes(INTERLOCUTEUR),
+      `Statut ${vueAlternant.statut}.`,
+    );
+    verifier(
+      "il lit seulement qu'une personne est hors de son périmètre",
+      /hors de votre p[ée]rim[èe]tre/.test(vueAlternant.texte),
+    );
+    const vuePorteur = await ouvrir(`/comptes/${compte.id}?onglet=cartographie`, porteur);
+    verifier(
+      "le porteur de la mission, lui, voit le candidat sur la carte",
+      vuePorteur.statut === 200 && vuePorteur.texte.includes(nom),
+      `Statut ${vuePorteur.statut}.`,
+    );
+  } finally {
+    // Archivé, jamais supprimé (règle 8) : la démonstration ne le montre plus.
+    await db.compte.update({ where: { id: compte.id }, data: { archiveLe: new Date() } });
+  }
 }
 
 /**
