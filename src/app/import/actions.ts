@@ -10,6 +10,7 @@
  * =============================================================================
  */
 
+import type { FiltresComposition } from "@/lib/filtres-composition";
 import { revalidatePath } from "next/cache";
 import * as serviceImports from "@/lib/services/imports";
 import * as serviceListes from "@/lib/services/listes";
@@ -67,6 +68,7 @@ export async function confirmerImport(
     listeId?: string | null;
     entite?: string | null;
     correspondancesResponsables?: { valeur: string; choix: string }[];
+    filtresListe?: FiltresComposition;
   },
 ): Promise<ResultatConfirmation> {
   const resultat = await appelerService(

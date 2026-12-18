@@ -29,20 +29,10 @@
  */
 
 import { z } from "zod";
-import { addDays } from "date-fns";
 import { db } from "@/lib/db";
-import { ACTIF } from "@/lib/archivage";
 import { filtreContacts } from "@/lib/perimetre";
-import {
-  AUCUN_FILTRE_COMPOSITION,
-  JOURS_APPEL_RECENT,
-  motifDeComposition,
-  schemaFiltresComposition,
-  type FiltresComposition,
-  type MotifComposition,
-} from "@/lib/filtres-composition";
-import { reserveAUnAutre } from "@/lib/reservation-contact";
-import { contactsChezUnClient, reservationsDesContacts } from "@/lib/services/reservations";
+import { AUCUN_FILTRE_COMPOSITION, schemaFiltresComposition, type MotifComposition } from "@/lib/filtres-composition";
+import { refusDeComposition } from "@/lib/services/porte-des-listes";
 import { perimetreDe } from "@/lib/services/perimetre";
 import { brutDe, lireFiltresBase, resoudreMoi, type FiltresBase } from "@/lib/filtres-prospection";
 import { schemaListe } from "@/lib/validations";
@@ -59,7 +49,7 @@ import { exigerDroit } from "@/lib/services/droits";
 import { exigerDroitSurFiche } from "@/lib/services/perimetre";
 import { journaliserCreation, journaliserModificationsEnMasse } from "@/lib/services/journal";
 import { CHAMPS_DROITS } from "@/lib/services/listes";
-import { bmDeLaListe, refusDeListeActive } from "@/lib/services/listes-actives";
+import { bmDeLaListe } from "@/lib/services/listes-actives";
 import { selectionnerProspects } from "@/lib/services/prospection";
 import { idsDesContacts } from "@/lib/services/contacts";
 import { brutDeLaRequete, filtresContactsDeLAdresse } from "@/lib/filtres-contacts";
@@ -208,7 +198,7 @@ const schemaAjoutDesEcartes = z.object({
  * CASE a écarté — réservé par un collègue, client, rendez-vous à venir, appelé
  * récemment — entre d'un clic dans la liste. L'utilisateur garde le dernier
  * mot ; l'opposition au démarchage (règle 4) et l'archive restent exclues,
- * comme la règle d'une liste active (règle 87). Le droit : modifier la liste
+ * Le droit : modifier la liste
  * (`exigerDroitSurFiche`, rien en « voir comme ») ; seuls les contacts
  * VISIBLES sont pris — une liste d'identifiants écrite à la main n'ouvre rien.
  */
@@ -242,77 +232,6 @@ export async function ajouterEcartesALaListe(
   return ecrireDansLaListe({ liste: { id: liste.id, nom: liste.nom } }, ids, refus, contexte);
 }
 
-/** PostgreSQL plafonne les paramètres d'une requête : les faits se lisent par paquets. */
-const TAILLE_PAQUET_FAITS = 2_000;
-
-/**
- * LA PORTE DE LA COMPOSITION, écrite une fois (18/12/2026) : pour chaque
- * contact, la raison qui l'écarte — opposition et archive toujours, le reste
- * selon les cases cochées (`motifDeComposition`, pur). Une réservation se juge
- * du point de vue du BM de la liste (`bmId`) : la sienne n'écarte rien. Seuls
- * les faits qu'une case cochée demande sont lus.
- */
-export async function refusDeComposition(
-  ids: readonly string[],
-  filtres: FiltresComposition,
-  bmId: string | null,
-  maintenant: Date,
-): Promise<Map<string, MotifComposition>> {
-  const refus = new Map<string, MotifComposition>();
-  const tous = [...new Set(ids)];
-  for (let debut = 0; debut < tous.length; debut += TAILLE_PAQUET_FAITS) {
-    const paquet = tous.slice(debut, debut + TAILLE_PAQUET_FAITS);
-    const contacts = await db.contact.findMany({
-      where: { id: { in: paquet } },
-      select: { id: true, optOut: true, archiveLe: true },
-    });
-    const vivants = contacts.filter((c) => !c.optOut && !c.archiveLe).map((c) => c.id);
-    const [clients, rendezVous, appels, reservations] = await Promise.all([
-      filtres.exclureClients ? contactsChezUnClient(vivants) : new Map<string, string | null>(),
-      filtres.exclureRdvAVenir
-        ? db.activite.findMany({
-            where: { ...ACTIF, contactId: { in: vivants }, etapeBusiness: "P_PLUS", etatRendezVous: "PRIS", dateActivite: { gt: maintenant } },
-            orderBy: { dateActivite: "asc" },
-            select: { contactId: true, dateActivite: true },
-          })
-        : [],
-      filtres.exclureAppelesRecemment
-        ? db.activite.findMany({
-            where: { ...ACTIF, contactId: { in: vivants }, type: "APPEL", dateActivite: { gte: addDays(maintenant, -JOURS_APPEL_RECENT), lte: maintenant } },
-            orderBy: { dateActivite: "desc" },
-            select: { contactId: true, dateActivite: true },
-          })
-        : [],
-      filtres.exclureReservesCollegue ? reservationsDesContacts(vivants, maintenant) : new Map(),
-    ]);
-    // Le PREMIER lu est le plus proche (rendez-vous) ou le plus récent (appel).
-    const premier = (lignes: { contactId: string | null; dateActivite: Date }[]) => {
-      const dates = new Map<string, Date>();
-      for (const ligne of lignes) if (ligne.contactId && !dates.has(ligne.contactId)) dates.set(ligne.contactId, ligne.dateActivite);
-      return dates;
-    };
-    const rdvDe = premier(rendezVous);
-    const appelDe = premier(appels);
-
-    for (const contact of contacts) {
-      const reservation = reservations.get(contact.id) ?? null;
-      const motif = motifDeComposition(
-        {
-          optOut: contact.optOut,
-          archive: !!contact.archiveLe,
-          client: clients.has(contact.id) ? { gerePar: clients.get(contact.id) ?? null } : null,
-          rdvAVenirLe: rdvDe.get(contact.id) ?? null,
-          appeleLe: appelDe.get(contact.id) ?? null,
-          reserve: reservation && reserveAUnAutre(reservation, bmId) ? { parNom: reservation.parNom, jusquAu: reservation.jusquAu } : null,
-        },
-        filtres,
-      );
-      if (motif) refus.set(contact.id, motif);
-    }
-  }
-  return refus;
-}
-
 function tropDeContacts(nombre: number): ResultatService<never> {
   return echec(
     `${nombre.toLocaleString("fr-FR")} contacts correspondent : c'est plus que les ${LISTE_DEPUIS_SELECTION_MAX.toLocaleString("fr-FR")} ` +
@@ -332,16 +251,8 @@ async function ecrireDansLaListe(
   refus: Map<string, MotifComposition>,
   contexte: Contexte,
 ): Promise<ResultatService<BilanListeDepuisSelection>> {
-  // Lot « Listes par BM » : une seule liste active par contact, un compte chez
-  // un seul BM — la même porte que la case et l'ajout en masse. Une liste à
-  // créer a pour BM qui la crée.
-  const listeVisee =
-    "liste" in cible
-      ? (await bmDeLaListe(cible.liste.id)) ?? { listeId: cible.liste.id, bmId: null }
-      : { listeId: null, bmId: contexte.utilisateurId };
-  for (const [contactId, raison] of await refusDeListeActive(ids.filter((id) => !refus.has(id)), listeVisee)) {
-    refus.set(contactId, { raison, filtre: null });
-  }
+  // 18/12/2026 : un contact peut être dans PLUSIEURS listes — plus de refus
+  // « une seule liste active » ni « un compte chez un seul BM ».
   const contacts = await db.contact.findMany({
     where: { id: { in: ids } },
     select: { id: true, prenom: true, nom: true, listes: { select: { liste: { select: { id: true, nom: true } } } } },

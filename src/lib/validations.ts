@@ -15,6 +15,7 @@
  * =============================================================================
  */
 
+import { schemaFiltresComposition } from "@/lib/filtres-composition";
 import { COLONNES_CASCADE, TRANSITIONS_ENTONNOIR, type TransitionEntonnoir } from "@/lib/objectifs-cascade";
 import { erreurSiret, MESSAGES_SIRET, normaliserNumero } from "@/lib/siret";
 import { z } from "zod";
@@ -2110,6 +2111,8 @@ export const schemaConfirmationImport = z.object({
    * `choisirSocietePorteuse`, qui refuse le Groupe.
    */
   entite: texteOptionnel,
+  /** Les cases de la porte de la liste (18/12/2026) ; absentes, leur défaut. */
+  filtresListe: schemaFiltresComposition,
   /**
    * Ce que désigne chaque valeur de la colonne « BM » : un collaborateur, ou
    * `NON_ATTRIBUE`. Mémorisé pour les imports suivants.

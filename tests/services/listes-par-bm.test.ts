@@ -2,8 +2,8 @@
  * =============================================================================
  *  Lot « Listes par BM » (décisions de Louis du 16/12/2026)
  * =============================================================================
- *  Un BM par liste ; une seule liste ACTIVE par contact ; un compte chez un
- *  seul BM ; « Terminer / Rouvrir » ; changer le BM d'une liste ; répartir
+ *  Un BM par liste ; un contact dans PLUSIEURS listes (18/12/2026) ;
+ *  « Terminer / Rouvrir » ; changer le BM d'une liste ; répartir
  *  entre BM, puis compléter le mois suivant ; les chevauchements d'avant lus,
  *  jamais corrigés. Partout, production comprise, depuis le 18/12/2026.
  * =============================================================================
@@ -35,37 +35,44 @@ const mettre = (contactId: string, listeId: string, contexte: ReturnType<typeof 
 const membres = async (listeId: string) =>
   (await db.contactDansListe.findMany({ where: { listeId }, select: { contactId: true } })).map((m) => m.contactId).sort();
 
-describe("une seule liste active par contact, un compte chez un seul BM", () => {
-  it("un contact déjà dans la liste d'un autre BM est refusé, et le message dit pourquoi", async () => {
+// 18/12/2026 (décision de Louis) : un contact peut être dans PLUSIEURS listes
+// à la fois. Plus de « une seule liste active », plus de « un compte chez un
+// seul BM » à l'entrée : seule l'opposition refuse (règles 4, 80, 87).
+describe("un contact peut être dans plusieurs listes ; seule l'opposition refuse", () => {
+  it("un contact déjà dans la liste d'un autre BM entre AUSSI dans une seconde", async () => {
     const { aline, basile, f } = await trio();
     const [la, lb] = [await listeDe(aline, "Q1 Aline"), await listeDe(basile)];
     const c = await prospect((await creerCompte(`Libre ${unique()}`)).id);
     attendreReussite(await mettre(c.id, la.id, f));
-    const refus = await mettre(c.id, lb.id, f);
-    expect(refus.succes).toBe(false);
-    expect(!refus.succes && refus.message).toMatch(/^Déjà dans la liste « Q1 Aline » de Aline Martin/);
-    expect(!refus.succes && refus.message).toMatch(/une seule société le prospecte/);
-    expect(await membres(lb.id)).toEqual([]);
+    attendreReussite(await mettre(c.id, lb.id, f));
+    expect(await membres(la.id)).toEqual([c.id]);
+    expect(await membres(lb.id)).toEqual([c.id]);
   });
 
-  it("compte attribué à A : ses contacts ne vont que dans des listes de A", async () => {
+  it("compte attribué à A : un de ses contacts entre aussi dans une liste de B", async () => {
     const { aline, basile, f } = await trio();
     const compte = await creerCompte(`Attribué ${unique()}`);
     await db.compte.update({ where: { id: compte.id }, data: { proprietaireId: aline.id } });
     const c = await prospect(compte.id);
-    const refus = await mettre(c.id, (await listeDe(basile)).id, f);
-    expect(!refus.succes && refus.message).toMatch(/est attribué à Aline Martin/);
-    attendreReussite(await mettre(c.id, (await listeDe(aline)).id, f));
+    const lb = await listeDe(basile);
+    attendreReussite(await mettre(c.id, lb.id, f));
+    expect(await membres(lb.id)).toEqual([c.id]);
   });
 
-  it("compte non attribué : tous ses contacts vont chez le BM qui en a déjà un en liste", async () => {
+  it("compte non attribué : deux contacts vont chez deux BM différents", async () => {
     const { aline, basile, f } = await trio();
     const compte = await creerCompte(`Libre ${unique()}`);
     const [c1, c2] = [await prospect(compte.id), await prospect(compte.id)];
     attendreReussite(await mettre(c1.id, (await listeDe(aline)).id, f));
-    const refus = await mettre(c2.id, (await listeDe(basile)).id, f);
-    expect(!refus.succes && refus.message).toMatch(/Un autre contact du compte .* tous les contacts d'un compte vont chez le même BM/);
-    attendreReussite(await mettre(c2.id, (await listeDe(aline)).id, f));
+    attendreReussite(await mettre(c2.id, (await listeDe(basile)).id, f));
+  });
+
+  it("dans l'autre sens : un opposé n'entre dans aucune liste, même la première", async () => {
+    const { aline, f } = await trio();
+    const c = await prospect((await creerCompte(`Libre ${unique()}`)).id, { optOut: true });
+    const refus = await mettre(c.id, (await listeDe(aline)).id, f);
+    expect(refus.succes).toBe(false);
+    expect(!refus.succes && refus.message).toMatch(/au démarchage/i);
   });
 
   it("« Déplacer » : la liste qu'on quitte ne compte pas", async () => {
@@ -78,29 +85,28 @@ describe("une seule liste active par contact, un compte chez un seul BM", () => 
     expect(await membres(l2.id)).toEqual([c.id]);
   });
 
-  it("« Déjà rencontré » et une liste terminée ne sont pas actives ; rouvrir sort et nomme le contact devenu double", async () => {
+  it("rouvrir une liste garde un contact entré ailleurs entre-temps ; seul un opposé en sort, nommé", async () => {
     const { aline, basile, f } = await trio();
     const c = await prospect((await creerCompte(`Libre ${unique()}`)).id);
-    const rencontre = await db.liste.create({ data: { nom: "Déjà rencontré", role: "DEJA_RENCONTRE", creeParId: aline.id, proprietaireId: aline.id } });
-    await db.contactDansListe.create({ data: { contactId: c.id, listeId: rencontre.id } });
+    const devenuOppose = await prospect((await creerCompte(`Libre ${unique()}`)).id);
     const la = await listeDe(aline);
     attendreReussite(await mettre(c.id, la.id, f));
+    attendreReussite(await mettre(devenuOppose.id, la.id, f));
 
     attendreReussite(await parBm.terminerListe(la.id, f));
     const lb = await listeDe(basile);
     attendreReussite(await mettre(c.id, lb.id, f));
+    await db.contact.update({ where: { id: devenuOppose.id }, data: { optOut: true } });
     const rouvrir = attendreReussite(await parBm.rouvrirListe(la.id, f));
-    expect(rouvrir.ecartes.map((e) => e.contactId)).toEqual([c.id]);
-    expect(rouvrir.ecartes[0].raison).toMatch(/^Déjà dans la liste/);
-    // La liste est rouverte, le contact en est sorti, il reste dans celle de Basile.
+    expect(rouvrir.ecartes.map((e) => e.contactId)).toEqual([devenuOppose.id]);
+    expect(rouvrir.ecartes[0].raison).toMatch(/opposé au démarchage/);
     expect((await db.liste.findUniqueOrThrow({ where: { id: la.id } })).termineeLe).toBeNull();
-    expect(await membres(la.id)).toEqual([]);
+    expect(await membres(la.id)).toEqual([c.id]);
     expect(await membres(lb.id)).toEqual([c.id]);
     expect(await db.journalModification.count({ where: { objet: "LISTE", objetId: la.id, champ: "termineeLe" } })).toBe(2);
-    expect(await db.journalModification.count({ where: { objet: "CONTACT", objetId: c.id, champ: "listes" } })).toBeGreaterThan(0);
   });
 
-  it("encore dans la campagne Flunter d'une liste terminée : pas redistribuable tant qu'il n'en est pas sorti", async () => {
+  it("encore dans la campagne Flunter d'une liste terminée : il entre quand même dans une autre", async () => {
     const { aline, basile, f } = await trio();
     const c = await prospect((await creerCompte(`Libre ${unique()}`)).id);
     const la = await listeDe(aline);
@@ -108,20 +114,15 @@ describe("une seule liste active par contact, un compte chez un seul BM", () => 
     const campagne = await db.campagneFlunter.create({ data: { listeId: la.id, utilisateurId: aline.id, campagneUuid: unique() } });
     await db.membreCampagneFlunter.create({ data: { campagneId: campagne.id, contactId: c.id } });
     attendreReussite(await parBm.terminerListe(la.id, f));
-    const refus = await mettre(c.id, (await listeDe(basile)).id, f);
-    expect(!refus.succes && refus.message).toMatch(/Encore dans la campagne Flunter de la liste/);
-    await db.membreCampagneFlunter.updateMany({ where: { contactId: c.id }, data: { retireLe: new Date() } });
     attendreReussite(await mettre(c.id, (await listeDe(basile)).id, f));
   });
 
-  // 18/12/2026 : l'interrupteur `LISTES_PAR_BM` est retiré — la règle vaut
-  // AUSSI en production (avant : « éteint, le double passe comme avant »).
-  it("en production aussi : le double est refusé, et une liste se termine", async () => {
+  it("en production aussi : le double entre, et une liste se termine", async () => {
     const { aline, basile, f } = await trio();
     const c = await prospect((await creerCompte(`Libre ${unique()}`)).id);
     attendreReussite(await mettre(c.id, (await listeDe(aline)).id, f));
     await enProduction(async () => {
-      expect((await mettre(c.id, (await listeDe(basile)).id, f)).succes).toBe(false);
+      attendreReussite(await mettre(c.id, (await listeDe(basile)).id, f));
       attendreReussite(await parBm.terminerListe((await listeDe(aline)).id, f));
     });
   });

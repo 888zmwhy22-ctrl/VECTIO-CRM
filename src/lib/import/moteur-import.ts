@@ -24,10 +24,11 @@
  */
 
 import { db } from "@/lib/db";
-import { bmDeLaListe, refusDeListeActive } from "@/lib/services/listes-actives";
+import { bmDeLaListe } from "@/lib/services/listes-actives";
+import { refusDeComposition } from "@/lib/services/porte-des-listes";
+import { FILTRES_COMPOSITION_PAR_DEFAUT, type FiltresComposition, type MotifComposition } from "@/lib/filtres-composition";
 import { SOCIETES_DU_CONTACT } from "@/lib/perimetre";
-import { comptesFermesAuDemarchage } from "@/lib/prospection";
-import { normaliser } from "@/lib/utils";
+import { nomComplet, normaliser } from "@/lib/utils";
 import { cleEntreprise } from "@/lib/entreprises";
 import { TYPES_COMPTE } from "@/lib/referentiels";
 import { devinerSeniorite } from "@/lib/import/champs-importables";
@@ -81,6 +82,12 @@ export type ResultatImport = {
   avertissements: string[];
   /** Le compte rendu chiffré : ce que l'import a fait de chaque ligne. */
   rapport: LigneRapport[];
+  /**
+   * 18/12/2026 : les contacts que la porte d'une liste a tenus HORS de la
+   * liste importée, nommés avec leur raison et leur case (`null` = opposition
+   * ou archive). L'écran offre « Ajouter quand même » à ceux d'une case.
+   */
+  ecartesDeLaListe: { contactId: string; nom: string; raison: string; filtre: MotifComposition["filtre"] }[];
 };
 
 /**
@@ -103,11 +110,14 @@ export async function executerImport({
   correspondance,
   proprietaireId,
   listeId,
+  filtresListe = FILTRES_COMPOSITION_PAR_DEFAUT,
   entite,
   fonds = [],
   contexte,
   maintenant = new Date(),
 }: {
+  /** Les cases de la porte d'une liste (18/12/2026) ; absentes, leur défaut. */
+  filtresListe?: FiltresComposition;
   batchId: string;
   lignes: string[][];
   /** Couleur de fond de chaque cellule, parallèle à `lignes` (lecteur de fichier). */
@@ -137,6 +147,7 @@ export async function executerImport({
     erreurs: [],
     avertissements: [],
     rapport: [],
+    ecartesDeLaListe: [],
   };
 
   // --- Compteurs du compte rendu ---------------------------------------------
@@ -258,32 +269,13 @@ export async function executerImport({
    * donc la base par PAQUETS, à la demande, et on retient la réponse —
    * deux mille lignes ne doivent pas faire deux mille requêtes.
    */
-  const comptesFermes = new Map<string, string>();
-  const comptesDejaJuges = new Set<string>();
-  const comptesIgnoresPourLaListe = new Set<string>();
-  // Lot « Listes par BM » : un contact déjà dans une autre liste active, ou
-  // d'un compte suivi par un autre BM, n'entre pas — sa fiche est quand même
-  // créée ou complétée, et le compte rendu le NOMME.
-  const contactsHorsListe: string[] = [];
+  // 18/12/2026 (« le CRM ne refuse rien tout seul, partout ») : les contacts
+  // à verser dans la liste se RETIENNENT pendant l'import, puis passent en une
+  // fois la porte commune (`refusDeComposition`) — opposition et archive, et
+  // les cases choisies. Plus de refus « client », ni « une seule liste
+  // active ». Chaque écarté est NOMMÉ au compte rendu.
+  const versLaListe = new Set<string>();
   const bmDeLaListeImportee = listeId ? ((await bmDeLaListe(listeId))?.bmId ?? null) : null;
-  async function sansChevauchement(contactId: string, nomAffiche: string): Promise<boolean> {
-    if (!listeId) return true;
-    const refus = (await refusDeListeActive([contactId], { listeId, bmId: bmDeLaListeImportee })).get(contactId);
-    if (!refus) return true;
-    contactsHorsListe.push(`${nomAffiche} — ${refus}`);
-    return false;
-  }
-
-  /** Vrai si ce compte est fermé au démarchage ; retient la réponse. */
-  async function fermeAuDemarchage(compteIdAJuger: string): Promise<boolean> {
-    if (!comptesDejaJuges.has(compteIdAJuger)) {
-      const fermes = await comptesFermesAuDemarchage(db, [compteIdAJuger]);
-      comptesDejaJuges.add(compteIdAJuger);
-      const nom = fermes.get(compteIdAJuger);
-      if (nom) comptesFermes.set(compteIdAJuger, nom);
-    }
-    return comptesFermes.has(compteIdAJuger);
-  }
 
   /**
    * Vrai si ce contact peut entrer dans la liste de prospection demandée.
@@ -292,6 +284,7 @@ export async function executerImport({
    * la première version posait le test sur la seule branche « création », et
    * un fichier qui recoupait des contacts existants les réintroduisait tous
    * dans la liste. C'est exactement le défaut que la règle veut empêcher.
+   * Seule l'ESN concurrente se juge ici ; le reste passe la porte commune.
    */
   async function rattachableALaListe(compteIdDuContact: string | null): Promise<boolean> {
     if (!compteIdDuContact) return true;
@@ -303,9 +296,7 @@ export async function executerImport({
       comptesEsnHorsListe.add(esn);
       return false;
     }
-    if (!(await fermeAuDemarchage(compteIdDuContact))) return true;
-    comptesIgnoresPourLaListe.add(comptesFermes.get(compteIdDuContact) as string);
-    return false;
+    return true;
   }
 
   /**
@@ -882,22 +873,9 @@ export async function executerImport({
 
         contactEcrit = existant.id;
 
-        // Rattachement à la liste : jamais pour un contact en opposition RGPD
-        // — y compris celle que CE fichier vient de poser —, jamais non plus
-        // chez un compte qu'on ne démarche plus (lot 9b).
-        const opposeDesormais = existant.optOut || Boolean(effet?.opposition);
-        if (
-          listeId &&
-          !opposeDesormais &&
-          (await rattachableALaListe(compteId ?? null)) &&
-          (await sansChevauchement(existant.id, `${prenom ?? ""} ${nom ?? ""}`.trim()))
-        ) {
-          await db.contactDansListe.upsert({
-            where: { contactId_listeId: { contactId: existant.id, listeId } },
-            create: { contactId: existant.id, listeId },
-            update: {},
-          });
-        }
+        // Rattachement à la liste : retenu ici, jugé en fin d'import par la
+        // porte commune (l'opposition que CE fichier vient de poser comprise).
+        if (listeId && (await rattachableALaListe(compteId ?? null))) versLaListe.add(existant.id);
       } else {
         // --- Création ---
         const cree = await db.$transaction(async (transaction) => {
@@ -938,16 +916,7 @@ export async function executerImport({
           }
         }
 
-        if (
-          listeId &&
-          !effet?.opposition &&
-          (await rattachableALaListe(compteId ?? null)) &&
-          (await sansChevauchement(cree.id, `${prenom ?? ""} ${nom ?? ""}`.trim()))
-        ) {
-          await db.contactDansListe.create({
-            data: { contactId: cree.id, listeId },
-          });
-        }
+        if (listeId && (await rattachableALaListe(compteId ?? null))) versLaListe.add(cree.id);
       }
 
       // Les étiquettes du suivi : sur le contact, et sur son compte quand un
@@ -971,19 +940,33 @@ export async function executerImport({
     );
   }
 
-  if (comptesIgnoresPourLaListe.size > 0) {
-    // NOMMÉ, jamais compté en silence : un import qui annonce « 312 contacts
-    // ajoutés » sans dire qu'il en a écarté quarante fait croire à une liste
-    // complète, et la campagne part avec un trou que personne ne cherche.
-    resultat.avertissements.push(
-      `Non ajoutés à la liste de prospection, car ce sont des comptes clients : ${[...comptesIgnoresPourLaListe].join(", ")}. Leurs fiches ont bien été créées ou complétées.`,
-    );
-  }
-
-  if (contactsHorsListe.length > 0) {
-    resultat.avertissements.push(
-      `Non ajoutés à la liste de prospection (une seule liste active par contact, un compte chez un seul BM) : ${contactsHorsListe.join(" ; ")}. Leurs fiches ont bien été créées ou complétées.`,
-    );
+  // LA PORTE D'UNE LISTE, en une fois : les retenus qui passent entrent ;
+  // chaque écarté est NOMMÉ — jamais compté en silence : un import qui annonce
+  // « 312 contacts ajoutés » sans dire qu'il en a écarté quarante fait croire
+  // à une liste complète.
+  if (listeId && versLaListe.size > 0) {
+    const ids = [...versLaListe];
+    const refus = await refusDeComposition(ids, filtresListe, bmDeLaListeImportee, maintenant);
+    const entrants = ids.filter((id) => !refus.has(id));
+    for (let debut = 0; debut < entrants.length; debut += 1_000) {
+      await db.contactDansListe.createMany({
+        data: entrants.slice(debut, debut + 1_000).map((contactId) => ({ contactId, listeId })),
+        skipDuplicates: true,
+      });
+    }
+    if (refus.size > 0) {
+      const noms = await db.contact.findMany({ where: { id: { in: [...refus.keys()] } }, select: { id: true, prenom: true, nom: true } });
+      const nomDe = new Map(noms.map((c) => [c.id, nomComplet(c.prenom, c.nom)]));
+      resultat.ecartesDeLaListe = [...refus].map(([contactId, motif]) => ({
+        contactId,
+        nom: nomDe.get(contactId) ?? "Contact",
+        raison: motif.raison,
+        filtre: motif.filtre,
+      }));
+      resultat.avertissements.push(
+        `Non ajoutés à la liste : ${resultat.ecartesDeLaListe.map((e) => `${e.nom} — ${e.raison}`).join(" ; ")}. Leurs fiches ont bien été créées ou complétées.`,
+      );
+    }
   }
 
   if (comptesRestaures.length > 0) {

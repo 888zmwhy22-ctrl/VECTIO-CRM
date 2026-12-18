@@ -4952,6 +4952,7 @@ async function main() {
     await lesObjectifsPersoATouteEchelle(utilisateurs);
     await lImportDeCvEnMasse(utilisateurs);
     await laCompositionSansRefus(utilisateurs);
+    await plusieursListesSansRefus(utilisateurs);
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
       console.log("  ✅ LES ÉCRANS DISENT LA VÉRITÉ");
@@ -7956,5 +7957,133 @@ async function laCompositionSansRefus(utilisateurs: Personne[]) {
     await db.activite.update({ where: { id: appel.id }, data: { archiveLe: maintenant } });
     await db.contact.updateMany({ where: { id: { in: [libre.id, reserve.id, oppose.id] } }, data: { archiveLe: maintenant } });
     await db.compte.update({ where: { id: compte.id }, data: { archiveLe: maintenant } });
+  }
+}
+
+/**
+ * 100. « Le CRM ne refuse rien PARTOUT, et un contact peut être dans plusieurs
+ * listes » (décision de Louis du 18/12/2026). Par les VRAIES actions : la case
+ * de la fiche fait entrer un contact déjà dans la liste d'un autre BM, et un
+ * client ; elle refuse un réservé par défaut en le disant « inclusible », et
+ * « Ajouter quand même » le fait entrer ; un opposé est refusé même ainsi.
+ * L'ajout en masse, cases décochées, fait entrer client et réservé, jamais
+ * l'opposé. Un P+ consigné par le Mode appel AJOUTE « Déjà rencontré » sans
+ * retirer le contact de ses listes, et sa fiche le montre coché partout.
+ */
+async function plusieursListesSansRefus(utilisateurs: Personne[]) {
+  titre("100. Plusieurs listes par contact ; fiche, masse et P+ : seule l'opposition refuse");
+  const cosmic = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  const collegue = utilisateurs.find((u) => u.habilitation === "MANAGER" && u.id !== cosmic?.id);
+  if (!cosmic || !collegue) return verifier("un COSMIC FOUNDER et un Business Manager existent", false);
+  const marque = `Multi${Date.now().toString(36).replace(/\d/g, (c) => "abcdefghij"[Number(c)])}`;
+  const prospect = await db.compte.create({ data: { nom: `Prospect ${marque}`, entite: "mistral" } });
+  const client = await db.compte.create({ data: { nom: `Client ${marque}`, entite: "mistral", dejaClientAvantCrm: true } });
+  const contactDe = (prenom: string, compteId: string, optOut = false) =>
+    db.contact.create({
+      data: { prenom, nom: marque, compteId, entite: "mistral", optOut, telephone: numeroDeControle(), societes: { create: [{ societeCode: "mistral" }] } },
+    });
+  const double = await contactDe("Double", prospect.id);
+  const chezClient = await contactDe("Client", client.id);
+  const reserve = await contactDe("Reserve", prospect.id);
+  const oppose = await contactDe("Oppose", prospect.id, true);
+  const appel = await db.activite.create({
+    data: { type: "APPEL", sens: "SORTANT", issueAppel: "RAPPELER", sujet: `Appel ${marque}`, dateActivite: new Date(Date.now() - 3_600_000), contactId: reserve.id, compteId: prospect.id, auteurId: collegue.id },
+  });
+  const sienne = await db.liste.create({ data: { nom: `Sienne · ${marque}`, creeParId: collegue.id, proprietaireId: collegue.id }, select: { id: true } });
+  const mienne = await db.liste.create({ data: { nom: `Mienne · ${marque}`, creeParId: cosmic.id, proprietaireId: cosmic.id }, select: { id: true } });
+  const masse = await db.liste.create({ data: { nom: `Masse · ${marque}`, creeParId: cosmic.id, proprietaireId: cosmic.id }, select: { id: true } });
+  await db.contactDansListe.create({ data: { contactId: double.id, listeId: sienne.id } });
+  const dans = async (contactId: string, listeId: string) => (await db.contactDansListe.count({ where: { contactId, listeId } })) === 1;
+  const appeler = async (fichier: string, nom: string, args: unknown[]) => {
+    const id = idActionServeur(fichier, nom);
+    if (!id) return null;
+    const reponse = await fetch(`${BASE}/listes`, {
+      method: "POST",
+      headers: { ...enTetesDe(cosmic, "mistral"), "next-action": id, accept: "text/x-component", "content-type": "text/plain;charset=UTF-8" },
+      body: JSON.stringify(args),
+      redirect: "manual",
+    });
+    return { statut: reponse.status, texte: await reponse.text() };
+  };
+  const cocher = (contactId: string, quandMeme = false) =>
+    appeler("src/app/listes/actions.ts", "basculerContactDansListe", [contactId, mienne.id, true, quandMeme]);
+  const creees: string[] = [];
+
+  try {
+    const second = await cocher(double.id);
+    if (!second) return verifier("l'action « basculerContactDansListe » est au manifeste de Next", false);
+    verifier(
+      "la case de la fiche : un contact déjà dans la liste d'un autre BM entre AUSSI dans la mienne",
+      second.statut === 200 && (await dans(double.id, sienne.id)) && (await dans(double.id, mienne.id)),
+      `Statut ${second.statut}.`,
+    );
+    await cocher(chezClient.id);
+    verifier("…et un client entre (aucune case ne l'écarte par défaut)", await dans(chezClient.id, mienne.id));
+
+    const refus = await cocher(reserve.id);
+    verifier(
+      "un réservé par un collègue est refusé par défaut, le refus dit « Réservé par » et qu'on peut l'inclure",
+      !(await dans(reserve.id, mienne.id)) && (refus?.texte ?? "").includes("Réservé par") && /"inclusible":true/.test(refus?.texte ?? ""),
+    );
+    await cocher(reserve.id, true);
+    verifier("« Ajouter quand même » : le réservé entre", await dans(reserve.id, mienne.id));
+    const refusOppose = await cocher(oppose.id, true);
+    verifier(
+      "un opposé est refusé même « quand même », sans offre d'inclusion",
+      !(await dans(oppose.id, mienne.id)) && !/"inclusible":true/.test(refusOppose?.texte ?? ""),
+    );
+
+    const enMasse = await appeler("src/app/listes/actions.ts", "ajouterContactsAListeEnMasse", [
+      masse.id,
+      [double.id, chezClient.id, reserve.id, oppose.id],
+      { exclureClients: false, exclureRdvAVenir: false, exclureAppelesRecemment: false, exclureReservesCollegue: false },
+    ]);
+    if (!enMasse) return verifier("l'action « ajouterContactsAListeEnMasse » est au manifeste de Next", false);
+    const membresMasse = (await db.contactDansListe.findMany({ where: { listeId: masse.id }, orderBy: { contactId: "asc" }, select: { contactId: true } })).map((m) => m.contactId);
+    verifier(
+      "l'ajout en masse, cases décochées : client, réservé et contact déjà ailleurs entrent ; l'opposé jamais",
+      enMasse.statut === 200 && [double.id, chezClient.id, reserve.id].every((id) => membresMasse.includes(id)) && !membresMasse.includes(oppose.id),
+      `Statut ${enMasse.statut}, membres : ${membresMasse.length}.`,
+    );
+
+    // Un P+ par le Mode appel : `enregistrerAppel(suite, etatPrecedent, donnees)`.
+    const idAppel = idActionServeur("src/app/prospection/actions.ts", "enregistrerAppel");
+    if (!idAppel) return verifier("l'action « enregistrerAppel » est au manifeste de Next", false);
+    const dans3Jours = new Date(Date.now() + 3 * 86_400_000);
+    const rdvLe = `${dans3Jours.getFullYear()}-${String(dans3Jours.getMonth() + 1).padStart(2, "0")}-${String(dans3Jours.getDate()).padStart(2, "0")}T10:00`;
+    const corps = new FormData();
+    corps.append("_1_contactId", double.id);
+    corps.append("_1_issue", "RDV_PRIS");
+    corps.append("_1_rdvLe", rdvLe);
+    corps.append("0", JSON.stringify(["/prospection/appel", null, "$K1"]));
+    await fetch(`${BASE}/prospection/appel`, {
+      method: "POST",
+      headers: { ...enTetesDe(cosmic, "mistral"), "next-action": idAppel, accept: "text/x-component" },
+      body: corps,
+      redirect: "manual",
+    });
+    const deja = await db.liste.findFirst({ where: { role: "DEJA_RENCONTRE", creeParId: cosmic.id }, orderBy: ORDRE_FIXE, select: { id: true } });
+    const rdvs = await db.activite.findMany({ where: { contactId: double.id, etapeBusiness: "P_PLUS" }, orderBy: { id: "asc" }, select: { id: true } });
+    creees.push(...rdvs.map((r) => r.id));
+    verifier(
+      "un P+ consigné AJOUTE « Déjà rencontré » sans retirer le contact de ses listes",
+      rdvs.length > 0 && Boolean(deja) && (await dans(double.id, deja?.id ?? "")) && (await dans(double.id, sienne.id)) && (await dans(double.id, mienne.id)) && (await dans(double.id, masse.id)),
+      `P+ : ${rdvs.length}.`,
+    );
+
+    const fiche = await ouvrir(`/contacts/${double.id}`, cosmic);
+    const coche = (listeId: string) => new RegExp(`data-liste-cochable="${listeId}" data-present="oui"`).test(fiche.html);
+    verifier(
+      "la fiche du contact le montre coché dans ses listes ET dans « Déjà rencontré »",
+      fiche.statut === 200 && coche(sienne.id) && coche(mienne.id) && coche(deja?.id ?? "-"),
+      `Statut ${fiche.statut}.`,
+    );
+  } finally {
+    // Terminées et archivés, jamais supprimés (règle 8).
+    const maintenant = new Date();
+    await db.liste.updateMany({ where: { id: { in: [sienne.id, mienne.id, masse.id] } }, data: { termineeLe: maintenant } });
+    await db.activite.updateMany({ where: { id: { in: [appel.id, ...creees] } }, data: { archiveLe: maintenant } });
+    await db.contact.updateMany({ where: { id: { in: [double.id, chezClient.id, reserve.id, oppose.id] } }, data: { archiveLe: maintenant } });
+    await db.compte.updateMany({ where: { id: { in: [prospect.id, client.id] } }, data: { archiveLe: maintenant } });
   }
 }

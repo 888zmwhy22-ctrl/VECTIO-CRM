@@ -322,10 +322,13 @@ describe("les listes de prospection", () => {
     const refus = attendreEchec(
       await listes.basculerContactDansListe({ contactId: contact.id, listeId: liste.id, present: true }, contexteDUn(directeur)),
     );
-    expect(refus.message).toMatch(/Suivi par Aline Martin/);
+    // 18/12/2026 : la case « réservés par un collègue », cochée par défaut.
+    expect(refus.message).toMatch(/Réservé par Aline Martin/);
   });
 
-  it("un compte client — même par sa seule mission — ne rentre pas en prospection", async () => {
+  // 18/12/2026 (règle 80) : « client » est une CASE de la porte, décochée par
+  // défaut ; cochée, un compte client par sa seule mission est écarté.
+  it("un compte client — même par sa seule mission — est écarté par la case « clients »", async () => {
     const { directeur } = await equipe();
     const candidat = await creerCandidatEnBase();
     const compte = await creerCompte("Client par mission");
@@ -333,9 +336,15 @@ describe("les listes de prospection", () => {
     await creerMissionEnBase({ candidatId: candidat.id, compteId: compte.id, besoinId: besoin.id });
     const contact = await creerContact({ compteId: compte.id, proprietaireId: directeur.id });
     const liste = await db.liste.create({ data: { nom: "Campagne 2", creeParId: directeur.id } });
-    attendreEchec(
-      await listes.basculerContactDansListe({ contactId: contact.id, listeId: liste.id, present: true }, contexteDUn(directeur)),
+    const refus = attendreEchec(
+      await listes.basculerContactDansListe(
+        { contactId: contact.id, listeId: liste.id, present: true, filtres: { exclureClients: true, exclureRdvAVenir: false, exclureAppelesRecemment: false, exclureReservesCollegue: true } },
+        contexteDUn(directeur),
+      ),
     );
+    expect("filtre" in refus ? refus.filtre : null).toBe("exclureClients");
+    // Case décochée (le défaut) : il entre.
+    attendreReussite(await listes.basculerContactDansListe({ contactId: contact.id, listeId: liste.id, present: true }, contexteDUn(directeur)));
   });
 });
 

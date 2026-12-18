@@ -28,6 +28,44 @@ Six états, et un seul fichier pour les quatre du milieu.
 
 
 
+## Le CRM ne refuse rien PARTOUT, et un contact peut être dans plusieurs listes (18/12/2026)
+
+Suite de la décision du même jour (section suivante) : le principe « le CRM
+ne refuse rien tout seul, sauf l'opposition » vaut pour TOUTE entrée dans une
+liste. Branche `lot/listes-sans-refus`, aucune migration.
+
+- **Une seule porte, `refusDeComposition`** (`services/porte-des-listes.ts`) :
+  la case de la fiche contact, l'ajout en masse de Comptes & contacts,
+  l'import dans une liste, le déplacement et la composition. Mêmes quatre
+  cases (réservé par un collègue cochée par défaut), opposition et archive
+  toujours exclues. La fiche offre « Ajouter quand même » sur un refus de case
+  ; l'ajout en masse et l'import nomment chaque écarté avec le même bouton.
+- **Un contact peut être dans plusieurs listes** : `refusDeListeActive` et
+  `refusDeChevauchement` sont supprimés. « Rouvrir » une liste n'en sort plus
+  que l'opposé. Administration › Chevauchements des listes reste, comme
+  information.
+- **Règle 79 revue** : un P+ AJOUTE le contact à « Déjà rencontré » de son
+  auteur, sans le retirer de ses autres listes (ni de leur campagne Flunter).
+  Ne pas rappeler un contact qui a un RDV passe par la case « Exclure les RDV
+  à venir ».
+- **Choix pris sans attendre** (à confirmer par Louis) :
+  - une ESN concurrente reste tenue hors de la liste à l'IMPORT et au
+    déplacement des contacts d'un import (règle 5) : elle n'était pas dans
+    les quatre cases, et c'est une règle d'import, pas un refus de liste ;
+  - l'import juge sa liste EN FIN de fichier, en une seule passe de la porte
+    (un import de 2 000 lignes ne fait pas 2 000 lectures des réservations) ;
+  - la répartition entre BM (« une liste active par BM et par répartition »,
+    un compte jamais coupé) n'est pas une porte d'entrée : elle ne change pas ;
+  - un contact OPPOSÉ n'est plus sorti de ses listes par un P+ (rien ne sort
+    plus personne d'une liste à un P+) ; les campagnes Flunter le retirent
+    toujours (`signalerOppositionsAFlunter`).
+- **À tester à l'écran** : la case d'une liste sur une fiche contact (un
+  réservé refusé, puis « Ajouter quand même ») ; dans Comptes & contacts,
+  cocher des contacts, ouvrir « Ce que la liste écarte » et ajouter ; l'import
+  vers une liste (les cases sous « Ajouter à la liste », le bloc « Hors de la
+  liste » au bilan) ; un RDV pris dans le Mode appel garde le contact dans sa
+  liste.
+
 ## Flunter & composition de liste : le CRM ne refuse rien tout seul (18/12/2026)
 
 Suite de l'incident du même jour (457 contacts retirés d'une campagne live).
@@ -52,11 +90,9 @@ CRM n'exclut RIEN automatiquement, SAUF l'opposition au démarchage (règle 4).
     de la règle 54 (vrai échange 90 jours, sans réponse 14 jours) ;
   - l'archive reste exclue (une fiche archivée n'est plus suivie) ;
   - la règle « un contact dans UNE seule liste active, un compte chez un seul
-    BM » (règle 87) reste un refus, nommé, que « Ajouter quand même » ne lève
-    pas — elle n'était pas dans la décision ;
-  - la case de la fiche, l'ajout en masse depuis Comptes & contacts, le
-    déplacement et l'import gardent leur porte (`refusDEntreeEnMasse` : client
-    et réservé refusés) — seule la COMPOSITION depuis une sélection change.
+    BM » (règle 87) restait un refus, et la case de la fiche, l'ajout en masse,
+    le déplacement et l'import gardaient leur porte — DEUX CHOIX REMPLACÉS le
+    même jour par la section précédente.
 - **À tester à l'écran** : les cases sous « Nouvelle liste depuis cette
   sélection » et « Ajouter ces N contacts », le bilan nommé, « Ajouter quand
   même ». Après la mise en production : renvoyer la liste depuis la prod — les

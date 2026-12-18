@@ -1468,12 +1468,12 @@ décision, pas paraphraser le *quoi* du code.
       commerciale : elle ne se cloisonne pas, exactement comme l'opposition au
       démarchage (règle 17).
     - **Le refus de remise en prospection vit dans UN fichier**,
-      `src/lib/prospection.ts`, parce qu'il a DEUX portes : la case à cocher
-      d'une fiche et le moteur d'import. La seconde est la dangereuse — un
-      refus manuel se voit, un import rattache en silence. Écrite deux fois,
-      la règle aurait divergé, et c'est l'import qui l'aurait perdue. Il ferme
-      sur l'ouverture OU sur le statut client : l'une est le fait, l'autre se
-      saisit à la main.
+      `src/lib/prospection.ts`. Il ferme sur l'ouverture OU sur le statut
+      client : l'une est le fait, l'autre se saisit à la main. **DEPUIS LE
+      18/12/2026, CE N'EST PLUS UN REFUS À L'ENTRÉE D'UNE LISTE** (décision de
+      Louis, règle 80) : la case de la fiche, l'ajout en masse et l'import
+      passent par la porte commune, où « Exclure les clients » est une CASE,
+      décochée par défaut. La sortie des listes au premier D+ ne change pas.
     - **L'ATTRIBUTION EN CASCADE n'est pas codée, elle tombe du périmètre.**
       Un Founder confie une région à un Directeur, qui en confie une part à
       ses Responsables, qui répartissent entre leurs Managers : la chaîne se
@@ -2693,10 +2693,12 @@ décision, pas paraphraser le *quoi* du code.
       `tests/services/reservation-etapes.test.ts`.
     - **UNE SEULE PORTE, `blocagesDeDemarchage`** : la sélection
       (`selectionnerProspects`, donc base, mode appel, « Ma journée », export),
-      les listes (`basculerContactDansListe`), le bilan Flunter, le refus de
+      le bilan Flunter, le refus de
       doublon d'un contact et la prochaine personne de l'intelligence de
       compte l'appellent. Un contact bloqué reste AFFICHÉ avec son motif
       (`blocage`), jamais dans `ordre`. Sa propre réservation n'écarte rien.
+      L'entrée dans une LISTE ne l'appelle plus (18/12/2026) : la
+      réservation d'un collègue y est une case, cochée par défaut (règle 80).
     - **ELLE NE RETIRE PERSONNE D'UNE CAMPAGNE FLUNTER** (décision de Louis
       du 18/12/2026) : l'envoi part en entier et aucun rattrapage ne juge la
       réservation (règle 25). À la COMPOSITION d'une liste, elle n'est qu'une
@@ -3417,7 +3419,7 @@ décision, pas paraphraser le *quoi* du code.
     migration additive) — par `modifierChampMission`, qui repasse par
     `modifierMission` (jamais le statut, le consultant, le TJM ni le coût) ;
     retirer ou déplacer plusieurs contacts d'une liste (`sortirContactsDeListe`,
-    mêmes refus d'entrée que `basculerContactDansListe`, écartés NOMMÉS) ;
+    seule l'opposition refuse l'entrée dans la liste visée, écartés NOMMÉS) ;
     « Inviter comme… » un collègue (`inviterCommeCollegue`, qui passe par
     `inviterUtilisateur` : règle 61 intacte) ; « Pièce » sur la liste des
     consultants (dépôt ordinaire, envoyé dès le choix). `npm run test:ecrans`
@@ -3885,17 +3887,20 @@ décision, pas paraphraser le *quoi* du code.
     validation n'a changé. `tests/navigation-instantanee.test.ts` ;
     `npm run test:ecrans` (contrôle 76) ; le reste se vérifie dans le
     navigateur.
-79. **Un rendez-vous pris range le contact dans « Déjà rencontré »**
-    (décision de Louis du 11/12/2026). Tout P+ sur un contact
+79. **Un rendez-vous pris AJOUTE le contact à « Déjà rencontré », sans le
+    sortir de ses autres listes** (décision de Louis du 11/12/2026, revue le
+    18/12/2026). Tout P+ sur un contact
     (`preparerCreationActivite`, donc mode appel, fiche et confirmation d'un
     RDV Flunter) appelle `rangerDansDejaRencontre` (`services/listes.ts`) DANS
-    SA TRANSACTION : le contact sort de TOUTES ses listes, quel qu'en soit le
-    propriétaire, sauf des listes « Déjà rencontré », et entre dans celle de
-    l'AUTEUR du P+, créée à la volée. La liste se reconnaît par
+    SA TRANSACTION : le contact entre dans la liste « Déjà rencontré » de
+    l'AUTEUR du P+, créée à la volée, et RESTE dans ses autres listes — celle
+    envoyée à Flunter comprise. Ne pas rappeler quelqu'un avec qui l'on a un
+    RDV se fait par la case « Exclure les RDV à venir » d'une liste (règle
+    80), au choix — jamais par un retrait automatique. La liste se reconnaît par
     `Liste.role = "DEJA_RENCONTRE"` (`ROLES_LISTE`), jamais par son nom
     (règle 14) ; une par personne (index unique PARTIEL). Ni la réservation
     (règle 54) ni un compte client n'empêchent l'entrée ; l'opposition et
-    l'archivage, si — le contact sort quand même des autres listes. Journalisé
+    l'archivage, si. Journalisé
     (champ « Listes »), idempotent, et un P+ annulé ne remet personne en
     prospection. C'est une liste ordinaire par ailleurs : renommable,
     modifiable à la main, et l'envoi Flunter reste « en entier » (règle 25) —
@@ -3914,13 +3919,20 @@ décision, pas paraphraser le *quoi* du code.
     n'importe qui), et les réservés par un COLLÈGUE (règle 54, du point de vue
     du BM de la liste) — seule cette dernière est cochée par défaut. Rien de
     coché = tout entre, clients et RDV compris. Une porte,
-    `refusDeComposition` (`services/listes-selection.ts`), pour le Mode appel
-    ET l'onglet Contacts ; une entrée sans cases prend le défaut. Chaque écarté
+    `refusDeComposition` (`services/porte-des-listes.ts`), pour TOUTE entrée
+    dans une liste — Mode appel, onglet Contacts, case de la fiche
+    (`basculerContactDansListe`), ajout en masse (`ajouterContactsAListe`),
+    import (`executerImport`, `filtresListe`, écartés au bilan,
+    `ecartesDeLaListe`), déplacement, « Déjà rencontré » excepté ; une entrée
+    sans cases prend le défaut. Rien ne la double. Chaque écarté
     est NOMMÉ avec sa raison et sa case (`filtre`, `null` pour un blocage dur),
     et « Ajouter quand même » (`ajouterEcartesALaListe`, droit de modifier la
     liste, contacts visibles seulement, rien en « voir comme ») le fait entrer
-    d'un clic — jamais un opposé. La case de la fiche, l'ajout en masse et
-    l'import gardent `refusDEntreeEnMasse`.
+    d'un clic — jamais un opposé ; sur la fiche, le refus d'une case porte son
+    `filtre` et « Ajouter quand même » renvoie sans cases. **UN CONTACT PEUT
+    ÊTRE DANS PLUSIEURS LISTES À LA FOIS** (même décision) : rien ne refuse
+    l'entrée dans une deuxième liste, sauf l'opposition. Une ESN concurrente
+    reste hors des listes à l'import (règle 5).
     Un INSTANTANÉ : le « dynamique » reste le filtre
     enregistré. Au-delà de `LIGNES_EXPORT_MAX` (20 000, règle 52), REFUS avec
     le nombre. Liste (objet `LISTE`, création) et rattachements (champ
@@ -3943,12 +3955,8 @@ décision, pas paraphraser le *quoi* du code.
     liste (`exigerDroitSurFiche`, rien en « voir comme ») ; un déjà présent
     n'est ni dupliqué ni journalisé, compté à part (`dejaPresents`).
     `tests/services/liste-depuis-selection.test.ts`,
-    `tests/filtres-composition.test.ts` ; `npm run test:ecrans` (contrôles 77
-    et 99).
-    **DEPUIS LE 16/12/2026** (partout depuis le 18/12/2026, règle 87) : toutes ces
-    portes passent aussi par `refusDeListeActive` — un contact déjà dans la
-    liste active d'un autre BM, ou dont le compte est chez un autre BM, est
-    écarté et nommé.
+    `tests/filtres-composition.test.ts`, `tests/services/listes-sans-refus.test.ts` ;
+    `npm run test:ecrans` (contrôles 77, 99 et 100).
 81. **Un contact appartient à une OU PLUSIEURS sociétés, et c'est par elles
     qu'il se voit** (décisions de Louis du 11/12/2026, migration additive
     `20261231270000_contacts_societes`). SEUL le contact : compte, besoin,
@@ -4112,10 +4120,14 @@ décision, pas paraphraser le *quoi* du code.
     sous `AND`, jamais étalés. ⌘K n'a pas changé.
     `tests/services/recherche-comptes-contacts.test.ts` ; `npm run test:ecrans`
     (contrôle 88).
-87. **Une liste a un BM ; un contact n'est que dans UNE liste active ; un
-    compte chez un seul BM** (lot « Listes par BM », décisions de Louis du
+87. **Une liste a un BM** (lot « Listes par BM », décisions de Louis du
     16/12/2026 ; PARTOUT depuis le 18/12/2026, interrupteur `LISTES_PAR_BM`
-    retiré).
+    retiré). **« UN CONTACT DANS UNE SEULE LISTE ACTIVE, UN COMPTE CHEZ UN
+    SEUL BM » EST SUPPRIMÉ** (décision de Louis du 18/12/2026) : un contact
+    peut être dans plusieurs listes, et seule l'opposition refuse l'entrée
+    (règle 80). `refusDeListeActive` et `refusDeChevauchement` n'existent
+    plus ; la situation d'un contact (`situationsDesContacts`) ne sert plus
+    qu'à PLANIFIER une répartition.
     - **LE BM D'UNE LISTE** : `Liste.proprietaireId` (à défaut, qui l'a
       créée — `bmDe`, reprise de la migration additive
       `20261231310000_listes_par_bm`). Il se change d'un clic par un Founder
@@ -4129,23 +4141,9 @@ décision, pas paraphraser le *quoi* du code.
       `services/listes-actives.ts`). « Terminer » (`termineeLe`,
       `termineeParId`) libère ses contacts, aussi EN MASSE
       (`terminerListesEnMasse`, Founders, aperçu des contacts libérés).
-      « Rouvrir » est un geste MANUEL qui revérifie chaque contact : celui
-      qui ne peut plus y être SORT de la liste, nommé et journalisé ; refusé
-      si la même répartition a déjà une liste active pour ce BM.
-    - **UNE SEULE PORTE, `refusDeListeActive`** (jugement pur
-      `refusDeChevauchement`, `src/lib/listes-actives.ts`), que TOUTE entrée
-      dans une liste appelle : la fiche, l'ajout en masse
-      (`refusDEntreeEnMasse`), le déplacement (la liste quittée ne compte
-      pas), « Nouvelle liste avec ces filtres » et l'ajout depuis la base,
-      l'import (non ajoutés NOMMÉS au bilan), la répartition. Elle refuse :
-      un contact déjà dans la liste active d'un autre — le message nomme la
-      liste, le BM ET ses sociétés (« une seule société le prospecte à un
-      instant donné ») ; un compte ATTRIBUÉ à un autre BM que celui de la
-      liste ; un compte libre dont un autre contact est déjà chez un autre
-      BM ; un contact encore dans la campagne Flunter d'une liste qu'il a
-      quittée (`membres_campagnes_flunter.retireLe` vide). Les opposés
-      restent refusés comme avant (règle 4). « Déjà rencontré » (règle 79)
-      ne passe pas par elle.
+      « Rouvrir » est un geste MANUEL qui revérifie chaque contact : seul
+      celui devenu OPPOSÉ SORT de la liste, nommé et journalisé ; refusé si la
+      même répartition a déjà une liste active pour ce BM.
     - **UNE PERMISSION, ET LA CASCADE** (correctif du 16/12/2026) : changer
       le BM d'une liste, « Répartir » et « Réattribuer les comptes » se
       décident sur `REPARTIR_SES_COMPTES`, jamais sur le nom d'une
@@ -4157,10 +4155,10 @@ décision, pas paraphraser le *quoi* du code.
       manager qui reçoit la permission répartit son équipe sans une ligne de
       code ; un Founder (périmètre total) garde tout.
       `tests/services/repartition-perimetre.test.ts`.
-    - **LES CHEVAUCHEMENTS D'AVANT** ne sont jamais corrigés tout seuls :
+    - **LES CHEVAUCHEMENTS** ne sont jamais corrigés tout seuls :
       Administration › Chevauchements des listes (`lireChevauchements`,
       Founders) les montre, contact par contact, avec chaque liste et son
-      BM.
+      BM — une information depuis le 18/12/2026, plus une anomalie.
     - **« RÉPARTIR ENTRE BM »** (`/listes/repartir`, depuis Comptes &
       contacts et le Mode appel, Founders seulement, jamais en « voir
       comme ») : la sélection de l'onglet Contacts (`idsDesContacts`,

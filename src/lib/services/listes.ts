@@ -22,12 +22,17 @@
 import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
 import { filtreContacts, SOCIETES_DU_CONTACT } from "@/lib/perimetre";
-import { comptesFermesAuDemarchage, refusDeProspection } from "@/lib/prospection";
-import { blocagesDeDemarchage } from "@/lib/services/reservations";
+import {
+  FILTRES_COMPOSITION_PAR_DEFAUT,
+  schemaFiltresComposition,
+  type FiltresComposition,
+  type MotifComposition,
+} from "@/lib/filtres-composition";
+import { refusDeComposition } from "@/lib/services/porte-des-listes";
 import { contientTexte } from "@/lib/utils";
 import { lireTriProspection, ROLE_DEJA_RENCONTRE, ROLES_LISTE, STATUTS_CONTACT, type TriProspection } from "@/lib/referentiels";
 import { schemaAppartenanceListe, schemaDeplacementListeImport, schemaListe } from "@/lib/validations";
-import { bmDe, refusDeListeActive } from "@/lib/services/listes-actives";
+import { bmDe } from "@/lib/services/listes-actives";
 import { journaliserModification, type ClientTransaction } from "@/lib/services/journal";
 import {
   echec,
@@ -358,6 +363,9 @@ export async function supprimerListe(
   return reussite({ id });
 }
 
+/** Les cases de la porte d'entrée (absentes : leur défaut) : « Ajouter quand même » les décoche toutes. */
+const schemaAppartenanceAvecCases = schemaAppartenanceListe.extend({ filtres: schemaFiltresComposition });
+
 /**
  * Ajoute ou retire un contact d'une liste.
  *
@@ -370,10 +378,10 @@ export async function basculerContactDansListe(
   contexte: Contexte,
   maintenant = new Date(),
 ): Promise<ResultatService<{ contactId: string; listeId: string }>> {
-  const analyse = schemaAppartenanceListe.safeParse(entree);
+  const analyse = schemaAppartenanceAvecCases.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
 
-  const { contactId, listeId, present } = analyse.data;
+  const { contactId, listeId, present, filtres } = analyse.data;
 
   // La liste est relue dans les deux cas : ajouter comme retirer un contact,
   // c'est modifier la liste, et le droit se vérifie avant d'écrire.
@@ -390,10 +398,7 @@ export async function basculerContactDansListe(
     return reussite({ contactId, listeId });
   }
 
-  const refusEntree = await refusDEntreeDansUneListe(contactId, contexte, maintenant, {
-    listeId,
-    bmId: bmDe(listeVisee),
-  });
+  const refusEntree = await refusDEntreeDansUneListe(contactId, maintenant, { bmId: bmDe(listeVisee), filtres });
   if (refusEntree) return refusEntree;
 
   await db.contactDansListe.upsert({
@@ -404,110 +409,49 @@ export async function basculerContactDansListe(
   return reussite({ contactId, listeId });
 }
 
+/** Le refus d'entrée d'un contact : un échec ordinaire, et la case qui l'a écarté (`null` = blocage dur). */
+export type RefusEntree = EchecService & { filtre: MotifComposition["filtre"] };
+
 /**
- * CE QUI EMPÊCHE UN CONTACT D'ENTRER DANS UNE LISTE, écrit une fois : la
- * case de la fiche, l'ajout en masse, le déplacement en masse et la liste
- * créée depuis une sélection passent ici.
+ * CE QUI EMPÊCHE UN CONTACT D'ENTRER DANS UNE LISTE, écrit une fois (décision
+ * de Louis du 18/12/2026 : « le CRM ne refuse rien tout seul, partout ») : la
+ * case de la fiche, l'ajout en masse et le déplacement passent ici, la
+ * composition depuis une sélection et l'import par la même porte commune
+ * (`refusDeComposition`). L'opposition au démarchage (règle 4) et l'archive
+ * sont les seuls refus durs ; clients, RDV à venir, appelés récemment et
+ * réservés par un collègue sont des CASES (`filtres`, réservés cochés par
+ * défaut), jugées du point de vue du BM de la liste. Un contact déjà dans une
+ * autre liste ENTRE : plus de « liste active unique ».
  */
 async function refusDEntreeDansUneListe(
   contactId: string,
-  contexte: Contexte,
   maintenant: Date,
-  visee?: { listeId: string | null; bmId: string | null },
-  sortantDe?: string | null,
-) {
-  return (await refusDEntreeEnMasse([contactId], contexte, maintenant, visee, sortantDe)).get(contactId) ?? null;
+  options: { bmId: string | null; filtres?: FiltresComposition },
+): Promise<RefusEntree | null> {
+  return (await refusDEntreeEnMasse([contactId], maintenant, options)).get(contactId) ?? null;
 }
 
-/** Au-delà, les identifiants partent en plusieurs requêtes : PostgreSQL plafonne les paramètres. */
-const TAILLE_PAQUET_ENTREE = 2_000;
-
-/**
- * La même règle, pour des centaines de contacts d'un coup (11/12/2026) : trois
- * lectures par paquet au lieu de trois par contact. Rend le REFUS de chaque
- * contact qui n'entre pas ; un contact absent de la carte peut entrer.
- */
+/** La même règle, pour des centaines de contacts d'un coup. Un contact absent de la carte peut entrer. */
 export async function refusDEntreeEnMasse(
   contactIds: readonly string[],
-  contexte: Contexte,
   maintenant: Date,
-  /**
-   * La liste visée et son BM (lot « Listes par BM ») : une seule liste active
-   * par contact, un compte chez un seul BM. Absente, la règle ne s'applique
-   * pas (une vérification sans liste, comme l'aperçu d'un import).
-   */
-  visee?: { listeId: string | null; bmId: string | null },
-  /** Pour un déplacement : la liste que le contact quitte ne compte pas. */
-  sortantDe?: string | null,
-): Promise<Map<string, EchecService>> {
-  const refus = new Map<string, EchecService>();
+  { bmId, filtres = FILTRES_COMPOSITION_PAR_DEFAUT }: { bmId: string | null; filtres?: FiltresComposition },
+): Promise<Map<string, RefusEntree>> {
   const ids = [...new Set(contactIds)];
-  for (let debut = 0; debut < ids.length; debut += TAILLE_PAQUET_ENTREE) {
-    const paquet = ids.slice(debut, debut + TAILLE_PAQUET_ENTREE);
-    const contacts = await db.contact.findMany({
-      where: { id: { in: paquet } },
-      select: { id: true, optOut: true, archiveLe: true, compteId: true },
-    });
-    const parId = new Map(contacts.map((contact) => [contact.id, contact]));
-    const fermes = await comptesFermesAuDemarchage(
-      db,
-      contacts.flatMap((contact) => (contact.compteId ? [contact.compteId] : [])),
-    );
-    const blocages = await blocagesDeDemarchage(
-      contacts.filter((contact) => !contact.optOut && !contact.archiveLe).map((contact) => contact.id),
-      contexte,
-      maintenant,
-    );
-
-    for (const contactId of paquet) {
-      const contact = parId.get(contactId);
-      if (!contact) {
-        refus.set(contactId, echecIntrouvable("Ce contact n'existe plus."));
-        continue;
-      }
-
-      // Garde-fou RGPD : une personne opposée au démarchage ne doit jamais
-      // pouvoir atterrir dans une liste de campagne, même manuellement.
-      if (contact.optOut) {
-        refus.set(contactId, echec("Ce contact s'est opposé au démarchage : il ne peut pas être ajouté à une liste."));
-        continue;
-      }
-
-      // Un contact archivé est hors du démarchage au même titre : on ne
-      // prospecte pas une fiche que plus personne ne suit.
-      if (contact.archiveLe) {
-        refus.set(contactId, echec("Ce contact est archivé : il ne peut pas être ajouté à une liste."));
-        continue;
-      }
-
-      // UN COMPTE OUVERT NE RETOURNE PAS EN PROSPECTION (lot 9b). La règle
-      // est écrite dans `src/lib/prospection.ts`, parce que l'import la pose aussi.
-      const nomFerme = contact.compteId ? fermes.get(contact.compteId) : undefined;
-      if (nomFerme) {
-        refus.set(contactId, echec(refusDeProspection(nomFerme)));
-        continue;
-      }
-
-      // LOT 14 : un contact suivi par un collègue n'entre pas dans SA
-      // campagne — le mode appel ne le lui proposerait pas, la liste mentirait
-      // sur sa taille.
-      const blocage = blocages.get(contactId);
-      if (blocage?.type === "RESERVE") {
-        refus.set(
-          contactId,
-          echec(`${blocage.libelle} : ce contact ne peut pas entrer dans une liste de prospection tant qu'il est suivi.`),
-        );
-      }
+  const motifs = await refusDeComposition(ids, filtres, bmId, maintenant);
+  const refus = new Map<string, RefusEntree>();
+  const connus = new Set<string>();
+  for (let debut = 0; debut < ids.length; debut += 2_000) {
+    const lus = await db.contact.findMany({ where: { id: { in: ids.slice(debut, debut + 2_000) } }, select: { id: true } });
+    for (const contact of lus) connus.add(contact.id);
+  }
+  for (const contactId of ids) {
+    if (!connus.has(contactId)) {
+      refus.set(contactId, { ...echecIntrouvable("Ce contact n'existe plus."), filtre: null });
+      continue;
     }
-    // LOT « LISTES PAR BM » : une seule liste active, un compte chez un seul BM.
-    if (visee) {
-      const chevauchements = await refusDeListeActive(
-        paquet.filter((id) => !refus.has(id)),
-        visee,
-        { sortantDe },
-      );
-      for (const [contactId, message] of chevauchements) refus.set(contactId, echec(message));
-    }
+    const motif = motifs.get(contactId);
+    if (motif) refus.set(contactId, { ...echec(motif.raison), filtre: motif.filtre });
   }
   return refus;
 }
@@ -544,6 +488,7 @@ const PAQUET = 200;
 export async function deplacerContactsDeLImport(
   entree: unknown,
   contexte: Contexte,
+  maintenant = new Date(),
 ): Promise<ResultatService<BilanDeplacement>> {
   const analyse = schemaDeplacementListeImport.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
@@ -577,17 +522,11 @@ export async function deplacerContactsDeLImport(
       listes: { select: { liste: { select: { id: true, nom: true } } } },
     },
   });
-  const fermes = await comptesFermesAuDemarchage(
-    db,
-    contacts.map((c) => c.compteId).filter((id): id is string => Boolean(id)),
-  );
 
-  // Lot « Listes par BM » : une seule liste active, un compte chez un seul BM.
-  const chevauchements = await refusDeListeActive(
-    contacts.map((c) => c.id),
-    { listeId: versListeId, bmId: bmDe(vers) },
-    { sortantDe: depuisListeId },
-  );
+  // La porte commune (18/12/2026) : opposition et archive, puis les cases par
+  // défaut (réservé par un collègue). Plus de « liste active unique », et un
+  // client n'est plus refusé.
+  const refusEntree = await refusDEntreeEnMasse(contacts.map((c) => c.id), maintenant, { bmId: bmDe(vers) });
   const bilan: BilanDeplacement = { retires: 0, ajoutes: 0, nonAjoutes: 0 };
   const nomVers = (await db.liste.findUniqueOrThrow({ where: { id: versListeId }, select: { nom: true } })).nom;
   const noms = (listes: string[]) => (listes.length > 0 ? [...listes].sort((a, b) => a.localeCompare(b, "fr")).join(", ") : null);
@@ -597,12 +536,7 @@ export async function deplacerContactsDeLImport(
     await db.$transaction(async (transaction) => {
       for (const contact of paquet) {
         const avant = contact.listes.map(({ liste }) => liste.nom);
-        const peutEntrer =
-          !contact.optOut &&
-          !contact.archiveLe &&
-          contact.compte?.typeCompte !== "ESN_CONCURRENT" &&
-          !(contact.compteId && fermes.has(contact.compteId)) &&
-          !chevauchements.has(contact.id);
+        const peutEntrer = contact.compte?.typeCompte !== "ESN_CONCURRENT" && !refusEntree.has(contact.id);
         await transaction.contactDansListe.deleteMany({ where: { contactId: contact.id, listeId: depuisListeId } });
         const dejaDansVers = contact.listes.some(({ liste }) => liste.id === versListeId);
         if (peutEntrer && !dejaDansVers) {
@@ -641,7 +575,7 @@ export const AJOUT_EN_MASSE_MAX = 500;
 export type BilanAjoutEnMasse = {
   ajoutes: number;
   /** Chaque contact écarté est NOMMÉ, avec la raison : jamais compté en silence. */
-  ecartes: { contactId: string; nom: string; raison: string }[];
+  ecartes: { contactId: string; nom: string; raison: string; filtre: MotifComposition["filtre"] }[];
 };
 
 /**
@@ -656,6 +590,8 @@ export async function ajouterContactsAListe(
   contactIds: readonly string[],
   contexte: Contexte,
   maintenant = new Date(),
+  /** Les cases de la porte (18/12/2026) ; absentes, leur défaut. */
+  filtres?: FiltresComposition,
 ): Promise<ResultatService<BilanAjoutEnMasse>> {
   const ids = [...new Set(contactIds.filter((id) => typeof id === "string" && id.length > 0))];
   if (ids.length === 0) return echec("Cochez au moins un contact.");
@@ -680,13 +616,13 @@ export async function ajouterContactsAListe(
   for (const contactId of ids) {
     const nom = noms.get(contactId);
     if (!nom) {
-      bilan.ecartes.push({ contactId, nom: "Contact introuvable", raison: "hors de votre périmètre ou supprimé" });
+      bilan.ecartes.push({ contactId, nom: "Contact introuvable", raison: "hors de votre périmètre ou supprimé", filtre: null });
       continue;
     }
-    const resultat = await basculerContactDansListe({ contactId, listeId, present: true }, contexte, maintenant);
+    const resultat = await basculerContactDansListe({ contactId, listeId, present: true, filtres }, contexte, maintenant);
     if (resultat.succes) bilan.ajoutes += 1;
     else if (resultat.code === "DROIT" || resultat.code === "PERIMETRE") return resultat;
-    else bilan.ecartes.push({ contactId, nom, raison: resultat.message });
+    else bilan.ecartes.push({ contactId, nom, raison: resultat.message, filtre: "filtre" in resultat ? (resultat.filtre as MotifComposition["filtre"]) : null });
   }
   return reussite(bilan);
 }
@@ -719,8 +655,8 @@ export type BilanSortieDeListe = {
  * « moins de clics », ligne 13, décision de Louis du 10/12/2026). Le droit
  * de modifier la liste d'origine — et la liste d'arrivée pour un
  * déplacement — se vérifie d'abord ; rien en « voir comme ». Un contact qui
- * ne peut pas entrer dans la liste d'arrivée (opposé, archivé, chez un
- * client, suivi par un collègue : `refusDEntreeDansUneListe`) RESTE où il
+ * ne peut pas entrer dans la liste d'arrivée (opposé, archivé, réservé par
+ * un collègue — la case par défaut : `refusDEntreeDansUneListe`) RESTE où il
  * est et il est nommé — un déplacement ne fait jamais perdre une fiche.
  * Chaque changement se journalise sur le contact (« Listes : A → B »), dans
  * la transaction qui l'écrit. Retirer d'une liste envoyée à Flunter l'en
@@ -770,7 +706,7 @@ export async function sortirContactsDeListe(
     const nom = `${membre.prenom} ${membre.nom}`.trim();
     const dejaDansVers = vers ? membre.listes.some(({ liste }) => liste.id === versListeId) : false;
     if (vers && !dejaDansVers) {
-      const refus = await refusDEntreeDansUneListe(contactId, contexte, maintenant, { listeId: vers.id, bmId: bmDe(vers) }, depuis.id);
+      const refus = await refusDEntreeDansUneListe(contactId, maintenant, { bmId: bmDe(vers) });
       if (refus) {
         bilan.ecartes.push({ contactId, nom, raison: refus.message });
         continue;
@@ -795,37 +731,29 @@ export async function sortirContactsDeListe(
 }
 
 // -----------------------------------------------------------------------------
-//  « Déjà rencontré » : un P+ sort le contact de la prospection (11/12/2026)
+//  « Déjà rencontré » : un P+ y range le contact, sans le sortir d'ailleurs
 // -----------------------------------------------------------------------------
 
 /**
  * UN RENDEZ-VOUS PRIS RANGE LE CONTACT DANS « DÉJÀ RENCONTRÉ ».
  *
- * But (décision de Louis du 11/12/2026) : une campagne Flunter froide ne
- * rappelle jamais quelqu'un qu'on a déjà rencontré — l'envoi part « en
- * entier » (règle 25), c'est donc la LISTE qui doit être juste. Le contact
- * SORT de toutes ses listes, quel qu'en soit le propriétaire (la réservation
- * est globale, règle 54), sauf des listes « Déjà rencontré » ; il ENTRE dans
- * celle de l'AUTEUR du P+, créée à la volée. Une liste normale par ailleurs :
- * on l'envoie à Flunter pour une relance voulue, on en retire ou on y remet un
- * contact à la main.
+ * Le contact ENTRE dans la liste « Déjà rencontré » de l'AUTEUR du P+, créée à
+ * la volée. DEPUIS LE 18/12/2026 (décision de Louis), il NE SORT PLUS de ses
+ * autres listes : un contact peut être à la fois dans « Déjà rencontré » et
+ * dans la liste envoyée à Flunter. Ne pas rappeler quelqu'un avec qui l'on a
+ * un rendez-vous se décide à la composition (case « Exclure ceux qui ont un
+ * rendez-vous à venir »), jamais par un retrait automatique.
  *
  * APPELÉE PAR LE SEUL `preparerCreationActivite`, DANS LA TRANSACTION DU P+
  * (règle 9) : mode appel, fiche et confirmation d'un RDV Flunter passent tous
  * par là. Le droit est celui de consigner l'échange (`exigerDroit`, donc rien
- * en « voir comme ») : comme l'attribution au D+ (règle 29), c'est une
- * conséquence, pas un geste de répartition — aucun droit sur les listes des
- * autres n'est demandé.
+ * en « voir comme ») : c'est une conséquence, pas un geste de répartition.
  *
- * CE QUI NE L'EMPÊCHE PAS : la réservation que ce rendez-vous vient de créer
- * (« sa propre réservation n'écarte rien », règle 54), ni un compte client —
- * « Déjà rencontré » n'est pas une campagne de prospection. CE QUI L'EMPÊCHE :
- * l'opposition au démarchage (règle 4) et l'archivage, exactement comme
- * `refusDEntreeDansUneListe` — le contact sort quand même des listes de
- * prospection, mais n'entre dans aucune.
+ * CE QUI NE L'EMPÊCHE PAS : la réservation que ce rendez-vous vient de créer,
+ * ni un compte client. CE QUI L'EMPÊCHE : l'opposition au démarchage
+ * (règle 4) et l'archivage.
  *
- * IDEMPOTENTE : déjà rangé, rien ne s'écrit, rien ne se journalise. Un P+
- * annulé plus tard ne remet personne en prospection.
+ * IDEMPOTENTE : déjà rangé, rien ne s'écrit, rien ne se journalise.
  */
 export async function rangerDansDejaRencontre(
   transaction: ClientTransaction,
@@ -858,23 +786,13 @@ export async function rangerDansDejaRencontre(
     });
   }
 
-  const aRetirer = contact.listes.filter(({ liste }) => liste.role !== ROLE_DEJA_RENCONTRE).map(({ liste }) => liste.id);
   const dejaDedans = cible ? contact.listes.some(({ liste }) => liste.id === cible.id) : true;
-  if (aRetirer.length === 0 && dejaDedans) return;
-
-  if (aRetirer.length > 0) {
-    await transaction.contactDansListe.deleteMany({ where: { contactId, listeId: { in: aRetirer } } });
-  }
-  if (cible && !dejaDedans) {
-    await transaction.contactDansListe.create({ data: { contactId, listeId: cible.id } });
-  }
+  if (!cible || dejaDedans) return;
+  await transaction.contactDansListe.create({ data: { contactId, listeId: cible.id } });
 
   // Journalisé comme tout changement de listes : la liste triée, avant / après.
   const noms = (listes: string[]) => (listes.length > 0 ? [...listes].sort((a, b) => a.localeCompare(b, "fr")).join(", ") : null);
   const avant = contact.listes.map(({ liste }) => liste.nom);
-  const apres = contact.listes
-    .filter(({ liste }) => liste.role === ROLE_DEJA_RENCONTRE)
-    .map(({ liste }) => liste.nom)
-    .concat(cible && !dejaDedans ? [cible.nom] : []);
+  const apres = [...avant, cible.nom];
   await journaliserModification(transaction, "CONTACT", contactId, { listes: noms(avant) }, { listes: noms(apres) }, contexte);
 }
