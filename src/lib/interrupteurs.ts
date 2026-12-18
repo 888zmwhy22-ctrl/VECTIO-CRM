@@ -46,9 +46,29 @@ export type Interrupteur = {
    * on ne supprime pas). Le jour où elle revient, on retire ce drapeau.
    */
   misDeCote?: true;
+  /**
+   * COUPÉ EN RECETTE SEULEMENT, avec la RAISON (18/12/2026). La seule
+   * exception à « rien n'est allumé en production sans l'être en recette » :
+   * un coupe-circuit dont l'appel, depuis la recette, atteindrait un service
+   * EXTÉRIEUR partagé avec la production. Le test des interrupteurs exige
+   * cette raison ; sans elle, la règle tient.
+   */
+  coupeEnRecette?: string;
 };
 
 export type Environnement = Partial<Record<string, string | undefined>>;
+
+/**
+ * INCIDENT DU 18/12/2026 : 457 contacts retirés d'une campagne Flunter LIVE
+ * entre 10 h 52 et 11 h 44, par la clé API. La recette partage l'organisation
+ * Flunter de la production : chaque écriture qu'elle fait (envoi, « ne pas
+ * appeler », rattrapages des réservations, des opposés et des sorties de
+ * liste, propriétaire d'une campagne) touche les vraies campagnes. Les deux
+ * coupe-circuits qui les déclenchent restent COUPÉS en recette tant qu'elle
+ * n'a pas sa propre organisation Flunter (décision de Louis).
+ */
+const RECETTE_DANS_L_ORG_FLUNTER_LIVE =
+  "La recette partage l'organisation Flunter de la production : elle n'y écrit pas (incident du 18/12/2026).";
 
 /**
  * LE CATALOGUE. Vide tant qu'aucun chantier n'est fusionné éteint.
@@ -119,8 +139,9 @@ export const INTERRUPTEURS = {
   FLUNTER_AUTO: {
     libelle: "Relire ses appels Flunter à l'ouverture de Ma journée et du Mode appel",
     chantier: "Lot « Flunter »",
-    recette: true,
+    recette: false,
     production: true,
+    coupeEnRecette: RECETTE_DANS_L_ORG_FLUNTER_LIVE,
   },
   // Même décision : une liste de prospection devient une campagne d'appel
   // Flunter, et un contact opposé y reçoit « ne pas appeler ». Allumé en
@@ -128,8 +149,9 @@ export const INTERRUPTEURS = {
   ENVOI_FLUNTER: {
     libelle: "Envoyer une liste à Flunter et y poser « ne pas appeler »",
     chantier: "Lot « Flunter »",
-    recette: true,
+    recette: false,
     production: true,
+    coupeEnRecette: RECETTE_DANS_L_ORG_FLUNTER_LIVE,
   },
   // 10/12/2026 : un RDV pris dans Flunter (dernier résultat « Rendez-vous
   // pris ») attend sa confirmation dans Ma journée — un clic ouvre le P+
