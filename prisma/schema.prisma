@@ -3469,6 +3469,11 @@ model ObjectifMensuel {
   partPerso           BigInt?
   partPersoFixeeParId String?
   partPersoFixeePar   Utilisateur? @relation("ObjectifMensuelPartPersoFixeePar", fields: [partPersoFixeeParId], references: [id], onDelete: SetNull)
+  /// D'où vient la part perso (18/12/2026) : `ORIGINES_OBJECTIF_MENSUEL`.
+  /// « DIVISION » = tapée au trimestre ou à l'année, qu'une nouvelle saisie
+  /// de la période remplace ; vide ou « SAISIE » = choisie pour CE mois, que
+  /// rien ne remplace d'office.
+  originePartPerso    String?
 
   fixeParId String?
   fixePar   Utilisateur? @relation("ObjectifMensuelFixePar", fields: [fixeParId], references: [id], onDelete: SetNull)

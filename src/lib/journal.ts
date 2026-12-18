@@ -756,6 +756,7 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     // Objectifs en cascade (09/12/2026) : la part que la personne garde.
     partPerso: texte("Part perso"),
     partPersoFixeeParId: lien("Part perso choisie par", "utilisateur"),
+    originePartPerso: referentiel("Origine de la part perso", ORIGINES_OBJECTIF_MENSUEL),
   },
   // Lot C : l'objectif d'une semaine, un nombre entier.
   OBJECTIF_HEBDO: {

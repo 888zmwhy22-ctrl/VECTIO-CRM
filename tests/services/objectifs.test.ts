@@ -278,17 +278,16 @@ describe("qui attribue quels objectifs", () => {
 });
 
 describe("la forme d'un objectif (lot 16 : par mois, en entiers)", () => {
-  it("un flux se fixe au mois ou à la semaine (lot C) ; ni au trimestre, ni à l'année", async () => {
+  // 18/12/2026 (décision de Louis) : un flux se fixe aussi au trimestre et à
+  // l'année — avant, refusé (« par mois ») —, divisé dans ses mois.
+  it("un flux se fixe à la semaine, au mois, au trimestre et à l'année (divisé dans ses mois)", async () => {
     const { founder, directeur } = await pyramide();
     const ctx = contexteDUn(founder);
     attendreReussite(await fixer(ctx, objectif(directeur.id, { periodicite: "SEMAINE", debutPeriode: "2026-11-09" })));
-    for (const [periodicite, debutPeriode] of [
-      ["TRIMESTRE", "2026-10-01"],
-      ["ANNEE", "2026-01-01"],
-    ]) {
-      const refus = attendreEchec(await fixer(ctx, objectif(directeur.id, { periodicite, debutPeriode })));
-      expect(refus.message).toContain("par mois");
-    }
+    attendreReussite(await fixer(ctx, objectif(directeur.id, { periodicite: "TRIMESTRE", debutPeriode: "2026-10-01" })));
+    // 6 au quatrième trimestre : 2 par mois.
+    expect(await valeur(directeur.id, "P_PLUS", "2026-11-01", "2026-11-30")).toBe(2);
+    expect(await valeur(directeur.id, "P_PLUS", "2026-10-01", "2026-12-31")).toBe(6);
   });
 
   it("refuse une décimale", async () => {

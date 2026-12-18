@@ -2642,6 +2642,10 @@ export const ORIGINES_RYTHME_OBJECTIF = [
 export const ORIGINES_OBJECTIF_MENSUEL = [
   { valeur: "SAISIE", libelle: "Saisie", ton: "neutre" },
   { valeur: "ARRONDI", libelle: "Arrondi de l'ancien rythme", ton: "info" },
+  // 18/12/2026 : la part d'un objectif tapé au trimestre ou à l'année
+  // (`partsDesMois`). Une nouvelle saisie de la période la remplace ; un mois
+  // tapé pour lui-même (SAISIE) ne l'est jamais d'office.
+  { valeur: "DIVISION", libelle: "Part d'un trimestre ou d'une année", ton: "info" },
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 export type IndicateurObjectif = (typeof INDICATEURS_OBJECTIF)[number]["valeur"];
