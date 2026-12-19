@@ -344,6 +344,16 @@ async function internesDuGroupe(): Promise<{ collegues: Set<string>; domainesDuG
 
 export const schemaConfirmation = z.object({
   sourceId: z.string().trim().min(1, "Ce rendez-vous n'a pas d'identifiant Outlook."),
+  /**
+   * La date du P+ (19/12/2026), « AAAA-MM-JJTHH:mm » en heure locale : l'écran
+   * la pré-remplit avec celle de l'agenda, et on peut la corriger. Absente, le
+   * P+ prend celle de l'agenda, relue chez Microsoft.
+   */
+  dateRendezVous: z
+    .string()
+    .trim()
+    .regex(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})?$/, "Date du rendez-vous invalide.")
+    .optional(),
   compteRendu: z.string().trim().max(5000).optional(),
   prochaineActionTitre: z.string().trim().max(200).optional(),
   /** « AAAA-MM-JJ » ou « AAAA-MM-JJTHH:mm », heure locale : le format des échanges. */
@@ -356,9 +366,10 @@ export const schemaConfirmation = z.object({
 
 /**
  * CONFIRMER : le P+ prérempli, au nom de qui confirme, par le service
- * ordinaire. Objet, date, contact et compte sont RELUS chez Microsoft et dans
- * le CRM — jamais pris dans la demande : seuls le compte rendu et la
- * prochaine action viennent de l'écran. Refusé si le rendez-vous n'est plus
+ * ordinaire. Objet, contact et compte sont RELUS chez Microsoft et dans le
+ * CRM — jamais pris dans la demande. La DATE est celle de l'agenda, que
+ * l'écran pré-remplit et que l'on peut corriger (19/12/2026) ; la note vient
+ * de l'écran. Refusé si le rendez-vous n'est plus
  * à confirmer pour lui (déjà consigné, interlocuteur inconnu, hors de vue,
  * opposé) ; jamais en « voir comme ».
  */
@@ -401,7 +412,7 @@ export async function confirmerRdvOutlook(
 }
 
 /** Ce que la personne ajoute au P+ : le reste vient d'Outlook. */
-export type ComplementPPlus = { compteRendu?: string; prochaineActionTitre?: string; prochaineActionEcheanceLe?: string };
+export type ComplementPPlus = { dateRendezVous?: string; compteRendu?: string; prochaineActionTitre?: string; prochaineActionEcheanceLe?: string };
 
 /**
  * LE P+ D'UN RENDEZ-VOUS OUTLOOK, écrit une fois pour les trois chemins —
@@ -416,13 +427,15 @@ export function consignerLeRdv(
   contexte: Contexte,
   maintenant: Date = new Date(),
 ): Promise<ResultatService<Activite>> {
-  const { compteRendu, prochaineActionTitre, prochaineActionEcheanceLe } = complement;
+  const { dateRendezVous, compteRendu, prochaineActionTitre, prochaineActionEcheanceLe } = complement;
   return creerActivite(
     {
       type: "RDV",
       sens: "SORTANT",
       sujet: rdv.sujet.slice(0, 200),
-      dateActivite: rdv.date.toISOString(),
+      // L'état suit la date (`etatInitialRendezVous`) : à venir, « pris » ;
+      // passée, « réalisé ».
+      dateActivite: dateRendezVous || rdv.date.toISOString(),
       contactId: contact.id,
       compteId: contact.compteId ?? "",
       ...(compteRendu ? { compteRendu } : {}),

@@ -19,20 +19,19 @@ import { useRouter } from "next/navigation";
 import { CalendarCheck, CheckCheck, ExternalLink, Loader2 } from "lucide-react";
 import { confirmerRdvFlunter, marquerRdvFlunterDejaConsigne } from "@/app/journee/actions";
 import { AlerteFormulaire } from "@/components/ui/champ-formulaire";
-import { Bouton, Champ } from "@/components/ui/primitives";
+import { Bouton } from "@/components/ui/primitives";
+import { FormulairePPlus } from "./formulaire-p-plus";
 
 export function ConfirmerRdvFlunter({ contactId, nom }: { contactId: string; nom: string }) {
   const router = useRouter();
   const [ouvert, setOuvert] = useState(false);
-  const [date, setDate] = useState("");
-  const [compteRendu, setCompteRendu] = useState("");
   const [erreur, setErreur] = useState<string | null>(null);
   const [enCours, demarrer] = useTransition();
 
-  function enregistrer() {
+  function enregistrer({ date, note }: { date: string; note: string }) {
     setErreur(null);
     demarrer(async () => {
-      const resultat = await confirmerRdvFlunter({ contactId, dateRendezVous: date, compteRendu });
+      const resultat = await confirmerRdvFlunter({ contactId, dateRendezVous: date, compteRendu: note });
       if (!resultat.succes) {
         setErreur(resultat.message);
         return;
@@ -81,36 +80,13 @@ export function ConfirmerRdvFlunter({ contactId, nom }: { contactId: string; nom
   }
 
   return (
-    <div className="flex w-full flex-wrap items-end gap-3 pt-2" data-formulaire-rdv-flunter={contactId}>
-      <label className="flex flex-col gap-1 text-xs text-texte-doux">
-        Date du rendez-vous (obligatoire)
-        <Champ
-          type="datetime-local"
-          required
-          value={date}
-          onChange={(evenement) => setDate(evenement.target.value)}
-          aria-label={`Date du rendez-vous avec ${nom}`}
-          className="w-56"
-        />
-      </label>
-      <label className="flex min-w-60 flex-1 flex-col gap-1 text-xs text-texte-doux">
-        Compte rendu (facultatif)
-        <Champ value={compteRendu} onChange={(evenement) => setCompteRendu(evenement.target.value)} placeholder="Ce qui a été convenu" />
-      </label>
-      <div className="flex gap-2">
-        <Bouton variante="principal" taille="sm" onClick={enregistrer} disabled={enCours || !date}>
-          {enCours ? <Loader2 aria-hidden className="size-4 animate-spin" /> : null}
-          Enregistrer
-        </Bouton>
-        <Bouton taille="sm" onClick={() => setOuvert(false)} disabled={enCours}>
-          Annuler
-        </Bouton>
-      </div>
-      {erreur ? (
-        <p role="alert" className="w-full text-xs text-danger">
-          {erreur}
-        </p>
-      ) : null}
-    </div>
+    <FormulairePPlus
+      nom={nom}
+      enCours={enCours}
+      erreur={erreur}
+      onEnregistrer={enregistrer}
+      onAnnuler={() => setOuvert(false)}
+      data-formulaire-rdv-flunter={contactId}
+    />
   );
 }

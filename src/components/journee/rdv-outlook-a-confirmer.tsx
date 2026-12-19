@@ -9,9 +9,11 @@
  * par montage. Rien n'est stocké (règle 20) : un rendez-vous consigné
  * disparaît parce que son identifiant Outlook est en base.
  *
- * « Consigner le P+ » : objet, date, contact et compte viennent d'Outlook et
- * du CRM, relus par le service ; on n'ajoute que le compte rendu et la
- * prochaine action, tous deux facultatifs (Business first, règle 63).
+ * « Consigner le P+ » (19/12/2026) : le formulaire SIMPLE du RDV Flunter
+ * (`FormulairePPlus`) — la date, PRÉ-REMPLIE depuis l'agenda et modifiable,
+ * et une note facultative. Jamais de « prochaine action » : ces rendez-vous
+ * sont souvent à venir, on ne peut pas en écrire la suite. Objet, contact et
+ * compte viennent d'Outlook et du CRM, relus par le service.
  *
  * 18/12/2026 : chaque ligne s'écarte d'un clic — « Déjà consigné » (pré-marqué
  * quand le contact a déjà un P+ à cette date, et alors le P+ ne se recrée pas)
@@ -35,7 +37,9 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { AlerteFormulaire } from "@/components/ui/champ-formulaire";
 import { Bouton, Carte, Champ } from "@/components/ui/primitives";
+import { versValeurDateHeure } from "@/lib/date-heure-saisie";
 import { cn } from "@/lib/utils";
+import { FormulairePPlus } from "./formulaire-p-plus";
 
 const DATE_HEURE = new Intl.DateTimeFormat("fr-FR", {
   weekday: "short",
@@ -152,9 +156,6 @@ function LigneRdv({ rdv }: { rdv: Ligne }) {
   const router = useRouter();
   const [ouvert, setOuvert] = useState(false);
   const [fait, setFait] = useState(false);
-  const [compteRendu, setCompteRendu] = useState("");
-  const [actionTitre, setActionTitre] = useState("");
-  const [actionLe, setActionLe] = useState("");
   const [erreur, setErreur] = useState<string | null>(null);
   const [enCours, demarrer] = useTransition();
   const [ecarte, setEcarte] = useState<string | null>(null);
@@ -171,15 +172,10 @@ function LigneRdv({ rdv }: { rdv: Ligne }) {
     });
   }
 
-  function enregistrer() {
+  function enregistrer({ date, note }: { date: string; note: string }) {
     setErreur(null);
     demarrer(async () => {
-      const resultat = await confirmerRdvOutlook({
-        sourceId: rdv.sourceId,
-        compteRendu,
-        prochaineActionTitre: actionTitre,
-        prochaineActionEcheanceLe: actionLe,
-      });
+      const resultat = await confirmerRdvOutlook({ sourceId: rdv.sourceId, dateRendezVous: date, compteRendu: note });
       if (!resultat.succes) {
         setErreur(resultat.message);
         return;
@@ -276,29 +272,15 @@ function LigneRdv({ rdv }: { rdv: Ligne }) {
           </Bouton>
         </span>
       ) : (
-        <div className="flex w-full flex-wrap items-end gap-3 pt-2" data-formulaire-rdv-outlook={rdv.sourceId}>
-          <label className="flex min-w-60 flex-1 flex-col gap-1 text-xs text-texte-doux">
-            Compte rendu (facultatif)
-            <Champ value={compteRendu} onChange={(e) => setCompteRendu(e.target.value)} placeholder="Ce qui s'est dit" />
-          </label>
-          <label className="flex min-w-48 flex-col gap-1 text-xs text-texte-doux">
-            Prochaine action (facultatif)
-            <Champ value={actionTitre} onChange={(e) => setActionTitre(e.target.value)} placeholder="Relancer, envoyer des profils…" />
-          </label>
-          <label className="flex flex-col gap-1 text-xs text-texte-doux">
-            Pour le
-            <Champ type="date" value={actionLe} onChange={(e) => setActionLe(e.target.value)} className="w-40" />
-          </label>
-          <div className="flex gap-2">
-            <Bouton variante="principal" taille="sm" onClick={enregistrer} disabled={enCours}>
-              {enCours ? <Loader2 aria-hidden className="size-4 animate-spin" /> : null}
-              Enregistrer
-            </Bouton>
-            <Bouton taille="sm" onClick={() => setOuvert(false)} disabled={enCours}>
-              Annuler
-            </Bouton>
-          </div>
-        </div>
+        <FormulairePPlus
+          nom={rdv.contact.nom}
+          dateInitiale={versValeurDateHeure(rdv.date)}
+          enCours={enCours}
+          erreur={null}
+          onEnregistrer={enregistrer}
+          onAnnuler={() => setOuvert(false)}
+          data-formulaire-rdv-outlook={rdv.sourceId}
+        />
       )}
       {erreur ? <AlerteFormulaire message={erreur} /> : null}
     </li>

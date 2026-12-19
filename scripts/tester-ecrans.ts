@@ -4960,6 +4960,7 @@ async function main() {
     await leTauxDIntercontrat(utilisateurs);
     await unSeulTauxDIntercontrat(utilisateurs);
     await laDateDEntreeRh(utilisateurs);
+    await leFormulaireDuRdvOutlook(utilisateurs);
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
       console.log("  ✅ LES ÉCRANS DISENT LA VÉRITÉ");
@@ -8011,6 +8012,36 @@ async function laDateDEntreeRh(utilisateurs: Personne[]) {
   } finally {
     await db.utilisateur.update({ where: { id: cible.id }, data: { entreeLe: cible.entreeLe } });
   }
+}
+
+/**
+ * 109. « CONSIGNER LE P+ » D'UN RDV OUTLOOK : LE FORMULAIRE SIMPLE (19/12/2026).
+ * Sans compte Microsoft sur le poste, aucun rendez-vous de l'agenda ne
+ * s'affiche, donc le formulaire ne s'ouvre pas ici : on lit le code que Ma
+ * journée ENVOIE réellement au navigateur d'un Business Manager. Le
+ * formulaire du RDV Outlook y est celui du RDV Flunter (« Date du
+ * rendez-vous », « Note ») et l'ancien formulaire de conclusion (« Prochaine
+ * action », « Relancer, envoyer des profils… ») n'y est plus. La date
+ * pré-remplie et le P+ « pris » à cette date sont éprouvés contre un faux
+ * Microsoft (`tests/services/rdv-outlook-formulaire.test.ts`). Éprouvé dans
+ * les deux sens.
+ */
+async function leFormulaireDuRdvOutlook(utilisateurs: Personne[]) {
+  titre("109. Ma journée : « Consigner le P+ » d'un RDV Outlook ouvre le formulaire simple (date + note)");
+  const bm = utilisateurs.find((u) => u.habilitation === "MANAGER");
+  if (!bm) return verifier("un Business Manager existe", false);
+  const page = await ouvrir("/tableau-de-bord?onglet=journee", bm);
+  const scripts = [...page.html.matchAll(/<script[^>]+src="([^"]+)"/g)].map((m) => m[1]);
+  const codes = await Promise.all(
+    scripts.map(async (src) => {
+      const reponse = await fetch(new URL(src, BASE), { headers: enTetesDe(bm, "mistral") });
+      return reponse.ok ? await reponse.text() : "";
+    }),
+  );
+  const code = codes.join("\n");
+  verifier("Ma journée envoie la carte « Rendez-vous Outlook à confirmer »", page.statut === 200 && code.includes("Rendez-vous Outlook à confirmer"), `${scripts.length} scripts lus (statut ${page.statut}).`);
+  verifier("le formulaire simple (« Date du rendez-vous », « Note ») est envoyé", code.includes("Date du rendez-vous (obligatoire)") && code.includes("Note (facultatif)"));
+  verifier("l'ancien formulaire de conclusion (« Relancer, envoyer des profils… ») n'est plus envoyé", !code.includes("Relancer, envoyer des profils"));
 }
 
 /**
