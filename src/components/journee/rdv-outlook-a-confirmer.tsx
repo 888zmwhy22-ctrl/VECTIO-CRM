@@ -40,6 +40,7 @@ import { Bouton, Carte, Champ } from "@/components/ui/primitives";
 import { versValeurDateHeure } from "@/lib/date-heure-saisie";
 import { cn } from "@/lib/utils";
 import { FormulairePPlus } from "./formulaire-p-plus";
+import { ConfirmationDoublon, RdvDejaBookes } from "./rdv-deja-bookes";
 
 const DATE_HEURE = new Intl.DateTimeFormat("fr-FR", {
   weekday: "short",
@@ -159,6 +160,8 @@ function LigneRdv({ rdv }: { rdv: Ligne }) {
   const [erreur, setErreur] = useState<string | null>(null);
   const [enCours, demarrer] = useTransition();
   const [ecarte, setEcarte] = useState<string | null>(null);
+  // Le service a signalé un rendez-vous proche (19/12/2026) : la saisie attend « consigner quand même ».
+  const [doublon, setDoublon] = useState<{ message: string; date: string; note: string } | null>(null);
 
   function ecarter(issue: "IGNORE" | "DEJA_CONSIGNE") {
     setErreur(null);
@@ -172,14 +175,21 @@ function LigneRdv({ rdv }: { rdv: Ligne }) {
     });
   }
 
-  function enregistrer({ date, note }: { date: string; note: string }) {
+  function enregistrer({ date, note }: { date: string; note: string }, confirmerDoublon = false) {
     setErreur(null);
     demarrer(async () => {
-      const resultat = await confirmerRdvOutlook({ sourceId: rdv.sourceId, dateRendezVous: date, compteRendu: note });
+      const resultat = await confirmerRdvOutlook({
+        sourceId: rdv.sourceId,
+        dateRendezVous: date,
+        compteRendu: note,
+        ...(confirmerDoublon ? { confirmerDoublon: true } : {}),
+      });
       if (!resultat.succes) {
-        setErreur(resultat.message);
+        if (resultat.rdvExistant) setDoublon({ message: resultat.message, date, note });
+        else setErreur(resultat.message);
         return;
       }
+      setDoublon(null);
       setFait(true);
       router.refresh();
     });
@@ -218,6 +228,8 @@ function LigneRdv({ rdv }: { rdv: Ligne }) {
             </Badge>
           </span>
         ) : null}
+        {/* 19/12/2026 : tout ce qui est déjà booké avec ce contact, sans ouvrir la fiche. */}
+        <RdvDejaBookes bookes={rdv.dejaBookes} autres={rdv.autresBookes} marque={rdv.sourceId} />
       </span>
       {!ouvert ? (
         <span className="ml-auto flex flex-wrap items-center justify-end gap-2">
@@ -271,13 +283,24 @@ function LigneRdv({ rdv }: { rdv: Ligne }) {
             Ignorer
           </Bouton>
         </span>
+      ) : doublon ? (
+        <ConfirmationDoublon
+          message={doublon.message}
+          enCours={enCours}
+          onConfirmer={() => enregistrer({ date: doublon.date, note: doublon.note }, true)}
+          onAnnuler={() => {
+            setDoublon(null);
+            setOuvert(false);
+          }}
+          marque={rdv.sourceId}
+        />
       ) : (
         <FormulairePPlus
           nom={rdv.contact.nom}
           dateInitiale={versValeurDateHeure(rdv.date)}
           enCours={enCours}
           erreur={null}
-          onEnregistrer={enregistrer}
+          onEnregistrer={(saisie) => enregistrer(saisie)}
           onAnnuler={() => setOuvert(false)}
           data-formulaire-rdv-outlook={rdv.sourceId}
         />
@@ -302,6 +325,7 @@ function LigneInconnu({ rdv }: { rdv: Inconnu }) {
   const [erreur, setErreur] = useState<string | null>(null);
   const [enCours, demarrer] = useTransition();
   const invite = rdv.invites[rang] ?? null;
+  const [doublonLien, setDoublonLien] = useState<{ message: string; contactId: string } | null>(null);
 
   function ignorer() {
     setErreur(null);
@@ -319,15 +343,23 @@ function LigneInconnu({ rdv }: { rdv: Inconnu }) {
     });
   }
 
-  function lier(contactId: string) {
+  function lier(contactId: string, confirmerDoublon = false) {
     if (!invite) return;
     setErreur(null);
     demarrer(async () => {
-      const resultat = await lierRdvOutlook({ sourceId: rdv.sourceId, adresse: invite.adresse, contactId });
+      const resultat = await lierRdvOutlook({
+        sourceId: rdv.sourceId,
+        adresse: invite.adresse,
+        contactId,
+        ...(confirmerDoublon ? { confirmerDoublon: true } : {}),
+      });
       if (!resultat.succes) {
-        setErreur(resultat.message);
+        // 19/12/2026 : la fiche choisie a déjà un rendez-vous proche — rien n'est écrit, on demande.
+        if (resultat.rdvExistant) setDoublonLien({ message: resultat.message, contactId });
+        else setErreur(resultat.message);
         return;
       }
+      setDoublonLien(null);
       setMessage(resultat.message ?? "Rendez-vous consigné en P+.");
       router.refresh();
     });
@@ -337,6 +369,20 @@ function LigneInconnu({ rdv }: { rdv: Inconnu }) {
     return (
       <li className="px-4 py-3 text-sm text-texte-doux" data-rdv-outlook-inconnu-traite={rdv.sourceId}>
         {rdv.sujet} : {message}
+      </li>
+    );
+  }
+
+  if (doublonLien) {
+    return (
+      <li className="px-4 py-3 text-sm" data-rdv-outlook-inconnu={rdv.sourceId}>
+        <ConfirmationDoublon
+          message={doublonLien.message}
+          enCours={enCours}
+          onConfirmer={() => lier(doublonLien.contactId, true)}
+          onAnnuler={() => setDoublonLien(null)}
+          marque={rdv.sourceId}
+        />
       </li>
     );
   }

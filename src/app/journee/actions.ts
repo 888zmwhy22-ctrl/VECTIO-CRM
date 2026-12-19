@@ -31,6 +31,8 @@ export async function confirmerRdvFlunter(entree: {
   contactId: string;
   dateRendezVous: string;
   compteRendu?: string;
+  /** « Consigner quand même » après un rendez-vous proche signalé (19/12/2026). */
+  confirmerDoublon?: boolean;
 }): Promise<ResultatAction> {
   const resultat = await appelerService(async () => {
     const r = await confirmer(entree, await contexteCourant());
@@ -99,6 +101,7 @@ export async function confirmerRdvOutlook(entree: {
   compteRendu?: string;
   prochaineActionTitre?: string;
   prochaineActionEcheanceLe?: string;
+  confirmerDoublon?: boolean;
 }): Promise<ResultatAction> {
   const resultat = await appelerService(async () => {
     const r = await confirmerOutlook(entree, await contexteCourant());
@@ -141,6 +144,7 @@ export async function lierRdvOutlook(entree: {
   sourceId: string;
   adresse: string;
   contactId: string;
+  confirmerDoublon?: boolean;
 }): Promise<ResultatAction> {
   const { lierRdvOutlook: lier } = await import("@/lib/services/rdv-outlook-inconnus");
   const resultat = await appelerService(async () => {

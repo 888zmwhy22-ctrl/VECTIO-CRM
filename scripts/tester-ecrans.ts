@@ -4967,6 +4967,7 @@ async function main() {
     await lesRegionsEtReferents(utilisateurs);
     await leCompteEnLigneDuBesoin(utilisateurs);
     await lePlacementEclair(utilisateurs);
+    await lesRdvDejaBookes(utilisateurs);
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
       console.log("  ✅ LES ÉCRANS DISENT LA VÉRITÉ");
@@ -8159,11 +8160,25 @@ async function leSuiviDesCandidats(utilisateurs: Personne[]) {
       cellules.length >= 7 && cellules.every((classe) => classe.split(/\s+/).includes("whitespace-nowrap")),
       `${cellules.length} cellule(s), ${cellules.filter((classe) => !classe.split(/\s+/).includes("whitespace-nowrap")).length} sans « whitespace-nowrap ».`,
     );
-    const tableau = await ouvrir("/tableau-de-bord?onglet=activite", founder);
+    // 19/12/2026 (décision de Louis) : le suivi n'est QUE sur sa page — aucun
+    // onglet du tableau de bord, Ma journée comprise, ne le montre ni n'y renvoie.
+    const ongletsAvecSuivi: string[] = [];
+    for (const onglet of ONGLETS_TABLEAU_DE_BORD) {
+      const vue = await ouvrir(`/tableau-de-bord?onglet=${onglet.valeur}`, founder);
+      if (vue.statut !== 200 || vue.html.includes("data-suivi-candidats") || vue.html.includes("data-suivi-voir-tout") || vue.html.includes("Suivi des candidats en process")) {
+        ongletsAvecSuivi.push(`${onglet.valeur} (${vue.statut})`);
+      }
+    }
     verifier(
-      "le tableau de bord montre le suivi sous le bloc Recrutement, avec « Voir tout le suivi »",
-      tableau.statut === 200 && tableau.html.includes("data-suivi-candidats") && /<a\b(?=[^>]*data-suivi-voir-tout)(?=[^>]*href="\/candidats\/suivi")[^>]*>/.test(tableau.html),
-      `Statut ${tableau.statut}.`,
+      "aucun onglet du tableau de bord ne montre le suivi des candidats",
+      ongletsAvecSuivi.length === 0,
+      `Onglets en cause : ${ongletsAvecSuivi.join(", ")}.`,
+    );
+    const candidatsPage = await ouvrir("/candidats", founder);
+    verifier(
+      "la page Candidats mène au suivi",
+      candidatsPage.statut === 200 && /<a\b(?=[^>]*href="\/candidats\/suivi")[^>]*>/.test(candidatsPage.html),
+      `Statut ${candidatsPage.statut}.`,
     );
   } finally {
     await db.candidat.updateMany({ where: { id: { in: [vu.id, pasVu.id] } }, data: { archiveLe: new Date(), archiveParId: founder.id } });
@@ -8342,6 +8357,127 @@ async function lePlacementEclair(utilisateurs: Personne[]) {
     }
   } finally {
     await db.candidat.delete({ where: { id: candidat.id } }).catch(() => undefined);
+  }
+}
+
+/**
+ * 116. LES RENDEZ-VOUS DÉJÀ BOOKÉS (19/12/2026) : un RDV pris via Flunter sur
+ * un contact qui a déjà un P+ planifié. La carte de Ma journée le montre sous
+ * la ligne, mis en évidence, avec « C'est déjà fait » en action principale ;
+ * consigner le P+ à la même heure ne crée RIEN sans « consigner quand même »,
+ * puis crée le second. La carte et le service lisent la même détection.
+ */
+async function lesRdvDejaBookes(utilisateurs: Personne[]) {
+  titre("116. Ma journée : les RDV déjà bookés, et la confirmation d'un doublon");
+  const managers = utilisateurs.filter((u) => u.habilitation === "MANAGER");
+  const contact = await db.contact.findFirst({
+    where: { ...ACTIF, optOut: false, contactFlunter: { is: null }, proprietaireId: { in: managers.map((m) => m.id) } },
+    orderBy: ORDRE_FIXE,
+    select: { id: true, compteId: true, proprietaireId: true },
+  });
+  const bm = managers.find((m) => m.id === contact?.proprietaireId);
+  if (!contact || !bm) return verifier("un contact actif suivi par un Business Manager existe", false);
+  const idConfirmer = idActionServeur("src/app/journee/actions.ts", "confirmerRdvFlunter");
+  if (!idConfirmer) return verifier("l'action « confirmerRdvFlunter » est au manifeste de Next", false);
+
+  const valeur = 990_000 + (Date.now() % 9_000);
+  const appelLe = new Date(Date.now() - 2 * 60 * 60 * 1000);
+  const marque = `ecrans116-${Date.now()}`;
+  const planifie = new Date();
+  planifie.setDate(planifie.getDate() + 9);
+  planifie.setHours(10, 0, 0, 0);
+  const saisie = `${planifie.getFullYear()}-${String(planifie.getMonth() + 1).padStart(2, "0")}-${String(planifie.getDate()).padStart(2, "0")}T10:00`;
+  await db.referentielFlunter.create({ data: { genre: "ISSUE", cle: String(valeur), libelle: "outcome.meeting_booked", luLe: new Date() } });
+  await db.contactFlunter.create({
+    data: { contactId: contact.id, flunterUuid: marque, issueFlunter: valeur, appelsFlunter: 1, dernierAppelFlunterLe: appelLe, reluLe: new Date() },
+  });
+  const creees: string[] = [];
+  // Ce que le P+ consigné touchera sur le contact : rendu tel quel à la fin.
+  const debut = new Date();
+  const avantContact = await db.contact.findUniqueOrThrow({ where: { id: contact.id }, select: { statut: true, dernierContactLe: true } });
+  const listesAvant = new Set((await db.contactDansListe.findMany({ where: { contactId: contact.id }, select: { listeId: true }, orderBy: { listeId: "asc" } })).map((l) => l.listeId));
+  const appel = await db.activite.create({
+    data: {
+      type: "APPEL",
+      sens: "SORTANT",
+      sujet: "Appel Flunter (contrôle 116)",
+      dateActivite: appelLe,
+      contactId: contact.id,
+      compteId: contact.compteId,
+      auteurId: bm.id,
+      sourceExterne: "FLUNTER_APPEL",
+      sourceExterneId: `flunter:${marque}`,
+    },
+  });
+  creees.push(appel.id);
+  // Le RDV déjà planifié, saisi AVANT l'appel : l'alerte Flunter reste.
+  const existant = await db.activite.create({
+    data: {
+      type: "RDV",
+      sens: "SORTANT",
+      sujet: "RDV planifié (contrôle 116)",
+      dateActivite: planifie,
+      contactId: contact.id,
+      compteId: contact.compteId,
+      auteurId: bm.id,
+      etapeBusiness: "P_PLUS",
+      etatRendezVous: "PRIS",
+      rendezVousPrisLe: new Date(appelLe.getTime() - 24 * 60 * 60 * 1000),
+      creeLe: new Date(appelLe.getTime() - 24 * 60 * 60 * 1000),
+    },
+  });
+  creees.push(existant.id);
+  try {
+    const journee = await ouvrir("/tableau-de-bord?onglet=journee", bm);
+    verifier(
+      "la carte Flunter montre le RDV déjà booké sous la ligne, mis en évidence",
+      journee.statut === 200 &&
+        journee.html.includes(`data-rdv-deja-bookes="${contact.id}"`) &&
+        /<li\b(?=[^>]*data-rdv-booke="[^"]+")(?=[^>]*data-proche="oui")[^>]*>/.test(journee.html) &&
+        journee.html.includes(`data-rdv-booke="${existant.id}"`),
+      `Statut ${journee.statut}.`,
+    );
+    verifier(
+      "« C'est déjà fait » y est l'action d'un clic",
+      journee.html.includes(`data-deja-fait-rdv-flunter="${contact.id}"`),
+    );
+
+    const confirmer = (confirmerDoublon: boolean) => {
+      const enTetes = enTetesDe(bm, "mistral");
+      return fetch(`${BASE}/tableau-de-bord?onglet=journee`, {
+        method: "POST",
+        headers: { ...enTetes, "next-action": idConfirmer, accept: "text/x-component", "content-type": "text/plain;charset=UTF-8" },
+        body: JSON.stringify([{ contactId: contact.id, dateRendezVous: saisie, ...(confirmerDoublon ? { confirmerDoublon: true } : {}) }]),
+        redirect: "manual",
+      });
+    };
+    const pPlus = () => db.activite.count({ where: { contactId: contact.id, etapeBusiness: "P_PLUS", supprimeLe: null } });
+    const avant = await pPlus();
+    const refus = await confirmer(false);
+    const texteRefus = await refus.text();
+    verifier(
+      "consigner à la même heure ne crée rien et nomme le RDV existant",
+      refus.status === 200 && (await pPlus()) === avant && texteRefus.includes("consigner quand même") && texteRefus.includes("RDV planifié (contrôle 116)"),
+      `Statut ${refus.status}, P+ ${avant} → ${await pPlus()}.`,
+    );
+    const accord = await confirmer(true);
+    const apres = await pPlus();
+    verifier("après « consigner quand même », le second est créé", accord.status === 200 && apres === avant + 1, `Statut ${accord.status}, P+ ${avant} → ${apres}.`);
+  } finally {
+    const nouveaux = await db.activite.findMany({
+      where: { contactId: contact.id, auteurId: bm.id, creeLe: { gte: appelLe }, etapeBusiness: "P_PLUS", id: { notIn: creees } },
+      select: { id: true },
+      orderBy: ORDRE_FIXE,
+    });
+    const ids = [...creees, ...nouveaux.map((a) => a.id)];
+    await db.journalModification.deleteMany({ where: { OR: [{ objetId: { in: ids } }, { objet: "CONTACT", objetId: contact.id, creeLe: { gte: debut } }] } });
+    await db.contactDansListe.deleteMany({ where: { contactId: contact.id, listeId: { notIn: [...listesAvant] } } });
+    await db.activite.deleteMany({ where: { id: { in: ids } } });
+    await db.contact.update({ where: { id: contact.id }, data: avantContact });
+    // La liste « Déjà rencontré » née pendant le contrôle, si elle est restée vide.
+    await db.liste.deleteMany({ where: { proprietaireId: bm.id, role: "DEJA_RENCONTRE", creeLe: { gte: debut }, membres: { none: {} } } });
+    await db.contactFlunter.delete({ where: { contactId: contact.id } });
+    await db.referentielFlunter.delete({ where: { genre_cle: { genre: "ISSUE", cle: String(valeur) } } });
   }
 }
 

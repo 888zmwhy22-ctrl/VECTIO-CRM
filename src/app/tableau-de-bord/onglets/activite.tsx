@@ -53,14 +53,6 @@ import { MARCHES_BUSINESS, tauxEntreMarches } from "@/lib/taux-transformation";
 import { Indicateur } from "@/components/ui/indicateur";
 import { lireChiffres } from "@/lib/services/pilotage";
 import { formaterNombre } from "@/lib/utils";
-import Link from "next/link";
-import { TableauSuiviCandidats } from "@/components/recrutement/tableau-suivi-candidats";
-import { listerSuiviCandidats } from "@/lib/services/candidats";
-import { libelleDeSource, lireSourcesCandidat } from "@/lib/services/sources-candidat";
-import { ligneDeSuivi } from "@/lib/suivi-candidats";
-
-/** Le tableau de bord montre les premières lignes du suivi ; la page, tout. */
-const LIGNES_SUIVI_TABLEAU_DE_BORD = 15;
 import { AlarmClock, Briefcase, CalendarCheck, UserMinus } from "lucide-react";
 
 /** Un paramètre d'adresse peut arriver plusieurs fois : on garde le premier, sciemment. */
@@ -157,26 +149,13 @@ export async function OngletActivite({
   const voitRecrutement = aLaPermission(contexte, "RECRUTEMENT_VOIR");
   // Les deux lectures ne dépendent que du tableau : elles partent ensemble
   // (11/12/2026, temps de rendu).
-  const [etatsPoints, chiffresEquipe, suiviCandidats, sourcesCandidat] = await Promise.all([
+  const [etatsPoints, chiffresEquipe] = await Promise.all([
     lireEtatsDesPoints(
       contexte,
       tableau.grille.personnes.map((personne) => personne.id),
       semainePoint,
     ),
     voitEquipe ? lireChiffres({ portee: tableau.portee }, contexte) : Promise.resolve(null),
-    // LE SUIVI DES CANDIDATS (19/12/2026, retours de Sophie) : les candidats
-    // en process, dernier entretien le plus récent d'abord ; le tableau
-    // entier est « Voir tout le suivi ». Même vivier que la liste (règle 17).
-    voitRecrutement
-      ? listerSuiviCandidats(
-          // Les candidats SUIVIS par les personnes du tableau (le filtre
-          // « équipe ») : le tableau de bord ne nomme personne hors de sa
-          // cascade (contrôle 54) ; la page entière montre tout le vivier.
-          { statut: "EN_PROCESS", parPage: LIGNES_SUIVI_TABLEAU_DE_BORD, proprietaireIds: tableau.grille.personnes.map((personne) => personne.id) },
-          contexte,
-        )
-      : Promise.resolve(null),
-    voitRecrutement ? lireSourcesCandidat() : Promise.resolve([]),
   ]);
 
   // Les taux de transformation : les volumes des cartes, rien n'est
@@ -355,27 +334,8 @@ export async function OngletActivite({
           </Carte>
         ) : null}
 
-        {suiviCandidats && !suiviCandidats.tropNombreux ? (
-          <TableauSuiviCandidats
-            titre="Suivi des candidats en process"
-            lignes={suiviCandidats.lignes.map((ligne) => {
-              const affichee = ligneDeSuivi(ligne, (code) => libelleDeSource(code, sourcesCandidat));
-              // « Rencontré par » : seulement une personne du tableau.
-              const duTableau = new Set(tableau.grille.personnes.map((personne) => personne.id));
-              return affichee.dernierEntretien && !duTableau.has(ligne.dernierEntretien?.parId ?? "")
-                ? { ...affichee, dernierEntretien: { ...affichee.dernierEntretien, par: null } }
-                : affichee;
-            })}
-            total={suiviCandidats.total}
-            voirTout="/candidats/suivi"
-          />
-        ) : suiviCandidats ? (
-          <p className="text-sm text-texte-doux">
-            <Link href="/candidats/suivi" className="font-semibold text-marque-texte hover:underline" data-suivi-voir-tout="">
-              Voir le suivi des candidats
-            </Link>
-          </p>
-        ) : null}
+        {/* Le suivi des candidats n'est PAS ici (décision de Louis du 19/12/2026) :
+            seule la page `/candidats/suivi` le montre, ouverte depuis Candidats et ⌘K. */}
 
         {tableau.equipeTableau ? (
           <TableauMonEquipe
