@@ -61,6 +61,26 @@ migration. Règle 91 d'AGENTS.
   comme au D+ ordinaire ; une demande d'accord ne se pose pas depuis le
   placement — on laisse alors la mission « à démarrer ».
 
+## RDV déjà bookés : jamais de doublon silencieux (19/12/2026)
+
+Décision de Louis. Consigner un RDV Outlook (ou un RDV pris via Flunter) ne
+refusait un doublon que pour le même événement Outlook ; un P+ saisi autrement
+n'était vu qu'à l'affichage. Désormais le SERVICE relit les P+ du contact et
+demande une confirmation qui nomme le rendez-vous existant.
+
+- **Une seule détection** (`services/rdv-deja-bookes.ts`) pour les deux portes
+  et les deux cartes : le pré-marquage et la confirmation ne peuvent plus
+  diverger.
+- **Un P+ ANNULÉ ne compte pas** : un rendez-vous annulé puis repris dans
+  l'agenda n'est pas un doublon. (Avant, le pré-marquage les comptait.)
+- **La date retenue est celle de l'écran** quand on l'a corrigée, sinon celle
+  de l'agenda.
+- **Flunter** : le rendez-vous n'a pas de date avant la saisie ; sur la carte,
+  un RDV déjà planifié À VENIR est donc mis en évidence (c'est presque
+  toujours le même), en plus de la fenêtre d'un jour autour de l'appel.
+- **Le suivi des candidats** quitte le tableau de bord : seule la page
+  `/candidats/suivi` le montre (décision de Louis, même jour).
+
 ## Retours de Sophie : compte en ligne, autorisation, process allégé, suivi, régions (19/12/2026)
 
 **Audit avant fusion (19/12/2026, à la demande de Louis)** — A ✅, C ✅, et :

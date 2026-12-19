@@ -947,7 +947,7 @@ export const ROUTES: Record<string, readonly PointAcces[]> = {
   "/candidats/[id]": [lien("src/app/candidats/page.tsx")],
   // 19/12/2026 (retours de Sophie) : depuis le bloc Recrutement du tableau de
   // bord, la page Candidats et ⌘K — aucune entrée de menu (règle 34).
-  "/candidats/suivi": [lien("src/app/tableau-de-bord/onglets/activite.tsx"), lien("src/app/candidats/page.tsx"), ALLER],
+  "/candidats/suivi": [lien("src/app/candidats/page.tsx"), ALLER],
   "/candidats/[id]/modifier": [lien("src/app/candidats/[id]/page.tsx")],
   "/candidats/[id]/dossier-competences": [
     lien("src/components/dossier/bouton-dossier-competences.tsx"),

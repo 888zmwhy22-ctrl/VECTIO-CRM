@@ -21,21 +21,35 @@ import { confirmerRdvFlunter, marquerRdvFlunterDejaConsigne } from "@/app/journe
 import { AlerteFormulaire } from "@/components/ui/champ-formulaire";
 import { Bouton } from "@/components/ui/primitives";
 import { FormulairePPlus } from "./formulaire-p-plus";
+import { ConfirmationDoublon } from "./rdv-deja-bookes";
 
-export function ConfirmerRdvFlunter({ contactId, nom }: { contactId: string; nom: string }) {
+/**
+ * `dejaBooke` (19/12/2026) : un rendez-vous du contact est déjà planifié —
+ * « C'est déjà fait » devient l'action principale, d'un clic.
+ */
+export function ConfirmerRdvFlunter({ contactId, nom, dejaBooke = false }: { contactId: string; nom: string; dejaBooke?: boolean }) {
   const router = useRouter();
   const [ouvert, setOuvert] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
+  // Le service a signalé un rendez-vous proche : la saisie attend « consigner quand même ».
+  const [doublon, setDoublon] = useState<{ message: string; date: string; note: string } | null>(null);
   const [enCours, demarrer] = useTransition();
 
-  function enregistrer({ date, note }: { date: string; note: string }) {
+  function enregistrer({ date, note }: { date: string; note: string }, confirmerDoublon = false) {
     setErreur(null);
     demarrer(async () => {
-      const resultat = await confirmerRdvFlunter({ contactId, dateRendezVous: date, compteRendu: note });
+      const resultat = await confirmerRdvFlunter({
+        contactId,
+        dateRendezVous: date,
+        compteRendu: note,
+        ...(confirmerDoublon ? { confirmerDoublon: true } : {}),
+      });
       if (!resultat.succes) {
-        setErreur(resultat.message);
+        if (resultat.rdvExistant) setDoublon({ message: resultat.message, date, note });
+        else setErreur(resultat.message);
         return;
       }
+      setDoublon(null);
       setOuvert(false);
       router.refresh();
     });
@@ -65,7 +79,13 @@ export function ConfirmerRdvFlunter({ contactId, nom }: { contactId: string; nom
             <ExternalLink aria-hidden className="size-3.5" />
             Voir la fiche
           </Link>
-          <Bouton taille="sm" onClick={dejaFait} disabled={enCours} data-deja-fait-rdv-flunter={contactId}>
+          <Bouton
+            taille="sm"
+            variante={dejaBooke ? "principal" : undefined}
+            onClick={dejaFait}
+            disabled={enCours}
+            data-deja-fait-rdv-flunter={contactId}
+          >
             {enCours ? <Loader2 aria-hidden className="mr-1 size-3.5 animate-spin" /> : <CheckCheck aria-hidden className="mr-1 size-3.5" />}
             C&apos;est déjà fait
           </Bouton>
@@ -79,12 +99,27 @@ export function ConfirmerRdvFlunter({ contactId, nom }: { contactId: string; nom
     );
   }
 
+  if (doublon) {
+    return (
+      <ConfirmationDoublon
+        message={doublon.message}
+        enCours={enCours}
+        onConfirmer={() => enregistrer({ date: doublon.date, note: doublon.note }, true)}
+        onAnnuler={() => {
+          setDoublon(null);
+          setOuvert(false);
+        }}
+        marque={contactId}
+      />
+    );
+  }
+
   return (
     <FormulairePPlus
       nom={nom}
       enCours={enCours}
       erreur={erreur}
-      onEnregistrer={enregistrer}
+      onEnregistrer={(saisie) => enregistrer(saisie)}
       onAnnuler={() => setOuvert(false)}
       data-formulaire-rdv-flunter={contactId}
     />

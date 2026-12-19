@@ -188,6 +188,12 @@ export type EchecService = {
    * la phrase complète : un appelant qui ignore ce champ ne perd rien.
    */
   manques?: ManqueAffiche[];
+  /**
+   * 19/12/2026 : un rendez-vous du même contact existe déjà à un jour près
+   * (`consignerLeRdv`). Ce n'est pas un refus définitif : l'écran le nomme et
+   * propose « consigner quand même », qui repart avec `confirmerDoublon`.
+   */
+  rdvExistant?: { id: string; le: Date; sujet: string };
 };
 
 /** Joint les manques résolus à un refus déjà écrit. */

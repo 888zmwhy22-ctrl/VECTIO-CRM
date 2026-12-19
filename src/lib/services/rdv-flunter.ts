@@ -42,6 +42,7 @@ import { journaliserDecision } from "@/lib/services/journal";
 import { SOURCE_FLUNTER } from "@/lib/services/flunter";
 import { lireLibellesFlunter } from "@/lib/services/flunter-referentiels";
 import { perimetreDe } from "@/lib/services/perimetre";
+import { bookesAffiches, dateSaisie, doublonAConfirmer, rdvBookesDesContacts, type RdvBooke } from "@/lib/services/rdv-deja-bookes";
 import type { Activite } from "@/generated/prisma/client";
 
 export type RdvFlunterAConfirmer = {
@@ -53,6 +54,14 @@ export type RdvFlunterAConfirmer = {
   appelLe: Date;
   /** Le libellé exact de Flunter (résultat, sinon statut du lead). */
   resultat: string;
+  /**
+   * 19/12/2026 : les rendez-vous DÉJÀ planifiés ou consignés du contact, par
+   * la détection partagée avec Outlook (`rdv-deja-bookes.ts`). Un rendez-vous
+   * à venir, ou proche de l'appel, est mis en évidence : c'est presque
+   * toujours celui que Flunter annonce.
+   */
+  dejaBookes: RdvBooke[];
+  autresBookes: number;
 };
 
 /** Au-delà, la liste dit combien il en reste : elle ne se tronque pas en silence. */
@@ -166,7 +175,16 @@ async function candidatsDe(contexte: Contexte, maintenant: Date): Promise<RdvFlu
       resultat:
         libelleResultatFlunter(miroir.issueFlunter, libelles.issues) ??
         (miroir.statutFlunter ? (libelles.statuts.get(miroir.statutFlunter) ?? "Rendez-vous") : "Rendez-vous"),
+      dejaBookes: [],
+      autresBookes: 0,
     });
+  }
+  // Ce qui est déjà booké chez ces contacts — qu'on voit (règle 17).
+  const bookes = await rdvBookesDesContacts(lignes.map((ligne) => ligne.contactId));
+  for (const ligne of lignes) {
+    const affiches = bookesAffiches(bookes.get(ligne.contactId) ?? [], { autour: ligne.appelLe, aVenirDepuis: maintenant });
+    ligne.dejaBookes = affiches.bookes;
+    ligne.autresBookes = affiches.autres;
   }
   return lignes.sort((a, b) => b.appelLe.getTime() - a.appelLe.getTime());
 }
@@ -177,6 +195,8 @@ const schemaConfirmation = z.object({
   dateRendezVous: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, "La date du rendez-vous est obligatoire."),
   compteRendu: z.string().trim().max(5000).optional(),
   lieu: z.string().trim().max(200).optional(),
+  /** « Consigner quand même » un second rendez-vous à un jour près (19/12/2026). */
+  confirmerDoublon: z.boolean().optional(),
 });
 
 /**
@@ -203,6 +223,15 @@ export async function confirmerRdvFlunter(
       ? echec("Ce rendez-vous n'est plus à confirmer : il a déjà été consigné, ou il ne vous revient pas.")
       : echecIntrouvable("Ce contact n'existe plus.");
   }
+
+  // JAMAIS DE DOUBLON SILENCIEUX (19/12/2026) : la MÊME détection que le
+  // rendez-vous Outlook. « Aucun P+ depuis l'appel » (règle 25) reste ci-dessus.
+  const doublon = await doublonAConfirmer(
+    aConfirmer.contactId,
+    dateSaisie(analyse.data.dateRendezVous),
+    analyse.data.confirmerDoublon,
+  );
+  if (doublon) return doublon;
 
   return creerActivite(
     {

@@ -250,8 +250,11 @@ export default async function PageMissions({
           )}
         </Carte>
 
-        {/* Seulement les missions EN COURS : un filtre d'un autre statut ne les concerne pas. */}
-        {!parametres.statut || parametres.statut === "EN_COURS" ? <MissionsDuGroupeCarte groupe={groupe} /> : null}
+        {/* POUR TOUT LE MONDE, QUEL QUE SOIT LE FILTRE (correctif du 19/12/2026) :
+            la carte ne disparaît plus sous un filtre de statut ou de portée.
+            Elle dit toujours la même chose — les missions EN COURS du groupe —,
+            et son titre le dit. */}
+        <MissionsDuGroupeCarte groupe={groupe} />
       </div>
     </>
   );

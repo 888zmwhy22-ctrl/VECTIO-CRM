@@ -25,6 +25,7 @@
 
 import { EnvoiPointEnUnClic } from "@/components/journee/envoi-point-en-un-clic";
 import { ConfirmerRdvFlunter } from "@/components/journee/confirmer-rdv-flunter";
+import { RdvDejaBookes } from "@/components/journee/rdv-deja-bookes";
 import { Fragment, type ReactNode } from "react";
 import Link from "next/link";
 import {
@@ -529,9 +530,11 @@ function CarteRdvAConfirmer({ rdvFlunter }: { rdvFlunter: MaJournee["rdvFlunter"
                 <span className="text-xs text-texte-doux">
                   {rdv.compte ? `${rdv.compte.nom} · ` : ""}appel du {DATE_COURTE.format(rdv.appelLe)}
                 </span>
+                {/* 19/12/2026 : ce qui est déjà booké avec ce contact, sans ouvrir la fiche. */}
+                <RdvDejaBookes bookes={rdv.dejaBookes} autres={rdv.autresBookes} marque={rdv.contactId} />
               </span>
               <span className="ml-auto">
-                <ConfirmerRdvFlunter contactId={rdv.contactId} nom={rdv.nom} />
+                <ConfirmerRdvFlunter contactId={rdv.contactId} nom={rdv.nom} dejaBooke={rdv.dejaBookes.some((booke) => booke.proche)} />
               </span>
             </li>
           ))}
