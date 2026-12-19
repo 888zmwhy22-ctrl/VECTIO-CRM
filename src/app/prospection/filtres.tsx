@@ -23,6 +23,7 @@
  * =============================================================================
  */
 
+import { REGIONS, type CodeRegion } from "@/lib/regions";
 import { TOUTES_LES_SOCIETES } from "@/lib/filtres-contacts";
 import { useActionState, useEffect, useState, useTransition } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -284,6 +285,19 @@ export function FiltresProspection({
             valeur={filtres.localisation ?? ""}
             placeholder="Ville, région…"
             surValidation={(localisation) => appliquer({ localisation: localisation || null })}
+          />
+        </Champ>
+        {/* 19/12/2026 (retours de Sophie) : la région du compte, déduite de
+            son code postal — une information, jamais un accès. */}
+        <Champ libelle="Région" actif={filtres.regions.length > 0}>
+          <ListeChoix
+            multiple
+            aria-label="Région"
+            options={REGIONS}
+            valeur={filtres.regions}
+            placeholder="Toutes"
+            surChangement={(regions) => appliquer({ regions: regions as CodeRegion[] })}
+            className="w-[14rem]"
           />
         </Champ>
         <Champ libelle="Séniorité" actif={filtres.seniorites.length > 0}>

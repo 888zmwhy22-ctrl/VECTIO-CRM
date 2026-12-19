@@ -531,6 +531,7 @@ model Utilisateur {
   rdvsOutlookTraites        RdvOutlookTraite[]
   // Lot « Listes par BM » 2 et 3 (16/12/2026).
   correspondancesFlunter    CorrespondanceFlunter[]
+  referentsRegions          ReferentRegion[]
   appelsSansAuteurTraites   AppelFlunterSansAuteur[] @relation("AppelSansAuteurTraitePar")
   appelsSansAuteurAttribues AppelFlunterSansAuteur[] @relation("AppelSansAuteurAuteur")
   provenancesAppelsBm       ProvenanceAppelFlunter[]
@@ -6218,4 +6219,25 @@ model ProvenanceAppelFlunter {
 
   @@index([bmId])
   @@map("provenances_appels_flunter")
+}
+
+/// 19/12/2026 (retours de Sophie) : le RÉFÉRENT d'une région — une
+/// INFORMATION affichée sur le prospect (« Région X — référent : … »), jamais
+/// un accès : elle ne ferme ni ne réserve rien. Une région, un ou plusieurs
+/// référents (une ligne chacun : pas de tableau, règle 2). Réglée dans
+/// Administration › Aide à l'appel par les Founders (`GERER_MODELES_ACCROCHE`),
+/// journalisée (objet REFERENT_REGION). Rien ne se supprime : un référent
+/// retiré reçoit `retireLe`, et revient sur la même ligne.
+model ReferentRegion {
+  id            String      @id @default(cuid())
+  /// Le code d'une région de `REGIONS` (src/lib/regions.ts).
+  region        String
+  utilisateurId String
+  utilisateur   Utilisateur @relation(fields: [utilisateurId], references: [id], onDelete: Restrict)
+  creeLe        DateTime    @default(now())
+  retireLe      DateTime?
+
+  @@unique([region, utilisateurId])
+  @@index([utilisateurId])
+  @@map("referents_regions")
 }

@@ -392,23 +392,6 @@ export function FormulaireCandidat({
             />
           </ChampFormulaire>
 
-          {autorisation === "TITRE_SEJOUR" ? (
-            <ChampFormulaire
-              id="titreSejourJusquau"
-              libelle="Titre de séjour valide jusqu'au"
-              obligatoire
-              aide="L'outil alertera avant cette date. La copie du titre n'est demandée qu'à RH+."
-              erreurs={erreurs?.titreSejourJusquau}
-            >
-              <Champ
-                id="titreSejourJusquau"
-                name="titreSejourJusquau"
-                type="date"
-                defaultValue={saisie?.titreSejourJusquau ?? prerempli?.titreSejourJusquau ?? versChampDate(candidat?.titreSejourJusquau)}
-              />
-            </ChampFormulaire>
-          ) : null}
-
           <ChampFormulaire id="typeContrat" libelle="Statut recherché" erreurs={erreurs?.typeContrat}>
             <ListeChoix
               id="typeContrat"

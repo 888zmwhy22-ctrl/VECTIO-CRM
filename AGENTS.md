@@ -3275,8 +3275,10 @@ décision, pas paraphraser le *quoi* du code.
     refusent. Les règles 33, 37, 41 et 45 se lisent avec cette exception.
 
     - **CE QUI RESTE BLOQUANT** : le contrat signé AU D+ seulement (rappel au
-      RH+) ; le titre de séjour et l'autorisation de travail au RH+ et au D+
-      (rappel avant) ; le « go » du dernier EC mené pour la Propal ; la
+      RH+) ; l'autorisation de travail au RH+ et au D+ — vide, « À
+      vérifier » ou « Non » (L5221-8) — (rappel avant) ; UN TITRE DE SÉJOUR
+      N'EXIGE PLUS RIEN depuis le 19/12/2026 (décision de Louis, retours de
+      Sophie) : ni date de validité, ni copie, ni alerte ; le « go » du dernier EC mené pour la Propal ; la
       vigilance d'un sous-traitant (règle 51) ; l'accord du n+1 en cas de
       conflit (règle 37), en un clic ; et tout REFUS (opposition, « no go »,
       fiche archivée). Le « go » d'EC1 d'un freelance, l'ordre de mission et
@@ -3333,8 +3335,10 @@ décision, pas paraphraser le *quoi* du code.
       lignes, « + N autres » dit le reste. Calculé à l'affichage (règle 20). `tests/services/a-recontacter.test.ts` ;
       `npm run test:ecrans` (contrôle 85).
     - **LE PARCOURS EXPRESS** (lot S4) :
-      « Aller directement en Propal » ou « en RH+ » depuis TOUTE étape
-      (`sautPermis`) ; un entretien ABSENT ne retient plus rien, un « no go »
+      toute étape EN AVANT en un clic — EC1, EC2, Propal, RH+, depuis
+      Sourcing comme d'un EC (`sautPermis`, `verifierPassage().sauts`, depuis
+      le 19/12/2026 ; EC3 n'est plus proposé, `NIVEAUX_ENTRETIEN` 2, sa valeur
+      reste lisible) ; un entretien ABSENT ne retient plus rien, un « no go »
       saisi reste un refus ; le D+ saute de même les entretiens avant l'EC1.
       Un saut vers le RH+ pose la Propal au passage (`preparerPassageOuSaut`).
       L'étape sautée se JOURNALISE (action `DECISION`, champ
@@ -4399,6 +4403,38 @@ décision, pas paraphraser le *quoi* du code.
     `tests/services/rdv-outlook.test.ts`, `tests/adresse-retour-microsoft.test.ts` ;
     `npm run test:ecrans` (contrôles 96 et 103) ; `tests/services/rdv-outlook-inconnus.test.ts`,
     `tests/domaines-email.test.ts`.
+
+90. **Le suivi des candidats et les régions : lire, jamais fermer**
+    (retours de Sophie, décisions de Louis du 19/12/2026).
+
+    - **LE SUIVI DES CANDIDATS** : `listerSuiviCandidats`
+      (`services/candidats.ts`) est le seul calcul — mêmes filtres et même
+      vivier que `listerCandidats` (règle 17), tri en mémoire (nom, étape,
+      dernier entretien, disponibilité, source) puis la page relue par
+      `listerCandidats` : aucun masque écrit deux fois. Au-delà de
+      `SUIVI_TRI_MAX` (5 000), il refuse de trier plutôt que de trier une
+      partie. `TableauSuiviCandidats` (`src/components/recrutement/`), lignes
+      denses, un clic → la fiche ; sous le bloc Recrutement du tableau de bord
+      (15 lignes, en process) et sur `/candidats/suivi` (200 par page, total
+      annoncé). L'issue se lit (`issueDuCandidat`), rien n'est stocké.
+    - **LA RÉGION SE DÉDUIT** (`src/lib/regions.ts`, pur) : code postal du
+      COMPTE → département → l'une des 13 régions (Corse « 20 », DOM exclus),
+      sinon la ville du compte si son nom ne laisse aucun doute. La règle
+      s'écrit deux fois — `regionDuCompte` en mémoire, `clauseRegions` en SQL
+      (filtre « Région » du Mode appel, `FiltresBase.regions`, `?region=`) —
+      et un test les confronte. Sans code postal ni ville sûre, pas de
+      région : le prospect reste à tous.
+    - **LE RÉFÉRENT EST UNE INFORMATION** (`referents_regions`,
+      `services/referents-regions.ts`) : « Région X — référent : … » sur la
+      carte du Mode appel et la fiche contact. Il ne refuse, ne réserve ni
+      n'attribue rien. Réglé dans Administration › Aide à l'appel
+      (`GERER_MODELES_ACCROCHE`, `exigerPermission`, donc rien en « voir
+      comme »), journalisé (objet `REFERENT_REGION`), retiré par `retireLe`.
+    - `tests/services/retours-sophie-suivi.test.ts`, `tests/regions.test.ts`,
+      `tests/services/regions-referents.test.ts`,
+      `tests/services/retours-sophie-recrutement.test.ts`,
+      `tests/services/retours-sophie-compte.test.ts` ; `npm run test:ecrans`
+      (contrôles 110 à 114).
 
 ## Avant de livrer
 

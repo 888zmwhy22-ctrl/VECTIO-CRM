@@ -4961,6 +4961,11 @@ async function main() {
     await unSeulTauxDIntercontrat(utilisateurs);
     await laDateDEntreeRh(utilisateurs);
     await leFormulaireDuRdvOutlook(utilisateurs);
+    await leSuiviDesCandidats(utilisateurs);
+    await lesEtapesEnUnClic(utilisateurs);
+    await lAutorisationDeTravail(utilisateurs);
+    await lesRegionsEtReferents(utilisateurs);
+    await leCompteEnLigneDuBesoin(utilisateurs);
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
       console.log("  ✅ LES ÉCRANS DISENT LA VÉRITÉ");
@@ -8042,6 +8047,173 @@ async function leFormulaireDuRdvOutlook(utilisateurs: Personne[]) {
   verifier("Ma journée envoie la carte « Rendez-vous Outlook à confirmer »", page.statut === 200 && code.includes("Rendez-vous Outlook à confirmer"), `${scripts.length} scripts lus (statut ${page.statut}).`);
   verifier("le formulaire simple (« Date du rendez-vous », « Note ») est envoyé", code.includes("Date du rendez-vous (obligatoire)") && code.includes("Note (facultatif)"));
   verifier("l'ancien formulaire de conclusion (« Relancer, envoyer des profils… ») n'est plus envoyé", !code.includes("Relancer, envoyer des profils"));
+}
+
+/** Le COSMIC FOUNDER et un Business Manager MISTRAL, dans un ordre fixe. */
+async function unFounderEtUnBm(utilisateurs: Personne[]) {
+  const [fondatrice, bm] = await Promise.all([
+    db.utilisateur.findFirst({ orderBy: ORDRE_FIXE, where: { actif: true, anonymiseLe: null, habilitation: { code: "COSMIC_FOUNDER" } }, select: { id: true } }),
+    db.utilisateur.findFirst({
+      orderBy: ORDRE_FIXE,
+      where: { actif: true, anonymiseLe: null, habilitation: { code: "MANAGER" }, societes: { some: { societeCode: "mistral" } } },
+      select: { id: true },
+    }),
+  ]);
+  return { founder: utilisateurs.find((u) => u.id === fondatrice?.id), manager: utilisateurs.find((u) => u.id === bm?.id) };
+}
+
+/**
+ * 110. LE SUIVI DES CANDIDATS (19/12/2026, retours de Sophie) : un tableau
+ * dense, une ligne par candidat, le dernier entretien le plus récent d'abord,
+ * un clic → la fiche ; présent sous le bloc Recrutement du tableau de bord.
+ * Éprouvé dans les deux sens.
+ */
+async function leSuiviDesCandidats(utilisateurs: Personne[]) {
+  titre("110. Recrutement : le tableau « Suivi des candidats » (dernier entretien, issue, clic → fiche)");
+  const { founder } = await unFounderEtUnBm(utilisateurs);
+  if (!founder) return verifier("un COSMIC FOUNDER existe", false);
+  const marque = `Suivi${Date.now().toString(36)}`;
+  const creer = (nom: string, etape: string) =>
+    db.candidat.create({
+      data: { prenom: "Inès", nom, proprietaireId: founder.id, statut: "EN_PROCESS", etape, source: "SAISIE_MANUELLE", cleNom: cleNom("Inès", nom), entite: "mistral" },
+      select: { id: true },
+    });
+  const vu = await creer(`${marque}A`, "EC1");
+  const pasVu = await creer(`${marque}B`, "SOURCING");
+  await db.entretien.create({ data: { candidatId: vu.id, niveau: 1, dateEntretien: new Date(), compteRendu: "Vu", avis: "GO", intervieweurId: founder.id } });
+  try {
+    const page = await ouvrir(`/candidats/suivi?q=${marque}`, founder);
+    const rangs = [vu.id, pasVu.id].map((id) => page.html.indexOf(`data-suivi-ligne="${id}"`));
+    verifier("la page liste les deux candidats", page.statut === 200 && rangs.every((rang) => rang >= 0), `Statut ${page.statut}, rangs ${rangs.join(", ")}.`);
+    verifier("le candidat vu en entretien passe devant", rangs[0] >= 0 && rangs[0] < rangs[1]);
+    verifier("la colonne « Dernier entretien » dit EC1", page.texte.includes("EC1 ·"));
+    const fiche = await ouvrir(`/candidats/${vu.id}`, founder);
+    verifier("la ligne mène à une fiche qui s'ouvre", page.html.includes(`href="/candidats/${vu.id}"`) && fiche.statut === 200);
+    const tableau = await ouvrir("/tableau-de-bord?onglet=activite", founder);
+    verifier(
+      "le tableau de bord montre le suivi sous le bloc Recrutement, avec « Voir tout le suivi »",
+      tableau.statut === 200 && tableau.html.includes("data-suivi-candidats") && /href="\/candidats\/suivi"[^>]*data-suivi-voir-tout/.test(tableau.html),
+      `Statut ${tableau.statut}.`,
+    );
+  } finally {
+    await db.candidat.updateMany({ where: { id: { in: [vu.id, pasVu.id] } }, data: { archiveLe: new Date(), archiveParId: founder.id } });
+  }
+}
+
+/**
+ * 111. EC3 RETIRÉ, TOUTES LES ÉTAPES EN UN CLIC (19/12/2026) : depuis
+ * Sourcing, la fiche propose EC1, EC2, Propal et RH+ — jamais EC3.
+ */
+async function lesEtapesEnUnClic(utilisateurs: Personne[]) {
+  titre("111. Fiche candidat : EC1, EC2, Propal et RH+ en un clic, sans EC3");
+  const { founder } = await unFounderEtUnBm(utilisateurs);
+  if (!founder) return verifier("un COSMIC FOUNDER existe", false);
+  const nom = `Etapes${Date.now().toString(36)}`;
+  const candidat = await db.candidat.create({
+    data: { prenom: "Léo", nom, proprietaireId: founder.id, statut: "EN_PROCESS", etape: "SOURCING", source: "SAISIE_MANUELLE", cleNom: cleNom("Léo", nom), entite: "mistral" },
+    select: { id: true },
+  });
+  try {
+    const fiche = await ouvrir(`/candidats/${candidat.id}`, founder);
+    const etapes = [...fiche.html.matchAll(/data-etape-atteignable="([A-Z_0-9]+)"/g)].map((m) => m[1]);
+    verifier("la fiche propose EC1, EC2, Propal et RH+", fiche.statut === 200 && etapes.join(",") === "EC1,EC2,PROPAL,RH_PLUS", `Étapes : ${etapes.join(", ") || "aucune"} (statut ${fiche.statut}).`);
+    verifier("EC3 n'est proposé nulle part", !etapes.includes("EC3") && !fiche.texte.includes("EC3"));
+  } finally {
+    await db.candidat.update({ where: { id: candidat.id }, data: { archiveLe: new Date(), archiveParId: founder.id } });
+  }
+}
+
+/**
+ * 112. L'AUTORISATION DE TRAVAIL DANS LA LISTE (19/12/2026) : une colonne
+ * modifiable sur place, un filtre qui restreint, et la page Candidats ne
+ * demande plus la validité d'un titre de séjour.
+ */
+async function lAutorisationDeTravail(utilisateurs: Personne[]) {
+  titre("112. Candidats : l'autorisation de travail se voit, se modifie et se filtre");
+  const { founder } = await unFounderEtUnBm(utilisateurs);
+  if (!founder) return verifier("un COSMIC FOUNDER existe", false);
+  const marque = `Aut${Date.now().toString(36)}`;
+  const creer = (nom: string, autorisationTravail: string | null) =>
+    db.candidat.create({
+      data: { prenom: "Sam", nom, proprietaireId: founder.id, statut: "EN_PROCESS", source: "SAISIE_MANUELLE", cleNom: cleNom("Sam", nom), entite: "mistral", autorisationTravail },
+      select: { id: true },
+    });
+  const non = await creer(`${marque}N`, "NON");
+  const ue = await creer(`${marque}U`, "UE");
+  try {
+    const base = `/candidats?q=${marque}&agence=TOUS`;
+    const tous = await ouvrir(base, founder);
+    verifier(
+      "la colonne « Travail en France » porte l'autorisation de chaque ligne",
+      tous.statut === 200 && tous.html.includes(`data-autorisation-candidat="NON"`) && tous.html.includes(`data-autorisation-candidat="UE"`),
+      `Statut ${tous.statut}.`,
+    );
+    verifier("la case s'ouvre pour qui peut modifier", tous.html.includes("Autorisation de travail de Sam"));
+    const filtree = await ouvrir(`${base}&autorisation=NON`, founder);
+    verifier(
+      "le filtre « Non » ne garde que la ligne « Non »",
+      filtree.statut === 200 && filtree.html.includes(`/candidats/${non.id}`) && !filtree.html.includes(`/candidats/${ue.id}`),
+      `Statut ${filtree.statut}.`,
+    );
+    const fiche = await ouvrir(`/candidats/${non.id}`, founder);
+    verifier("la fiche ne parle plus de la validité d'un titre de séjour", fiche.statut === 200 && !fiche.texte.includes("titre de séjour expire"));
+  } finally {
+    await db.candidat.updateMany({ where: { id: { in: [non.id, ue.id] } }, data: { archiveLe: new Date(), archiveParId: founder.id } });
+  }
+}
+
+/**
+ * 113. RÉGIONS ET RÉFÉRENTS (19/12/2026) : un compte du Doubs donne
+ * « Bourgogne-Franche-Comté » et son référent sur la fiche du contact ; le
+ * Mode appel filtre par région sans rien fermer ; le réglage est aux
+ * Founders. Éprouvé dans les deux sens.
+ */
+async function lesRegionsEtReferents(utilisateurs: Personne[]) {
+  titre("113. Régions : déduites du code postal, référent affiché, filtre du Mode appel, réglage aux Founders");
+  const { founder, manager } = await unFounderEtUnBm(utilisateurs);
+  if (!founder || !manager) return verifier("un COSMIC FOUNDER et un Business Manager MISTRAL existent", false);
+  const marque = `Reg${Date.now().toString(36)}`;
+  const compte = await db.compte.create({ data: { nom: `Doubs ${marque}`, codePostal: "25000", ville: "Besançon", entite: "mistral", proprietaireId: founder.id }, select: { id: true } });
+  const contact = await db.contact.create({
+    data: { prenom: "Paul", nom: marque, compteId: compte.id, telephone: "0611223344", proprietaireId: founder.id, entite: "mistral", societes: { create: [{ societeCode: "mistral" }] } },
+    select: { id: true },
+  });
+  const referentAvant = await db.referentRegion.findUnique({ where: { region_utilisateurId: { region: "BFC", utilisateurId: manager.id } } });
+  await db.referentRegion.upsert({ where: { region_utilisateurId: { region: "BFC", utilisateurId: manager.id } }, create: { region: "BFC", utilisateurId: manager.id }, update: { retireLe: null } });
+  try {
+    const fiche = await ouvrir(`/contacts/${contact.id}`, founder);
+    verifier(
+      "la fiche contact dit « Région Bourgogne-Franche-Comté — référent : … »",
+      fiche.statut === 200 && fiche.html.includes(`data-region-prospect="BFC"`) && fiche.texte.includes("Bourgogne-Franche-Comté") && fiche.texte.includes(manager.prenom),
+      `Statut ${fiche.statut}.`,
+    );
+    const depuis = encodeURIComponent(new Date().toISOString());
+    const avecRegion = await ouvrir(`/prospection/appel?q=${marque}&region=BFC&depuis=${depuis}`, founder);
+    const autreRegion = await ouvrir(`/prospection/appel?q=${marque}&region=OCC&depuis=${depuis}`, founder);
+    verifier("le Mode appel garde le contact sous « Bourgogne-Franche-Comté »", avecRegion.statut === 200 && avecRegion.html.includes(`/contacts/${contact.id}`), `Statut ${avecRegion.statut}.`);
+    verifier("et l'écarte sous « Occitanie »", autreRegion.statut === 200 && !autreRegion.html.includes(`/contacts/${contact.id}`));
+    const admin = await ouvrir("/administration/aide-appel", founder);
+    const adminBm = await ouvrir("/administration/aide-appel", manager);
+    verifier("le réglage des référents est dans Aide à l'appel pour un Founder", admin.statut === 200 && admin.html.includes("data-referents-regions"), `Statut ${admin.statut}.`);
+    verifier("un Business Manager ne l'ouvre pas", adminBm.statut === 404 || !adminBm.html.includes("data-referents-regions"), `Statut ${adminBm.statut}.`);
+  } finally {
+    if (referentAvant) await db.referentRegion.update({ where: { id: referentAvant.id }, data: { retireLe: referentAvant.retireLe } });
+    else await db.referentRegion.update({ where: { region_utilisateurId: { region: "BFC", utilisateurId: manager.id } }, data: { retireLe: new Date() } });
+    await db.contact.update({ where: { id: contact.id }, data: { archiveLe: new Date(), archiveParId: founder.id } });
+    await db.compte.update({ where: { id: compte.id }, data: { archiveLe: new Date(), archiveParId: founder.id } });
+  }
+}
+
+/**
+ * 114. « NOUVEAU COMPTE » DEPUIS UN BESOIN (19/12/2026) : le formulaire du
+ * besoin offre le mini-formulaire en ligne, sans quitter la page.
+ */
+async function leCompteEnLigneDuBesoin(utilisateurs: Personne[]) {
+  titre("114. Nouveau besoin : « Nouveau compte » s'ouvre dans le formulaire");
+  const { manager } = await unFounderEtUnBm(utilisateurs);
+  if (!manager) return verifier("un Business Manager MISTRAL existe", false);
+  const page = await ouvrir("/besoins/nouveau", manager);
+  verifier("le bouton « Nouveau compte » est dans le formulaire du besoin", page.statut === 200 && page.html.includes("data-nouveau-compte-en-ligne"), `Statut ${page.statut}.`);
 }
 
 /**

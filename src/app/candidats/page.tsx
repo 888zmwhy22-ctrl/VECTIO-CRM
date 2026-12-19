@@ -32,6 +32,7 @@ import {
   Td,
 } from "@/components/ui/tableau";
 import {
+  AUTORISATIONS_TRAVAIL,
   ETAPES_RECRUTEMENT,
   ETAPES_RECRUTEMENT_EN_USAGE,
   SENIORITES,
@@ -42,7 +43,7 @@ import {
   type EntreeReferentiel,
 } from "@/lib/referentiels";
 import { etatConservation, PREAVIS_CONSERVATION_JOURS } from "@/lib/conservation";
-import { listerCandidats, listerPipelineCandidats } from "@/lib/services/candidats";
+import { AUTORISATION_NON_RENSEIGNEE, listerCandidats, listerPipelineCandidats } from "@/lib/services/candidats";
 import { listerAgences } from "@/lib/services/agences";
 import { lireMonProfil } from "@/lib/services/utilisateurs";
 import { libelleDeSource, lireSourcesCandidat } from "@/lib/services/sources-candidat";
@@ -84,6 +85,7 @@ type ParametresRecherche = {
   dispo?: string;
   conservation?: string;
   archives?: string;
+  autorisation?: string;
   page?: string;
 };
 
@@ -175,6 +177,7 @@ export default async function PageCandidats({
               <Columns3 className="size-4" /> Colonnes
             </Link>
           </div>
+          <BoutonLien href="/candidats/suivi">Suivi des candidats</BoutonLien>
           <BoutonLien href="/import?objet=CANDIDAT">Importer</BoutonLien>
           {/* 09/12/2026 : créer un candidat, c'est le sourcing éclair — il
               dit d'abord si la personne existe déjà. */}
@@ -210,6 +213,13 @@ export default async function PageCandidats({
                 { parametre: "source", libelle: "Source", options: optionsSources },
                 { parametre: "sourcePar", libelle: "Sourcé par", options: optionsSourcePar },
                 { parametre: "conservation", libelle: "RGPD", options: CONSERVATION },
+                // 19/12/2026 (retours de Sophie) : la nationalité se cherche
+                // dans la recherche ; l'autorisation se filtre ici.
+                {
+                  parametre: "autorisation",
+                  libelle: "Autorisation de travail",
+                  options: [...AUTORISATIONS_TRAVAIL, { valeur: AUTORISATION_NON_RENSEIGNEE, libelle: "Non renseignée", ton: "neutre" as const }],
+                },
               ]),
         ]}
       />
@@ -239,6 +249,7 @@ export default async function PageCandidats({
     source: parametres.source,
     sourceParId: parametres.sourcePar,
     societe: societeFiltree,
+    autorisationTravail: parametres.autorisation,
     disponibleSousJours: parametres.dispo === "30" || parametres.dispo === "90" ? Number(parametres.dispo) : null,
     conservation:
       parametres.conservation === "echue" || parametres.conservation === "bientot"
@@ -259,6 +270,7 @@ export default async function PageCandidats({
       source: parametres.source,
       sourceParId: parametres.sourcePar,
       societe: societeFiltree,
+      autorisationTravail: parametres.autorisation,
       disponibleSousJours:
         parametres.dispo === "30" || parametres.dispo === "90" ? Number(parametres.dispo) : null,
       conservation:
@@ -317,6 +329,7 @@ export default async function PageCandidats({
                     <Th>Compétences</Th>
                     <Th>Séniorité</Th>
                     <Th>Disponible</Th>
+                    <Th>Travail en France</Th>
                     <Th>Où il en est</Th>
                     <Th>Sourcé par</Th>
                     <Th>Suivi par</Th>
@@ -383,6 +396,34 @@ export default async function PageCandidats({
                             affichage={candidat.disponibleLe ? <span>{formaterDate(candidat.disponibleLe)}</span> : undefined}
                             enregistrer={modifierChampCandidatSurPlace.bind(null, candidat.id, "disponibleLe")}
                           />
+                        </Td>
+                        {/* 19/12/2026 (retours de Sophie) : nationalité et
+                            autorisation de travail, modifiées dans la case. */}
+                        <Td libelle="Travail en France" data-autorisation-candidat={candidat.autorisationTravail ?? ""}>
+                          {peutEcrire ? (
+                            <SelecteurRapide
+                              valeurInitiale={candidat.autorisationTravail ?? ""}
+                              options={AUTORISATIONS_TRAVAIL}
+                              libelle={`Autorisation de travail de ${nom}`}
+                              enregistrer={modifierChampCandidatSurPlace.bind(null, candidat.id, "autorisationTravail")}
+                              largeur="w-[10rem]"
+                              aligne="debut"
+                            />
+                          ) : candidat.autorisationTravail ? (
+                            <Badge ton={lireReferentiel(AUTORISATIONS_TRAVAIL, candidat.autorisationTravail).ton} petit>
+                              {lireReferentiel(AUTORISATIONS_TRAVAIL, candidat.autorisationTravail).libelle}
+                            </Badge>
+                          ) : (
+                            <span className="text-texte-faible">—</span>
+                          )}
+                          <div className="mt-1 text-xs text-texte-doux">
+                            <CelluleSurPlace
+                              valeur={candidat.nationalite}
+                              libelle={`Nationalité de ${nom}`}
+                              modifiable={peutEcrire}
+                              enregistrer={modifierChampCandidatSurPlace.bind(null, candidat.id, "nationalite")}
+                            />
+                          </div>
                         </Td>
                         <Td libelle="Où il en est">
                           <span className="flex flex-wrap items-center gap-1.5">

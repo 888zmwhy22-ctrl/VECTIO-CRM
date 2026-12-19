@@ -86,17 +86,11 @@ describe("les documents manquants", () => {
 });
 
 describe("les titres de séjour", () => {
-  it("se voient dans son périmètre seulement", async () => {
-    const { founder, bm, collegue } = await situation();
-    const fin = new Date(2027, 0, 15);
-    const [sien, autre] = await Promise.all([
-      creerCandidatEnBase({ proprietaireId: bm.id, autorisationTravail: "TITRE_SEJOUR", titreSejourJusquau: fin }),
-      creerCandidatEnBase({ proprietaireId: collegue.id, autorisationTravail: "TITRE_SEJOUR", titreSejourJusquau: fin }),
-    ]);
-    const vuesBm = await cles(contexteDUn(bm));
-    expect(vuesBm).toContain(`titre-${sien.id}`);
-    expect(vuesBm).not.toContain(`titre-${autre.id}`);
-    expect(await cles(contexteDUn(founder))).toEqual(expect.arrayContaining([`titre-${sien.id}`, `titre-${autre.id}`]));
+  it("n'ont plus d'alerte, même expirés (19/12/2026, retours de Sophie)", async () => {
+    const { founder, bm } = await situation();
+    const sien = await creerCandidatEnBase({ proprietaireId: bm.id, autorisationTravail: "TITRE_SEJOUR", titreSejourJusquau: new Date(2026, 0, 15) });
+    expect(await cles(contexteDUn(bm))).not.toContain(`titre-${sien.id}`);
+    expect((await cles(contexteDUn(founder))).some((cle) => cle.startsWith("titre-"))).toBe(false);
   });
 });
 

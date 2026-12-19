@@ -28,6 +28,50 @@ Six états, et un seul fichier pour les quatre du milieu.
 
 
 
+## Retours de Sophie : compte en ligne, autorisation, process allégé, suivi, régions (19/12/2026)
+
+Branche `lot/retours-sophie`, migration additive
+`20261231410000_referents_regions`.
+
+- **Compte en ligne (A)** : `creerCompteRapide` (`services/comptes.ts`) — nom,
+  société si plusieurs ; même `cleEntreprise` qu'un compte VISIBLE → on rend
+  celui-là ; nom voisin → choix « filiale / entité distincte » comme
+  `preparerCreationCompte`. Le compte est sélectionné dans le formulaire du
+  besoin sans navigation (`NouveauCompteEnLigne`).
+- **Autorisation de travail (B)** : `AUTORISATIONS_TRAVAIL` gagne « Non ».
+  Décision de Louis (AskUserQuestion) : le RH+ et le D+ BLOQUENT toujours sur
+  une autorisation vide, « À vérifier » ou « Non » (L5221-8) ; seul le TITRE DE
+  SÉJOUR n'exige plus rien — ni date de validité, ni copie, ni alerte (familles
+  d'alertes et tableau de recrutement retirés). La colonne
+  `titreSejourJusquau` reste en base, ni lue ni écrite. La nationalité existait
+  déjà (`Candidat.nationalite`) : pas de seconde colonne, elle se cherche par
+  la recherche de la liste.
+- **EC3 (C)** : `NIVEAUX_ENTRETIEN` valait déjà 2 — EC3 n'était plus proposé
+  hors données anciennes. Nouveau : `sautPermis` (parcours express) autorise
+  toute étape EN AVANT (EC2 depuis Sourcing compris) ; `verifierPassage` rend
+  `sauts`, et la fiche offre EC1, EC2, Propal, RH+ en un clic (Propal et RH+
+  demandent leurs champs). Rappels / blocages (règle 63) et décomptes
+  inchangés ; une étape sautée s'enregistre au journal comme avant.
+- **Suivi des candidats (D)** — revu en cours de lot à la demande de Louis :
+  un VRAI tableau dense (style « Rendez-vous à confirmer »), colonnes Nom,
+  Étape, Dernier entretien, Suivi / rencontré par, Source, Disponibilité,
+  Issue ; Secteur et Salaire souhaité retirés. Un seul service,
+  `listerSuiviCandidats` : vivier (règle 17), tri en mémoire sur des champs
+  légers puis la page relue par `listerCandidats` (masques inchangés) ; au-delà
+  de 5 000 candidats il REFUSE de trier et demande d'affiner. Affiché sous le
+  bloc Recrutement du tableau de bord (15 lignes, en process) et en entier sur
+  `/candidats/suivi` (200 par page, total annoncé). Aucune entrée de menu.
+- **Régions (E)** : `src/lib/regions.ts`, pur — code postal du COMPTE →
+  département → région (13, Corse « 20 », DOM exclus), sinon la ville du
+  compte si son nom ne laisse aucun doute. La localisation libre d'un contact
+  n'entre pas, pour que l'étiquette et le filtre SQL (`clauseRegions`) disent
+  toujours la même chose (un test les confronte). Filtre « Région » dans
+  « Plus de filtres » du Mode appel. Référents : table `referents_regions`
+  (une ligne par région et personne, `retireLe`), réglés dans Administration ›
+  Aide à l'appel (`GERER_MODELES_ACCROCHE`, les Founders — pas de nouvelle
+  tuile), journalisés (objet `REFERENT_REGION`). Une INFORMATION : aucun
+  refus, aucune réservation, aucune attribution.
+
 ## « Consigner le P+ » d'un RDV Outlook : le formulaire simple (19/12/2026)
 
 Branche `lot/rdv-outlook-formulaire`, aucune migration. Règles 20, 33 et 89

@@ -333,7 +333,7 @@ export async function lireFicheContact(
       include: {
         archivePar: { select: { prenom: true, nom: true } },
         _count: { select: { activites: { where: ARCHIVES }, taches: { where: ARCHIVES } } },
-        compte: { select: { id: true, nom: true, statut: true, secteur: true, ville: true } },
+        compte: { select: { id: true, nom: true, statut: true, secteur: true, ville: true, codePostal: true } },
         manager: { select: { id: true, prenom: true, nom: true, intitulePoste: true } },
         equipe: {
           where: ACTIF,

@@ -701,6 +701,10 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
   CORRESPONDANCE_FLUNTER: {
     utilisateurId: lien("Utilisateur du CRM", "utilisateur"),
   },
+  // 19/12/2026 (retours de Sophie) : les référents d'une région — information.
+  REFERENT_REGION: {
+    referents: texte("Référents"),
+  },
   STATUT_FLUNTER: {
     libelleFlunter: texte("Statut Flunter"),
     statutContact: texte("Statut du CRM"),

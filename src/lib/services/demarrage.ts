@@ -489,7 +489,8 @@ function analyser(
     );
   }
 
-  const titreSejourExige = !estFreelance && !dejaEnRhPlus && candidat.autorisationTravail === "TITRE_SEJOUR";
+  // Le titre de séjour ne s'exige plus au D+ (19/12/2026, retours de Sophie).
+  const titreSejourExige = false;
 
   // L'ACCORD, seulement en cas de conflit. Un accord vaut pour la mission,
   // même si un nouveau conflit apparaît ensuite (décision du 16/11/2026).

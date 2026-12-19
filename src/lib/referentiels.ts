@@ -597,18 +597,16 @@ export type StatutCandidat = (typeof STATUTS_CANDIDAT)[number]["valeur"];
 /**
  * Autorisation de travailler en France : le droit de travailler, que la
  * nationalité ne décide pas à elle seule (elle a sa propre colonne depuis le
- * 18/12/2026, décision de Louis). La copie du titre n'est demandée qu'au
- * passage en RH+.
+ * 18/12/2026, décision de Louis). UNE LISTE COURTE, ET RIEN D'AUTRE
+ * (19/12/2026, retours de Sophie) : plus de date de validité du titre, plus
+ * de copie exigée, plus d'alerte d'échéance. Seule reste la règle du RH+ :
+ * vide, « À vérifier » ou « Non » bloquent l'embauche (C. trav. L5221-8).
  */
 export const AUTORISATIONS_TRAVAIL = [
-  { valeur: "UE", libelle: "Oui — UE / EEE / Suisse", ton: "succes" },
-  {
-    valeur: "TITRE_SEJOUR",
-    libelle: "Oui — titre de séjour",
-    ton: "info",
-    aide: "Valide jusqu'à une date à renseigner : l'outil alerte avant l'échéance.",
-  },
+  { valeur: "UE", libelle: "UE / EEE / Suisse", ton: "succes" },
+  { valeur: "TITRE_SEJOUR", libelle: "Titre de séjour", ton: "info" },
   { valeur: "A_VERIFIER", libelle: "À vérifier", ton: "attention" },
+  { valeur: "NON", libelle: "Non", ton: "danger" },
 ] as const satisfies readonly EntreeReferentiel<string>[];
 
 export type AutorisationTravail = (typeof AUTORISATIONS_TRAVAIL)[number]["valeur"];
@@ -1834,6 +1832,8 @@ export const OBJETS_JOURNALISES = [
   // un utilisateur Flunter (l'auteur réel des appels relus pour l'équipe).
   { valeur: "CORRESPONDANCE_FLUNTER", libelle: "Correspondance d'un utilisateur Flunter", ton: "neutre" },
   { valeur: "VUE_CONTACTS", libelle: "Vue partagée des contacts", ton: "info" },
+  // 19/12/2026 : qui est référent d'une région (une information, pas un accès).
+  { valeur: "REFERENT_REGION", libelle: "Référents d'une région", ton: "neutre" },
   { valeur: "SOURCE_CANDIDAT", libelle: "Source des candidats", ton: "neutre" },
   // 09/12/2026 : les passages de PTF et d'ordre de mission rédigés depuis un besoin.
   { valeur: "REDACTION_DOCUMENTS", libelle: "Rédaction de PTF et d'ordre de mission", ton: "neutre" },

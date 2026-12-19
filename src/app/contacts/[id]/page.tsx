@@ -4,6 +4,8 @@
  * =============================================================================
  */
 
+import { EtiquetteRegionProspect } from "@/components/prospection/etiquette-region";
+import { etiquetteRegion, lireReferentsRegions } from "@/lib/services/referents-regions";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
@@ -163,6 +165,7 @@ export default async function FicheContact({
   const champSurPlace = (cle: string) => modifierChampContactSurPlace.bind(null, contact.id, cle);
   const nomContact = nomComplet(contact.prenom, contact.nom);
   const source = lireReferentiel(SOURCES_CONTACT, contact.source);
+  const regionDuContact = contact.compte ? etiquetteRegion(contact.compte, await lireReferentsRegions()) : null;
 
   return (
     <>
@@ -211,6 +214,8 @@ export default async function FicheContact({
                 >
                   {contact.compte.nom}
                 </Link>
+                {/* 19/12/2026 : la région du compte et ses référents (information). */}
+                {regionDuContact ? <EtiquetteRegionProspect etiquette={regionDuContact} /> : null}
               </>
             ) : null}
           </span>
