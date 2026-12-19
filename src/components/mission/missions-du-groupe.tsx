@@ -13,7 +13,10 @@ import { formaterNombre } from "@/lib/utils";
 import type { MissionsDuGroupe } from "@/lib/services/missions-groupe";
 
 export function MissionsDuGroupeCarte({ groupe }: { groupe: MissionsDuGroupe }) {
+  // Vide seulement sans identité (le service ne rend rien à personne) : chaque
+  // société y figure, même à zéro, depuis le correctif du 19/12/2026.
   if (groupe.parSociete.length === 0) return null;
+  const aucune = groupe.parSociete.every((ligne) => ligne.missions === 0);
   return (
     <Carte className="overflow-hidden" data-missions-du-groupe="">
       <EnTeteCarte
@@ -39,6 +42,9 @@ export function MissionsDuGroupeCarte({ groupe }: { groupe: MissionsDuGroupe }) 
           </li>
         ))}
       </ul>
+      {aucune ? (
+        <p className="px-6 pb-4 text-sm text-texte-doux">Aucune mission en cours dans le groupe pour l&apos;instant.</p>
+      ) : null}
       {groupe.ailleurs.length === 0 ? null : (
         <Tableau enCartes>
           <EnTeteTableau>

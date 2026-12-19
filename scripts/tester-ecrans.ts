@@ -7863,6 +7863,30 @@ async function lesMissionsDuGroupe(utilisateurs: Personne[]) {
       "le BM CONSULTING la lit en détail, avec son lien et son TJM, pas en résumé",
       porteur.html.includes(`/missions/${mission.id}`) && /7[\s\u202f]?531/.test(porteur.texte) && ![...porteur.html.matchAll(ligne)].some((m) => m[1].includes(client)),
     );
+
+    // CORRECTIF DU 19/12/2026 : la carte s'affiche POUR TOUT LE MONDE, quel
+    // que soit le filtre de statut ou la portée, et nomme chaque société,
+    // même à zéro. Elle disparaissait sous « À démarrer » ou « Terminée », et
+    // quand le groupe n'avait aucune mission en cours.
+    const aLesDeux = (html: string) =>
+      html.includes("data-missions-du-groupe") &&
+      html.includes('data-comptage-societe="mistral"') &&
+      html.includes('data-comptage-societe="consulting"');
+    for (const filtre of ["", "?statut=A_DEMARRER", "?statut=TERMINEE&portee=groupe", "?portee=groupe"]) {
+      const page = await ouvrir(`/missions${filtre}`, bmMistral);
+      verifier(`la carte « Dans tout le groupe » s'affiche pour un BM MISTRAL, chaque société comprise (${filtre || "sans filtre"})`, page.statut === 200 && aLesDeux(page.html), `Statut ${page.statut}.`);
+    }
+    const fondateur = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+    if (!fondateur) return verifier("un COSMIC FOUNDER existe, pour le « voir comme »", false);
+    for (const entite of ["mistral", "consulting"]) {
+      const enTetes = enTetesDe(fondateur, entite);
+      const reponse = await fetch(`${BASE}/missions?portee=groupe`, {
+        headers: { ...enTetes, cookie: `${enTetes.cookie}; vectio-voir-comme=${bmConsulting.id}.${Date.now()}` },
+        redirect: "manual",
+      });
+      const html = await reponse.text();
+      verifier(`… et en « voir comme » le BM CONSULTING (entité ${entite})`, reponse.status === 200 && html.includes("Vous voyez le CRM avec les yeux") && aLesDeux(html), `Statut ${reponse.status}.`);
+    }
   } finally {
     await db.mission.update({ where: { id: mission.id }, data: { archiveLe: new Date(), archiveParId: bmConsulting.id } });
   }
@@ -8336,7 +8360,7 @@ async function lesRdvDejaBookes(utilisateurs: Personne[]) {
   // Ce que le P+ consigné touchera sur le contact : rendu tel quel à la fin.
   const debut = new Date();
   const avantContact = await db.contact.findUniqueOrThrow({ where: { id: contact.id }, select: { statut: true, dernierContactLe: true } });
-  const listesAvant = new Set((await db.contactDansListe.findMany({ where: { contactId: contact.id }, select: { listeId: true } })).map((l) => l.listeId));
+  const listesAvant = new Set((await db.contactDansListe.findMany({ where: { contactId: contact.id }, select: { listeId: true }, orderBy: { listeId: "asc" } })).map((l) => l.listeId));
   const appel = await db.activite.create({
     data: {
       type: "APPEL",
@@ -8408,6 +8432,7 @@ async function lesRdvDejaBookes(utilisateurs: Personne[]) {
     const nouveaux = await db.activite.findMany({
       where: { contactId: contact.id, auteurId: bm.id, creeLe: { gte: appelLe }, etapeBusiness: "P_PLUS", id: { notIn: creees } },
       select: { id: true },
+      orderBy: ORDRE_FIXE,
     });
     const ids = [...creees, ...nouveaux.map((a) => a.id)];
     await db.journalModification.deleteMany({ where: { OR: [{ objetId: { in: ids } }, { objet: "CONTACT", objetId: contact.id, creeLe: { gte: debut } }] } });
