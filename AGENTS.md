@@ -605,9 +605,16 @@ décision, pas paraphraser le *quoi* du code.
       intitulé (titre du besoin). Rien d'autre : ni TJM, coût, marge, CA, HNO,
       ni date, ni identifiant — le `select` nomme chaque champ
       (`CHAMPS_DU_RESUME`) et l'objet rendu se construit champ par champ, donc
-      l'écran n'a rien pour faire un lien. L'onglet Missions les montre sous
-      les siennes. `tests/services/missions-groupe.test.ts` (chaque champ
-      interdit cassé exprès) ; `npm run test:ecrans` (contrôle 105).
+      l'écran n'a rien pour faire un lien. **LE COMPTAGE EST EN TÊTE DE LA
+      PAGE MISSIONS** (décision de Louis du 19/12/2026) : en tuiles, à côté de
+      « Missions en cours » (les siennes) et « À démarrer » — « Tout le
+      groupe » (`groupe`, total calculé par le service, un consultant compté
+      une fois) puis une par société, CHACUNE MÊME À ZÉRO (le Groupe excepté,
+      qui ne porte rien) —, pour tout le monde, quel que soit le filtre de
+      statut ou la portée. Le résumé reste plus bas (`#missions-du-groupe`).
+      `tests/services/missions-groupe.test.ts` (chaque champ interdit cassé
+      exprès) ; `npm run test:ecrans` (contrôle 105 : tuiles AVANT la liste,
+      groupe = somme des sociétés, un BM sans mission en « voir comme »).
     - **LE VIVIER EST ENTRE LES DEUX** : une personne DISPONIBLE est visible de
       tous, une personne EN MISSION (ou à démarrer) ne l'est que de ceux qui
       la SUIVENT — son porteur ET le porteur de sa mission, la ligne de
