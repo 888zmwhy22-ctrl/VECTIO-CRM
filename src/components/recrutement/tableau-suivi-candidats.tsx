@@ -15,7 +15,20 @@ import { Badge } from "@/components/ui/badge";
 import type { TonBadge } from "@/lib/referentiels";
 import { Carte } from "@/components/ui/primitives";
 import { signalerNavigation } from "@/components/layout/barre-navigation";
-import { cn, formaterDate } from "@/lib/utils";
+import { cn } from "@/lib/utils";
+
+/**
+ * DES LIGNES DENSES, COMME « RENDEZ-VOUS À CONFIRMER » (audit du 19/12/2026) :
+ * une ligne de tableau tient sur UNE ligne de texte — aucune cellule ne passe
+ * à la ligne (`CELLULE`), un nom ou une source trop longs se coupent avec
+ * leur texte entier au survol, et les dates sont courtes (« 30/12/26 »).
+ * Avant, la carte du tableau de bord faisait trois lignes par candidat.
+ */
+const CELLULE = "whitespace-nowrap px-2 py-1.5";
+/** Un en-tête peut passer à la ligne (« Suivi / rencontré par ») : ce sont les LIGNES qui restent denses. */
+const ENTETE = "px-2 py-1.5 align-bottom leading-tight";
+const dateCourte = (date: Date) =>
+  new Intl.DateTimeFormat("fr-FR", { day: "2-digit", month: "2-digit", year: "2-digit" }).format(date);
 
 export type LigneSuivi = {
   id: string;
@@ -77,13 +90,13 @@ export function TableauSuiviCandidats({
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-bordure text-left text-xs font-semibold text-texte-doux">
-                <th className="px-4 py-2">{enTete("Nom", "nom")}</th>
-                <th className="px-3 py-2">{enTete("Étape", "etape")}</th>
-                <th className="px-3 py-2">{enTete("Dernier entretien", "entretien")}</th>
-                <th className="px-3 py-2">Suivi / rencontré par</th>
-                <th className="px-3 py-2">{enTete("Source", "source")}</th>
-                <th className="px-3 py-2">{enTete("Disponibilité", "dispo")}</th>
-                <th className="px-4 py-2">Issue</th>
+                <th className={cn(ENTETE, "pl-3")}>{enTete("Nom", "nom")}</th>
+                <th className={ENTETE}>{enTete("Étape", "etape")}</th>
+                <th className={ENTETE}>{enTete("Dernier entretien", "entretien")}</th>
+                <th className={ENTETE}>Suivi / rencontré par</th>
+                <th className={ENTETE}>{enTete("Source", "source")}</th>
+                <th className={ENTETE}>{enTete("Dispo", "dispo")}</th>
+                <th className={cn(ENTETE, "pr-3")}>Issue</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-bordure">
@@ -97,28 +110,40 @@ export function TableauSuiviCandidats({
                     router.push(`/candidats/${ligne.id}`);
                   }}
                 >
-                  <td className="px-4 py-2 font-medium text-texte">
-                    <Link href={`/candidats/${ligne.id}`} onClick={(e) => e.stopPropagation()} className="hover:text-marque-texte">
+                  <td className={cn(CELLULE, "pl-3 font-medium text-texte")}>
+                    <Link
+                      href={`/candidats/${ligne.id}`}
+                      onClick={(e) => e.stopPropagation()}
+                      className="block max-w-[10rem] truncate hover:text-marque-texte"
+                      title={ligne.nom}
+                    >
                       {ligne.nom}
                     </Link>
                   </td>
-                  <td className="px-3 py-2">
+                  <td className={CELLULE}>
                     <Badge ton={ligne.etape.ton} petit>
                       {ligne.etape.libelle}
                     </Badge>
                   </td>
-                  <td className="whitespace-nowrap px-3 py-2 text-texte-doux" data-suivi-entretien="">
-                    {ligne.dernierEntretien ? `EC${ligne.dernierEntretien.niveau} · ${formaterDate(ligne.dernierEntretien.le)}` : "—"}
+                  <td className={cn(CELLULE, "text-texte-doux")} data-suivi-entretien="">
+                    {ligne.dernierEntretien ? `EC${ligne.dernierEntretien.niveau} · ${dateCourte(ligne.dernierEntretien.le)}` : "—"}
                   </td>
-                  <td className="px-3 py-2 text-texte-doux">
-                    {ligne.suiviPar ?? "—"}
-                    {ligne.dernierEntretien?.par && ligne.dernierEntretien.par !== ligne.suiviPar ? (
-                      <span className="block text-xs text-texte-faible">rencontré par {ligne.dernierEntretien.par}</span>
-                    ) : null}
+                  {(() => {
+                    // « rencontré par » sur la MÊME ligne, seulement s'il diffère de qui suit.
+                    const rencontre =
+                      ligne.dernierEntretien?.par && ligne.dernierEntretien.par !== ligne.suiviPar ? ligne.dernierEntretien.par : null;
+                    const texte = `${ligne.suiviPar ?? "—"}${rencontre ? ` / ${rencontre}` : ""}`;
+                    return (
+                      <td className={cn(CELLULE, "text-texte-doux")} title={rencontre ? `Suivi par ${ligne.suiviPar ?? "personne"}, rencontré par ${rencontre}` : undefined}>
+                        <span className="block max-w-[9rem] truncate">{texte}</span>
+                      </td>
+                    );
+                  })()}
+                  <td className={cn(CELLULE, "text-texte-doux")} title={ligne.source}>
+                    <span className="block max-w-[6.5rem] truncate">{ligne.source}</span>
                   </td>
-                  <td className="px-3 py-2 text-texte-doux">{ligne.source}</td>
-                  <td className="whitespace-nowrap px-3 py-2 text-texte-doux">{ligne.disponibleLe ? formaterDate(ligne.disponibleLe) : "—"}</td>
-                  <td className={cn("px-4 py-2")}>
+                  <td className={cn(CELLULE, "text-texte-doux")}>{ligne.disponibleLe ? dateCourte(ligne.disponibleLe) : "—"}</td>
+                  <td className={cn(CELLULE, "pr-3")}>
                     {ligne.issue ? (
                       <Badge ton={ligne.issue.ton} petit>
                         {ligne.issue.libelle}

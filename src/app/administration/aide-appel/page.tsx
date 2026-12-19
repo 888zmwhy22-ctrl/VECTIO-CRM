@@ -21,9 +21,6 @@ import { StatutsFlunter } from "@/app/administration/aide-appel/statuts-flunter"
 import { lireReglageStatutsFlunter } from "@/lib/services/flunter-statuts";
 import { CorrespondancesFlunter } from "@/app/administration/aide-appel/correspondances-flunter";
 import { lireCorrespondancesFlunter } from "@/lib/services/flunter-equipe";
-import { lireReglageReferents } from "@/lib/services/referents-regions";
-import { listerOptionsUtilisateurs } from "@/lib/options-formulaire";
-import { ReferentsRegions } from "@/app/administration/aide-appel/referents-regions";
 
 export const metadata: Metadata = { title: "Aide à l'appel" };
 export const dynamic = "force-dynamic";
@@ -37,8 +34,6 @@ export default async function PageAideAppel() {
   const statuts = await lireReglageStatutsFlunter(contexte);
   // Lot « Listes par BM » 3 : les correspondances d'auteurs Flunter.
   const correspondances = await lireCorrespondancesFlunter(contexte);
-  // 19/12/2026 (retours de Sophie) : les référents de région.
-  const [referents, personnes] = await Promise.all([lireReglageReferents(contexte), listerOptionsUtilisateurs()]);
   return (
     <>
       <EnTetePage
@@ -50,15 +45,6 @@ export default async function PageAideAppel() {
           <EnTeteCarte titre="Phrases d'accroche" sousTitre="Une phrase n'est proposée que si son appui existe ; trois au plus, de la plus forte à la plus faible." />
           <FormulairePhrases modeles={resultat.donnees} />
         </Carte>
-        {referents.succes ? (
-          <Carte>
-            <EnTeteCarte
-              titre="Référents de région"
-              sousTitre="La région d'un prospect se déduit du code postal de son compte. Son référent s'affiche sur le prospect, pour information : il ne réserve ni ne ferme rien. Sans code postal, pas de région."
-            />
-            <ReferentsRegions lignes={referents.donnees} personnes={personnes} />
-          </Carte>
-        ) : null}
         {issues.succes ? (
           <Carte>
             <EnTeteCarte

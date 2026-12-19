@@ -3419,7 +3419,7 @@ décision, pas paraphraser le *quoi* du code.
 
 65. **L'administration se range, elle ne perd rien** (décision de Louis du
     08/12/2026, maquette : artifact privé « VECTIO CRM — Administration avant
-    / après »). Les 30 tuiles (28, plus Animations au lot G et Sources des candidats le 09/12/2026) restent dans `TUILES_ADMINISTRATION`, mêmes
+    / après »). Les 33 tuiles (28, plus Animations au lot G, Sources des candidats le 09/12/2026, Origines des besoins, Indicateurs qualité, et Territoires le 19/12/2026) restent dans `TUILES_ADMINISTRATION`, mêmes
     adresses, mêmes conditions — ⌘K et le menu les lisent toujours à plat.
     Chacune porte une `section` (cinq, `SECTIONS_ADMINISTRATION`), et au
     besoin `avancee` (« Réglages avancés », replié) ou `dans` (lien
@@ -3436,7 +3436,7 @@ décision, pas paraphraser le *quoi* du code.
     « Appels à l'IA » ne se propose qu'avec `GERER_UTILISATEURS`, la
     condition de `listerAppelsIa` : proposée à tous, elle menait un Founder
     à « introuvable ».
-    `tests/administration-regroupement.test.ts` fige les 30 adresses et les
+    `tests/administration-regroupement.test.ts` fige les 33 adresses et les
     tuiles de chaque habilitation ; `npm run test:ecrans` (contrôle 46) ouvre
     chacune des 30 pages pour qui y a droit.
 
@@ -4421,7 +4421,9 @@ décision, pas paraphraser le *quoi* du code.
       `listerCandidats` : aucun masque écrit deux fois. Au-delà de
       `SUIVI_TRI_MAX` (5 000), il refuse de trier plutôt que de trier une
       partie. `TableauSuiviCandidats` (`src/components/recrutement/`), lignes
-      denses, un clic → la fiche ; sous le bloc Recrutement du tableau de bord
+      DENSES — une ligne de texte par candidat, aucune cellule ne passe à la
+      ligne (`whitespace-nowrap`, nom et source coupés avec leur texte au
+      survol, dates courtes) —, un clic → la fiche ; sous le bloc Recrutement du tableau de bord
       (15 lignes, en process) et sur `/candidats/suivi` (200 par page, total
       annoncé). L'issue se lit (`issueDuCandidat`), rien n'est stocké.
     - **LA RÉGION SE DÉDUIT** (`src/lib/regions.ts`, pur) : code postal du
@@ -4434,7 +4436,8 @@ décision, pas paraphraser le *quoi* du code.
     - **LE RÉFÉRENT EST UNE INFORMATION** (`referents_regions`,
       `services/referents-regions.ts`) : « Région X — référent : … » sur la
       carte du Mode appel et la fiche contact. Il ne refuse, ne réserve ni
-      n'attribue rien. Réglé dans Administration › Aide à l'appel
+      n'attribue rien. Réglé dans Administration › Territoires (audit du
+      19/12/2026, `/administration/territoires`, tuile `territoires`)
       (`GERER_MODELES_ACCROCHE`, `exigerPermission`, donc rien en « voir
       comme »), journalisé (objet `REFERENT_REGION`), retiré par `retireLe`.
     - `tests/services/retours-sophie-suivi.test.ts`, `tests/regions.test.ts`,

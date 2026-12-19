@@ -9,7 +9,7 @@
 import { useState, useTransition } from "react";
 import { Loader2 } from "lucide-react";
 import { ListeChoix } from "@/components/ui/liste-choix";
-import { fixerReferentsRegion } from "@/app/administration/aide-appel/actions";
+import { fixerReferentsRegion } from "@/app/administration/territoires/actions";
 import type { OptionSimple } from "@/lib/options-formulaire";
 
 type Ligne = { region: string; libelle: string; referents: { id: string; nom: string }[] };

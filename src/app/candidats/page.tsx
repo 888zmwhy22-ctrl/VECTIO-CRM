@@ -329,7 +329,7 @@ export default async function PageCandidats({
                     <Th>Compétences</Th>
                     <Th>Séniorité</Th>
                     <Th>Disponible</Th>
-                    <Th>Travail en France</Th>
+                    <Th>Autorisation de travail</Th>
                     <Th>Où il en est</Th>
                     <Th>Sourcé par</Th>
                     <Th>Suivi par</Th>
@@ -399,7 +399,7 @@ export default async function PageCandidats({
                         </Td>
                         {/* 19/12/2026 (retours de Sophie) : nationalité et
                             autorisation de travail, modifiées dans la case. */}
-                        <Td libelle="Travail en France" data-autorisation-candidat={candidat.autorisationTravail ?? ""}>
+                        <Td libelle="Autorisation de travail" data-autorisation-candidat={candidat.autorisationTravail ?? ""}>
                           {peutEcrire ? (
                             <SelecteurRapide
                               valeurInitiale={candidat.autorisationTravail ?? ""}

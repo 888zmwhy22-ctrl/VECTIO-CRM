@@ -45,4 +45,22 @@ describe("les étapes du recrutement", () => {
     const rhPlus = annonce.sauts.find((saut) => saut.etape === "RH_PLUS");
     expect(rhPlus?.manques.some((manque) => manque.code === "CANDIDAT_AUTORISATION_TRAVAIL" && !manque.rappel)).toBe(true);
   });
+
+  // Audit du 19/12/2026 : les cinq cas, dans les deux sens. « Titre de séjour »
+  // passe SANS date de validité ni copie (plus aucune exigence de titre).
+  it.each([
+    [null, true],
+    ["A_VERIFIER", true],
+    ["NON", true],
+    ["UE", false],
+    ["TITRE_SEJOUR", false],
+  ])("au RH+, une autorisation %s bloque : %s", async (autorisationTravail, bloque) => {
+    const candidat = await creerCandidatEnBase({ etape: "SOURCING" });
+    await db.candidat.update({ where: { id: candidat.id }, data: { autorisationTravail, titreSejourJusquau: null } });
+    const annonce = attendreReussite(await recrutement.verifierPassage(candidat.id, contexteDe(null)));
+    const rhPlus = annonce.sauts.find((saut) => saut.etape === "RH_PLUS");
+    const bloquants = (rhPlus?.manques ?? []).filter((manque) => !manque.rappel).map((manque) => manque.code);
+    expect(bloquants.includes("CANDIDAT_AUTORISATION_TRAVAIL")).toBe(bloque);
+    expect(bloquants.some((code) => code.includes("TITRE_SEJOUR"))).toBe(false);
+  });
 });

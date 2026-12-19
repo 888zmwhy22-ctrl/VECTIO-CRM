@@ -8090,6 +8090,16 @@ async function leSuiviDesCandidats(utilisateurs: Personne[]) {
     verifier("la colonne « Dernier entretien » dit EC1", page.texte.includes("EC1 ·"));
     const fiche = await ouvrir(`/candidats/${vu.id}`, founder);
     verifier("la ligne mène à une fiche qui s'ouvre", page.html.includes(`href="/candidats/${vu.id}"`) && fiche.statut === 200);
+    // Audit du 19/12/2026 : des lignes DENSES, comme « Rendez-vous à
+    // confirmer » — aucune cellule d'une ligne ne passe à la ligne.
+    const cellules = [...page.html.matchAll(/<tr[^>]*data-suivi-ligne="[^"]*"[^>]*>([\s\S]*?)<\/tr>/g)].flatMap((ligne) =>
+      [...ligne[1].matchAll(/<td\b[^>]*class="([^"]*)"/g)].map((td) => td[1]),
+    );
+    verifier(
+      "chaque cellule d'une ligne du suivi tient sur une ligne (lignes denses)",
+      cellules.length >= 7 && cellules.every((classe) => classe.split(/\s+/).includes("whitespace-nowrap")),
+      `${cellules.length} cellule(s), ${cellules.filter((classe) => !classe.split(/\s+/).includes("whitespace-nowrap")).length} sans « whitespace-nowrap ».`,
+    );
     const tableau = await ouvrir("/tableau-de-bord?onglet=activite", founder);
     verifier(
       "le tableau de bord montre le suivi sous le bloc Recrutement, avec « Voir tout le suivi »",
@@ -8145,11 +8155,13 @@ async function lAutorisationDeTravail(utilisateurs: Personne[]) {
     const base = `/candidats?q=${marque}&agence=TOUS`;
     const tous = await ouvrir(base, founder);
     verifier(
-      "la colonne « Travail en France » porte l'autorisation de chaque ligne",
+      "la colonne « Autorisation de travail » porte l'autorisation de chaque ligne",
       tous.statut === 200 && tous.html.includes(`data-autorisation-candidat="NON"`) && tous.html.includes(`data-autorisation-candidat="UE"`),
       `Statut ${tous.statut}.`,
     );
     verifier("la case s'ouvre pour qui peut modifier", tous.html.includes("Autorisation de travail de Sam"));
+    // Audit du 19/12/2026 : la colonne s'intitule comme le cahier des charges.
+    verifier("la liste a une colonne « Autorisation de travail »", /<th[^>]*>Autorisation de travail<\/th>/.test(tous.html));
     const filtree = await ouvrir(`${base}&autorisation=NON`, founder);
     verifier(
       "le filtre « Non » ne garde que la ligne « Non »",
@@ -8193,9 +8205,12 @@ async function lesRegionsEtReferents(utilisateurs: Personne[]) {
     const autreRegion = await ouvrir(`/prospection/appel?q=${marque}&region=OCC&depuis=${depuis}`, founder);
     verifier("le Mode appel garde le contact sous « Bourgogne-Franche-Comté »", avecRegion.statut === 200 && avecRegion.html.includes(`/contacts/${contact.id}`), `Statut ${avecRegion.statut}.`);
     verifier("et l'écarte sous « Occitanie »", autreRegion.statut === 200 && !autreRegion.html.includes(`/contacts/${contact.id}`));
-    const admin = await ouvrir("/administration/aide-appel", founder);
-    const adminBm = await ouvrir("/administration/aide-appel", manager);
-    verifier("le réglage des référents est dans Aide à l'appel pour un Founder", admin.statut === 200 && admin.html.includes("data-referents-regions"), `Statut ${admin.statut}.`);
+    // Audit du 19/12/2026 : le réglage vit dans Administration › Territoires.
+    const admin = await ouvrir("/administration/territoires", founder);
+    const adminBm = await ouvrir("/administration/territoires", manager);
+    verifier("le réglage des référents est dans Administration › Territoires pour un Founder", admin.statut === 200 && admin.html.includes("data-referents-regions"), `Statut ${admin.statut}.`);
+    const aideAppel = await ouvrir("/administration/aide-appel", founder);
+    verifier("et n'est plus dans Aide à l'appel", aideAppel.statut === 200 && !aideAppel.html.includes("data-referents-regions"), `Statut ${aideAppel.statut}.`);
     verifier("un Business Manager ne l'ouvre pas", adminBm.statut === 404 || !adminBm.html.includes("data-referents-regions"), `Statut ${adminBm.statut}.`);
   } finally {
     if (referentAvant) await db.referentRegion.update({ where: { id: referentAvant.id }, data: { retireLe: referentAvant.retireLe } });

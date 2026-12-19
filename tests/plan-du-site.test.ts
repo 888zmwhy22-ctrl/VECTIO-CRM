@@ -230,6 +230,7 @@ const MENUS_ATTENDUS: Record<string, { menu: string[]; tuiles: string[] }> = {
       // 18/12/2026 : « Listes par BM » allumé partout, interrupteur retiré.
       "chevauchements",
       "aide-appel",
+      "territoires",
       "animations",
       // 09/12/2026 : les sources des candidats, aux deux Founders.
       "sources-candidat",
@@ -265,6 +266,7 @@ const MENUS_ATTENDUS: Record<string, { menu: string[]; tuiles: string[] }> = {
       // 18/12/2026 : « Listes par BM » allumé partout, interrupteur retiré.
       "chevauchements",
       "aide-appel",
+      "territoires",
       "animations",
       "sources-candidat",
       "origines-besoin",

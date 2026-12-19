@@ -63,6 +63,19 @@ migration. Règle 91 d'AGENTS.
 
 ## Retours de Sophie : compte en ligne, autorisation, process allégé, suivi, régions (19/12/2026)
 
+**Audit avant fusion (19/12/2026, à la demande de Louis)** — A ✅, C ✅, et :
+- **B** : la colonne de la liste s'appelait « Travail en France » ; elle dit
+  désormais « Autorisation de travail », comme le cahier des charges. Test des
+  cinq cas au RH+ (vide, « À vérifier », « Non » bloquent ; UE et « Titre de
+  séjour » passent, sans date ni copie).
+- **D** : le tableau était juste mais pas DENSE — trois lignes de texte par
+  candidat sur le tableau de bord (noms et en-têtes repliés), contre une pour
+  « Rendez-vous à confirmer ». Cellules sur une ligne, dates courtes, nom et
+  source coupés au survol ; seuls les en-têtes peuvent se replier. Mesuré :
+  61 → 38 px par ligne, le tableau tient dans la carte (708 px).
+- **E** : le réglage des référents quitte « Aide à l'appel » pour une tuile
+  à lui, **Administration › Territoires** (Founders, même permission).
+
 Branche `lot/retours-sophie`, migration additive
 `20261231410000_referents_regions`.
 

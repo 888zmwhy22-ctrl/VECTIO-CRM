@@ -50,6 +50,8 @@ const ADRESSES: Record<string, string> = {
   // adresse y redirige. Une seule page, deux portes (Finance et ici).
   "charges-mensuelles": "/direction/charges",
   "aide-appel": "/administration/aide-appel",
+  // 19/12/2026 (audit des retours de Sophie) : les référents de région.
+  territoires: "/administration/territoires",
   // 16/12/2026 : les chevauchements des listes (lot « Listes par BM »).
   chevauchements: "/administration/chevauchements",
   // 16/12/2026 : les appels Flunter de l'équipe (lot « Listes par BM » 3).
@@ -101,6 +103,7 @@ const TUILES_AVANT: Record<string, string[]> = {
     "chevauchements",
     "appels-equipe",
     "aide-appel",
+    "territoires",
     "animations",
     "sources-candidat",
     "origines-besoin",
@@ -130,6 +133,7 @@ const TUILES_AVANT: Record<string, string[]> = {
     "chevauchements",
     "appels-equipe",
     "aide-appel",
+    "territoires",
     "animations",
     "sources-candidat",
     "origines-besoin",
@@ -156,11 +160,11 @@ function clesAffichees(s: Situation): string[] {
 }
 
 describe("administration regroupée — aucune page, adresse ni permission ne change", () => {
-  it("les 32 tuiles gardent leur adresse (28 + Animations, lot G, + Sources des candidats, + Origines des besoins et Indicateurs qualité)", () => {
+  it("les 33 tuiles gardent leur adresse (28 + Animations, lot G, + Sources des candidats, + Origines des besoins et Indicateurs qualité, + Territoires)", () => {
     expect(Object.fromEntries(TUILES_ADMINISTRATION.map((tuile) => [tuile.cle, tuile.href]))).toEqual(ADRESSES);
   });
 
-  it("chacune des 32 adresses a sa page sur le disque, déclarée au plan du site", () => {
+  it("chacune des 33 adresses a sa page sur le disque, déclarée au plan du site", () => {
     for (const href of Object.values(ADRESSES)) {
       expect(ROUTES, href).toHaveProperty([href]);
       expect(existsSync(`src/app${href}/page.tsx`), href).toBe(true);
