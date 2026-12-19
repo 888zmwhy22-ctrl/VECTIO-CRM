@@ -220,6 +220,30 @@ Branche `lot/taux-intercontrat`, aucune migration. Règle 19 d'AGENTS.md.
 - La carte REMPLACE l'ancienne tuile « Taux d'intercontrat » (le taux du
   groupe, déjà en %) : le même chiffre y reste, sous « Groupe ».
 
+## Missions : le comptage du groupe en tête de page (19/12/2026)
+
+Branche `lot/missions-groupe-carte`, aucune migration. Décision de Louis :
+le comptage était juste, mais en bas de page, sous l'état vide « Aucune
+mission » — un BM sans mission à lui ne le voyait pas sans faire défiler.
+
+- **En tuiles, en tête** : « Missions en cours » (les siennes), « À démarrer »,
+  « Tout le groupe », puis une tuile par société. Pour tout le monde, quel
+  que soit le filtre de statut ou la portée.
+- **Choix pris sans attendre** (à confirmer) : chaque société figure MÊME À
+  ZÉRO (le Groupe excepté, qui ne porte pas de missions) ; les tuiles mènent
+  au résumé plus bas (`#missions-du-groupe`),
+  jamais à une liste filtrée — le détail reste cloisonné.
+- **Les tuiles comptent des MISSIONS en cours** (confirmé par Louis le
+  19/12/2026). Chaque mission appartient à UNE société (règles 11 et 32) :
+  « Tout le groupe » = Mistral + Consulting, exactement. La petite ligne
+  « N consultants » du groupe est elle aussi la somme des sociétés, sans
+  déduplication entre elles.
+- **Pas à l'écran de la recette** : la carte avait été vue absente pour un BM
+  en « voir comme ». En local, avec le même code, elle s'affichait ; elle ne
+  disparaissait que sous un filtre de statut autre que « En cours », ou
+  quand le groupe n'avait aucune mission en cours. Les deux cas sont
+  supprimés.
+
 ## Missions : exister pour tout le groupe, détail réservé au rattachement (18/12/2026)
 
 Branche `lot/missions-groupe`, aucune migration. Règles 17, 19 et 32 d'AGENTS.md.
@@ -235,8 +259,9 @@ Branche `lot/missions-groupe`, aucune migration. Règles 17, 19 et 32 d'AGENTS.m
     démarrer », ni terminées) ;
   - le comptage par société porte sur TOUT le groupe, les mêmes chiffres
     pour tous (comme l'effectif des consultants) ;
-  - la carte n'apparaît que sans filtre de statut ou sur « En cours » ;
-    la recherche de la page s'y applique ;
+  - ~~la carte n'apparaît que sans filtre de statut ou sur « En cours »~~
+    — remplacé le 19/12/2026 (section suivante) : le comptage est en tête,
+    quel que soit le filtre ; la recherche de la page s'applique au résumé ;
   - hors de l'API : le catalogue n'a pas d'entrée pour ce résumé.
 
 ## Éditer un challenge en cours (18/12/2026)

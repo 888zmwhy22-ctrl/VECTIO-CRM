@@ -53,6 +53,8 @@ export type ComptageSociete = {
 };
 
 export type MissionsDuGroupe = {
+  /** Le total du groupe : toutes les missions en cours, et les consultants distincts. */
+  groupe: { missions: number; consultants: number };
   /** TOUTES les missions en cours du groupe, par société — les miennes comprises. */
   parSociete: ComptageSociete[];
   /** Les missions en cours que je ne peux pas ouvrir, en résumé. */
@@ -134,7 +136,7 @@ async function societesPorteuses(): Promise<{ code: string; nom: string }[]> {
  * une mission sans porteur), puis s'écarte en mémoire.
  */
 export async function lireMissionsDuGroupe(contexte: Contexte, filtres: FiltresResume = {}): Promise<MissionsDuGroupe> {
-  if (!contexte.utilisateurId) return { parSociete: [], ailleurs: [] };
+  if (!contexte.utilisateurId) return { groupe: { missions: 0, consultants: 0 }, parSociete: [], ailleurs: [] };
   const perimetre = await perimetreDe(contexte);
   const [toutes, visibles, porteuses] = await Promise.all([
     db.mission.findMany({
@@ -200,7 +202,17 @@ export async function lireMissionsDuGroupe(contexte: Contexte, filtres: FiltresR
         a.consultant.localeCompare(b.consultant, "fr"),
     );
 
-  return { parSociete, ailleurs };
+  // Le total se compte ICI, pas à l'écran (règle 21). Ce sont des MISSIONS :
+  // chacune appartient à UNE société (règles 11 et 32), donc le groupe est
+  // EXACTEMENT la somme de ses sociétés — tuile par tuile, y compris pour la
+  // ligne « consultants » (aucune déduplication entre sociétés, décision de
+  // Louis du 19/12/2026).
+  const groupe = {
+    missions: parSociete.reduce((total, ligne) => total + ligne.missions, 0),
+    consultants: parSociete.reduce((total, ligne) => total + ligne.consultants, 0),
+  };
+
+  return { groupe, parSociete, ailleurs };
 }
 
 function resumeDe(

@@ -125,7 +125,17 @@ describe("missions du groupe : l'existence se voit, le détail non", () => {
     for (const ligne of [...groupe.ailleurs, ...consultants]) {
       for (const champ of CHAMPS_INTERDITS) expect(Object.keys(ligne), champ).not.toContain(champ);
     }
-    const tout = JSON.stringify({ groupe, consultants });
+    // Le code et le nom d'une SOCIÉTÉ ne sont pas cherchés : ils viennent de la
+    // table des sociétés, qui ne porte ni TJM ni date, et les sociétés que
+    // d'autres fichiers de tests laissent en base ont un code aléatoire
+    // (« p037513518 ») qui contient parfois « 751 » — un faux positif.
+    const sansSocietes = {
+      groupe: groupe.groupe,
+      parSociete: groupe.parSociete.map(({ missions, consultants: nombre }) => ({ missions, consultants: nombre })),
+      ailleurs: groupe.ailleurs.map(({ societe: _code, societeNom: _nom, ...reste }) => reste),
+      consultants: consultants.map(({ societe: _code, societeNom: _nom, ...reste }) => reste),
+    };
+    const tout = JSON.stringify(sansSocietes);
     for (const trace of [String(TJM), String(COUT), String(HNO_FACTURE), "12345", "2026-03-04", "2027-05-06", d.ailleurs.id]) {
       expect(tout, trace).not.toContain(trace);
     }
@@ -180,6 +190,10 @@ describe("missions du groupe : l'existence se voit, le détail non", () => {
       expect(groupe.parSociete.find((ligne) => ligne.societe === "mistral"), entite).toMatchObject({ missions: 1, consultants: 1 });
       expect(groupe.parSociete.find((ligne) => ligne.societe === "consulting"), entite).toMatchObject({ missions: 0, consultants: 0 });
       expect(groupe.ailleurs.map((ligne) => ligne.client), entite).toEqual(["Les Entrepreneurs"]);
+      expect(groupe.groupe, entite).toEqual({ missions: 1, consultants: 1 });
+      // Le groupe est EXACTEMENT la somme de ses sociétés.
+      expect(groupe.groupe.missions).toBe(groupe.parSociete.reduce((t, l) => t + l.missions, 0));
+      expect(groupe.groupe.consultants).toBe(groupe.parSociete.reduce((t, l) => t + l.consultants, 0));
     }
   });
 
@@ -199,7 +213,7 @@ describe("missions du groupe : l'existence se voit, le détail non", () => {
   it("personne de connecté : rien du tout", async () => {
     await deuxSocietes();
     const anonyme = contexteDe(null as unknown as string);
-    expect(await lireMissionsDuGroupe({ ...anonyme, utilisateurId: null } as never)).toEqual({ parSociete: [], ailleurs: [] });
+    expect(await lireMissionsDuGroupe({ ...anonyme, utilisateurId: null } as never)).toEqual({ groupe: { missions: 0, consultants: 0 }, parSociete: [], ailleurs: [] });
     expect(await lireConsultantsEnMissionAilleurs({ ...anonyme, utilisateurId: null } as never)).toEqual([]);
   });
 });
