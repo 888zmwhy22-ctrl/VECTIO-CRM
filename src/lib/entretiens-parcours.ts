@@ -105,6 +105,9 @@ export function prochainEntretien(
  * l'année Y se fait entre le 1er décembre Y et le 31 janvier Y+1 ; il est en
  * retard ensuite, jusqu'à la campagne suivante. Une personne entrée après le
  * 1er octobre Y n'a pas de bilan pour Y — trois mois ne font pas une année.
+ * Une personne SANS date d'entrée n'en a pas non plus : on ne la connaît pas.
+ * Une date d'entrée FUTURE est permise (une arrivée prévue) : aucune échéance
+ * n'est alors ni en alerte ni en retard.
  */
 /**
  * La première campagne tenue dans le CRM : les bilans des années d'avant ont
@@ -121,7 +124,10 @@ export function bilanAttendu(
   const annee = maintenant.getMonth() === 11 ? maintenant.getFullYear() : maintenant.getFullYear() - 1;
   if (annee < PREMIERE_CAMPAGNE_BILANS) return null;
   if (anneesAvecBilan.includes(annee)) return null;
-  if (entreeLe && entreeLe.getTime() > new Date(annee, 9, 1).getTime()) return null;
+  // Sans date d'entrée, on ne sait pas si la personne était là l'année du
+  // bilan : rien n'est réclamé, seule la date est demandée (R2, 19/12/2026).
+  if (!entreeLe) return null;
+  if (entreeLe.getTime() > new Date(annee, 9, 1).getTime()) return null;
   const echeanceLe = endOfDay(new Date(annee + 1, 0, 31));
   return { annee, echeanceLe, enRetard: maintenant.getTime() > echeanceLe.getTime() };
 }

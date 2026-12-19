@@ -4959,6 +4959,7 @@ async function main() {
     await lesMissionsDuGroupe(utilisateurs);
     await leTauxDIntercontrat(utilisateurs);
     await unSeulTauxDIntercontrat(utilisateurs);
+    await laDateDEntreeRh(utilisateurs);
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
       console.log("  ✅ LES ÉCRANS DISENT LA VÉRITÉ");
@@ -7960,6 +7961,55 @@ async function unSeulTauxDIntercontrat(utilisateurs: Personne[]) {
       tuile !== null && carte !== null && tuile[1] === tauxCarte && tuile[2] === carte[1],
       `Tuile ${tuile?.[1]} % / ${tuile?.[2]}, carte ${tauxCarte} % / ${carte?.[1]} (statuts ${tableau.statut}, ${consultants.statut}).`,
     );
+  }
+}
+
+/**
+ * 108. RH : DATE D'ENTRÉE FUTURE, ET PAS DE BILAN SANS ELLE (19/12/2026). Sur
+ * le dossier RH d'un collaborateur, le champ « date d'entrée » n'a plus de
+ * borne `max` (une arrivée prévue s'enregistre) ; sans date d'entrée, la page
+ * ne propose aucun « Ouvrir le bilan » ; avec une date ancienne et sans bilan
+ * de la campagne, elle le propose. La date du collaborateur est rendue telle
+ * qu'elle était. Éprouvé dans les deux sens.
+ */
+async function laDateDEntreeRh(utilisateurs: Personne[]) {
+  titre("108. RH : date d'entrée future permise, aucun bilan réclamé sans date d'entrée");
+  const fondatrice = await db.utilisateur.findFirst({
+    orderBy: ORDRE_FIXE,
+    where: { actif: true, anonymiseLe: null, habilitation: { code: "COSMIC_FOUNDER" } },
+    select: { id: true },
+  });
+  const founder = utilisateurs.find((u) => u.id === fondatrice?.id);
+  const campagne = new Date().getMonth() === 11 ? new Date().getFullYear() : new Date().getFullYear() - 1;
+  const cible = await db.utilisateur.findFirst({
+    orderBy: ORDRE_FIXE,
+    where: {
+      actif: true,
+      anonymiseLe: null,
+      rhNonConcerneMotif: null,
+      id: { not: fondatrice?.id },
+      bilansRecus: { none: { annee: campagne } },
+    },
+    select: { id: true, entreeLe: true },
+  });
+  if (!founder || !cible) return verifier("un COSMIC FOUNDER et un collaborateur concerné sans bilan de la campagne existent", false);
+
+  const chemin = `/rh/collaborateurs/${cible.id}`;
+  try {
+    await db.utilisateur.update({ where: { id: cible.id }, data: { entreeLe: null } });
+    const sansDate = await ouvrir(chemin, founder);
+    const champ = /<input[^>]*id="entreeLe"[^>]*>/.exec(sansDate.html)?.[0] ?? "";
+    verifier("le champ « date d'entrée » existe et n'a pas de borne max", champ !== "" && !/\smax=/.test(champ), `Champ : ${champ || "absent"} (statut ${sansDate.statut}).`);
+    verifier("sans date d'entrée, la page ne propose aucun bilan", sansDate.statut === 200 && !sansDate.texte.includes("Ouvrir le bilan"), `Statut ${sansDate.statut}.`);
+    verifier("sans date d'entrée, la page demande la date", sansDate.texte.includes("la date d") && sansDate.texte.includes("manque pour le calculer"));
+
+    await db.utilisateur.update({ where: { id: cible.id }, data: { entreeLe: new Date(2020, 0, 6) } });
+    const avecDate = await ouvrir(chemin, founder);
+    if (campagne >= 2026) {
+      verifier(`avec une date d'entrée ancienne, « Ouvrir le bilan ${campagne} » revient`, avecDate.texte.replace(/\s+/g, " ").includes(`Ouvrir le bilan ${campagne}`), `Statut ${avecDate.statut}.`);
+    }
+  } finally {
+    await db.utilisateur.update({ where: { id: cible.id }, data: { entreeLe: cible.entreeLe } });
   }
 }
 

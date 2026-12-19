@@ -112,8 +112,13 @@ describe("taux d'intercontrat : le sien, le groupe, par société", () => {
     for (const effectif of [taux?.soi, taux?.groupe, ...(taux?.parSociete ?? []).map((ligne) => ligne.effectif)]) {
       expect(Object.keys(effectif ?? {}).sort()).toEqual([...cles].sort());
     }
-    const tout = JSON.stringify(taux);
-    for (const trace of [String(SALAIRE), String(TJM), "401", "Consultant", "Client"]) expect(tout, trace).not.toContain(trace);
+    // Les montants se cherchent comme VALEURS, jamais comme morceaux de texte :
+    // un code de société tiré au hasard par un autre test (« p401042053 »)
+    // contenait « 401 » et faisait échouer le test sans aucune fuite.
+    const nombres = [taux?.soi, taux?.groupe, ...(taux?.parSociete ?? []).map((ligne) => ligne.effectif)].flatMap((effectif) => Object.values(effectif ?? {}));
+    for (const montant of [SALAIRE, TJM, 401]) expect(nombres, String(montant)).not.toContain(montant);
+    const textes = (taux?.parSociete ?? []).flatMap((ligne) => [ligne.societe, ligne.societeNom]).join(" ");
+    for (const trace of ["Consultant", "Client"]) expect(textes, trace).not.toContain(trace);
   });
 
   it("au-delà de 15 %, la couleur passe en danger", () => {

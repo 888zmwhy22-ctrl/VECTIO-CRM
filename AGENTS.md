@@ -2291,7 +2291,12 @@ décision, pas paraphraser le *quoi* du code.
       Toute lecture du dossier d'un autre est tracée. Les échéances
       (R2 à R11, campagne de bilans) sont pures, dans
       `src/lib/entretiens-parcours.ts`, et leurs délais des RÉGLAGES. Rien de
-      tout cela n'entre au catalogue d'API.
+      tout cela n'entre au catalogue d'API. **SANS DATE D'ENTRÉE, RIEN N'EST
+      RÉCLAMÉ** (19/12/2026) : ni entretien ni bilan (`bilanAttendu` rend
+      `null`), seulement « date d'entrée à renseigner ». Une date d'entrée
+      FUTURE s'enregistre (écran et `definirDateEntree`) ; les autres dates
+      RH gardent leur borne. `tests/services/rh-date-entree.test.ts` ;
+      `npm run test:ecrans` (contrôle 108).
     - **UN INDICATEUR QUALITÉ, UN ENDROIT** (Q4) : `mesurerQualite`
       (`services/indicateurs-qualite.ts`), définitions dans `docs/VISION.md`
       § 4 bis. Les objectifs qualité sont des NIVEAUX : ils ne se

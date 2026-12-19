@@ -386,17 +386,18 @@ export async function publierModeleBilan(entree: unknown, contexte: Contexte, ma
 //  Date d'entrée, manager, « non concerné »
 // -----------------------------------------------------------------------------
 
-/** R2 : la date d'entrée, saisie par les RH — jamais posée sans confirmation. */
-export async function definirDateEntree(personne: PersonneRh, entree: unknown, contexte: Contexte, maintenant = new Date()) {
+/**
+ * R2 : la date d'entrée, saisie par les RH — jamais posée sans confirmation.
+ * Elle peut être FUTURE (19/12/2026) : un collaborateur qui démarre plus
+ * tard reçoit sa date dès qu'on la connaît.
+ */
+export async function definirDateEntree(personne: PersonneRh, entree: unknown, contexte: Contexte) {
   const refus = exigerPermission(contexte, "RH_ENTRETIENS");
   if (refus) return refus;
   const analysePersonne = schemaPersonne.safeParse(personne);
   const analyse = schemaDateEntree.safeParse(entree);
   if (!analysePersonne.success) return echecValidation(analysePersonne.error);
   if (!analyse.success) return echecValidation(analyse.error);
-  if (analyse.data.entreeLe.getTime() > endOfDay(maintenant).getTime()) {
-    return echecEtat("Une date d'entrée ne peut pas être future.", { entreeLe: ["Date future."] });
-  }
   if (personne.genre === "UTILISATEUR") {
     const avant = await db.utilisateur.findUnique({ where: { id: personne.id } });
     if (!avant) return echecIntrouvable("Ce collaborateur est introuvable.");
