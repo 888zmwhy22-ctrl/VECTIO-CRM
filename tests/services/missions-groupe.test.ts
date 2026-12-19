@@ -125,7 +125,17 @@ describe("missions du groupe : l'existence se voit, le détail non", () => {
     for (const ligne of [...groupe.ailleurs, ...consultants]) {
       for (const champ of CHAMPS_INTERDITS) expect(Object.keys(ligne), champ).not.toContain(champ);
     }
-    const tout = JSON.stringify({ groupe, consultants });
+    // Le code et le nom d'une SOCIÉTÉ ne sont pas cherchés : ils viennent de la
+    // table des sociétés, qui ne porte ni TJM ni date, et les sociétés que
+    // d'autres fichiers de tests laissent en base ont un code aléatoire
+    // (« p037513518 ») qui contient parfois « 751 » — un faux positif.
+    const sansSocietes = {
+      groupe: groupe.groupe,
+      parSociete: groupe.parSociete.map(({ missions, consultants: nombre }) => ({ missions, consultants: nombre })),
+      ailleurs: groupe.ailleurs.map(({ societe: _code, societeNom: _nom, ...reste }) => reste),
+      consultants: consultants.map(({ societe: _code, societeNom: _nom, ...reste }) => reste),
+    };
+    const tout = JSON.stringify(sansSocietes);
     for (const trace of [String(TJM), String(COUT), String(HNO_FACTURE), "12345", "2026-03-04", "2027-05-06", d.ailleurs.id]) {
       expect(tout, trace).not.toContain(trace);
     }
