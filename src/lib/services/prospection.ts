@@ -28,6 +28,8 @@
  * =============================================================================
  */
 
+import { etiquetteRegion, lireReferentsRegions } from "@/lib/services/referents-regions";
+import { clauseRegions } from "@/lib/regions";
 import { addDays, endOfDay, startOfDay } from "date-fns";
 import { db } from "@/lib/db";
 import { decrireLignesAppel } from "@/lib/services/liste-appel";
@@ -194,6 +196,9 @@ function clauseCriteres(
   }
   if (filtres.secteurs.length > 0) et.push({ compte: { is: { secteur: { in: filtres.secteurs } } } });
   if (filtres.compteId) et.push({ compteId: filtres.compteId });
+  // 19/12/2026 : la région du COMPTE (code postal, sinon ville) ; un contact
+  // sans compte, ou un compte sans adresse, n'a pas de région.
+  if (filtres.regions.length > 0) et.push({ compte: { is: clauseRegions(filtres.regions) } });
   if (filtres.localisation) {
     // La personne d'abord (un décideur basé à Lyon d'un siège parisien), et
     // la ville du compte quand la personne n'en dit rien.
@@ -844,6 +849,7 @@ export async function lireProspect(contactId: string, contexte: Contexte, mainte
           id: true,
           nom: true,
           ville: true,
+          codePostal: true,
           secteur: true,
           dejaClientAvantCrm: true,
           proprietaire: { select: { prenom: true, nom: true } },
@@ -934,6 +940,9 @@ export async function lireProspect(contactId: string, contexte: Contexte, mainte
   return {
     ...contact,
     client,
+    // 19/12/2026 (retours de Sophie) : la région du compte et ses référents —
+    // une information, jamais un accès. Sans code postal, pas de région.
+    region: etiquetteRegion(compte, await lireReferentsRegions()),
     metiers: metiers.map((m) => libelle(METIERS_PROSPECT, m)),
     dernierEchange: contact.activites[0] ?? null,
     relance: contact.taches[0] ?? null,

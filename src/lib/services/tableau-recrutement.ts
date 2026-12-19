@@ -32,8 +32,6 @@ import {
 export const JOURS_RECENTS = 30;
 /** Un candidat « disponible bientôt » l'est sous ce délai. */
 export const JOURS_DISPONIBILITE = 30;
-/** On prévient ce nombre de jours avant la fin d'un titre de séjour. */
-export const PREAVIS_TITRE_SEJOUR_JOURS = 60;
 
 export type MarcheEntonnoir = {
   etape: string;
@@ -127,7 +125,6 @@ export async function lireTableauRecrutement({
     disponibles,
     besoinsSansCandidat,
     relances,
-    titresSejour,
     conservationEchue,
   ] = await Promise.all([
     db.candidat.groupBy({ by: ["etape"], where: ACTIF, _count: { _all: true } }),
@@ -174,19 +171,6 @@ export async function lireTableauRecrutement({
         assigneA: { select: { prenom: true, nom: true } },
       },
     }),
-    // Consultants compris : c'est pour eux que l'échéance compte le plus.
-    db.candidat.findMany({
-      where: {
-        ...ACTIF,
-        anonymiseLe: null,
-        autorisationTravail: "TITRE_SEJOUR",
-        titreSejourJusquau: { lte: addDays(maintenant, PREAVIS_TITRE_SEJOUR_JOURS) },
-        statut: { notIn: ["ECARTE", "DESISTE"] },
-      },
-      orderBy: { titreSejourJusquau: "asc" },
-      take: 8,
-      select: { id: true, prenom: true, nom: true, statut: true, titreSejourJusquau: true },
-    }),
     db.candidat.count({ where: filtreEcheanceAvant(maintenant) }),
   ]);
 
@@ -201,7 +185,6 @@ export async function lireTableauRecrutement({
     disponibles,
     besoinsSansCandidat,
     relances,
-    titresSejour,
     conservationEchue,
   };
 }

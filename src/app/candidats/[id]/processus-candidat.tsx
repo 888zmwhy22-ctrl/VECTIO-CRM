@@ -47,8 +47,7 @@ export function ProcessusCandidat({
   statut,
   etapeSuivante,
   manques: manquesSuivante,
-  propalDirecte,
-  rhPlusDirect = null,
+  sauts = [],
   propal,
   utilisateurs,
   lectureSeule,
@@ -61,12 +60,10 @@ export function ProcessusCandidat({
   etapeSuivante: string | null;
   manques: ManqueAffiche[];
   /**
-   * L'EC suivant est facultatif (corrections terrain V1) : ce qui manque pour
-   * aller DIRECTEMENT en Propal. `null` quand ce raccourci n'existe pas.
+   * TOUTES les étapes atteignables en avant au-delà de la suivante — EC2,
+   * Propal, RH+ (parcours express, 19/12/2026) —, chacune avec ce qui manque.
    */
-  propalDirecte: { manques: ManqueAffiche[] } | null;
-  /** Parcours express (lot S4) : ce qui manque pour aller DIRECTEMENT en RH+. */
-  rhPlusDirect?: { manques: ManqueAffiche[] } | null;
+  sauts?: { etape: string; manques: ManqueAffiche[] }[];
   /** Le candidat est en Propal : ce qui a été proposé, à voir et à modifier. */
   propal: {
     contrat: string;
@@ -97,16 +94,16 @@ export function ProcessusCandidat({
   const [salaireCentimes, setSalaireCentimes] = useState<number | null>(null);
   const [tjm, setTjm] = useState("");
   const montant = remunerationDe(contrat) === "TJM" ? tjm : salaireCentimes === null ? "" : String(salaireCentimes);
-  // Choisir la Propal sans passer par l'EC facultatif : la cible et ce qui
-  // manque changent, le reste de l'écran est le même.
-  // Lot S4 : en parcours express, le RH+ aussi se vise directement.
-  const [vise, setVise] = useState<"SUIVANTE" | "PROPAL" | "RH_PLUS">("SUIVANTE");
-  const directe = vise === "PROPAL" ? propalDirecte : vise === "RH_PLUS" ? (rhPlusDirect ?? null) : null;
+  // TOUTES LES ÉTAPES EN AVANT, EN UN CLIC (19/12/2026, retours de Sophie) :
+  // la suivante et chaque saut du parcours express. Viser une étape change la
+  // cible et ce qui manque ; le reste de l'écran est le même.
+  const [vise, setVise] = useState<string | null>(null);
+  const directe = sauts.find((saut) => saut.etape === vise) ?? null;
   const raccourci = directe !== null;
-  const cible = raccourci ? vise : etapeSuivante;
+  const cible = raccourci ? directe.etape : etapeSuivante;
   const manques = directe ? directe.manques : manquesSuivante;
   // Un saut vers le RH+ passe par la Propal : sa proposition part avec lui.
-  const avecProposition = cible === "PROPAL" || (vise === "RH_PLUS" && raccourci);
+  const avecProposition = cible === "PROPAL" || (cible === "RH_PLUS" && raccourci && rangActuelAvant(etape, "PROPAL"));
   // Lot S3 (business first) : un RAPPEL se dit sans retenir le passage.
   const bloquants = manques.filter((manque) => !manque.rappel);
   const aCompleter = manques.filter((manque) => manque.rappel);
@@ -265,30 +262,36 @@ export function ProcessusCandidat({
               Prochaine étape : <span className="font-semibold">{suivante.libelle}</span>
             </p>
 
-            {(propalDirecte || rhPlusDirect) && etapeSuivante && !lectureSeule && enProcess ? (
-              <div className="flex flex-wrap gap-1.5 text-xs" role="group" aria-label="Étape visée">
-                {[
-                  { valeur: "SUIVANTE" as const, libelle: `Passer en ${nomEtape(etapeSuivante)}` },
-                  ...(propalDirecte ? [{ valeur: "PROPAL" as const, libelle: "Aller directement en Propal" }] : []),
-                  ...(rhPlusDirect ? [{ valeur: "RH_PLUS" as const, libelle: `Aller directement en ${nomEtape("RH_PLUS")}` }] : []),
-                ].map((choix) => (
-                  <button
-                    key={choix.libelle}
-                    type="button"
-                    aria-pressed={vise === choix.valeur}
-                    onClick={() => setVise(choix.valeur)}
-                    className={cn(
-                      "rounded-full border px-2.5 py-1",
-                      vise === choix.valeur
-                        ? "border-marque/50 bg-marque-doux font-semibold text-texte"
-                        : "border-bordure text-texte-doux hover:text-texte",
-                    )}
-                  >
-                    {choix.libelle}
-                  </button>
-                ))}
+            {sauts.length > 0 && etapeSuivante && !lectureSeule && enProcess ? (
+              <div className="flex flex-wrap gap-1.5 text-xs" role="group" aria-label="Étape visée" data-etapes-atteignables="">
+                {[etapeSuivante, ...sauts.map((saut) => saut.etape)].map((valeur) => {
+                  const choisie = (vise ?? etapeSuivante) === valeur;
+                  const manquesDe = valeur === etapeSuivante ? manquesSuivante : (sauts.find((saut) => saut.etape === valeur)?.manques ?? []);
+                  // Rien ne bloque cette étape : un clic la passe. Sinon, le
+                  // clic la vise et montre ce qui manque.
+                  const libre = manquesDe.every((manque) => manque.rappel) && valeur !== "PROPAL" && !(valeur === "RH_PLUS" && rangActuelAvant(etape, "PROPAL"));
+                  return (
+                    <button
+                      key={valeur}
+                      type="button"
+                      aria-pressed={choisie}
+                      data-etape-atteignable={valeur}
+                      disabled={enCours}
+                      onClick={() => {
+                        setVise(valeur === etapeSuivante ? null : valeur);
+                        if (libre) passer(valeur);
+                      }}
+                      className={cn(
+                        "rounded-full border px-2.5 py-1",
+                        choisie ? "border-marque/50 bg-marque-doux font-semibold text-texte" : "border-bordure text-texte-doux hover:text-texte",
+                      )}
+                    >
+                      {nomEtape(valeur)}
+                    </button>
+                  );
+                })}
                 <span className="self-center text-texte-faible">
-                  Les étapes sautées s&apos;enregistrent seules ; un « no go » reste un refus.
+                  Un clic passe à l&apos;étape choisie ; les étapes sautées s&apos;enregistrent seules, un « no go » reste un refus.
                 </span>
               </div>
             ) : null}
@@ -471,4 +474,10 @@ function BlocPropal({
       ) : null}
     </div>
   );
+}
+
+/** Vrai quand le candidat est encore AVANT `repere` (une Propal reste à faire). */
+function rangActuelAvant(etape: string, repere: string): boolean {
+  const rang = (valeur: string) => ETAPES_RECRUTEMENT_EN_USAGE.findIndex((entree) => entree.valeur === valeur);
+  return rang(etape) < rang(repere);
 }

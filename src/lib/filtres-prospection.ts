@@ -14,6 +14,7 @@
  * =============================================================================
  */
 
+import { REGIONS, type CodeRegion } from "@/lib/regions";
 import {
   METIERS_PROSPECT,
   ORDRES_COMPTES_PROSPECTION,
@@ -48,6 +49,12 @@ export type FiltresBase = {
    * la liaison du contact, jamais sur son compte.
    */
   societe: string | null;
+  /**
+   * 19/12/2026 (retours de Sophie) : une ou plusieurs RÉGIONS, déduites du
+   * code postal du compte (`src/lib/regions.ts`). Une information, jamais un
+   * accès : sans région choisie, rien n'est filtré.
+   */
+  regions: CodeRegion[];
 };
 
 export const FILTRES_PAR_DEFAUT: FiltresBase = {
@@ -67,6 +74,7 @@ export const FILTRES_PAR_DEFAUT: FiltresBase = {
   listeId: null,
   porteurId: null,
   societe: null,
+  regions: [],
 };
 
 /** Les noms des paramètres, écrits une fois. */
@@ -83,6 +91,7 @@ export const PARAMETRES_FILTRES = {
   listeId: "liste",
   porteurId: "porteur",
   societe: "societe",
+  regions: "region",
 } as const satisfies Record<keyof FiltresBase, string>;
 
 type Brut = Record<string, string | string[] | undefined>;
@@ -146,6 +155,7 @@ export function lireFiltresBase(brut: Brut): FiltresBase {
     listeId: une(brut, p.listeId),
     porteurId: une(brut, p.porteurId),
     societe: une(brut, p.societe),
+    regions: connues(toutes(brut, p.regions), REGIONS),
   };
 }
 
@@ -170,6 +180,7 @@ export function versParametres(filtres: FiltresBase): URLSearchParams {
   if (filtres.listeId) sortie.set(p.listeId, filtres.listeId);
   if (filtres.porteurId) sortie.set(p.porteurId, filtres.porteurId);
   if (filtres.societe) sortie.set(p.societe, filtres.societe);
+  for (const v of filtres.regions) sortie.append(p.regions, v);
   return sortie;
 }
 
@@ -195,6 +206,7 @@ export function filtresCachesActifs(filtres: FiltresBase): number {
     filtres.comptes !== d.comptes,
     !!filtres.porteurId,
     !!filtres.societe,
+    filtres.regions.length > 0,
   ].filter(Boolean).length;
 }
 

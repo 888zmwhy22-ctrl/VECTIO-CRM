@@ -710,6 +710,12 @@ export async function ecrireDPlus(
   contexte: Contexte,
   /** Celle du démarrage qui appelle : les alertes de fin se posent à la même heure. */
   maintenant = new Date(),
+  /**
+   * Placement éclair (19/12/2026) : une mission reprise avec un D+ PASSÉ
+   * date l'ouverture du compte de ce D+, pour ne pas gonfler le mois courant.
+   * Absent, l'ouverture est datée de l'instant, comme toujours.
+   */
+  options: { ouvertLe?: Date } = {},
 ): Promise<{ mission: Mission; ouvertureAAnnoncer: string | null }> {
   const modifiee = await transaction.mission.update({
     where: { id: mission.id },
@@ -722,7 +728,7 @@ export async function ecrireDPlus(
   // Le besoin passe en D+ : son statut se recalcule, il ne se saisit pas.
   await recalculerStatutBesoin(transaction, mission.besoinId, contexte);
   await faireDuCandidatUnConsultant(transaction, mission.candidatId, demarrageReelLe, contexte);
-  const ouvertureAAnnoncer = await faireDuCompteUnClient(transaction, mission.compteId, mission.id, contexte);
+  const ouvertureAAnnoncer = await faireDuCompteUnClient(transaction, mission.compteId, mission.id, contexte, options.ouvertLe);
 
   // Les trois alertes de renouvellement naissent ICI, au D+ : c'est la
   // dernière action humaine après laquelle la fin est connue. Aucune tâche
@@ -995,6 +1001,7 @@ async function faireDuCompteUnClient(
   compteId: string,
   missionId: string,
   contexte: Contexte,
+  ouvertLe?: Date,
 ): Promise<string | null> {
   const compte = await client.compte.findUnique({ where: { id: compteId } });
   if (!compte) return null;
@@ -1019,7 +1026,7 @@ async function faireDuCompteUnClient(
   await sortirDesListesDeProspection(client, compteId, contexte);
 
   const ouverture = await client.ouvertureDeCompte.create({
-    data: { compteId, missionId, ouvertParId: contexte.utilisateurId },
+    data: { compteId, missionId, ouvertParId: contexte.utilisateurId, ...(ouvertLe ? { ouvertLe } : {}) },
     select: { id: true },
   });
   return ouverture.id;

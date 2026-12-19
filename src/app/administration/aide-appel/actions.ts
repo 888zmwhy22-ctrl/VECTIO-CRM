@@ -88,3 +88,4 @@ export async function enregistrerCorrespondanceFlunter(_etatPrecedent: ResultatA
   revalidatePath("/administration/aide-appel");
   return { succes: true, message: "Enregistré." };
 }
+

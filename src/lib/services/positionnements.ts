@@ -35,6 +35,7 @@ import {
 } from "@/lib/services/visibilite";
 import { signalerActivite } from "@/lib/signaux-activite";
 import { db } from "@/lib/db";
+import { STATUTS_MISSION_ACTIFS } from "@/lib/missions";
 import { diffuserAnnonce } from "@/lib/annonces";
 import { exigerAccesAuCompte } from "@/lib/services/societes";
 import { ACTIF } from "@/lib/archivage";
@@ -810,6 +811,12 @@ export async function lireCorrespondances(
       ...(intercontrats.size > 0 ? [{ id: { in: [...intercontrats.keys()] } }] : []),
     ],
     positionnements: { none: { besoinId } },
+    // UN CANDIDAT DÉJÀ PRIS N'EST PAS PROPOSÉ (correctif du 19/12/2026) : en
+    // process, mais avec une mission à démarrer ou en cours (un R+ gagné
+    // ailleurs, ou un placement éclair). Il est occupé, et sa fiche n'est plus
+    // ouverte qu'à ceux qui le suivent (règle 17) : la carte proposait un
+    // profil qui s'ouvrait en « introuvable ».
+    missions: { none: { ...ACTIF, statut: { in: [...STATUTS_MISSION_ACTIFS] } } },
   } satisfies Prisma.CandidatWhereInput;
   const selection = {
     id: true,

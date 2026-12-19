@@ -28,6 +28,96 @@ Six états, et un seul fichier pour les quatre du milieu.
 
 
 
+## Placement éclair : une mission de bout en bout en un écran (19/12/2026)
+
+Même branche que les retours de Sophie (`lot/retours-sophie`), sans
+migration. Règle 91 d'AGENTS.
+
+- **Réutiliser, pas réécrire** : le service n'a aucune règle propre du D+ — il
+  appelle `analyser` (via `analyserDemarragePrevu`) sur une mission « à
+  naître » aux identifiants provisoires, puis écrit avec `creerMissionDuRPlus`
+  et `ecrireDPlus`. Deux options minimales ont été ouvertes pour cela :
+  `preparerCreationBesoin(…, { compteCreeDansLaTransaction })` (et une
+  surcharge `compteId`, `creeLe` à l'écriture) et `ecrireDPlus(…, { ouvertLe })`.
+- **Qui** : depuis un candidat, le droit de MODIFIER sa fiche (le vivier se lit
+  par tous, il ne se place pas par n'importe qui) ; depuis un besoin, celui de
+  modifier le besoin. C'est la lecture retenue de « réservé aux porteurs
+  concernés et aux Founders ».
+- **Sans D+ coché**, la mission naît « à démarrer » : contrat signé et
+  vigilance attendront le D+ ordinaire de la mission (son panneau habituel).
+- **Les pièces** se rangent sous la fiche du candidat (la mission n'a pas de
+  référence avant la transaction) et sont RATTACHÉES à la mission en base ;
+  le rangement par mission (M-) ne vaut donc pas pour elles.
+- **Une reprise est silencieuse** (demande de Louis du 19/12/2026) : le
+  direct ne partait déjà que pour un R+ du jour, mais le RATTRAPAGE après une
+  veille (`rPlusDepuisLe`, règle 69) rejouait tout R+ daté après le curseur
+  de l'écran — une reprise datée d'hier aurait fêté un écran endormi depuis
+  deux jours. Il ne rejoue plus qu'un R+ daté le jour de son écriture
+  (`etapeLe` et `modifieLe` le même jour) : pas de colonne de plus. Contrepartie
+  assumée : un R+ RÉÉCRIT un autre jour n'est plus rattrapé — il a été annoncé
+  en direct le jour de son arrivée.
+- **Limite connue** : un conflit (le candidat en RT ou en mission ailleurs)
+  demande la case « Je confirme malgré ces engagements » ou l'accord du n+1,
+  comme au D+ ordinaire ; une demande d'accord ne se pose pas depuis le
+  placement — on laisse alors la mission « à démarrer ».
+
+## Retours de Sophie : compte en ligne, autorisation, process allégé, suivi, régions (19/12/2026)
+
+**Audit avant fusion (19/12/2026, à la demande de Louis)** — A ✅, C ✅, et :
+- **B** : la colonne de la liste s'appelait « Travail en France » ; elle dit
+  désormais « Autorisation de travail », comme le cahier des charges. Test des
+  cinq cas au RH+ (vide, « À vérifier », « Non » bloquent ; UE et « Titre de
+  séjour » passent, sans date ni copie).
+- **D** : le tableau était juste mais pas DENSE — trois lignes de texte par
+  candidat sur le tableau de bord (noms et en-têtes repliés), contre une pour
+  « Rendez-vous à confirmer ». Cellules sur une ligne, dates courtes, nom et
+  source coupés au survol ; seuls les en-têtes peuvent se replier. Mesuré :
+  61 → 38 px par ligne, le tableau tient dans la carte (708 px).
+- **E** : le réglage des référents quitte « Aide à l'appel » pour une tuile
+  à lui, **Administration › Territoires** (Founders, même permission).
+
+Branche `lot/retours-sophie`, migration additive
+`20261231410000_referents_regions`.
+
+- **Compte en ligne (A)** : `creerCompteRapide` (`services/comptes.ts`) — nom,
+  société si plusieurs ; même `cleEntreprise` qu'un compte VISIBLE → on rend
+  celui-là ; nom voisin → choix « filiale / entité distincte » comme
+  `preparerCreationCompte`. Le compte est sélectionné dans le formulaire du
+  besoin sans navigation (`NouveauCompteEnLigne`).
+- **Autorisation de travail (B)** : `AUTORISATIONS_TRAVAIL` gagne « Non ».
+  Décision de Louis (AskUserQuestion) : le RH+ et le D+ BLOQUENT toujours sur
+  une autorisation vide, « À vérifier » ou « Non » (L5221-8) ; seul le TITRE DE
+  SÉJOUR n'exige plus rien — ni date de validité, ni copie, ni alerte (familles
+  d'alertes et tableau de recrutement retirés). La colonne
+  `titreSejourJusquau` reste en base, ni lue ni écrite. La nationalité existait
+  déjà (`Candidat.nationalite`) : pas de seconde colonne, elle se cherche par
+  la recherche de la liste.
+- **EC3 (C)** : `NIVEAUX_ENTRETIEN` valait déjà 2 — EC3 n'était plus proposé
+  hors données anciennes. Nouveau : `sautPermis` (parcours express) autorise
+  toute étape EN AVANT (EC2 depuis Sourcing compris) ; `verifierPassage` rend
+  `sauts`, et la fiche offre EC1, EC2, Propal, RH+ en un clic (Propal et RH+
+  demandent leurs champs). Rappels / blocages (règle 63) et décomptes
+  inchangés ; une étape sautée s'enregistre au journal comme avant.
+- **Suivi des candidats (D)** — revu en cours de lot à la demande de Louis :
+  un VRAI tableau dense (style « Rendez-vous à confirmer »), colonnes Nom,
+  Étape, Dernier entretien, Suivi / rencontré par, Source, Disponibilité,
+  Issue ; Secteur et Salaire souhaité retirés. Un seul service,
+  `listerSuiviCandidats` : vivier (règle 17), tri en mémoire sur des champs
+  légers puis la page relue par `listerCandidats` (masques inchangés) ; au-delà
+  de 5 000 candidats il REFUSE de trier et demande d'affiner. Affiché sous le
+  bloc Recrutement du tableau de bord (15 lignes, en process) et en entier sur
+  `/candidats/suivi` (200 par page, total annoncé). Aucune entrée de menu.
+- **Régions (E)** : `src/lib/regions.ts`, pur — code postal du COMPTE →
+  département → région (13, Corse « 20 », DOM exclus), sinon la ville du
+  compte si son nom ne laisse aucun doute. La localisation libre d'un contact
+  n'entre pas, pour que l'étiquette et le filtre SQL (`clauseRegions`) disent
+  toujours la même chose (un test les confronte). Filtre « Région » dans
+  « Plus de filtres » du Mode appel. Référents : table `referents_regions`
+  (une ligne par région et personne, `retireLe`), réglés dans Administration ›
+  Aide à l'appel (`GERER_MODELES_ACCROCHE`, les Founders — pas de nouvelle
+  tuile), journalisés (objet `REFERENT_REGION`). Une INFORMATION : aucun
+  refus, aucune réservation, aucune attribution.
+
 ## « Consigner le P+ » d'un RDV Outlook : le formulaire simple (19/12/2026)
 
 Branche `lot/rdv-outlook-formulaire`, aucune migration. Règles 20, 33 et 89

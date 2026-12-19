@@ -3081,7 +3081,11 @@ décision, pas paraphraser le *quoi* du code.
     badge « Intercontrat depuis le … ». Un consultant en mission n'y entre
     jamais. « Positionner » envoie le CV (étape « CV envoyé »), par le
     service ordinaire. `tests/services/correspondances-besoin.test.ts` ;
-    `npm run test:ecrans` (contrôle 38).
+    `npm run test:ecrans` (contrôle 38). **UN CANDIDAT DÉJÀ PRIS N'Y ENTRE
+    PAS** (correctif du 19/12/2026) : en process mais avec une mission à
+    démarrer ou en cours (R+ gagné ailleurs, placement éclair), il est occupé
+    et sa fiche n'est ouverte qu'à qui le suit (règle 17) — la carte le
+    proposait, et il s'ouvrait en « introuvable ».
     **DEPUIS LE LOT « RECHERCHE DE PROFILS PAR L'IA »** (décisions de Louis
     du 08/12/2026, qui remplacent « devant à score proche ») : l'intercontrat
     est une PRIORITÉ ABSOLUE — en tête quel que soit le score, dans une
@@ -3275,8 +3279,10 @@ décision, pas paraphraser le *quoi* du code.
     refusent. Les règles 33, 37, 41 et 45 se lisent avec cette exception.
 
     - **CE QUI RESTE BLOQUANT** : le contrat signé AU D+ seulement (rappel au
-      RH+) ; le titre de séjour et l'autorisation de travail au RH+ et au D+
-      (rappel avant) ; le « go » du dernier EC mené pour la Propal ; la
+      RH+) ; l'autorisation de travail au RH+ et au D+ — vide, « À
+      vérifier » ou « Non » (L5221-8) — (rappel avant) ; UN TITRE DE SÉJOUR
+      N'EXIGE PLUS RIEN depuis le 19/12/2026 (décision de Louis, retours de
+      Sophie) : ni date de validité, ni copie, ni alerte ; le « go » du dernier EC mené pour la Propal ; la
       vigilance d'un sous-traitant (règle 51) ; l'accord du n+1 en cas de
       conflit (règle 37), en un clic ; et tout REFUS (opposition, « no go »,
       fiche archivée). Le « go » d'EC1 d'un freelance, l'ordre de mission et
@@ -3333,8 +3339,10 @@ décision, pas paraphraser le *quoi* du code.
       lignes, « + N autres » dit le reste. Calculé à l'affichage (règle 20). `tests/services/a-recontacter.test.ts` ;
       `npm run test:ecrans` (contrôle 85).
     - **LE PARCOURS EXPRESS** (lot S4) :
-      « Aller directement en Propal » ou « en RH+ » depuis TOUTE étape
-      (`sautPermis`) ; un entretien ABSENT ne retient plus rien, un « no go »
+      toute étape EN AVANT en un clic — EC1, EC2, Propal, RH+, depuis
+      Sourcing comme d'un EC (`sautPermis`, `verifierPassage().sauts`, depuis
+      le 19/12/2026 ; EC3 n'est plus proposé, `NIVEAUX_ENTRETIEN` 2, sa valeur
+      reste lisible) ; un entretien ABSENT ne retient plus rien, un « no go »
       saisi reste un refus ; le D+ saute de même les entretiens avant l'EC1.
       Un saut vers le RH+ pose la Propal au passage (`preparerPassageOuSaut`).
       L'étape sautée se JOURNALISE (action `DECISION`, champ
@@ -3411,7 +3419,7 @@ décision, pas paraphraser le *quoi* du code.
 
 65. **L'administration se range, elle ne perd rien** (décision de Louis du
     08/12/2026, maquette : artifact privé « VECTIO CRM — Administration avant
-    / après »). Les 30 tuiles (28, plus Animations au lot G et Sources des candidats le 09/12/2026) restent dans `TUILES_ADMINISTRATION`, mêmes
+    / après »). Les 33 tuiles (28, plus Animations au lot G, Sources des candidats le 09/12/2026, Origines des besoins, Indicateurs qualité, et Territoires le 19/12/2026) restent dans `TUILES_ADMINISTRATION`, mêmes
     adresses, mêmes conditions — ⌘K et le menu les lisent toujours à plat.
     Chacune porte une `section` (cinq, `SECTIONS_ADMINISTRATION`), et au
     besoin `avancee` (« Réglages avancés », replié) ou `dans` (lien
@@ -3428,7 +3436,7 @@ décision, pas paraphraser le *quoi* du code.
     « Appels à l'IA » ne se propose qu'avec `GERER_UTILISATEURS`, la
     condition de `listerAppelsIa` : proposée à tous, elle menait un Founder
     à « introuvable ».
-    `tests/administration-regroupement.test.ts` fige les 30 adresses et les
+    `tests/administration-regroupement.test.ts` fige les 33 adresses et les
     tuiles de chaque habilitation ; `npm run test:ecrans` (contrôle 46) ouvre
     chacune des 30 pages pour qui y a droit.
 
@@ -3572,7 +3580,10 @@ décision, pas paraphraser le *quoi* du code.
       (`teteAAfficher`). Après une veille, `/api/annonces` rejoue les R+
       depuis le curseur « t:<ms> » (`Last-Event-ID`, posé par un événement
       `curseur` à chaque connexion ; `rPlusDepuisLe`) ; la file écarte ce
-      qui est déjà venu. Une ouverture consignée au D+ n'est jamais envoyée.
+      qui est déjà venu. **UNE REPRISE NE SE REJOUE PAS** (19/12/2026) : seul
+      un R+ daté le jour où il s'écrit (`etapeLe` et `modifieLe` le même
+      jour) est rattrapé — un R+ saisi après coup (placement éclair, règle 91)
+      n'a jamais été annoncé et ne l'est pas au réveil. Une ouverture consignée au D+ n'est jamais envoyée.
       `tests/file-celebrations.test.ts`, `npm run test:ecrans` (contrôle 51).
     - **LE DÉCOR « SALLE DE MARCHÉ »** (`decor-marche.tsx`) : billets, pièces,
       confettis en CSS, feux d'artifice en canvas, jetons `nuit`, `or`,
@@ -4399,6 +4410,80 @@ décision, pas paraphraser le *quoi* du code.
     `tests/services/rdv-outlook.test.ts`, `tests/adresse-retour-microsoft.test.ts` ;
     `npm run test:ecrans` (contrôles 96 et 103) ; `tests/services/rdv-outlook-inconnus.test.ts`,
     `tests/domaines-email.test.ts`.
+
+90. **Le suivi des candidats et les régions : lire, jamais fermer**
+    (retours de Sophie, décisions de Louis du 19/12/2026).
+
+    - **LE SUIVI DES CANDIDATS** : `listerSuiviCandidats`
+      (`services/candidats.ts`) est le seul calcul — mêmes filtres et même
+      vivier que `listerCandidats` (règle 17), tri en mémoire (nom, étape,
+      dernier entretien, disponibilité, source) puis la page relue par
+      `listerCandidats` : aucun masque écrit deux fois. Au-delà de
+      `SUIVI_TRI_MAX` (5 000), il refuse de trier plutôt que de trier une
+      partie. `TableauSuiviCandidats` (`src/components/recrutement/`), lignes
+      DENSES — une ligne de texte par candidat, aucune cellule ne passe à la
+      ligne (`whitespace-nowrap`, nom et source coupés avec leur texte au
+      survol, dates courtes) —, un clic → la fiche ; sous le bloc Recrutement du tableau de bord
+      (15 lignes, en process) et sur `/candidats/suivi` (200 par page, total
+      annoncé). L'issue se lit (`issueDuCandidat`), rien n'est stocké.
+    - **LA RÉGION SE DÉDUIT** (`src/lib/regions.ts`, pur) : code postal du
+      COMPTE → département → l'une des 13 régions (Corse « 20 », DOM exclus),
+      sinon la ville du compte si son nom ne laisse aucun doute. La règle
+      s'écrit deux fois — `regionDuCompte` en mémoire, `clauseRegions` en SQL
+      (filtre « Région » du Mode appel, `FiltresBase.regions`, `?region=`) —
+      et un test les confronte. Sans code postal ni ville sûre, pas de
+      région : le prospect reste à tous.
+    - **LE RÉFÉRENT EST UNE INFORMATION** (`referents_regions`,
+      `services/referents-regions.ts`) : « Région X — référent : … » sur la
+      carte du Mode appel et la fiche contact. Il ne refuse, ne réserve ni
+      n'attribue rien. Réglé dans Administration › Territoires (audit du
+      19/12/2026, `/administration/territoires`, tuile `territoires`)
+      (`GERER_MODELES_ACCROCHE`, `exigerPermission`, donc rien en « voir
+      comme »), journalisé (objet `REFERENT_REGION`), retiré par `retireLe`.
+    - `tests/services/retours-sophie-suivi.test.ts`, `tests/regions.test.ts`,
+      `tests/services/regions-referents.test.ts`,
+      `tests/services/retours-sophie-recrutement.test.ts`,
+      `tests/services/retours-sophie-compte.test.ts` ; `npm run test:ecrans`
+      (contrôles 110 à 114).
+
+91. **Le placement éclair parcourt le process en un écran, il ne le
+    contourne pas** (décision de Louis du 19/12/2026,
+    `services/placement-eclair.ts`, page `/missions/placement`).
+    « Mettre en mission » (fiche candidat, pour qui peut modifier la fiche :
+    son porteur, sa ligne, les Founders) et « Placer un candidat
+    directement » (fiche besoin actif, pour qui peut modifier le besoin) ;
+    aucune entrée de menu (règle 34).
+
+    - **UNE TRANSACTION, TOUT OU RIEN** (règle 37) : compte nouveau
+      (`preparerCreationCompte`, dédoublonné, nom voisin → filiale ou entité
+      distincte), besoin (`preparerCreationBesoin`, option
+      `compteCreeDansLaTransaction`), positionnement au R+ et sa mission
+      (`creerMissionDuRPlus`, règle 18), passages Propal → RH+, pièces, puis
+      `ecrireDPlus`. Les fichiers sont rangés avant, retirés si tout échoue.
+    - **LES RÈGLES DU D+, AVANT TOUTE ÉCRITURE** : `analyserDemarragePrevu`
+      (`demarrage.ts`) juge la mission à naître avec le MÊME `analyser` que le
+      D+ ordinaire. Contrat signé, vigilance d'un sous-traitant (règle 51),
+      autorisation de travail, accord du n+1 bloquent ; SIRET, ordre de
+      mission, EC1 d'un freelance sont des rappels (règle 63). Sans D+ coché,
+      la mission naît « à démarrer » et seuls les passages Propal → RH+ sont
+      jugés. Les EC sautés se journalisent (`etapesSautees`), aucun entretien
+      fictif.
+    - **UNE DATE PAR ÉTAPE** (R+, RH+, D+), aujourd'hui par défaut, le passé
+      permis, jamais le futur : besoin, CV envoyé, RT et R+ prennent la date
+      du R+, Propal et RH+ celle du RH+, le D+ et l'OUVERTURE du compte celle
+      du démarrage (`ecrireDPlus(…, { ouvertLe })`). Une reprise ne gonfle
+      donc pas le mois en cours.
+    - **UNE REPRISE EST SILENCIEUSE** (règles 29, 30, 69) : seul un R+ daté
+      AUJOURD'HUI part sur le bus (et peut se montrer en ouverture de compte) ;
+      daté dans le passé, rien en direct, rien au rattrapage d'un écran
+      endormi (`rPlusDepuisLe` ne rejoue que les R+ datés le jour de leur
+      écriture), aucune célébration à l'auteur ; le D+ n'annonce jamais rien.
+    - **LES DOCUMENTS APRÈS, JAMAIS BLOQUANTS** (`lireDocumentsDuPlacement`) :
+      PTF depuis le besoin, ordre de mission pour un salarié, contrat par la
+      bibliothèque (CDI → Payfit, `etapeHorsCrm`), générés par les services
+      ordinaires en BROUILLON ; « Aucun modèle déposé » est dit, jamais tu.
+    - Rien en « voir comme » (`exigerDroit`). `tests/services/placement-eclair.test.ts` ;
+      `npm run test:ecrans` (contrôle 115).
 
 ## Avant de livrer
 

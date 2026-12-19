@@ -45,6 +45,7 @@ import {
   schemaReferenceCitable,
   schemaCompte,
   schemaCompteACreer,
+  schemaCompteRapide,
   schemaMarchesPublics,
 } from "@/lib/validations";
 import { comptesLibres } from "@/lib/prospection";
@@ -629,6 +630,40 @@ export async function creerCompte(
   const preparation = await preparerCreationCompte(entree, contexte);
   if (!preparation.succes) return preparation;
   return reussite(await db.$transaction((transaction) => preparation.donnees(transaction)));
+}
+
+/**
+ * « + NOUVEAU COMPTE » DEPUIS UN BESOIN (19/12/2026, retours de Sophie) : le
+ * nom seul (et la société quand on en a plusieurs), sans quitter le
+ * formulaire. Une entreprise de MÊME CLÉ (`cleEntreprise`) déjà visible n'est
+ * pas recréée : on la PROPOSE (`existant`), et l'écran la sélectionne. Sinon,
+ * la création ordinaire (`preparerCreationCompte`) — mêmes droits, même
+ * dédoublonnage (SIREN, autre société, archive), même choix « filiale ou
+ * entité distincte » pour un nom voisin, même journal.
+ */
+export async function creerCompteRapide(
+  entree: unknown,
+  contexte: Contexte,
+): Promise<ResultatService<{ id: string; nom: string; existant: boolean }>> {
+  const analyse = schemaCompteRapide.safeParse(entree);
+  if (!analyse.success) return echecValidation(analyse.error);
+  const refusDroit = exigerDroit(contexte, "creer", "COMPTE");
+  if (refusDroit) return refusDroit;
+
+  const cle = cleEntreprise(analyse.data.nom);
+  const perimetre = await perimetreDe(contexte);
+  const memeCle = (
+    await db.compte.findMany({
+      where: { ...ACTIF, supprimeLe: null },
+      select: { id: true, nom: true, entite: true, proprietaireId: true },
+    })
+  ).find((compte) => cleEntreprise(compte.nom) === cle && compteVisible(perimetre, compte));
+  if (memeCle) return reussite({ id: memeCle.id, nom: memeCle.nom, existant: true });
+
+  const preparation = await preparerCreationCompte(analyse.data, contexte);
+  if (!preparation.succes) return preparation;
+  const cree = await db.$transaction((transaction) => preparation.donnees(transaction));
+  return reussite({ id: cree.id, nom: cree.nom, existant: false });
 }
 
 /**

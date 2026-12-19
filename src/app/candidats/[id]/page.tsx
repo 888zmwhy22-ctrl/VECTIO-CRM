@@ -5,6 +5,7 @@
  */
 
 import { fichesModifiables } from "@/lib/services/perimetre";
+import { peutPlacerEnMission } from "@/lib/services/placement-eclair";
 import { CelluleSurPlace } from "@/components/ui/cellule-sur-place";
 import { ChampSurPlace } from "@/components/ui/champ-sur-place";
 import { listerSocietes } from "@/lib/services/societes";
@@ -12,8 +13,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { ApercuMoulinette } from "@/components/moulinette/apercu-moulinette";
-import { addDays } from "date-fns";
-import { AlertTriangle, Mail, Phone, ShieldOff, UserX } from "lucide-react";
+import { Mail, Phone, ShieldOff, UserX } from "lucide-react";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { ActionPrincipale, Carte, EnTeteCarte, BoutonLien, LigneInfo, Vide } from "@/components/ui/primitives";
 import { Badge } from "@/components/ui/badge";
@@ -34,7 +34,7 @@ import { EntretiensCandidat } from "@/app/candidats/[id]/entretiens-candidat";
 import { DocumentsCandidat } from "@/app/candidats/[id]/documents-candidat";
 import { AjoutExperience, ExperiencesCandidat } from "@/app/candidats/[id]/experiences-candidat";
 import { listerExperiences } from "@/lib/services/experiences";
-import { etatConservation, finDeConservation, PREAVIS_CONSERVATION_JOURS } from "@/lib/conservation";
+import { etatConservation, finDeConservation } from "@/lib/conservation";
 import { etatInformationRgpd } from "@/lib/information-rgpd";
 import { InformationRgpd } from "@/app/candidats/information-rgpd";
 import { listerOptionsUtilisateurs } from "@/lib/options-formulaire";
@@ -162,12 +162,6 @@ export default async function FicheCandidat({
       ? 2
       : 0;
 
-  // Alerte titre de séjour : expiré, ou expirant dans le préavis RGPD.
-  const titreProche =
-    candidat.autorisationTravail === "TITRE_SEJOUR" &&
-    candidat.titreSejourJusquau &&
-    candidat.titreSejourJusquau <= addDays(new Date(), PREAVIS_CONSERVATION_JOURS);
-
   // Lot E : le CV le plus récent, montré en tête de fiche (les documents
   // arrivent déjà filtrés par la visibilité, du plus récent au plus ancien).
   const cvRecent = candidat.documents.find((document) => document.type === "CV" && !document.fichierEffaceLe) ?? null;
@@ -232,6 +226,13 @@ export default async function FicheCandidat({
                 enregistrer={changerStatutCandidat.bind(null, candidat.id)}
               />
               <BoutonLien href={`/candidats/${candidat.id}/modifier`}>Modifier</BoutonLien>
+              {/* PLACEMENT ÉCLAIR (19/12/2026) : client, poste, TJM, contrat et
+                  dates en un écran ; la chaîne s'écrit en une transaction. */}
+              {surPlace && !candidat.optOut && ["EN_PROCESS", "EN_VEILLE", "CONSULTANT"].includes(candidat.statut) && peutPlacerEnMission(contexte) ? (
+                <BoutonLien href={`/missions/placement?candidat=${candidat.id}`} data-mettre-en-mission="">
+                  Mettre en mission
+                </BoutonLien>
+              ) : null}
               {/* BOUTONS QUI SAUTENT AUX YEUX (08/12/2026) : l'action
                   principale est la PROCHAINE ÉTAPE, pas « Modifier ». Elle
                   mène au panneau du processus, qui fait le passage par son
@@ -270,16 +271,6 @@ export default async function FicheCandidat({
             restaurer={restaurerCandidat.bind(null, candidat.id)}
             suppression={<SuppressionDeLaFiche objet="CANDIDAT" id={candidat.id} redirectionApres="/candidats" />}
           />
-        </div>
-      ) : null}
-
-      {titreProche && candidat.titreSejourJusquau ? (
-        <div className="px-8 pt-8">
-          <p className="flex items-center gap-2 rounded-lg border border-attention/30 bg-attention/[0.06] p-3 text-sm text-attention">
-            <AlertTriangle className="size-4 shrink-0" />
-            Titre de séjour {candidat.titreSejourJusquau < new Date() ? "expiré depuis le" : "valide jusqu'au"}{" "}
-            {formaterDate(candidat.titreSejourJusquau)} : vérifiez son renouvellement.
-          </p>
         </div>
       ) : null}
 
@@ -405,8 +396,7 @@ export default async function FicheCandidat({
             statut={candidat.statut}
             etapeSuivante={passage.succes ? passage.donnees.etapeSuivante : null}
             manques={passage.succes ? passage.donnees.manques : []}
-            propalDirecte={passage.succes ? passage.donnees.propalDirecte : null}
-            rhPlusDirect={passage.succes ? passage.donnees.rhPlusDirect : null}
+            sauts={passage.succes ? passage.donnees.sauts : []}
             propal={
               candidat.etape === "PROPAL"
                 ? {
@@ -572,9 +562,6 @@ export default async function FicheCandidat({
                 {candidat.autorisationTravail ? (
                   <span className="text-right">
                     {libelle(AUTORISATIONS_TRAVAIL, candidat.autorisationTravail)}
-                    {candidat.titreSejourJusquau ? (
-                      <span className="block text-xs text-texte-doux">jusqu&apos;au {formaterDate(candidat.titreSejourJusquau)}</span>
-                    ) : null}
                   </span>
                 ) : (
                   <Vide />

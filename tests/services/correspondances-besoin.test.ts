@@ -124,6 +124,22 @@ describe("profils qui correspondent à un besoin (lot 19)", () => {
     expect(ids).not.toContain(freelance.id);
   });
 
+  it("ne propose pas un candidat en process déjà pris par une mission ailleurs", async () => {
+    const m = motsUniques();
+    const besoin = await besoinSur(m.a);
+    const ailleurs = await besoinSur("autre");
+    const pris = await creerCandidatEnBase({ competences: m.a, statut: "EN_PROCESS", typeContrat: "FREELANCE" });
+    await joindreDocument(pris.id, "CV");
+    const libre = await creerCandidatEnBase({ competences: m.a, statut: "EN_PROCESS", typeContrat: "FREELANCE" });
+    await joindreDocument(libre.id, "CV");
+    await creerMissionEnBase({ candidatId: pris.id, compteId: ailleurs.compteId, besoinId: ailleurs.id, statut: "A_DEMARRER" });
+
+    const { profils } = attendreReussite(await positionnements.lireCorrespondances(besoin.id, contexteDe(null)));
+    const ids = profils.map((p) => p.candidat.id);
+    expect(ids).toContain(libre.id);
+    expect(ids).not.toContain(pris.id);
+  });
+
   it("reconnaît l'intercontrat d'une consultante revenue « en veille » après sa mission", async () => {
     const m = motsUniques();
     const besoin = await besoinSur(m.a);

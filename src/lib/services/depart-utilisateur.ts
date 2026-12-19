@@ -294,6 +294,9 @@ export const REFERENCES_A_UN_UTILISATEUR: readonly Reference[] = [
   // Flunter — un réglage qui part avec lui ; les appels relus pour l'équipe et
   // leur provenance, eux, sont des faits.
   { modele: "CorrespondanceFlunter", colonne: "utilisateurId", libelle: "correspondance Flunter", personnelle: true, compter: (id) => db.correspondanceFlunter.count({ where: { utilisateurId: id } }) },
+  // 19/12/2026 : référent d'une région — un réglage d'information, qui part
+  // avec lui (au journal, la trace de qui l'a posé reste).
+  { modele: "ReferentRegion", colonne: "utilisateurId", libelle: "région(s) dont il est référent", personnelle: true, compter: (id) => db.referentRegion.count({ where: { utilisateurId: id } }) },
   { modele: "AppelFlunterSansAuteur", colonne: "traiteParId", libelle: "appel(s) Flunter dont il a confirmé l'auteur", compter: (id) => db.appelFlunterSansAuteur.count({ where: { traiteParId: id } }) },
   { modele: "AppelFlunterSansAuteur", colonne: "auteurId", libelle: "appel(s) Flunter dont il est l'auteur confirmé", compter: (id) => db.appelFlunterSansAuteur.count({ where: { auteurId: id } }) },
   { modele: "ProvenanceAppelFlunter", colonne: "bmId", libelle: "appel(s) Flunter passés sur une de ses listes", compter: (id) => db.provenanceAppelFlunter.count({ where: { bmId: id } }) },

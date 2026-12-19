@@ -39,7 +39,6 @@ import {
   remunerationDe,
   type EtapeRecrutement,
 } from "@/lib/referentiels";
-import { formaterDate } from "@/lib/utils";
 import { schemaEntretien, schemaPassageEtape } from "@/lib/validations";
 import {
   avecManques,
@@ -130,13 +129,13 @@ export function ecFacultatif(etape: string): boolean {
 
 /**
  * Le saut permis : d'un entretien directement en Propal, quand toutes les
- * étapes sautées sont des EC facultatifs. En parcours express, vers la Propal
- * ou le RH+ depuis toute étape qui les précède.
+ * étapes sautées sont des EC facultatifs. En parcours express, vers TOUTE
+ * étape en avant — EC2, Propal ou RH+ — depuis toute étape qui la précède
+ * (EC2 depuis Sourcing : 19/12/2026, retours de Sophie). Une étape sautée
+ * s'enregistre au journal ; un « no go » enregistré reste un refus.
  */
 export function sautPermis(depuis: string, cible: string, express = true): boolean {
-  if (express && (cible === "PROPAL" || cible === "RH_PLUS")) {
-    return rang(depuis) >= 0 && rang(depuis) < rang(cible);
-  }
+  if (express) return rang(depuis) >= 0 && rang(depuis) < rang(cible);
   // Un saut AVANCE : depuis la Propal ou le RH+, « aller en Propal » n'a pas
   // de sens — c'était le bouton muet de la recette du 04/12/2026.
   if (cible !== "PROPAL" || rang(depuis) < rang("EC1") || rang(depuis) >= rang(cible)) return false;
@@ -192,7 +191,9 @@ export type CandidatPourRegles = Pick<
 export function manquesPourEtape(
   etat: Omit<EtatRecrutement, "candidat"> & { candidat: CandidatPourRegles },
   cible: EtapeRecrutement,
-  maintenant: Date = new Date(),
+  // Gardée pour les appelants : depuis que le titre de séjour n'a plus de
+  // date (19/12/2026), aucune règle ne lit l'heure.
+  _maintenant: Date = new Date(),
   options: { rappels?: boolean; express?: boolean } = {},
 ): Manque[] {
   const { candidat, leviers, documents, avisParNiveau } = etat;
@@ -223,16 +224,11 @@ export function manquesPourEtape(
       signaler("CANDIDAT_AUTORISATION_TRAVAIL", "l'autorisation de travail en France");
     } else if (candidat.autorisationTravail === "A_VERIFIER") {
       signaler("CANDIDAT_AUTORISATION_TRAVAIL", "l'autorisation de travail, encore « à vérifier »");
-    } else if (candidat.autorisationTravail === "TITRE_SEJOUR") {
-      if (!candidat.titreSejourJusquau) {
-        signaler("CANDIDAT_TITRE_SEJOUR_FIN", "la date de fin de validité du titre de séjour");
-      } else if (candidat.titreSejourJusquau < maintenant) {
-        signaler(
-          "CANDIDAT_TITRE_SEJOUR_FIN",
-          `un titre de séjour valide (celui enregistré a expiré le ${formaterDate(candidat.titreSejourJusquau)})`,
-        );
-      }
+    } else if (candidat.autorisationTravail === "NON") {
+      signaler("CANDIDAT_AUTORISATION_TRAVAIL", "une autorisation de travail en France (la fiche dit « Non »)");
     }
+    // Un titre de séjour ne demande plus rien (19/12/2026, retours de
+    // Sophie) : ni date de validité, ni copie, ni alerte d'échéance.
   };
 
   if (rang(cible) === -1) {
@@ -313,9 +309,6 @@ export function manquesPourEtape(
       // L5221-8 : l'autorisation de travail se vérifie, et la copie du titre
       // se conserve, AVANT l'embauche — toujours bloquant.
       verifierAutorisation(ajouter);
-      if (candidat.autorisationTravail === "TITRE_SEJOUR" && !documents.has("TITRE_SEJOUR")) {
-        ajouter("CANDIDAT_COPIE_TITRE_SEJOUR", "la copie du titre de séjour en pièce jointe");
-      }
       break;
   }
 
@@ -499,6 +492,11 @@ export async function verifierPassage(
     propalDirecte: { manques: ManqueAffiche[] } | null;
     /** Parcours express (lot S4) : ce qui manque pour aller DIRECTEMENT en RH+. */
     rhPlusDirect: { manques: ManqueAffiche[] } | null;
+    /**
+     * TOUTES les étapes atteignables en avant, au-delà de la suivante, avec ce
+     * qui manque pour chacune (19/12/2026) : la fiche les propose en un clic.
+     */
+    sauts: { etape: EtapeRecrutement; manques: ManqueAffiche[] }[];
   }>
 > {
   const etat = await lireEtatRecrutement(candidatId);
@@ -515,11 +513,23 @@ export async function verifierPassage(
     suivante !== null && suivante !== "RH_PLUS" && sautPermis(etat.candidat.etape, "RH_PLUS")
       ? [...blocages, ...preparerPassageOuSaut(etat, "RH_PLUS", {}, maintenant).manques]
       : null;
+  const sauts = await Promise.all(
+    ETAPES_RECRUTEMENT_EN_USAGE.map((entree) => entree.valeur)
+      .filter((cible) => suivante !== null && rang(cible) > rang(suivante) && sautPermis(etat.candidat.etape, cible))
+      .map(async (cible) => ({
+        etape: cible,
+        manques: await resoudreManques(
+          [...blocages, ...(cible === "RH_PLUS" ? preparerPassageOuSaut(etat, cible, {}, maintenant).manques : manquesPourEtape(etat, cible))],
+          contexte,
+        ),
+      })),
+  );
   return reussite({
     etapeSuivante: suivante,
     manques: await resoudreManques(manques, contexte),
     propalDirecte: raccourci ? { manques: await resoudreManques(raccourci, contexte) } : null,
     rhPlusDirect: versRhPlus ? { manques: await resoudreManques(versRhPlus, contexte) } : null,
+    sauts,
   });
 }
 

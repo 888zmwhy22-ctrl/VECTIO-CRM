@@ -1091,6 +1091,17 @@ export const schemaCreationCompteDepuisExperience = z.object({
   decisionRessemblance: schemaCompteACreer.shape.decisionRessemblance,
 });
 
+/**
+ * « + Nouveau compte » depuis un besoin (19/12/2026) : le nom, la société si
+ * l'on en a plusieurs, et le choix « filiale / entité distincte » quand un
+ * nom voisin existe. Le reste du compte se complète sur sa fiche.
+ */
+export const schemaCompteRapide = z.object({
+  nom: schemaCompte.shape.nom,
+  entite: schemaCompteACreer.shape.entite,
+  decisionRessemblance: schemaCompteACreer.shape.decisionRessemblance,
+});
+
 /** L'interlocuteur cité devient un contact : son prénom et son nom, séparés. */
 export const schemaCreationContactCite = z.object({
   prenom: z.string().trim().min(1, "Le prénom est obligatoire.").max(100),
@@ -1749,16 +1760,9 @@ export const schemaCandidat = z
 
     /** Opposition au démarchage : bloque RT et relances. */
     optOut: caseACocher,
-  })
-  // Un titre de séjour sans date d'échéance ne permettrait aucune alerte : la
-  // date est exigée dès que l'autorisation de travail en dépend.
-  .refine(
-    (donnees) => donnees.autorisationTravail !== "TITRE_SEJOUR" || donnees.titreSejourJusquau !== null,
-    {
-      message: "Indiquez jusqu'à quelle date le titre de séjour est valide.",
-      path: ["titreSejourJusquau"],
-    },
-  );
+  });
+  // Un titre de séjour n'exige plus sa date de fin (19/12/2026, retours de
+  // Sophie) : ni validité imposée, ni alerte d'échéance.
 
 /**
  * Édition sur place d'un candidat (10/12/2026) : un champ à la fois, depuis la
@@ -1775,6 +1779,8 @@ export const CHAMPS_CANDIDAT_SUR_PLACE = [
   "entite",
   // 18/12/2026 : la nationalité, texte libre.
   "nationalite",
+  // 19/12/2026 (retours de Sophie) : l'autorisation de travail en France.
+  "autorisationTravail",
 ] as const;
 
 export const schemaChampCandidatSurPlace = z.object({

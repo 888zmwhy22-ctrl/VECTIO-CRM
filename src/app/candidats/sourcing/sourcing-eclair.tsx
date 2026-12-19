@@ -783,9 +783,6 @@ function BlocEntretien({
             <ListeChoix aria-label="Autorisation de travail" options={AUTORISATIONS_TRAVAIL} valeur={fiche.autorisationTravail} surChangement={(v) => maj("autorisationTravail", v)} placeholder="Choisir…" />
           </div>
         ) : null}
-        {manquants.autorisationTravail && fiche.autorisationTravail === "TITRE_SEJOUR" ? (
-          <ChampSourcing libelle="Titre de séjour valide jusqu'au" type="date" valeur={fiche.titreSejourJusquau} surChangement={(v) => maj("titreSejourJusquau", v)} erreur={erreurDe("titreSejourJusquau")} obligatoire />
-        ) : null}
         {manquants.typeContrat && !fiche.typeContrat ? (
           <p className="text-xs text-attention sm:col-span-3">Choisissez plus haut ce qu&apos;il veut être (CDI, Freelance, Portage) : la prétention en dépend.</p>
         ) : null}

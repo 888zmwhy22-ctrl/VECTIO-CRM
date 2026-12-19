@@ -17,12 +17,11 @@
  * =============================================================================
  */
 
-import { addDays } from "date-fns";
 import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
 import { PORTEE_GROUPE } from "@/lib/entite";
 import { adresseDossierRh } from "@/lib/entretiens-parcours";
-import { filtreMissions, filtrePyramide } from "@/lib/perimetre";
+import { filtreMissions } from "@/lib/perimetre";
 import { remunerationDe } from "@/lib/referentiels";
 import { nomComplet } from "@/lib/utils";
 import { lireAlertes } from "@/lib/services/alertes";
@@ -41,7 +40,6 @@ export const FAMILLES_ALERTES = [
   { valeur: "MISSIONS", libelle: "Missions" },
   { valeur: "RH", libelle: "Bilans et entretiens" },
   { valeur: "CONTRATS_CLIENTS", libelle: "Contrats clients à renouveler" },
-  { valeur: "TITRES_SEJOUR", libelle: "Titres de séjour" },
   { valeur: "COMMERCE", libelle: "Commerce" },
   { valeur: "QUALITE", libelle: "Qualité" },
 ] as const;
@@ -61,9 +59,6 @@ export type AlerteTableau = {
   action: string;
 };
 
-/** On prévient ce nombre de jours avant la fin d'un titre de séjour (comme le tableau du recrutement). */
-const PREAVIS_TITRE_SEJOUR_JOURS = 60;
-
 const jour = (date: Date) => date.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric" });
 
 export async function lireAlertesDuTableau(
@@ -75,7 +70,7 @@ export async function lireAlertesDuTableau(
   const perimetre = await perimetreDe(contexte, { partages: false });
   const qualite = voitLesIndicateursQualite(contexte);
 
-  const [missionsActives, placement, documents, dossiers, titres, rendezVous, clients, relances] = await Promise.all([
+  const [missionsActives, placement, documents, dossiers, rendezVous, clients, relances] = await Promise.all([
     db.mission.findMany({
       where: { ...ACTIF, ...filtreMissions(perimetre), statut: { in: ["A_DEMARRER", "EN_COURS"] } },
       orderBy: [{ demarragePrevuLe: "asc" }, { id: "asc" }],
@@ -90,26 +85,6 @@ export async function lireAlertesDuTableau(
     lireAlertes({ portee: PORTEE_GROUPE }, contexte, maintenant),
     lireActionsDocumentsDuPerimetre(perimetre, maintenant),
     listerDossiersRh(contexte, maintenant),
-    db.candidat.findMany({
-      where: {
-        ...ACTIF,
-        anonymiseLe: null,
-        autorisationTravail: "TITRE_SEJOUR",
-        titreSejourJusquau: { lte: addDays(maintenant, PREAVIS_TITRE_SEJOUR_JOURS) },
-        statut: { notIn: ["ECARTE", "DESISTE"] },
-        // Ceux qu'on suit, ou qui sont en mission dans le périmètre.
-        ...(perimetre.total
-          ? {}
-          : {
-              OR: [
-                filtrePyramide(perimetre),
-                { missions: { some: { ...ACTIF, ...filtreMissions(perimetre), statut: { in: ["A_DEMARRER", "EN_COURS"] } } } },
-              ],
-            }),
-      },
-      orderBy: [{ titreSejourJusquau: "asc" }, { id: "asc" }],
-      select: { id: true, prenom: true, nom: true, titreSejourJusquau: true },
-    }),
     listerRendezVousAConclure(contexte, maintenant),
     listerClientsSansNouvelles(contexte, maintenant),
     qualite ? lireRelancesQualite(contexte, maintenant) : Promise.resolve([]),
@@ -263,19 +238,7 @@ export async function lireAlertesDuTableau(
     }
   }
 
-  // --- TITRES DE SÉJOUR -----------------------------------------------------
-  for (const candidat of titres) {
-    const fin = candidat.titreSejourJusquau!;
-    alertes.push({
-      famille: "TITRES_SEJOUR",
-      cle: `titre-${candidat.id}`,
-      titre: `Titre de séjour · ${nomComplet(candidat.prenom, candidat.nom)}`,
-      detail: fin < maintenant ? `Expiré le ${jour(fin)}.` : `Expire le ${jour(fin)}.`,
-      enRetard: fin < maintenant,
-      href: `/candidats/${candidat.id}#documents`,
-      action: "Déposer le nouveau titre",
-    });
-  }
+  // Les titres de séjour n'ont plus d'alerte (19/12/2026, retours de Sophie).
 
   // --- COMMERCE : rendez-vous à conclure, clients sans nouvelles -----------
   for (const rdv of rendezVous) {

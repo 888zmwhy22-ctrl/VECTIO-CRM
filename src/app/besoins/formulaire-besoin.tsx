@@ -2,7 +2,7 @@
 
 /** Formulaire de besoin client (création et modification). */
 
-import { useActionState, useEffect } from "react";
+import { useActionState, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useFormStatus } from "react-dom";
 import { Loader2 } from "lucide-react";
@@ -21,6 +21,7 @@ import {
 } from "@/lib/referentiels";
 import type { Entite } from "@/lib/entite";
 import { ChoixOrigineBesoin } from "@/app/besoins/choix-origine";
+import { NouveauCompteEnLigne } from "@/app/besoins/nouveau-compte-en-ligne";
 import type { ResultatAction } from "@/lib/validations";
 import type { OptionSimple } from "@/lib/options-formulaire";
 
@@ -96,6 +97,12 @@ export function FormulaireBesoin({
     return saisie?.[champ] ?? (valeurFiche == null ? "" : String(valeurFiche));
   }
 
+  // « + Nouveau compte » (19/12/2026) : le compte créé en ligne s'ajoute aux
+  // options et se sélectionne, sans quitter la page ni perdre la saisie.
+  const [optionsComptes, setOptionsComptes] = useState(comptes);
+  const [compteChoisi, setCompteChoisi] = useState(v("compteId", besoin?.compteId) || compteParDefaut || "");
+  const [compteAjoute, setCompteAjoute] = useState<string | null>(null);
+
   // LOT 10a : plus de statut dans ce formulaire. Il se CALCULE (CV envoyés,
   // RT, R+, D+), et la clôture — perdu ou abandonné, avec son motif — se fait
   // depuis la fiche, par son propre geste (`ClotureBesoin`).
@@ -143,11 +150,26 @@ export function FormulaireBesoin({
             <ListeChoix
               id="compteId"
               name="compteId"
-              options={optionsDeFiches(comptes)}
-              valeurInitiale={v("compteId", besoin?.compteId) || compteParDefaut || ""}
+              options={optionsDeFiches(optionsComptes)}
+              valeur={compteChoisi}
+              surChangement={setCompteChoisi}
               placeholder="— Choisir —"
               enErreur={Boolean(erreurs?.compteId)}
             />
+            <NouveauCompteEnLigne
+              societes={societes}
+              societeParDefaut={entiteActive}
+              surCompte={(compte, existant) => {
+                setOptionsComptes((avant) => (avant.some((o) => o.id === compte.id) ? avant : [...avant, { id: compte.id, libelle: compte.nom }]));
+                setCompteChoisi(compte.id);
+                setCompteAjoute(existant ? `« ${compte.nom} » existe déjà : il est sélectionné.` : `Compte « ${compte.nom} » créé et sélectionné.`);
+              }}
+            />
+            {compteAjoute ? (
+              <p className="mt-1 text-xs text-texte-doux" role="status" data-compte-ajoute="">
+                {compteAjoute}
+              </p>
+            ) : null}
           </ChampFormulaire>
 
           <ChampFormulaire

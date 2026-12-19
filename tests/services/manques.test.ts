@@ -88,12 +88,9 @@ describe("un manque résolu sur place débloque l'action", () => {
     expect(ligne.nouvelleValeur).toContain("Salaire");
   });
 
-  it("refuse une autorisation « titre de séjour » sans échéance, comme le formulaire", async () => {
+  it("accepte une autorisation « titre de séjour » sans échéance (19/12/2026)", async () => {
     const candidat = await candidatPretPourEc1();
-    const refus = attendreEchec(
-      await candidats.completerCandidat(candidat.id, { autorisationTravail: "TITRE_SEJOUR" }, contexteDe(null)),
-    );
-    expect(refus.erreurs?.titreSejourJusquau).toBeDefined();
+    attendreReussite(await candidats.completerCandidat(candidat.id, { autorisationTravail: "TITRE_SEJOUR" }, contexteDe(null)));
   });
 
   it("le CV déposé dans la fenêtre « Envoyer le CV » permet l'envoi", async () => {

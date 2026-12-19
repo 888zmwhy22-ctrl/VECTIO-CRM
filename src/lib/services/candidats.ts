@@ -41,8 +41,8 @@ import {
   type CorrespondanceCandidat,
   type MotifRapprochement,
 } from "@/lib/dedoublonnage";
-import { contientTexte, nomComplet } from "@/lib/utils";
-import { LEVIERS, libelle, type VueArchives } from "@/lib/referentiels";
+import { contientTexte, nomComplet, sansAccents } from "@/lib/utils";
+import { ETAPES_RECRUTEMENT, LEVIERS, libelle, type VueArchives } from "@/lib/referentiels";
 import {
   schemaCandidat,
   schemaChampCandidatSurPlace,
@@ -120,9 +120,20 @@ export type FiltresCandidats = {
   agenceId?: string | null;
   /** 11/12/2026 : la société qui porte le candidat (son code) ; restreint l'affichage seulement. */
   societe?: string | null;
+  /** 19/12/2026 (retours de Sophie) : la nationalité, cherchée dans le texte saisi. */
+  nationalite?: string | null;
+  /** 19/12/2026 : l'autorisation de travail en France (`AUTORISATIONS_TRAVAIL`), ou `VIDE`. */
+  autorisationTravail?: string | null;
+  /** Une page de la vue « Suivi », déjà triée : seulement ces fiches. */
+  ids?: string[] | null;
+  /** Le tableau de bord : les candidats SUIVIS par les personnes qu'il montre. */
+  proprietaireIds?: string[] | null;
   page?: number | null;
   parPage?: number | null;
 };
+
+/** Le filtre « Autorisation de travail : non renseignée ». */
+export const AUTORISATION_NON_RENSEIGNEE = "VIDE";
 
 function clauseCandidats(
   filtres: FiltresCandidats,
@@ -138,6 +149,8 @@ function clauseCandidats(
         { email: contientTexte(filtres.recherche) },
         { titre: contientTexte(filtres.recherche) },
         { competences: contientTexte(filtres.recherche) },
+        // 19/12/2026 : « marocaine », « italien » trouvent la nationalité saisie.
+        { nationalite: contientTexte(filtres.recherche) },
       ],
     });
   }
@@ -150,6 +163,11 @@ function clauseCandidats(
   if (filtres.agenceId) conditions.push({ proprietaire: { is: { agenceId: filtres.agenceId } } });
   // 11/12/2026 : la société, FACULTATIVE — le vivier reste ouvert (règle 17).
   if (filtres.societe) conditions.push({ entite: filtres.societe });
+  if (filtres.nationalite) conditions.push({ nationalite: contientTexte(filtres.nationalite) });
+  if (filtres.autorisationTravail === AUTORISATION_NON_RENSEIGNEE) conditions.push({ autorisationTravail: null });
+  else if (filtres.autorisationTravail) conditions.push({ autorisationTravail: filtres.autorisationTravail });
+  if (filtres.ids) conditions.push({ id: { in: filtres.ids } });
+  if (filtres.proprietaireIds) conditions.push({ proprietaireId: { in: filtres.proprietaireIds } });
   if (filtres.disponibleSousJours) {
     // Un candidat opposé au démarchage n'est pas une piste : il n'a pas à
     // remonter dans une recherche de disponibilités (règle 4).
@@ -250,6 +268,140 @@ export async function listerCandidats(
 }
 
 export type CandidatListe = Awaited<ReturnType<typeof listerCandidats>>["lignes"][number];
+
+// -----------------------------------------------------------------------------
+//  Le « Suivi des candidats » (19/12/2026, retours de Sophie)
+// -----------------------------------------------------------------------------
+
+/** Les tris de la vue « Suivi » ; le premier est celui par défaut. */
+export const TRIS_SUIVI = ["entretien", "nom", "etape", "dispo", "source"] as const;
+export type TriSuivi = (typeof TRIS_SUIVI)[number];
+
+/** Une page de la vue « Suivi » : au-delà, la pagination et le total le disent. */
+export const LIGNES_SUIVI_PAR_PAGE = 200;
+
+/**
+ * Au-delà, le tri en mémoire refuse plutôt que de trier une partie en silence :
+ * l'écran demande d'affiner les filtres.
+ */
+export const SUIVI_TRI_MAX = 5_000;
+
+/** L'issue d'un recrutement, lue sur la fiche : rien n'est stocké. */
+export function issueDuCandidat(candidat: { statut: string; etape: string }): "RECRUTE" | "NO_GO" | "DESISTE" | null {
+  if (candidat.statut === "CONSULTANT" || candidat.etape === "RH_PLUS") return "RECRUTE";
+  if (candidat.statut === "ECARTE") return "NO_GO";
+  if (candidat.statut === "DESISTE") return "DESISTE";
+  return null;
+}
+
+/**
+ * LA VUE « SUIVI DES CANDIDATS » : la même liste que `listerCandidats` — mêmes
+ * filtres, même vivier (règle 17), même masque des rémunérations (règle 55) —,
+ * triée sur l'étape, le dernier entretien, la disponibilité, le nom ou la
+ * source. Le tri se fait en mémoire sur des champs LÉGERS (le dernier
+ * entretien n'est pas une colonne), puis la page se relit par `listerCandidats`
+ * : aucun masque n'est écrit une seconde fois.
+ */
+export async function listerSuiviCandidats(
+  filtres: Omit<FiltresCandidats, "ids"> & { tri?: string | null; sens?: string | null },
+  contexte: Contexte,
+  maintenant: Date = new Date(),
+) {
+  const perimetre = await perimetreDe(contexte);
+  const clause: Prisma.CandidatWhereInput = { AND: [clauseCandidats(filtres, maintenant), filtreVivier(perimetre)] };
+  const total = await db.candidat.count({ where: clause });
+  const tri: TriSuivi = (TRIS_SUIVI as readonly string[]).includes(filtres.tri ?? "") ? (filtres.tri as TriSuivi) : "entretien";
+  // Par défaut, le plus récent d'abord pour les dates, A → Z pour le reste.
+  const croissant = filtres.sens ? filtres.sens === "asc" : !(tri === "entretien");
+  if (total > SUIVI_TRI_MAX) return { lignes: [], total, page: 1, nombrePages: 1, tri, croissant, tropNombreux: true as const };
+
+  const legers = await db.candidat.findMany({
+    where: clause,
+    select: { id: true, prenom: true, nom: true, etape: true, disponibleLe: true, source: true },
+  });
+  const ids = legers.map((candidat) => candidat.id);
+  const derniersEntretiens = new Map(
+    (
+      await db.entretien.groupBy({
+        by: ["candidatId"],
+        where: { candidatId: { in: ids }, ...ACTIF },
+        _max: { dateEntretien: true },
+      })
+    ).map((ligne) => [ligne.candidatId, ligne._max.dateEntretien]),
+  );
+  const rangEtape = (etape: string) => ETAPES_RECRUTEMENT.findIndex((entree) => entree.valeur === etape);
+  const cle = (candidat: (typeof legers)[number]): string | number | null => {
+    switch (tri) {
+      case "nom":
+        return sansAccents(`${candidat.nom} ${candidat.prenom}`).toLowerCase();
+      case "etape":
+        return rangEtape(candidat.etape);
+      case "dispo":
+        return candidat.disponibleLe?.getTime() ?? null;
+      case "source":
+        return candidat.source ?? null;
+      case "entretien":
+        return derniersEntretiens.get(candidat.id)?.getTime() ?? null;
+    }
+  };
+  // Une valeur absente va TOUJOURS à la fin, dans les deux sens.
+  const tries = [...legers].sort((a, b) => {
+    const [ca, cb] = [cle(a), cle(b)];
+    if (ca === null && cb === null) return a.id < b.id ? -1 : 1;
+    if (ca === null) return 1;
+    if (cb === null) return -1;
+    if (ca === cb) return a.id < b.id ? -1 : 1;
+    return (ca < cb ? -1 : 1) * (croissant ? 1 : -1);
+  });
+
+  // Le tableau de bord n'en montre que quelques-unes ; la page, 200.
+  const parPage = Math.min(LIGNES_SUIVI_PAR_PAGE, Math.max(1, Math.floor(filtres.parPage ?? LIGNES_SUIVI_PAR_PAGE)));
+  const nombrePages = Math.max(1, Math.ceil(total / parPage));
+  const page = Math.min(nombrePages, Math.max(1, Math.floor(filtres.page ?? 1) || 1));
+  const idsPage = tries.slice((page - 1) * parPage, page * parPage).map((candidat) => candidat.id);
+  if (idsPage.length === 0) return { lignes: [], total, page, nombrePages, tri, croissant, tropNombreux: false as const };
+
+  const [{ lignes }, entretiens] = await Promise.all([
+    listerCandidats({ vue: filtres.vue, ids: idsPage, parPage: LIGNES_SUIVI_PAR_PAGE }, contexte, maintenant),
+    db.entretien.findMany({
+      where: { candidatId: { in: idsPage }, ...ACTIF },
+      orderBy: { dateEntretien: "desc" },
+      select: { candidatId: true, dateEntretien: true, niveau: true, intervieweurId: true, intervieweur: { select: { prenom: true, nom: true } } },
+    }),
+  ]);
+  const dernierEntretien = new Map<string, (typeof entretiens)[number]>();
+  for (const entretien of entretiens) if (!dernierEntretien.has(entretien.candidatId)) dernierEntretien.set(entretien.candidatId, entretien);
+  const parId = new Map(lignes.map((ligne) => [ligne.id, ligne]));
+  return {
+    lignes: idsPage.flatMap((id) => {
+      const ligne = parId.get(id);
+      if (!ligne) return [];
+      const entretien = dernierEntretien.get(id) ?? null;
+      return [
+        {
+          ...ligne,
+          dernierEntretien: entretien
+            ? {
+                le: entretien.dateEntretien,
+                niveau: entretien.niveau,
+                parId: entretien.intervieweurId,
+                par: entretien.intervieweur ? nomComplet(entretien.intervieweur.prenom, entretien.intervieweur.nom) : null,
+              }
+            : null,
+          issue: issueDuCandidat(ligne),
+        },
+      ];
+    }),
+    total,
+    page,
+    nombrePages,
+    tri,
+    croissant,
+    tropNombreux: false as const,
+  };
+}
+
+export type LigneSuiviCandidat = Awaited<ReturnType<typeof listerSuiviCandidats>>["lignes"][number];
 
 /**
  * La fiche complète d'un candidat.
@@ -1015,16 +1167,6 @@ export async function completerCandidat(
     if (doublon) return doublon;
   }
 
-  // Même règle que le formulaire : un titre de séjour sans échéance ne
-  // permettrait aucune alerte.
-  const autorisation = donnees.autorisationTravail ?? actuel.autorisationTravail;
-  const finTitre = donnees.titreSejourJusquau ?? actuel.titreSejourJusquau;
-  if (autorisation === "TITRE_SEJOUR" && !finTitre) {
-    return echec("Indiquez jusqu'à quelle date le titre de séjour est valide.", {
-      titreSejourJusquau: ["Indiquez jusqu'à quelle date le titre de séjour est valide."],
-    });
-  }
-
   const candidat = await db.$transaction(async (transaction) => {
     const modifie = await transaction.candidat.update({ where: { id }, data: donnees });
     if (leviersAjoutes.length > 0) {
@@ -1174,7 +1316,15 @@ export async function modifierChampCandidat(
   if (!analyse.success) return echecValidation(analyse.error);
   const { champ, valeur: brute } = analyse.data;
 
-  let colonne: "titre" | "disponibleLe" | "localisation" | "nationalite" | "pretentionSalaireCentimes" | "pretentionTjm" | "entite";
+  let colonne:
+    | "titre"
+    | "disponibleLe"
+    | "localisation"
+    | "nationalite"
+    | "autorisationTravail"
+    | "pretentionSalaireCentimes"
+    | "pretentionTjm"
+    | "entite";
   let valeur: string | Date | number | null;
   if (champ === "entite") {
     // Une société de la table, jamais le Groupe ; jamais vide.
@@ -1192,7 +1342,9 @@ export async function modifierChampCandidat(
     }
   } else {
     colonne = champ;
-    const lue = schemaCandidat.shape[champ as "titre" | "disponibleLe" | "localisation" | "nationalite" | "pretentionTjm"].safeParse(brute);
+    const lue = schemaCandidat.shape[
+      champ as "titre" | "disponibleLe" | "localisation" | "nationalite" | "autorisationTravail" | "pretentionTjm"
+    ].safeParse(brute);
     if (!lue.success) return echecValidation(lue.error);
     valeur = (lue.data as string | Date | number | null) ?? null;
   }

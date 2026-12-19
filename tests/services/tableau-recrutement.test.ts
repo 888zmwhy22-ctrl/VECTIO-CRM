@@ -75,7 +75,8 @@ describe("tableau de bord", () => {
     expect(mistral.besoinsSansCandidat.map((besoin) => besoin.id)).toEqual([]);
     expect(consulting.besoinsSansCandidat.map((besoin) => besoin.id)).toEqual([besoinConsulting.id]);
 
-    expect(groupe.titresSejour.map((ligne) => ligne.id)).toEqual([candidat.id]);
+    // Plus d'alerte de titre de séjour (19/12/2026, retours de Sophie).
+    expect(groupe).not.toHaveProperty("titresSejour");
     expect(groupe.disponibles.map((ligne) => ligne.id)).toEqual([candidat.id]);
   });
 

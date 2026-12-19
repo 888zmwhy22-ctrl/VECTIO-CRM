@@ -21,6 +21,7 @@
  * =============================================================================
  */
 
+import { EtiquetteRegionProspect } from "@/components/prospection/etiquette-region";
 import { SocietesContact } from "@/components/contacts/societes-contact";
 import { lireChoixSocietesContact } from "@/lib/services/societes";
 import Link from "next/link";
@@ -356,6 +357,7 @@ export default async function ModeAppelPage({ searchParams }: { searchParams: Pr
                   {session.reservesPar[courant.id] ? (
                     <Badge ton="attention">Réservé · {session.reservesPar[courant.id]}</Badge>
                   ) : null}
+                  {courant.region ? <EtiquetteRegionProspect etiquette={courant.region} /> : null}
                 </div>
               </div>
 

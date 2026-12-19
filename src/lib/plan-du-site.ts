@@ -450,6 +450,19 @@ export const TUILES_ADMINISTRATION: readonly Tuile[] = [
     condition: permission("GERER_MODELES_ACCROCHE"),
     ouvreLAdministration: true,
   },
+  // 19/12/2026 (audit des retours de Sophie) : les référents de région, pour
+  // information. Même droit que l'aide à l'appel (les Founders), vérifié par
+  // le service (`fixerReferentsRegion`).
+  {
+    cle: "territoires",
+    section: "commercial",
+    avancee: true,
+    libelle: "Territoires",
+    description: "Le référent de chaque région, affiché sur les prospects pour information : il ne réserve ni ne ferme rien.",
+    href: "/administration/territoires",
+    condition: permission("GERER_MODELES_ACCROCHE"),
+    ouvreLAdministration: true,
+  },
   // Lot G (décision de Louis du 08/12/2026) : l'animation de chaque événement.
   {
     cle: "animations",
@@ -715,6 +728,7 @@ export const ALLER_A: readonly Raccourci[] = [
   { libelle: "Contacts", motsCles: "contacts interlocuteurs", href: "/comptes?onglet=contacts", condition: permission("PROSPECTION_VOIR") },
   { libelle: "Comptes ouverts récemment", motsCles: "ouvertures nouveaux clients d+", href: "/comptes?filtre=ouverts", condition: TOUJOURS },
   { libelle: "Mes RT", motsCles: "rt positionnements", href: "/besoins?affichage=mes-rt", condition: TOUJOURS },
+  { libelle: "Suivi des candidats", motsCles: "suivi candidats tableau entretiens issue recrutement", href: "/candidats/suivi", condition: permission("RECRUTEMENT_VOIR") },
   { libelle: "Pipeline du recrutement", motsCles: "pipeline colonnes candidats", href: "/candidats?affichage=colonnes", condition: TOUJOURS },
   { libelle: "Demandes d'accès", motsCles: "acces comptes autre societe", href: "/acces", condition: TOUJOURS },
   { libelle: "Import", motsCles: "import fichier excel csv", href: "/import", condition: TOUJOURS },
@@ -931,6 +945,9 @@ export const ROUTES: Record<string, readonly PointAcces[]> = {
     ALLER,
   ],
   "/candidats/[id]": [lien("src/app/candidats/page.tsx")],
+  // 19/12/2026 (retours de Sophie) : depuis le bloc Recrutement du tableau de
+  // bord, la page Candidats et ⌘K — aucune entrée de menu (règle 34).
+  "/candidats/suivi": [lien("src/app/tableau-de-bord/onglets/activite.tsx"), lien("src/app/candidats/page.tsx"), ALLER],
   "/candidats/[id]/modifier": [lien("src/app/candidats/[id]/page.tsx")],
   "/candidats/[id]/dossier-competences": [
     lien("src/components/dossier/bouton-dossier-competences.tsx"),
@@ -940,6 +957,9 @@ export const ROUTES: Record<string, readonly PointAcces[]> = {
   // --- Management ---
   "/missions": [menu("missions")],
   "/missions/[id]": [lien("src/app/missions/page.tsx")],
+  // 19/12/2026 : le placement éclair, depuis la fiche candidat (« Mettre en
+  // mission ») et la fiche besoin (« Placer un candidat directement »).
+  "/missions/placement": [lien("src/app/candidats/[id]/page.tsx"), lien("src/app/besoins/[id]/page.tsx")],
   "/consultants": [menu("consultants"), lien("src/app/missions/page.tsx")],
   "/consultants/[id]": [lien("src/app/consultants/page.tsx")],
 
@@ -967,6 +987,7 @@ export const ROUTES: Record<string, readonly PointAcces[]> = {
   "/direction": [menu("direction")],
   "/direction/charges": [lien("src/app/direction/page.tsx"), tuile("charges-mensuelles")],
   "/administration/aide-appel": [tuile("aide-appel")],
+  "/administration/territoires": [tuile("territoires")],
   "/administration/chevauchements": [tuile("chevauchements")],
   "/administration/appels-equipe": [tuile("appels-equipe")],
   "/administration/modeles-documents": [tuile("modeles-documents")],

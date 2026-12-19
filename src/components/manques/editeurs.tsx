@@ -157,7 +157,7 @@ function EditeurChampCandidat({ manque, surLeve }: ProprietesEditeur) {
           <>
             <ListeChoix
               aria-label="Autorisation de travail"
-              options={AUTORISATIONS_TRAVAIL.filter((option) => option.valeur !== "A_VERIFIER")}
+              options={AUTORISATIONS_TRAVAIL.filter((option) => option.valeur !== "A_VERIFIER" && option.valeur !== "NON")}
               valeur={valeur("autorisationTravail")}
               surChangement={fixer("autorisationTravail")}
               placeholder="Choisir…"

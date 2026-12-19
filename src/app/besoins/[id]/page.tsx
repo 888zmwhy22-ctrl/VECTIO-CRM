@@ -8,6 +8,7 @@
  */
 
 import { fichesModifiables } from "@/lib/services/perimetre";
+import { peutPlacerEnMission } from "@/lib/services/placement-eclair";
 import { CelluleSurPlace } from "@/components/ui/cellule-sur-place";
 import { modifierChampBesoinSurPlace } from "@/app/besoins/actions";
 import Link from "next/link";
@@ -204,6 +205,13 @@ export default async function FicheBesoin({
           besoin.archiveLe ? undefined : (
             <>
               <BoutonLien href={`/besoins/${besoin.id}/modifier`}>Modifier</BoutonLien>
+              {/* PLACEMENT ÉCLAIR (19/12/2026) : un candidat déjà trouvé ailleurs
+                  se place d'un écran — R+, RH+ et D+ en un geste. */}
+              {actif && surPlace && peutPlacerEnMission(contexte) ? (
+                <BoutonLien href={`/missions/placement?besoin=${besoin.id}`} data-placer-directement="">
+                  Placer un candidat directement
+                </BoutonLien>
+              ) : null}
               {/* BOUTONS QUI SAUTENT AUX YEUX (08/12/2026) : sur un besoin
                   qu'on staffe encore, le geste attendu est d'y positionner
                   quelqu'un — la carte des profils qui correspondent. */}
@@ -256,7 +264,7 @@ export default async function FicheBesoin({
             <div className="text-right">
               <p className="text-xs text-texte-doux">TJM</p>
               {surPlace ? (
-                <p className="flex items-center justify-end gap-1 text-xl font-bold tabular-nums text-texte" data-tjm-sur-place="">
+                <div className="flex items-center justify-end gap-1 text-xl font-bold tabular-nums text-texte" data-tjm-sur-place="">
                   <span className="w-20">
                     <CelluleSurPlace valeur={besoin.tjmMin ? String(besoin.tjmMin) : null} genre="nombre" libelle="TJM minimum" modifiable enregistrer={champSurPlace("tjmMin")} />
                   </span>
@@ -265,7 +273,7 @@ export default async function FicheBesoin({
                     <CelluleSurPlace valeur={besoin.tjmMax ? String(besoin.tjmMax) : null} genre="nombre" libelle="TJM maximum" modifiable enregistrer={champSurPlace("tjmMax")} />
                   </span>
                   €
-                </p>
+                </div>
               ) : (
                 <p className="text-xl font-bold tabular-nums text-texte" data-tjm-besoin>
                   {besoin.tjmMin || besoin.tjmMax

@@ -305,7 +305,18 @@ export async function lireBesoinAModifier(id: string, contexte: Contexte) {
  * L'action serveur du formulaire la passe ; l'API, le mode appel et les
  * imports ne la passent pas, et le besoin naît « Non renseigné ».
  */
-export type OptionsCreationBesoin = { origineExigee?: boolean };
+export type OptionsCreationBesoin = {
+  origineExigee?: boolean;
+  /**
+   * Placement éclair (19/12/2026) : le compte naît dans la MÊME transaction,
+   * par `preparerCreationCompte` de qui saisit ; il n'existe pas encore pour
+   * la vérification des références. L'écriture reçoit alors son identifiant.
+   */
+  compteCreeDansLaTransaction?: boolean;
+};
+
+/** Ce qu'une écriture préparée reçoit au moment d'écrire (placement éclair). */
+export type SurchargeCreationBesoin = { compteId?: string; creeLe?: Date };
 
 export async function creerBesoin(
   entree: unknown,
@@ -328,7 +339,7 @@ export async function preparerCreationBesoin(
   entree: unknown,
   contexte: Contexte,
   options: OptionsCreationBesoin = {},
-): Promise<ResultatService<(transaction: ClientTransaction) => Promise<Besoin>>> {
+): Promise<ResultatService<(transaction: ClientTransaction, surcharge?: SurchargeCreationBesoin) => Promise<Besoin>>> {
   const analyse = schemaBesoinACreer.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
   const { origine: _origine, plateformeCode: _plateforme, appelOffres: _ao, ...champs } = analyse.data;
@@ -337,7 +348,7 @@ export async function preparerCreationBesoin(
   if (refusDroit) return refusDroit;
 
   const refus = await verifierReferencesActives({
-    compteId: analyse.data.compteId,
+    compteId: options.compteCreeDansLaTransaction ? undefined : analyse.data.compteId,
     contactId: analyse.data.contactId,
   });
   if (refus) return refus;
@@ -348,13 +359,15 @@ export async function preparerCreationBesoin(
   // vente croisée, et le compte reste à la société qui l'a ouvert.
   const societe = await choisirSocietePorteuse(analyse.data.entite, contexte);
   if (!societe.succes) return societe;
-  const refusCompte = await exigerAccesAuCompte(analyse.data.compteId, contexte, { ecriture: true });
-  if (refusCompte) return refusCompte;
+  if (!options.compteCreeDansLaTransaction) {
+    const refusCompte = await exigerAccesAuCompte(analyse.data.compteId, contexte, { ecriture: true });
+    if (refusCompte) return refusCompte;
+  }
 
   const origine = await preparerOrigineDuBesoin(analyse.data, null, options);
   if (!origine.succes) return origine;
 
-  return reussite(async (transaction: ClientTransaction) => {
+  return reussite(async (transaction: ClientTransaction, surcharge: SurchargeCreationBesoin = {}) => {
     // Toute création a un propriétaire : à défaut de choix explicite, c'est la
     // personne qui saisit. Une fiche orpheline n'apparaît dans aucun portefeuille.
     const cree = await transaction.besoin.create({
@@ -367,6 +380,7 @@ export async function preparerCreationBesoin(
         // Un besoin saisi « depuis » VECTIO CONSULTING lui appartient, sauf
         // choix contraire explicite — parmi les sociétés de qui le saisit.
         entite: societe.donnees,
+        ...surcharge,
       },
     });
     await journaliserCreation(transaction, "BESOIN", cree.id, contexte);

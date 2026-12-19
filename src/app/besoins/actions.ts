@@ -10,6 +10,7 @@
 
 import { revalidatePath } from "next/cache";
 import * as serviceBesoins from "@/lib/services/besoins";
+import { creerCompteRapide } from "@/lib/services/comptes";
 import { contexteCourant } from "@/lib/utilisateur-courant";
 import { appelerService, echecFormulaire, lireFormulaire } from "@/lib/actions-serveur";
 import type { ResultatAction } from "@/lib/validations";
@@ -140,4 +141,28 @@ export async function modifierChampBesoinSurPlace(id: string, champ: string, val
   revalidatePath("/besoins");
   revalidatePath(`/besoins/${id}`);
   return { succes: true, id };
+}
+
+/**
+ * « + Nouveau compte » depuis le formulaire d'un besoin (19/12/2026) : crée le
+ * compte (ou propose celui de même clé) sans quitter la page.
+ */
+export async function creerCompteDepuisBesoin(entree: {
+  nom: string;
+  entite?: string;
+  decisionRessemblance?: string;
+}): Promise<
+  | { succes: true; id: string; nom: string; existant: boolean }
+  | { succes: false; message: string; ressemblances?: { id: string; nom: string }[] }
+> {
+  const resultat = await appelerService(
+    async () => creerCompteRapide(entree, await contexteCourant()),
+    "Le compte n'a pas pu être créé.",
+  );
+  if (!resultat.succes) {
+    const ressemblances = (resultat as { ressemblances?: { id: string; nom: string }[] }).ressemblances;
+    return { succes: false, message: resultat.message, ...(ressemblances ? { ressemblances: ressemblances.map((r) => ({ id: r.id, nom: r.nom })) } : {}) };
+  }
+  if (!resultat.donnees.existant) revalidatePath("/comptes");
+  return { succes: true, ...resultat.donnees };
 }

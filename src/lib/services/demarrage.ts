@@ -280,7 +280,7 @@ type Saisie = {
   confirmerMalgreConflit?: boolean;
 };
 
-type Analyse = {
+export type Analyse = {
   estFreelance: boolean;
   /** Les passages de recrutement à écrire, dans l'ordre, avec leurs données. */
   passages: { cible: EtapeRecrutement; donnees: Partial<Candidat> }[];
@@ -489,7 +489,8 @@ function analyser(
     );
   }
 
-  const titreSejourExige = !estFreelance && !dejaEnRhPlus && candidat.autorisationTravail === "TITRE_SEJOUR";
+  // Le titre de séjour ne s'exige plus au D+ (19/12/2026, retours de Sophie).
+  const titreSejourExige = false;
 
   // L'ACCORD, seulement en cas de conflit. Un accord vaut pour la mission,
   // même si un nouveau conflit apparaît ensuite (décision du 16/11/2026).
@@ -543,6 +544,50 @@ function analyser(
     manques: manquesUniques,
     phrases: [...new Set(phrases)],
   };
+}
+
+/**
+ * PLACEMENT ÉCLAIR (19/12/2026) : les MÊMES règles du D+ (`analyser`) pour une
+ * mission qui n'existe pas encore — elle naîtra dans la même transaction que
+ * son besoin et son R+. Rien n'est écrit : le placement s'en sert pour
+ * refuser AVANT toute écriture (contrat signé, vigilance, accord du n+1,
+ * autorisation de travail), et pour écrire ensuite les passages Propal → RH+
+ * exactement comme le D+ ordinaire.
+ */
+export async function analyserDemarragePrevu(
+  prevu: {
+    /** La mission telle qu'elle naîtra : identifiants provisoires compris. */
+    mission: Mission;
+    client: { id: string; nom: string; siren: string | null; siret: string | null; premierDPlus: boolean };
+    /** Ce que le placement écrira sur le candidat avant le D+ (statut recherché). */
+    candidat: Partial<Candidat>;
+    /** Les pièces de vigilance qui manqueront, en phrases (vide si non exigée). */
+    vigilance: string[];
+  },
+  saisie: { propositionContrat?: string | null; propositionSalaireCentimes?: number | null; propositionTjm?: number | null; confirmerMalgreConflit?: boolean },
+  typesJoints: ReadonlySet<string>,
+  contexte: Contexte,
+  maintenant: Date,
+): Promise<ResultatService<{ analyse: Analyse; conflits: string[] }>> {
+  const etatLu = await lireEtatRecrutement(prevu.mission.candidatId);
+  if (!etatLu) return echecIntrouvable("Ce candidat n'existe plus.");
+  const etat: EtatRecrutement = { ...etatLu, candidat: { ...etatLu.candidat, ...prevu.candidat } as Candidat };
+  const [conflits, parId] = await Promise.all([lireConflits(prevu.mission), lirePyramideDesDecideurs()]);
+  const donnees: Donnees = {
+    mission: prevu.mission,
+    etat,
+    compte: prevu.client.nom || "ce client",
+    client: prevu.client,
+    ordreDeMissionJoint: false,
+    ptcJointe: false,
+    ptcGeneree: false,
+    conflits,
+    vigilance: prevu.vigilance,
+    accords: [],
+    ligne: ligneDAccord(etat.candidat.proprietaireId, parId),
+    parId,
+  };
+  return reussite({ analyse: analyser(donnees, saisie, typesJoints, contexte, maintenant), conflits });
 }
 
 async function lireMissionPourDemarrage(missionId: string): Promise<ResultatService<Mission>> {

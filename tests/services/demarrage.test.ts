@@ -169,15 +169,12 @@ describe("le BM qui porte la mission fait démarrer le candidat d'un autre", () 
     attendreReussite(await demarrage.demarrer(mission.id, SAISIE, PIECES, contexteBruno));
   });
 
-  it("l'exige quand l'autorisation de travail est un titre de séjour", async () => {
+  it("ne l'exige plus, même avec un titre de séjour (19/12/2026, retours de Sophie)", async () => {
     const { mission, contexteBruno } = await situation({
-      surchargeCandidat: { autorisationTravail: "TITRE_SEJOUR", titreSejourJusquau: new Date("2030-01-01T00:00:00") },
+      surchargeCandidat: { autorisationTravail: "TITRE_SEJOUR" },
     });
-    const refus = attendreEchec(await demarrage.demarrer(mission.id, SAISIE, PIECES, contexteBruno));
-    expect(refus.message).toContain("titre de séjour");
-    attendreReussite(
-      await demarrage.demarrer(mission.id, SAISIE, { ...PIECES, titreSejour: fichierPdf("titre.pdf") }, contexteBruno),
-    );
+    expect(attendreReussite(await demarrage.lireDemarrage(mission.id, contexteBruno)).titreSejourExige).toBe(false);
+    attendreReussite(await demarrage.demarrer(mission.id, SAISIE, PIECES, contexteBruno));
   });
 
   it("l'opposition au démarchage ne bloque pas, et ne figure pas dans les manques", async () => {

@@ -113,13 +113,14 @@ describe("passage en EC1", () => {
     expect((await regleEteinte(candidat.id, "EC1")).message).toContain("encore « à vérifier »");
   });
 
-  it("refuse un titre de séjour expiré", async () => {
-    const candidat = await candidatPretPourEc1({
+  it("un titre de séjour ne demande plus de date de validité (19/12/2026)", async () => {
+    const expire = await candidatPretPourEc1({
       autorisationTravail: "TITRE_SEJOUR",
       titreSejourJusquau: new Date("2020-01-01T00:00:00"),
     });
-
-    expect((await regleEteinte(candidat.id, "EC1")).message).toContain("a expiré le");
+    attendreReussite(await passer(expire.id, "EC1"));
+    const sansDate = await candidatPretPourEc1({ autorisationTravail: "TITRE_SEJOUR", titreSejourJusquau: undefined });
+    attendreReussite(await passer(sansDate.id, "EC1"));
   });
 
   it("accepte un titre de séjour en cours de validité", async () => {
@@ -161,11 +162,11 @@ describe("passage en EC1", () => {
 });
 
 describe("ordre des étapes", () => {
-  it("on avance d'une étape à la fois", async () => {
+  it("parcours express : depuis Sourcing, EC2 se vise directement (19/12/2026, retours de Sophie)", async () => {
     const candidat = await candidatPretPourEc1();
-
-    const refus = attendreEchec(await passer(candidat.id, "EC2"));
-    expect(refus.message).toContain("une étape à la fois");
+    expect(attendreReussite(await passer(candidat.id, "EC2")).etape).toBe("EC2");
+    // Hors parcours express, la règle d'avant tiendrait toujours.
+    expect(recrutement.sautPermis("SOURCING", "EC2", false)).toBe(false);
   });
 
   it("revenir en arrière est permis, sans condition", async () => {
@@ -307,12 +308,16 @@ describe("Propal et RH+", () => {
     await joindreDocument(candidat.id, "CONTRAT");
     expect(attendreEchec(await passer(candidat.id, "RH_PLUS")).message).toContain("encore « à vérifier »");
 
+    // « Non » bloque aussi (décision de Louis du 19/12/2026).
+    await db.candidat.update({ where: { id: candidat.id }, data: { autorisationTravail: "NON" } });
+    expect(attendreEchec(await passer(candidat.id, "RH_PLUS")).message).toContain("la fiche dit « Non »");
+
+    // Un titre de séjour expiré, sans copie : plus rien n'est exigé.
     await db.candidat.update({
       where: { id: candidat.id },
       data: { autorisationTravail: "TITRE_SEJOUR", titreSejourJusquau: new Date("2020-01-01T00:00:00") },
     });
-    await joindreDocument(candidat.id, "TITRE_SEJOUR");
-    expect(attendreEchec(await passer(candidat.id, "RH_PLUS")).message).toContain("a expiré le");
+    attendreReussite(await passer(candidat.id, "RH_PLUS"));
   });
 
   it("le RH+ fait le consultant, et revenir avant le défait tant qu'aucune mission n'a démarré", async () => {
@@ -327,19 +332,9 @@ describe("Propal et RH+", () => {
     expect([corrige.statut, corrige.consultantDepuisLe]).toEqual(["EN_PROCESS", null]);
   });
 
-  it("RH+ exige aussi la copie du titre de séjour quand l'autorisation en dépend", async () => {
-    const candidat = await creerCandidatEnBase({
-      etape: "PROPAL",
-      autorisationTravail: "TITRE_SEJOUR",
-      titreSejourJusquau: new Date("2030-01-01T00:00:00"),
-    });
+  it("le RH+ n'exige plus la copie du titre de séjour (19/12/2026, retours de Sophie)", async () => {
+    const candidat = await creerCandidatEnBase({ etape: "PROPAL", autorisationTravail: "TITRE_SEJOUR" });
     await joindreDocument(candidat.id, "CONTRAT");
-
-    expect(attendreEchec(await passer(candidat.id, "RH_PLUS")).message).toContain(
-      "la copie du titre de séjour",
-    );
-
-    await joindreDocument(candidat.id, "TITRE_SEJOUR");
     attendreReussite(await passer(candidat.id, "RH_PLUS"));
   });
 });

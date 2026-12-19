@@ -26,6 +26,7 @@
  */
 
 import { db } from "@/lib/db";
+import { cleJour } from "@/lib/periodes";
 import type { AnnonceRPlus } from "@/lib/annonce-rplus";
 import { ficheVisible } from "@/lib/perimetre";
 import { nomComplet } from "@/lib/utils";
@@ -159,12 +160,22 @@ export async function rPlusDepuisLe(
   maximum = 20,
 ): Promise<{ instant: Date; annonce: AnnonceRPlus }[]> {
   if (!contexte.utilisateurId) return [];
-  const lignes = await db.positionnement.findMany({
+  const candidates = await db.positionnement.findMany({
     where: { etape: "R_PLUS", archiveLe: null, supprimeLe: null, etapeLe: { gt: instant } },
     orderBy: [{ etapeLe: "desc" }, { id: "desc" }],
-    take: maximum,
-    select: { id: true, etapeLe: true },
+    // Large : les reprises écartées ci-dessous ne doivent pas manger la place.
+    take: maximum * 5,
+    select: { id: true, etapeLe: true, modifieLe: true },
   });
+  // UNE REPRISE NE SE REJOUE PAS (placement éclair, 19/12/2026) : un R+
+  // saisi APRÈS COUP, daté d'un jour passé, n'a jamais été annoncé en direct
+  // et ne doit pas l'être au réveil d'un écran. Un R+ ordinaire est daté de
+  // l'instant où il s'écrit : sa date d'étape tombe le jour de son écriture
+  // (`modifieLe`). Seul un R+ RÉÉCRIT un autre jour échappe aussi au
+  // rattrapage — il a été annoncé en direct le jour où il est arrivé.
+  const lignes = candidates
+    .filter((ligne) => ligne.etapeLe && cleJour(ligne.etapeLe) === cleJour(ligne.modifieLe))
+    .slice(0, maximum);
   const rendues: { instant: Date; annonce: AnnonceRPlus }[] = [];
   for (const ligne of lignes.reverse()) {
     const lue = await lireAnnonceRPlus(ligne.id, contexte);
