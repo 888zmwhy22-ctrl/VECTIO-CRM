@@ -53,6 +53,8 @@ export type ComptageSociete = {
 };
 
 export type MissionsDuGroupe = {
+  /** Le total du groupe : toutes les missions en cours, et les consultants distincts. */
+  groupe: { missions: number; consultants: number };
   /** TOUTES les missions en cours du groupe, par société — les miennes comprises. */
   parSociete: ComptageSociete[];
   /** Les missions en cours que je ne peux pas ouvrir, en résumé. */
@@ -116,6 +118,17 @@ async function nomsDesSocietes(): Promise<Map<string, string>> {
 }
 
 /**
+ * Les sociétés qui PORTENT des missions — toutes, sauf le Groupe, qui n'en
+ * porte aucune (règle 32). C'est la liste du comptage : chacune y figure,
+ * même à zéro (correctif du 19/12/2026, ci-dessous).
+ */
+async function societesPorteuses(): Promise<{ code: string; nom: string }[]> {
+  return (await listerSocietes())
+    .filter((societe) => !societe.couvreLeGroupe)
+    .map((societe) => ({ code: societe.code, nom: societe.nom }));
+}
+
+/**
  * Le comptage par société et le résumé des missions qu'on ne peut pas ouvrir.
  *
  * « Ne pas pouvoir ouvrir » se calcule comme l'ENSEMBLE à inclure de
@@ -123,9 +136,9 @@ async function nomsDesSocietes(): Promise<Map<string, string>> {
  * une mission sans porteur), puis s'écarte en mémoire.
  */
 export async function lireMissionsDuGroupe(contexte: Contexte, filtres: FiltresResume = {}): Promise<MissionsDuGroupe> {
-  if (!contexte.utilisateurId) return { parSociete: [], ailleurs: [] };
+  if (!contexte.utilisateurId) return { groupe: { missions: 0, consultants: 0 }, parSociete: [], ailleurs: [] };
   const perimetre = await perimetreDe(contexte);
-  const [toutes, visibles, noms] = await Promise.all([
+  const [toutes, visibles, porteuses] = await Promise.all([
     db.mission.findMany({
       where: MISSIONS_EN_COURS,
       orderBy: [{ entite: "asc" }, { id: "asc" }],
@@ -135,13 +148,23 @@ export async function lireMissionsDuGroupe(contexte: Contexte, filtres: FiltresR
       where: { AND: [MISSIONS_EN_COURS, filtreMissions(perimetre)] },
       select: { id: true },
     }),
-    nomsDesSocietes(),
+    societesPorteuses(),
   ]);
+  const noms = new Map(porteuses.map((societe) => [societe.code, societe.nom]));
   const ouvrables = new Set(visibles.map((mission) => mission.id));
 
   // Le comptage porte sur TOUT le groupe, le même pour tous : des nombres,
   // jamais un nom (règle 19, comme l'effectif des consultants).
-  const parCode = new Map<string, { missions: number; consultants: Set<string> }>();
+  //
+  // CHAQUE SOCIÉTÉ Y FIGURE, MÊME À ZÉRO (correctif du 19/12/2026). Avant, une
+  // société sans mission en cours disparaissait, et un groupe sans aucune
+  // mission en cours rendait une liste VIDE — que l'écran prenait pour
+  // « rien à montrer » : la carte disparaissait. Pour un BM sans mission à
+  // lui, l'écran ne disait alors plus rien du groupe. « 0 mission chez X » est
+  // une information, pas une absence.
+  const parCode = new Map<string, { missions: number; consultants: Set<string> }>(
+    porteuses.map((societe) => [societe.code, { missions: 0, consultants: new Set<string>() }]),
+  );
   for (const mission of toutes) {
     const ligne = parCode.get(mission.entite) ?? { missions: 0, consultants: new Set<string>() };
     ligne.missions += 1;
@@ -179,7 +202,11 @@ export async function lireMissionsDuGroupe(contexte: Contexte, filtres: FiltresR
         a.consultant.localeCompare(b.consultant, "fr"),
     );
 
-  return { parSociete, ailleurs };
+  // Le total se compte ICI, pas à l'écran (règle 21) : un consultant en
+  // mission dans deux sociétés ne compte qu'une fois au groupe.
+  const groupe = { missions: toutes.length, consultants: new Set(toutes.map((mission) => mission.candidatId)).size };
+
+  return { groupe, parSociete, ailleurs };
 }
 
 function resumeDe(

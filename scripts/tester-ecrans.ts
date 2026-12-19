@@ -7793,6 +7793,23 @@ async function lEditionDUnChallengeEnCours(utilisateurs: Personne[]) {
  * coût ni ses dates ; sa fiche reste « introuvable ». Le BM CONSULTING qui la
  * porte la voit en détail, avec son lien. Éprouvé dans les deux sens.
  */
+/**
+ * Les compteurs de missions EN TÊTE de la page Missions : ceux du bloc de
+ * tuiles, lus SEULEMENT avant la liste « Toutes les missions » — un compteur
+ * plus bas n'est pas en tête. « mes » est la tuile de ses propres missions.
+ */
+function compteursEnTete(html: string): Map<string, number> {
+  const debut = html.indexOf("data-compteurs-missions");
+  const fin = html.indexOf("Toutes les missions", debut);
+  const lus = new Map<string, number>();
+  if (debut < 0 || fin < 0) return lus;
+  const bloc = html.slice(debut, fin);
+  for (const m of bloc.matchAll(/data-compteur-missions="([^"]+)"[^>]*data-compteur-valeur="(\d+)"/g)) lus.set(m[1], Number(m[2]));
+  const mes = /data-export-chiffre="Missions en cours"[^>]*data-export-valeur="(\d+)"/.exec(bloc);
+  if (mes) lus.set("mes", Number(mes[1]));
+  return lus;
+}
+
 async function lesMissionsDuGroupe(utilisateurs: Personne[]) {
   titre("105. Missions : l'existence se voit dans tout le groupe, le détail reste au rattachement");
   const seulement = (code: string) =>
@@ -7842,7 +7859,7 @@ async function lesMissionsDuGroupe(utilisateurs: Personne[]) {
     const lignes = [...missions.html.matchAll(ligne)].map((m) => m[1]).filter((html) => html.includes(client));
     verifier(
       "Missions : un BM MISTRAL voit le nombre des missions CONSULTING",
-      missions.statut === 200 && missions.html.includes('data-comptage-societe="consulting"'),
+      missions.statut === 200 && (compteursEnTete(missions.html).get("consulting") ?? 0) >= 1,
       `Statut ${missions.statut}.`,
     );
     verifier("… et la ligne résumée (client, consultant)", lignes.length === 1 && lignes[0].includes(nom), `${lignes.length} ligne(s).`);
@@ -7862,6 +7879,48 @@ async function lesMissionsDuGroupe(utilisateurs: Personne[]) {
       "le BM CONSULTING la lit en détail, avec son lien et son TJM, pas en résumé",
       porteur.html.includes(`/missions/${mission.id}`) && /7[\s\u202f]?531/.test(porteur.texte) && ![...porteur.html.matchAll(ligne)].some((m) => m[1].includes(client)),
     );
+
+    // EN TÊTE DE PAGE (décision de Louis du 19/12/2026) : ses missions, le
+    // groupe et CHAQUE société en tuiles, AVANT la liste — donc sans faire
+    // défiler, même sous l'état vide « Aucune mission » —, pour tout le monde
+    // et quel que soit le filtre. Le groupe est la somme de ses sociétés.
+    const enTeteJuste = (html: string) => {
+      const c = compteursEnTete(html);
+      return (
+        c.has("mes") && c.has("mistral") && (c.get("consulting") ?? 0) >= 1 &&
+        c.get("groupe") === (c.get("mistral") ?? 0) + (c.get("consulting") ?? 0)
+      );
+    };
+    for (const filtre of ["", "?statut=A_DEMARRER", "?statut=TERMINEE&portee=groupe", "?portee=groupe"]) {
+      const page = await ouvrir(`/missions${filtre}`, bmMistral);
+      verifier(`en tête de Missions, un BM MISTRAL lit ses missions, le groupe, Mistral et Consulting (${filtre || "sans filtre"})`, page.statut === 200 && enTeteJuste(page.html), `Statut ${page.statut} ; ${JSON.stringify([...compteursEnTete(page.html)])}.`);
+    }
+    const fondateur = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+    if (!fondateur) return verifier("un COSMIC FOUNDER existe, pour le « voir comme »", false);
+    const pageFondateur = await ouvrir("/missions", fondateur);
+    verifier("… le Founder lit les mêmes compteurs en tête", pageFondateur.statut === 200 && enTeteJuste(pageFondateur.html));
+
+    // Un BM SANS AUCUNE mission (« Aucune mission » à l'écran), en « voir
+    // comme » : le compteur de l'autre société est quand même en tête.
+    const sansMission = await db.utilisateur.findFirst({
+      orderBy: ORDRE_FIXE,
+      where: { actif: true, anonymiseLe: null, habilitation: { code: "MANAGER" }, missionsPortees: { none: {} }, equipe: { none: {} }, societes: { some: { societeCode: "mistral" } } },
+      select: { id: true },
+    });
+    if (!sansMission) return verifier("un Business Manager sans aucune mission existe", false);
+    for (const entite of ["mistral", "consulting"]) {
+      const enTetes = enTetesDe(fondateur, entite);
+      const reponse = await fetch(`${BASE}/missions?portee=groupe`, {
+        headers: { ...enTetes, cookie: `${enTetes.cookie}; vectio-voir-comme=${sansMission.id}.${Date.now()}` },
+        redirect: "manual",
+      });
+      const html = await reponse.text();
+      verifier(
+        `… un BM sans mission, en « voir comme » (entité ${entite}), lit « Aucune mission » ET les compteurs du groupe en tête`,
+        reponse.status === 200 && html.includes("Vous voyez le CRM avec les yeux") && html.includes("Aucune mission") && enTeteJuste(html) && compteursEnTete(html).get("mes") === 0,
+        `Statut ${reponse.status} ; ${JSON.stringify([...compteursEnTete(html)])}.`,
+      );
+    }
   } finally {
     await db.mission.update({ where: { id: mission.id }, data: { archiveLe: new Date(), archiveParId: bmConsulting.id } });
   }

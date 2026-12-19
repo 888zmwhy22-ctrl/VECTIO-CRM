@@ -15,13 +15,14 @@
 
 import Link from "next/link";
 import type { Metadata } from "next";
-import { Briefcase, CalendarClock } from "lucide-react";
+import { Briefcase, Building2, CalendarClock, Network } from "lucide-react";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { SelecteurPortee } from "@/components/layout/selecteur-portee";
 import { Carte, EnTeteCarte, EtatVide, BoutonLien, ActionEtatVide } from "@/components/ui/primitives";
 import { Badge } from "@/components/ui/badge";
 import { BarreFiltres } from "@/components/ui/barre-filtres";
 import { Indicateur } from "@/components/ui/indicateur";
+import { CarteChiffre } from "@/components/ui/carte-chiffre";
 import {
   CorpsTableau,
   EnTeteTableau,
@@ -121,12 +122,19 @@ export default async function PageMissions({
       </EnTetePage>
 
       <div className="space-y-6 p-8">
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        {/* EN TÊTE, D'UN COUP D'ŒIL (décision de Louis du 19/12/2026) : ses
+            missions, puis celles du GROUPE et de CHAQUE société — pour tout le
+            monde, quelle que soit l'habilitation ou l'entité. Le comptage
+            était au bas de la page, sous l'état vide « Aucune mission » : un
+            BM sans mission à lui ne le voyait pas sans faire défiler. Des
+            nombres seulement : le détail reste cloisonné (règle 19), et le
+            résumé des missions qu'on ne suit pas reste plus bas. */}
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5" data-compteurs-missions="">
           <Indicateur
             icone={Briefcase}
             libelle="Missions en cours"
             valeur={enCours.length}
-            precision={`${formaterNombre(aDemarrer.length)} à démarrer`}
+            precision={`dans votre suivi · ${formaterNombre(aDemarrer.length)} à démarrer`}
             href={`/missions?statut=EN_COURS${suffixePortee}`}
             ton="succes"
           />
@@ -138,6 +146,33 @@ export default async function PageMissions({
             href={`/missions?statut=A_DEMARRER${suffixePortee}`}
             ton="marque"
           />
+          {groupe.parSociete.length === 0 ? null : (
+            <>
+              <CarteChiffre
+                href="#missions-du-groupe"
+                icone={Network}
+                ton="premium"
+                libelle="Tout le groupe"
+                valeur={formaterNombre(groupe.groupe.missions)}
+                precision={`en cours · ${formaterNombre(groupe.groupe.consultants)} consultant${groupe.groupe.consultants > 1 ? "s" : ""}`}
+                data-compteur-missions="groupe"
+                data-compteur-valeur={groupe.groupe.missions}
+              />
+              {groupe.parSociete.map((ligne) => (
+                <CarteChiffre
+                  key={ligne.societe}
+                  href="#missions-du-groupe"
+                  icone={Building2}
+                  ton="neutre"
+                  libelle={ligne.societeNom}
+                  valeur={formaterNombre(ligne.missions)}
+                  precision={`en cours · ${formaterNombre(ligne.consultants)} consultant${ligne.consultants > 1 ? "s" : ""}`}
+                  data-compteur-missions={ligne.societe}
+                  data-compteur-valeur={ligne.missions}
+                />
+              ))}
+            </>
+          )}
         </div>
 
         <BlocAlertes alertes={alertes} />
@@ -250,8 +285,11 @@ export default async function PageMissions({
           )}
         </Carte>
 
-        {/* Seulement les missions EN COURS : un filtre d'un autre statut ne les concerne pas. */}
-        {!parametres.statut || parametres.statut === "EN_COURS" ? <MissionsDuGroupeCarte groupe={groupe} /> : null}
+        {/* POUR TOUT LE MONDE, QUEL QUE SOIT LE FILTRE (correctif du 19/12/2026) :
+            la carte ne disparaît plus sous un filtre de statut ou de portée.
+            Elle dit toujours la même chose — les missions EN COURS du groupe —,
+            et son titre le dit. */}
+        <MissionsDuGroupeCarte groupe={groupe} />
       </div>
     </>
   );

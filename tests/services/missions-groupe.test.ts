@@ -162,10 +162,45 @@ describe("missions du groupe : l'existence se voit, le détail non", () => {
     expect(await lireConsultantsEnMissionAilleurs(d.contexteBm, { societe: "mistral" })).toEqual([]);
   });
 
+  it("le cas de la recette du 19/12 : un BM Consulting SANS mission voit la seule mission Mistral en cours, portée par un Founder", async () => {
+    const louis = await creerUtilisateur("COSMIC_FOUNDER", { prenom: "Louis" });
+    const bm = await creerUtilisateur("MANAGER", { prenom: "Clara" });
+    await rattacherA(bm.id, "consulting");
+    const compte = await db.compte.create({ data: { nom: "Les Entrepreneurs", entite: "mistral", proprietaireId: louis.id } });
+    const besoin = await creerBesoinEnBase({ compteId: compte.id, proprietaireId: louis.id, entite: "mistral" });
+    const joel = await db.candidat.create({
+      data: { prenom: "Joël", nom: "Roy", cleNom: "joel-roy", statut: "CONSULTANT", proprietaireId: louis.id, entite: "mistral" },
+    });
+    await creerMissionEnBase({ candidatId: joel.id, compteId: compte.id, besoinId: besoin.id, proprietaireId: louis.id, entite: "mistral" });
+
+    for (const entite of ["consulting", "mistral"] as const) {
+      const contexte = contexteDUn(bm, { societes: societesDe("consulting"), entite });
+      expect(await listerMissions({ portee: "groupe" }, contexte)).toEqual([]);
+      const groupe = await lireMissionsDuGroupe(contexte);
+      expect(groupe.parSociete.find((ligne) => ligne.societe === "mistral"), entite).toMatchObject({ missions: 1, consultants: 1 });
+      expect(groupe.parSociete.find((ligne) => ligne.societe === "consulting"), entite).toMatchObject({ missions: 0, consultants: 0 });
+      expect(groupe.ailleurs.map((ligne) => ligne.client), entite).toEqual(["Les Entrepreneurs"]);
+      expect(groupe.groupe, entite).toEqual({ missions: 1, consultants: 1 });
+    }
+  });
+
+  it("chaque société figure au comptage, même à zéro : la carte ne disparaît jamais pour un BM sans mission", async () => {
+    // Aucune mission EN COURS dans tout le groupe : avant le correctif du
+    // 19/12/2026, `parSociete` revenait VIDE et l'écran retirait la carte.
+    const bm = await creerUtilisateur("MANAGER", { prenom: "Clara" });
+    await rattacherA(bm.id, "consulting");
+    const groupe = await lireMissionsDuGroupe(contexteDUn(bm, { societes: societesDe("consulting"), entite: "consulting" }));
+    const codes = groupe.parSociete.map((ligne) => ligne.societe);
+    expect(codes).toEqual(expect.arrayContaining(["mistral", "consulting"]));
+    expect(codes).not.toContain("groupe");
+    for (const ligne of groupe.parSociete) expect(ligne, ligne.societe).toMatchObject({ missions: 0, consultants: 0 });
+    expect(groupe.ailleurs).toEqual([]);
+  });
+
   it("personne de connecté : rien du tout", async () => {
     await deuxSocietes();
     const anonyme = contexteDe(null as unknown as string);
-    expect(await lireMissionsDuGroupe({ ...anonyme, utilisateurId: null } as never)).toEqual({ parSociete: [], ailleurs: [] });
+    expect(await lireMissionsDuGroupe({ ...anonyme, utilisateurId: null } as never)).toEqual({ groupe: { missions: 0, consultants: 0 }, parSociete: [], ailleurs: [] });
     expect(await lireConsultantsEnMissionAilleurs({ ...anonyme, utilisateurId: null } as never)).toEqual([]);
   });
 });
