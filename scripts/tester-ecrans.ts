@@ -8093,7 +8093,7 @@ async function leSuiviDesCandidats(utilisateurs: Personne[]) {
     const tableau = await ouvrir("/tableau-de-bord?onglet=activite", founder);
     verifier(
       "le tableau de bord montre le suivi sous le bloc Recrutement, avec « Voir tout le suivi »",
-      tableau.statut === 200 && tableau.html.includes("data-suivi-candidats") && /href="\/candidats\/suivi"[^>]*data-suivi-voir-tout/.test(tableau.html),
+      tableau.statut === 200 && tableau.html.includes("data-suivi-candidats") && /<a\b(?=[^>]*data-suivi-voir-tout)(?=[^>]*href="\/candidats\/suivi")[^>]*>/.test(tableau.html),
       `Statut ${tableau.statut}.`,
     );
   } finally {

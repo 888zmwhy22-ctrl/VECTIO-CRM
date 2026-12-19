@@ -3081,7 +3081,11 @@ décision, pas paraphraser le *quoi* du code.
     badge « Intercontrat depuis le … ». Un consultant en mission n'y entre
     jamais. « Positionner » envoie le CV (étape « CV envoyé »), par le
     service ordinaire. `tests/services/correspondances-besoin.test.ts` ;
-    `npm run test:ecrans` (contrôle 38).
+    `npm run test:ecrans` (contrôle 38). **UN CANDIDAT DÉJÀ PRIS N'Y ENTRE
+    PAS** (correctif du 19/12/2026) : en process mais avec une mission à
+    démarrer ou en cours (R+ gagné ailleurs, placement éclair), il est occupé
+    et sa fiche n'est ouverte qu'à qui le suit (règle 17) — la carte le
+    proposait, et il s'ouvrait en « introuvable ».
     **DEPUIS LE LOT « RECHERCHE DE PROFILS PAR L'IA »** (décisions de Louis
     du 08/12/2026, qui remplacent « devant à score proche ») : l'intercontrat
     est une PRIORITÉ ABSOLUE — en tête quel que soit le score, dans une
