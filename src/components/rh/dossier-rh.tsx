@@ -134,7 +134,7 @@ function Situation({ dossier }: { dossier: DossierRh }) {
           {droits.rh ? (
             <form className="flex items-end gap-2" action={(donnees) => geste.lancer(() => actions.definirDateEntree(personne, donnees))}>
               <ChampFormulaire id="entreeLe" libelle="Confirmer la date d'entrée" className="w-48">
-                <Champ id="entreeLe" name="entreeLe" type="date" max={aujourdhui()} defaultValue={valeurDate(dossier.entreeLe ?? dossier.entreeProposee)} required />
+                <Champ id="entreeLe" name="entreeLe" type="date" defaultValue={valeurDate(dossier.entreeLe ?? dossier.entreeProposee)} required />
               </ChampFormulaire>
               <Envoi enCours={geste.enCours} variante="secondaire">
                 Enregistrer

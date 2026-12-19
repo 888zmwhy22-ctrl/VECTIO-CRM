@@ -314,7 +314,10 @@ la fiche consultant, saisi par `RH_ENTRETIENS`, journalisé. Pour un
 consultant, il est **proposé** au D+ de sa première mission (ou au RH+) mais
 jamais posé sans confirmation, car la date d'embauche n'est pas forcément
 celle du démarrage. Sans date d'entrée, la personne apparaît « date d'entrée
-à renseigner » au lieu d'un calcul faux.
+à renseigner » au lieu d'un calcul faux — et AUCUN bilan annuel ne lui est
+réclamé (19/12/2026) : on ne sait pas si elle était là l'année du bilan. La
+date d'entrée peut être FUTURE (une arrivée prévue) : aucune échéance n'est
+alors ni en alerte ni en retard.
 
 **R3 — Premier entretien de parcours** : dans les **12 mois** qui suivent
 l'entrée (réglage `delaiPremierEntretienMois = 12`).

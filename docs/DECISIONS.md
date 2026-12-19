@@ -28,6 +28,29 @@ Six états, et un seul fichier pour les quatre du milieu.
 
 
 
+## RH : date d'entrée future, et pas de bilan sans date d'entrée (19/12/2026)
+
+Branche `lot/rh-date-entree`, aucune migration. Règles 42 et 76 d'AGENTS.md,
+R2 de `docs/ISO9001-CORRESPONDANCE.md`.
+
+- Une date d'entrée FUTURE s'enregistre : le champ du dossier RH
+  (`dossier-rh.tsx`) perd sa borne `max`, et `definirDateEntree`
+  (`services/competences.ts`) ne refuse plus une date future — l'écran ET le
+  service la refusaient, retirer la seule borne de l'écran n'aurait rien
+  changé. Les autres dates (entretien tenu, compte rendu remis, réclamation,
+  audit, évaluation) gardent leur borne : une date future n'y a pas de sens.
+- `bilanAttendu` (`src/lib/entretiens-parcours.ts`) rend `null` sans date
+  d'entrée : la personne ne reçoit que « date d'entrée à renseigner », comme
+  `prochainEntretien`. Une fois la date saisie, le bilan revient selon la
+  règle (entré avant le 1er octobre de l'année du bilan).
+- `tests/services/rh-date-entree.test.ts` ; `npm run test:ecrans`
+  (contrôle 108).
+- Au passage, un test FRAGILE du lot précédent est corrigé
+  (`tests/services/taux-intercontrat.test.ts`, « aucun chiffre financier ») :
+  il cherchait le montant 401 comme un morceau du texte, et l'a trouvé dans le
+  code d'une société de test tirée au hasard (« p401042053 »). Il compare
+  désormais des VALEURS.
+
 ## Un seul taux d'intercontrat (19/12/2026)
 
 Branche `lot/un-seul-taux`, aucune migration. Règles 19 et 21 d'AGENTS.md.
