@@ -48,6 +48,14 @@ migration. Règle 91 d'AGENTS.
 - **Les pièces** se rangent sous la fiche du candidat (la mission n'a pas de
   référence avant la transaction) et sont RATTACHÉES à la mission en base ;
   le rangement par mission (M-) ne vaut donc pas pour elles.
+- **Une reprise est silencieuse** (demande de Louis du 19/12/2026) : le
+  direct ne partait déjà que pour un R+ du jour, mais le RATTRAPAGE après une
+  veille (`rPlusDepuisLe`, règle 69) rejouait tout R+ daté après le curseur
+  de l'écran — une reprise datée d'hier aurait fêté un écran endormi depuis
+  deux jours. Il ne rejoue plus qu'un R+ daté le jour de son écriture
+  (`etapeLe` et `modifieLe` le même jour) : pas de colonne de plus. Contrepartie
+  assumée : un R+ RÉÉCRIT un autre jour n'est plus rattrapé — il a été annoncé
+  en direct le jour de son arrivée.
 - **Limite connue** : un conflit (le candidat en RT ou en mission ailleurs)
   demande la case « Je confirme malgré ces engagements » ou l'accord du n+1,
   comme au D+ ordinaire ; une demande d'accord ne se pose pas depuis le

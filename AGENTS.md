@@ -3580,7 +3580,10 @@ décision, pas paraphraser le *quoi* du code.
       (`teteAAfficher`). Après une veille, `/api/annonces` rejoue les R+
       depuis le curseur « t:<ms> » (`Last-Event-ID`, posé par un événement
       `curseur` à chaque connexion ; `rPlusDepuisLe`) ; la file écarte ce
-      qui est déjà venu. Une ouverture consignée au D+ n'est jamais envoyée.
+      qui est déjà venu. **UNE REPRISE NE SE REJOUE PAS** (19/12/2026) : seul
+      un R+ daté le jour où il s'écrit (`etapeLe` et `modifieLe` le même
+      jour) est rattrapé — un R+ saisi après coup (placement éclair, règle 91)
+      n'a jamais été annoncé et ne l'est pas au réveil. Une ouverture consignée au D+ n'est jamais envoyée.
       `tests/file-celebrations.test.ts`, `npm run test:ecrans` (contrôle 51).
     - **LE DÉCOR « SALLE DE MARCHÉ »** (`decor-marche.tsx`) : billets, pièces,
       confettis en CSS, feux d'artifice en canvas, jetons `nuit`, `or`,
@@ -4466,8 +4469,12 @@ décision, pas paraphraser le *quoi* du code.
       permis, jamais le futur : besoin, CV envoyé, RT et R+ prennent la date
       du R+, Propal et RH+ celle du RH+, le D+ et l'OUVERTURE du compte celle
       du démarrage (`ecrireDPlus(…, { ouvertLe })`). Une reprise ne gonfle
-      donc pas le mois en cours. Un R+ du jour s'annonce (règle 30), un R+
-      passé non.
+      donc pas le mois en cours.
+    - **UNE REPRISE EST SILENCIEUSE** (règles 29, 30, 69) : seul un R+ daté
+      AUJOURD'HUI part sur le bus (et peut se montrer en ouverture de compte) ;
+      daté dans le passé, rien en direct, rien au rattrapage d'un écran
+      endormi (`rPlusDepuisLe` ne rejoue que les R+ datés le jour de leur
+      écriture), aucune célébration à l'auteur ; le D+ n'annonce jamais rien.
     - **LES DOCUMENTS APRÈS, JAMAIS BLOQUANTS** (`lireDocumentsDuPlacement`) :
       PTF depuis le besoin, ordre de mission pour un salarié, contrat par la
       bibliothèque (CDI → Payfit, `etapeHorsCrm`), générés par les services

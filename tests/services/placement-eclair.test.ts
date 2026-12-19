@@ -16,6 +16,7 @@ import { db } from "@/lib/db";
 import { PERIMETRE_TOTAL } from "@/lib/perimetre";
 import { cleJour } from "@/lib/periodes";
 import { lireEvenementsActivite, lireEvenementsRecrutement } from "@/lib/services/indicateurs";
+import { rPlusDepuisLe } from "@/lib/services/annonces-rplus";
 import { deposerVersionModele, genererDocumentMission } from "@/lib/services/documents-mission";
 import { lireDocumentsDuPlacement, placerEnMission } from "@/lib/services/placement-eclair";
 import { attendreEchec, attendreReussite, candidatPretPourEc1, contexteDUn, creerCompte, creerUtilisateur } from "../outils";
@@ -28,6 +29,19 @@ vi.mock("@/lib/services/missions", async (importOriginal) => {
     ecrireDPlus: async (...args: Parameters<typeof original.ecrireDPlus>) => {
       if (panne.active) throw new Error("Panne simulée au milieu du D+");
       return original.ecrireDPlus(...args);
+    },
+  };
+});
+
+// Les annonces en direct (règle 30) : on compte ce qui part sur le bus.
+const diffusees = vi.hoisted(() => [] as unknown[]);
+vi.mock("@/lib/annonces", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@/lib/annonces")>();
+  return {
+    ...original,
+    diffuserAnnonce: (...args: Parameters<typeof original.diffuserAnnonce>) => {
+      diffusees.push(args[0]);
+      return original.diffuserAnnonce(...args);
     },
   };
 });
@@ -306,5 +320,39 @@ describe("les documents proposés après le placement", () => {
     );
     const lus = attendreReussite(await lireDocumentsDuPlacement(place.missionId, contexteBruno));
     expect(lus.documents.map((d) => d.type)).toEqual(["PTC"]);
+  });
+});
+
+describe("une reprise est silencieuse (règles 29, 30, 69)", () => {
+  it("datée dans le passé : rien ne part en direct, et le rattrapage après une veille ne la rejoue pas", async () => {
+    const { diane, candidat, contexteBruno } = await situation();
+    diffusees.length = 0;
+    const place = attendreReussite(
+      await placerEnMission(
+        { ...SALARIE, candidatId: candidat.id, nouveauCompteNom: `Reprise ${Date.now()}`, dateRPlus: ilYA(1), dateRhPlus: ilYA(1), dateDemarrage: ilYA(1) },
+        { contrat: fichierPdf("c.pdf") },
+        contexteBruno,
+        MAINTENANT,
+      ),
+    );
+    expect(diffusees).toEqual([]);
+
+    // Un écran endormi depuis trois jours se reconnecte : son rattrapage ne
+    // doit pas célébrer un R+ repris après coup.
+    const mission = await db.mission.findUniqueOrThrow({ where: { id: place.missionId } });
+    const rattrapees = await rPlusDepuisLe(new Date(MAINTENANT.getTime() - 3 * 86_400_000), contexteDUn(diane), 500);
+    expect(rattrapees.map((r) => r.annonce.positionnementId)).not.toContain(mission.positionnementId);
+  });
+
+  it("daté aujourd'hui : le R+ s'annonce comme tout R+, et le rattrapage le connaît", async () => {
+    const { diane, candidat, contexteBruno } = await situation();
+    diffusees.length = 0;
+    const place = attendreReussite(
+      await placerEnMission({ ...SALARIE, candidatId: candidat.id, nouveauCompteNom: `Du jour ${Date.now()}` }, { contrat: fichierPdf("c.pdf") }, contexteBruno, MAINTENANT),
+    );
+    const mission = await db.mission.findUniqueOrThrow({ where: { id: place.missionId } });
+    expect(diffusees).toEqual([{ positionnementId: mission.positionnementId }]);
+    const rattrapees = await rPlusDepuisLe(new Date(MAINTENANT.getTime() - 3 * 86_400_000), contexteDUn(diane), 500);
+    expect(rattrapees.map((r) => r.annonce.positionnementId)).toContain(mission.positionnementId);
   });
 });
