@@ -4675,14 +4675,14 @@ async function laSuppressionDefinitive(utilisateurs: Personne[]) {
 }
 
 async function lAdministrationRegroupee(utilisateurs: Personne[]) {
-  titre("46. Administration regroupée : les 34 pages s'ouvrent toujours pour qui y avait droit");
+  titre("46. Administration regroupée : les 35 pages s'ouvrent toujours pour qui y avait droit");
   const parCode = new Map<string, Personne>();
   for (const personne of utilisateurs) {
     if (personne.habilitation && !parCode.has(personne.habilitation)) parCode.set(personne.habilitation, personne);
   }
   // Les connexions comptées ALLUMÉES : leur page existe, seule sa tuile attend Qonto ou Payfit.
   const avecConnexions = new Set([...fonctionsActives(), "CONNEXION_QONTO", "CONNEXION_PAYFIT"]);
-  verifier("les 34 tuiles sont toutes décrites", TUILES_ADMINISTRATION.length === 34, `${TUILES_ADMINISTRATION.length} tuile(s).`);
+  verifier("les 35 tuiles sont toutes décrites (Territoires, 19/12/2026)", TUILES_ADMINISTRATION.length === 35, `${TUILES_ADMINISTRATION.length} tuile(s).`);
   for (const code of ["COSMIC_FOUNDER", "FOUNDER", "MANAGER"]) {
     const personne = parCode.get(code);
     if (!personne) {
