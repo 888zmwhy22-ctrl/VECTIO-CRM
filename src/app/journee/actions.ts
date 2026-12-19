@@ -92,9 +92,10 @@ export async function lireMesRdvOutlook(): Promise<LectureRdvOutlookEcran> {
   }
 }
 
-/** « Consigner le P+ » d'un rendez-vous Outlook : compte rendu et prochaine action. */
+/** « Consigner le P+ » d'un rendez-vous Outlook : sa date (pré-remplie depuis l'agenda) et une note. */
 export async function confirmerRdvOutlook(entree: {
   sourceId: string;
+  dateRendezVous?: string;
   compteRendu?: string;
   prochaineActionTitre?: string;
   prochaineActionEcheanceLe?: string;

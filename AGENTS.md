@@ -4353,9 +4353,17 @@ décision, pas paraphraser le *quoi* du code.
     « voir comme »). Rien n'est stocké (règle 20) : un rendez-vous consigné
     disparaît parce que son identifiant Outlook est en base (`sourceExterneId`
     unique, source `OUTLOOK_RDV`). « Consigner le P+ » (`confirmerRdvOutlook`)
-    RELIT l'agenda — objet, date, contact, compte ne viennent jamais de la
-    demande — et passe par `creerActivite` au nom de qui confirme, avec compte
-    rendu et prochaine action facultatifs. Participants internes ignorés ; un
+    RELIT l'agenda — objet, contact, compte ne viennent jamais de la
+    demande — et passe par `creerActivite` au nom de qui confirme. **LE
+    FORMULAIRE EST CELUI DU RDV FLUNTER** (19/12/2026, `FormulairePPlus`,
+    `src/components/journee/formulaire-p-plus.tsx`, partagé) : la DATE,
+    pré-remplie depuis l'agenda (`versValeurDateHeure`,
+    `src/lib/date-heure-saisie.ts`) et modifiable (`dateRendezVous`, absente
+    = celle de l'agenda), et une note facultative — jamais de « prochaine
+    action » ni de formulaire de conclusion : l'état suit la date
+    (`etatInitialRendezVous` : à venir « pris », passée « réalisé »).
+    `tests/services/rdv-outlook-formulaire.test.ts` ; `npm run test:ecrans`
+    (contrôle 109). Participants internes ignorés ; un
     contact opposé fait taire le rendez-vous ; un contact hors de vue n'est pas
     nommé (« interlocuteur inconnu », non consignable). Ni description ni lieu
     ne sont lus. **L'ADRESSE DE RETOUR MICROSOFT EST CELLE DU NAVIGATEUR**

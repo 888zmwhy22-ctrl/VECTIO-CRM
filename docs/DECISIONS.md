@@ -28,6 +28,29 @@ Six états, et un seul fichier pour les quatre du milieu.
 
 
 
+## « Consigner le P+ » d'un RDV Outlook : le formulaire simple (19/12/2026)
+
+Branche `lot/rdv-outlook-formulaire`, aucune migration. Règles 20, 33 et 89
+d'AGENTS.md.
+
+- Le formulaire fautif n'était pas `conclusion-rendez-vous.tsx` : c'était un
+  formulaire écrit dans `rdv-outlook-a-confirmer.tsx` même (compte rendu,
+  « Prochaine action », « Pour le » vide). Il est remplacé par
+  `FormulairePPlus` (`src/components/journee/formulaire-p-plus.tsx`), extrait
+  du formulaire du RDV Flunter et partagé par les deux : date obligatoire,
+  note facultative, rien d'autre. Flunter démarre la date vide ; Outlook la
+  pré-remplit avec celle de l'agenda (`versValeurDateHeure`, heure locale).
+- `confirmerRdvOutlook` accepte une `dateRendezVous` (« AAAA-MM-JJTHH:mm »),
+  corrigée par la personne ; absente, c'est la date de l'agenda, relue chez
+  Microsoft comme avant. Objet, contact et compte restent relus, jamais pris
+  dans la demande. Le service accepte toujours une prochaine action (API,
+  invité lié) ; l'écran ne la propose plus.
+- `test:ecrans` ne peut pas ouvrir le formulaire sans compte Microsoft : le
+  contrôle 109 lit le code que Ma journée envoie au navigateur (formulaire
+  simple présent, ancien formulaire absent). La date pré-remplie et le P+
+  « pris » sont éprouvés contre un faux Microsoft
+  (`tests/services/rdv-outlook-formulaire.test.ts`).
+
 ## RH : date d'entrée future, et pas de bilan sans date d'entrée (19/12/2026)
 
 Branche `lot/rh-date-entree`, aucune migration. Règles 42 et 76 d'AGENTS.md,
