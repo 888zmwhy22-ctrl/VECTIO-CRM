@@ -202,9 +202,15 @@ export async function lireMissionsDuGroupe(contexte: Contexte, filtres: FiltresR
         a.consultant.localeCompare(b.consultant, "fr"),
     );
 
-  // Le total se compte ICI, pas à l'écran (règle 21) : un consultant en
-  // mission dans deux sociétés ne compte qu'une fois au groupe.
-  const groupe = { missions: toutes.length, consultants: new Set(toutes.map((mission) => mission.candidatId)).size };
+  // Le total se compte ICI, pas à l'écran (règle 21). Ce sont des MISSIONS :
+  // chacune appartient à UNE société (règles 11 et 32), donc le groupe est
+  // EXACTEMENT la somme de ses sociétés — tuile par tuile, y compris pour la
+  // ligne « consultants » (aucune déduplication entre sociétés, décision de
+  // Louis du 19/12/2026).
+  const groupe = {
+    missions: parSociete.reduce((total, ligne) => total + ligne.missions, 0),
+    consultants: parSociete.reduce((total, ligne) => total + ligne.consultants, 0),
+  };
 
   return { groupe, parSociete, ailleurs };
 }

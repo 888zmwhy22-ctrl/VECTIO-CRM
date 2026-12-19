@@ -608,8 +608,8 @@ décision, pas paraphraser le *quoi* du code.
       l'écran n'a rien pour faire un lien. **LE COMPTAGE EST EN TÊTE DE LA
       PAGE MISSIONS** (décision de Louis du 19/12/2026) : en tuiles, à côté de
       « Missions en cours » (les siennes) et « À démarrer » — « Tout le
-      groupe » (`groupe`, total calculé par le service, un consultant compté
-      une fois) puis une par société, CHACUNE MÊME À ZÉRO (le Groupe excepté,
+      groupe » (`groupe`, des MISSIONS, calculé par le service : EXACTEMENT la
+      somme des sociétés, chaque mission n'en ayant qu'une) puis une par société, CHACUNE MÊME À ZÉRO (le Groupe excepté,
       qui ne porte rien) —, pour tout le monde, quel que soit le filtre de
       statut ou la portée. Le résumé reste plus bas (`#missions-du-groupe`).
       `tests/services/missions-groupe.test.ts` (chaque champ interdit cassé

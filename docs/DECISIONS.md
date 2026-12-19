@@ -230,10 +230,14 @@ mission » — un BM sans mission à lui ne le voyait pas sans faire défiler.
   « Tout le groupe », puis une tuile par société. Pour tout le monde, quel
   que soit le filtre de statut ou la portée.
 - **Choix pris sans attendre** (à confirmer) : chaque société figure MÊME À
-  ZÉRO (le Groupe excepté, qui ne porte pas de missions) ; le total du
-  groupe compte un consultant UNE fois, même s'il est en mission dans deux
-  sociétés ; les tuiles mènent au résumé plus bas (`#missions-du-groupe`),
+  ZÉRO (le Groupe excepté, qui ne porte pas de missions) ; les tuiles mènent
+  au résumé plus bas (`#missions-du-groupe`),
   jamais à une liste filtrée — le détail reste cloisonné.
+- **Les tuiles comptent des MISSIONS en cours** (confirmé par Louis le
+  19/12/2026). Chaque mission appartient à UNE société (règles 11 et 32) :
+  « Tout le groupe » = Mistral + Consulting, exactement. La petite ligne
+  « N consultants » du groupe est elle aussi la somme des sociétés, sans
+  déduplication entre elles.
 - **Pas à l'écran de la recette** : la carte avait été vue absente pour un BM
   en « voir comme ». En local, avec le même code, elle s'affichait ; elle ne
   disparaissait que sous un filtre de statut autre que « En cours », ou

@@ -181,6 +181,9 @@ describe("missions du groupe : l'existence se voit, le détail non", () => {
       expect(groupe.parSociete.find((ligne) => ligne.societe === "consulting"), entite).toMatchObject({ missions: 0, consultants: 0 });
       expect(groupe.ailleurs.map((ligne) => ligne.client), entite).toEqual(["Les Entrepreneurs"]);
       expect(groupe.groupe, entite).toEqual({ missions: 1, consultants: 1 });
+      // Le groupe est EXACTEMENT la somme de ses sociétés.
+      expect(groupe.groupe.missions).toBe(groupe.parSociete.reduce((t, l) => t + l.missions, 0));
+      expect(groupe.groupe.consultants).toBe(groupe.parSociete.reduce((t, l) => t + l.consultants, 0));
     }
   });
 
