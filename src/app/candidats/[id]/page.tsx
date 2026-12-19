@@ -5,6 +5,7 @@
  */
 
 import { fichesModifiables } from "@/lib/services/perimetre";
+import { peutPlacerEnMission } from "@/lib/services/placement-eclair";
 import { CelluleSurPlace } from "@/components/ui/cellule-sur-place";
 import { ChampSurPlace } from "@/components/ui/champ-sur-place";
 import { listerSocietes } from "@/lib/services/societes";
@@ -225,6 +226,13 @@ export default async function FicheCandidat({
                 enregistrer={changerStatutCandidat.bind(null, candidat.id)}
               />
               <BoutonLien href={`/candidats/${candidat.id}/modifier`}>Modifier</BoutonLien>
+              {/* PLACEMENT ÉCLAIR (19/12/2026) : client, poste, TJM, contrat et
+                  dates en un écran ; la chaîne s'écrit en une transaction. */}
+              {surPlace && !candidat.optOut && ["EN_PROCESS", "EN_VEILLE", "CONSULTANT"].includes(candidat.statut) && peutPlacerEnMission(contexte) ? (
+                <BoutonLien href={`/missions/placement?candidat=${candidat.id}`} data-mettre-en-mission="">
+                  Mettre en mission
+                </BoutonLien>
+              ) : null}
               {/* BOUTONS QUI SAUTENT AUX YEUX (08/12/2026) : l'action
                   principale est la PROCHAINE ÉTAPE, pas « Modifier ». Elle
                   mène au panneau du processus, qui fait le passage par son

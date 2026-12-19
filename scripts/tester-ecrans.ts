@@ -4966,6 +4966,7 @@ async function main() {
     await lAutorisationDeTravail(utilisateurs);
     await lesRegionsEtReferents(utilisateurs);
     await leCompteEnLigneDuBesoin(utilisateurs);
+    await lePlacementEclair(utilisateurs);
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
       console.log("  ✅ LES ÉCRANS DISENT LA VÉRITÉ");
@@ -8214,6 +8215,60 @@ async function leCompteEnLigneDuBesoin(utilisateurs: Personne[]) {
   if (!manager) return verifier("un Business Manager MISTRAL existe", false);
   const page = await ouvrir("/besoins/nouveau", manager);
   verifier("le bouton « Nouveau compte » est dans le formulaire du besoin", page.statut === 200 && page.html.includes("data-nouveau-compte-en-ligne"), `Statut ${page.statut}.`);
+}
+
+/**
+ * 115. LE PLACEMENT ÉCLAIR (19/12/2026) : « Mettre en mission » sur la fiche
+ * d'un candidat pour qui peut la modifier, jamais pour un Business Manager
+ * qui ne le porte pas ; « Placer un candidat directement » sur un besoin
+ * actif ; l'écran unique s'ouvre, et l'écran d'arrivée propose les documents
+ * (PTF au moins). Éprouvé dans les deux sens.
+ */
+async function lePlacementEclair(utilisateurs: Personne[]) {
+  titre("115. Placement éclair : les deux portes, l'écran unique, les documents proposés");
+  const { founder, manager } = await unFounderEtUnBm(utilisateurs);
+  if (!founder || !manager) return verifier("un COSMIC FOUNDER et un Business Manager MISTRAL existent", false);
+  const marque = `Plac${Date.now().toString(36)}`;
+  const candidat = await db.candidat.create({
+    data: { prenom: "Pia", nom: marque, proprietaireId: founder.id, statut: "EN_PROCESS", source: "SAISIE_MANUELLE", cleNom: cleNom("Pia", marque), entite: "mistral" },
+    select: { id: true },
+  });
+  try {
+    const parLaFondatrice = await ouvrir(`/candidats/${candidat.id}`, founder);
+    verifier("la fondatrice voit « Mettre en mission » sur la fiche", parLaFondatrice.html.includes("data-mettre-en-mission"), `Statut ${parLaFondatrice.statut}.`);
+    const parLeBm = await ouvrir(`/candidats/${candidat.id}`, manager);
+    verifier(
+      "un Business Manager qui ne porte pas le candidat ne le voit pas",
+      parLeBm.statut === 200 && !parLeBm.html.includes("data-mettre-en-mission"),
+      `Statut ${parLeBm.statut}.`,
+    );
+    const ecran = await ouvrir(`/missions/placement?candidat=${candidat.id}`, founder);
+    verifier("l'écran unique du placement s'ouvre", ecran.statut === 200 && ecran.html.includes("data-placement-eclair"), `Statut ${ecran.statut}.`);
+
+    const besoin = await db.besoin.findFirst({
+      orderBy: ORDRE_FIXE,
+      where: { statut: { in: ["OUVERT", "SHOOTE", "RT"] }, archiveLe: null, supprimeLe: null, entite: "mistral" },
+      select: { id: true },
+    });
+    if (besoin) {
+      const fiche = await ouvrir(`/besoins/${besoin.id}`, founder);
+      verifier("un besoin actif offre « Placer un candidat directement »", fiche.html.includes("data-placer-directement"), `Statut ${fiche.statut}.`);
+    } else {
+      verifier("un besoin actif MISTRAL existe pour ce contrôle", false, "Lancez `npm run db:seed`.");
+    }
+
+    const mission = await db.mission.findFirst({ orderBy: ORDRE_FIXE, where: { archiveLe: null, supprimeLe: null, entite: "mistral" }, select: { id: true } });
+    if (mission) {
+      const arrivee = await ouvrir(`/missions/placement?mission=${mission.id}`, founder);
+      verifier(
+        "l'écran d'arrivée propose la PTF à générer (ou dit qu'aucun modèle n'est déposé)",
+        arrivee.statut === 200 && arrivee.html.includes('data-document-propose="PTC"'),
+        `Statut ${arrivee.statut}.`,
+      );
+    }
+  } finally {
+    await db.candidat.delete({ where: { id: candidat.id } }).catch(() => undefined);
+  }
 }
 
 /**

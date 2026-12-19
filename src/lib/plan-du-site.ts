@@ -944,6 +944,9 @@ export const ROUTES: Record<string, readonly PointAcces[]> = {
   // --- Management ---
   "/missions": [menu("missions")],
   "/missions/[id]": [lien("src/app/missions/page.tsx")],
+  // 19/12/2026 : le placement éclair, depuis la fiche candidat (« Mettre en
+  // mission ») et la fiche besoin (« Placer un candidat directement »).
+  "/missions/placement": [lien("src/app/candidats/[id]/page.tsx"), lien("src/app/besoins/[id]/page.tsx")],
   "/consultants": [menu("consultants"), lien("src/app/missions/page.tsx")],
   "/consultants/[id]": [lien("src/app/consultants/page.tsx")],
 

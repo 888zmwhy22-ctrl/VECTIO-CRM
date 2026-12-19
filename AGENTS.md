@@ -4436,6 +4436,41 @@ décision, pas paraphraser le *quoi* du code.
       `tests/services/retours-sophie-compte.test.ts` ; `npm run test:ecrans`
       (contrôles 110 à 114).
 
+91. **Le placement éclair parcourt le process en un écran, il ne le
+    contourne pas** (décision de Louis du 19/12/2026,
+    `services/placement-eclair.ts`, page `/missions/placement`).
+    « Mettre en mission » (fiche candidat, pour qui peut modifier la fiche :
+    son porteur, sa ligne, les Founders) et « Placer un candidat
+    directement » (fiche besoin actif, pour qui peut modifier le besoin) ;
+    aucune entrée de menu (règle 34).
+
+    - **UNE TRANSACTION, TOUT OU RIEN** (règle 37) : compte nouveau
+      (`preparerCreationCompte`, dédoublonné, nom voisin → filiale ou entité
+      distincte), besoin (`preparerCreationBesoin`, option
+      `compteCreeDansLaTransaction`), positionnement au R+ et sa mission
+      (`creerMissionDuRPlus`, règle 18), passages Propal → RH+, pièces, puis
+      `ecrireDPlus`. Les fichiers sont rangés avant, retirés si tout échoue.
+    - **LES RÈGLES DU D+, AVANT TOUTE ÉCRITURE** : `analyserDemarragePrevu`
+      (`demarrage.ts`) juge la mission à naître avec le MÊME `analyser` que le
+      D+ ordinaire. Contrat signé, vigilance d'un sous-traitant (règle 51),
+      autorisation de travail, accord du n+1 bloquent ; SIRET, ordre de
+      mission, EC1 d'un freelance sont des rappels (règle 63). Sans D+ coché,
+      la mission naît « à démarrer » et seuls les passages Propal → RH+ sont
+      jugés. Les EC sautés se journalisent (`etapesSautees`), aucun entretien
+      fictif.
+    - **UNE DATE PAR ÉTAPE** (R+, RH+, D+), aujourd'hui par défaut, le passé
+      permis, jamais le futur : besoin, CV envoyé, RT et R+ prennent la date
+      du R+, Propal et RH+ celle du RH+, le D+ et l'OUVERTURE du compte celle
+      du démarrage (`ecrireDPlus(…, { ouvertLe })`). Une reprise ne gonfle
+      donc pas le mois en cours. Un R+ du jour s'annonce (règle 30), un R+
+      passé non.
+    - **LES DOCUMENTS APRÈS, JAMAIS BLOQUANTS** (`lireDocumentsDuPlacement`) :
+      PTF depuis le besoin, ordre de mission pour un salarié, contrat par la
+      bibliothèque (CDI → Payfit, `etapeHorsCrm`), générés par les services
+      ordinaires en BROUILLON ; « Aucun modèle déposé » est dit, jamais tu.
+    - Rien en « voir comme » (`exigerDroit`). `tests/services/placement-eclair.test.ts` ;
+      `npm run test:ecrans` (contrôle 115).
+
 ## Avant de livrer
 
 ```bash

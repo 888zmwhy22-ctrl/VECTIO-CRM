@@ -28,6 +28,31 @@ Six états, et un seul fichier pour les quatre du milieu.
 
 
 
+## Placement éclair : une mission de bout en bout en un écran (19/12/2026)
+
+Même branche que les retours de Sophie (`lot/retours-sophie`), sans
+migration. Règle 91 d'AGENTS.
+
+- **Réutiliser, pas réécrire** : le service n'a aucune règle propre du D+ — il
+  appelle `analyser` (via `analyserDemarragePrevu`) sur une mission « à
+  naître » aux identifiants provisoires, puis écrit avec `creerMissionDuRPlus`
+  et `ecrireDPlus`. Deux options minimales ont été ouvertes pour cela :
+  `preparerCreationBesoin(…, { compteCreeDansLaTransaction })` (et une
+  surcharge `compteId`, `creeLe` à l'écriture) et `ecrireDPlus(…, { ouvertLe })`.
+- **Qui** : depuis un candidat, le droit de MODIFIER sa fiche (le vivier se lit
+  par tous, il ne se place pas par n'importe qui) ; depuis un besoin, celui de
+  modifier le besoin. C'est la lecture retenue de « réservé aux porteurs
+  concernés et aux Founders ».
+- **Sans D+ coché**, la mission naît « à démarrer » : contrat signé et
+  vigilance attendront le D+ ordinaire de la mission (son panneau habituel).
+- **Les pièces** se rangent sous la fiche du candidat (la mission n'a pas de
+  référence avant la transaction) et sont RATTACHÉES à la mission en base ;
+  le rangement par mission (M-) ne vaut donc pas pour elles.
+- **Limite connue** : un conflit (le candidat en RT ou en mission ailleurs)
+  demande la case « Je confirme malgré ces engagements » ou l'accord du n+1,
+  comme au D+ ordinaire ; une demande d'accord ne se pose pas depuis le
+  placement — on laisse alors la mission « à démarrer ».
+
 ## Retours de Sophie : compte en ligne, autorisation, process allégé, suivi, régions (19/12/2026)
 
 Branche `lot/retours-sophie`, migration additive
