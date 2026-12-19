@@ -1256,7 +1256,10 @@ décision, pas paraphraser le *quoi* du code.
       journal du contact (champ « RDV Flunter »). Il ne vaut que pour les
       appels qui le PRÉCÈDENT : un appel Flunter « RDV pris » plus récent
       rouvre l'alerte. Le dédoublonnage automatique (un P+ depuis l'appel) ne
-      change pas. Hors de l'API, comme la confirmation.
+      change pas. Hors de l'API, comme la confirmation. Depuis le 19/12/2026,
+      un P+ du contact à un jour près de la date saisie fait demander
+      « consigner quand même ? », et la carte montre les RDV déjà bookés — la
+      MÊME détection que l'agenda Outlook (règle 89, `rdv-deja-bookes.ts`).
       `npm run test:ecrans` (contrôle 73).
       **UN RÉSULTAT CORRIGÉ DANS FLUNTER SUIT** (11/12/2026,
       `resultatsChanges`, `services/flunter.ts`) : un appel DÉJÀ importé,
@@ -4398,8 +4401,20 @@ décision, pas paraphraser le *quoi* du code.
     `creerContactPrerempli` : dédoublonnage, opposition, puis le P+) ; IGNORER.
     Un rendez-vous RECONNU se retire aussi (« Déjà consigné », « Ignorer »), et
     il est PRÉ-MARQUÉ « déjà consigné » quand le contact a un P+ à un jour près
-    (`FENETRE_DEJA_CONSIGNE_MS`, calculé à l'affichage) : sa confirmation est
-    alors REFUSÉE, jamais un second P+. Un rendez-vous écarté a sa ligne
+    (`FENETRE_DEJA_CONSIGNE_MS`, calculé à l'affichage).
+    **JAMAIS DE DOUBLON SILENCIEUX** (19/12/2026, `services/rdv-deja-bookes.ts`,
+    une seule détection pour Outlook ET Flunter, règle 21) : à la CONSIGNATION,
+    le service relit les P+ non annulés du contact (`rdvBookesDesContacts`) et,
+    s'il en est un à un jour près de la date retenue (`rdvProche` — même
+    heure ou quelques minutes), refuse en le NOMMANT (`doublonAConfirmer`,
+    `EchecService.rdvExistant`, « Un rendez-vous existe déjà le … : consigner
+    quand même ? ») ; l'écran repart avec `confirmerDoublon` — deux vrais RDV
+    le même jour restent possibles. Le lien d'un invité le demande AVANT
+    d'écrire l'adresse. Sous chaque ligne, les cartes Outlook et Flunter de Ma
+    journée montrent les RDV déjà bookés du contact (date, heure, qui le
+    suit ; `bookesAffiches`, `RdvDejaBookes`), le proche mis en évidence, et
+    « déjà consigné » en un clic. `tests/services/rdv-deja-bookes.test.ts` ;
+    `npm run test:ecrans` (contrôle 116). Un rendez-vous écarté a sa ligne
     technique (`rdvs_outlook_traites`, `sourceExterneId` UNIQUE, issue `IGNORE`
     ou `DEJA_CONSIGNE`, aucune identité ; règle 31 : `REFERENCES_A_UN_UTILISATEUR`)
     et ne revient ni dans Ma journée ni dans la remontée. Un rendez-vous lié ou
@@ -4423,9 +4438,10 @@ décision, pas paraphraser le *quoi* du code.
       partie. `TableauSuiviCandidats` (`src/components/recrutement/`), lignes
       DENSES — une ligne de texte par candidat, aucune cellule ne passe à la
       ligne (`whitespace-nowrap`, nom et source coupés avec leur texte au
-      survol, dates courtes) —, un clic → la fiche ; sous le bloc Recrutement du tableau de bord
-      (15 lignes, en process) et sur `/candidats/suivi` (200 par page, total
-      annoncé). L'issue se lit (`issueDuCandidat`), rien n'est stocké.
+      survol, dates courtes) —, un clic → la fiche ; SEULEMENT sur
+      `/candidats/suivi` (200 par page, total annoncé), ouverte depuis la page
+      Candidats et ⌘K — JAMAIS sur le tableau de bord, aucun onglet, Ma journée
+      comprise (décision de Louis du 19/12/2026, contrôle 110). L'issue se lit (`issueDuCandidat`), rien n'est stocké.
     - **LA RÉGION SE DÉDUIT** (`src/lib/regions.ts`, pur) : code postal du
       COMPTE → département → l'une des 13 régions (Corse « 20 », DOM exclus),
       sinon la ville du compte si son nom ne laisse aucun doute. La règle

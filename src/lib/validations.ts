@@ -2421,6 +2421,8 @@ export type ResultatAction =
       ressemblances?: { id: string; nom: string }[];
       /** Lot « Débloquer en un clic » : ce qui manque, et comment le lever. */
       manques?: ManqueAffiche[];
+      /** 19/12/2026 : un rendez-vous proche existe déjà — « consigner quand même ? ». */
+      rdvExistant?: { id: string; le: Date; sujet: string };
     };
 
 /**

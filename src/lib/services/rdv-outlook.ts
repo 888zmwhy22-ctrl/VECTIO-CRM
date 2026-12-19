@@ -43,7 +43,7 @@ import { listerRendezVous, type RendezVousOutlook } from "@/lib/graph/outlook";
 import { domaineDeLAdresse, estDomaineGrandPublic } from "@/lib/domaines-email";
 import { porteeOuverte, porteesManquantes } from "@/lib/graph/jeton-graph";
 import { contactVisible, estConnecte, SOCIETES_DU_CONTACT } from "@/lib/perimetre";
-import { formaterDateHeure, nomComplet } from "@/lib/utils";
+import { nomComplet } from "@/lib/utils";
 import { creerActivite } from "@/lib/services/activites";
 import { jetonDAccesDe } from "@/lib/services/connexions";
 import { estContactLibre } from "@/lib/services/contacts";
@@ -56,13 +56,22 @@ import {
 import { exigerEcriture } from "@/lib/services/droits";
 import { identifiantsDejaConsignes, messageGraph } from "@/lib/services/outlook";
 import { perimetreDe } from "@/lib/services/perimetre";
+import {
+  bookesAffiches,
+  dateSaisie,
+  doublonAConfirmer,
+  FENETRE_DEJA_CONSIGNE_MS,
+  rdvBookesDesContacts,
+  rdvProche,
+  type RdvBooke,
+} from "@/lib/services/rdv-deja-bookes";
 import type { Activite } from "@/generated/prisma/client";
 
 /** La fenêtre relue : deux semaines en arrière (à conclure), un mois devant (pris). */
 export const JOURS_AVANT = 14;
 export const JOURS_APRES = 30;
-/** « La même date » d'un P+ déjà saisi : à un jour près (fuseau, heure tapée de mémoire). */
-export const FENETRE_DEJA_CONSIGNE_MS = 24 * 60 * 60 * 1000;
+// La détection partagée avec Flunter (19/12/2026) vit dans `rdv-deja-bookes.ts`.
+export { doublonAConfirmer, FENETRE_DEJA_CONSIGNE_MS, rdvBookesDesContacts, rdvProche, type RdvBooke };
 /** Au-delà, l'écran dit combien il en reste : jamais tronqué en silence. */
 export const LIGNES_RDV_OUTLOOK_MAX = 20;
 
@@ -80,9 +89,17 @@ export type RdvOutlookAConfirmer = {
    * clic, sans jamais créer un second P+.
    */
   dejaConsigne: { le: Date } | null;
+  /**
+   * 19/12/2026 : les rendez-vous DÉJÀ planifiés ou consignés du contact (P+
+   * non annulés), les plus proches de celui-ci d'abord, pour que le doublon
+   * saute aux yeux sur la carte. Lus à l'affichage (règle 20), sur un contact
+   * qu'on voit — donc ses échanges (règle 17).
+   */
+  dejaBookes: RdvBooke[];
+  /** Combien d'autres, au-delà de `dejaBookes`. */
+  autresBookes: number;
 };
 
-/** Un invité EXTERNE qu'aucun contact du CRM ne reconnaît : il se lie ou se crée. */
 export type InviteInconnu = { adresse: string; nom: string | null };
 
 export type RdvOutlookInconnu = {
@@ -283,29 +300,23 @@ export async function candidatsDe(contexte: Contexte, options: Options): Promise
         compte: retenu.compte,
       },
       dejaConsigne: null,
+      dejaBookes: [],
+      autresBookes: 0,
     });
   }
 
   // Un P+ déjà dans la fiche à la même date (à un jour près) pré-marque la
   // ligne : même esprit que « aucun P+ depuis l'appel » de `rdv-flunter.ts`.
+  // La MÊME détection que la consignation (`rdvProche`), 19/12/2026.
   if (lignes.length > 0) {
-    const pPlus = await db.activite.findMany({
-      where: {
-        contactId: { in: [...new Set(lignes.map((ligne) => ligne.contact.id))] },
-        etapeBusiness: "P_PLUS",
-        archiveLe: null,
-        supprimeLe: null,
-      },
-      select: { contactId: true, dateActivite: true },
-      orderBy: { dateActivite: "asc" },
-    });
+    const bookes = await rdvBookesDesContacts(lignes.map((ligne) => ligne.contact.id));
     for (const ligne of lignes) {
-      const proche = pPlus.find(
-        (p) =>
-          p.contactId === ligne.contact.id &&
-          Math.abs(p.dateActivite.getTime() - ligne.date.getTime()) <= FENETRE_DEJA_CONSIGNE_MS,
-      );
-      if (proche) ligne.dejaConsigne = { le: proche.dateActivite };
+      const duContact = bookes.get(ligne.contact.id) ?? [];
+      const proche = rdvProche(duContact, ligne.date);
+      if (proche) ligne.dejaConsigne = { le: proche.le };
+      const affiches = bookesAffiches(duContact, { autour: ligne.date });
+      ligne.dejaBookes = affiches.bookes;
+      ligne.autresBookes = affiches.autres;
     }
   }
 
@@ -355,6 +366,11 @@ export const schemaConfirmation = z.object({
     .regex(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})?$/, "Date du rendez-vous invalide.")
     .optional(),
   compteRendu: z.string().trim().max(5000).optional(),
+  /**
+   * 19/12/2026 : « consigner quand même ». Sans elle, un P+ du même contact à
+   * un jour près fait demander une confirmation, jamais un doublon silencieux.
+   */
+  confirmerDoublon: z.boolean().optional(),
   prochaineActionTitre: z.string().trim().max(200).optional(),
   /** « AAAA-MM-JJ » ou « AAAA-MM-JJTHH:mm », heure locale : le format des échanges. */
   prochaineActionEcheanceLe: z
@@ -400,19 +416,26 @@ export async function confirmerRdvOutlook(
     );
   }
 
-  // JAMAIS DE DOUBLON (18/12/2026) : le contact a déjà un P+ à cette date —
-  // on marque le rendez-vous « déjà consigné », on n'en écrit pas un second.
-  if (rdv.dejaConsigne) {
-    return echec(
-      `${rdv.contact.nom} a déjà un P+ le ${formaterDateHeure(rdv.dejaConsigne.le)} : marquez ce rendez-vous « déjà consigné » plutôt que d'en créer un second.`,
-    );
-  }
-
+  // JAMAIS DE DOUBLON SILENCIEUX (19/12/2026) : `consignerLeRdv` relit les
+  // P+ du contact et demande une confirmation s'il en a un à un jour près.
   return consignerLeRdv(rdv, { id: rdv.contact.id, compteId: rdv.contact.compte?.id ?? null }, analyse.data, contexte, options.maintenant);
 }
 
 /** Ce que la personne ajoute au P+ : le reste vient d'Outlook. */
-export type ComplementPPlus = { dateRendezVous?: string; compteRendu?: string; prochaineActionTitre?: string; prochaineActionEcheanceLe?: string };
+export type ComplementPPlus = {
+  dateRendezVous?: string;
+  compteRendu?: string;
+  prochaineActionTitre?: string;
+  prochaineActionEcheanceLe?: string;
+  /** « Consigner quand même » un second rendez-vous à un jour près. */
+  confirmerDoublon?: boolean;
+};
+
+
+/** La date que portera le P+ : celle choisie à l'écran, sinon celle de l'agenda. */
+export function dateRetenue(complement: ComplementPPlus, dateAgenda: Date): Date {
+  return complement.dateRendezVous ? dateSaisie(complement.dateRendezVous) : dateAgenda;
+}
 
 /**
  * LE P+ D'UN RENDEZ-VOUS OUTLOOK, écrit une fois pour les trois chemins —
@@ -420,14 +443,21 @@ export type ComplementPPlus = { dateRendezVous?: string; compteRendu?: string; p
  * le service ordinaire des échanges, avec l'identifiant Outlook pour clé :
  * le même rendez-vous ne fait jamais deux P+ (règle 25).
  */
-export function consignerLeRdv(
+export async function consignerLeRdv(
   rdv: { sourceId: string; sujet: string; date: Date },
   contact: { id: string; compteId: string | null },
   complement: ComplementPPlus,
   contexte: Contexte,
   maintenant: Date = new Date(),
 ): Promise<ResultatService<Activite>> {
-  const { dateRendezVous, compteRendu, prochaineActionTitre, prochaineActionEcheanceLe } = complement;
+  const { dateRendezVous, compteRendu, prochaineActionTitre, prochaineActionEcheanceLe, confirmerDoublon } = complement;
+  // LE DOUBLON SE DÉCIDE ICI, DANS LE SERVICE (19/12/2026, règle 15) : un P+
+  // du même contact à un jour près de la date retenue — saisi à la main,
+  // venu de Flunter, d'un autre rendez-vous — n'est jamais recréé en silence.
+  // On le NOMME, et l'écran demande « consigner quand même ? » : deux vrais
+  // rendez-vous le même jour restent possibles, sur confirmation explicite.
+  const doublon = await doublonAConfirmer(contact.id, dateRetenue(complement, rdv.date), confirmerDoublon);
+  if (doublon) return doublon;
   return creerActivite(
     {
       type: "RDV",

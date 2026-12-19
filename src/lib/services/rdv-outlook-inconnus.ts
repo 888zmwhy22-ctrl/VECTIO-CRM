@@ -52,6 +52,8 @@ import { exigerDroitSurFiche } from "@/lib/services/perimetre";
 import {
   candidatsDe,
   consignerLeRdv,
+  dateRetenue,
+  doublonAConfirmer,
   schemaConfirmation,
   SOURCE_RDV_OUTLOOK,
   type InviteInconnu,
@@ -229,6 +231,11 @@ export async function lierRdvOutlook(
   if (fiche.optOut) return echec("Ce contact s'est opposé au démarchage : aucun rendez-vous ne s'y consigne.");
   const refusFiche = await exigerDroitSurFiche(contexte, "modifier", "CONTACT", fiche);
   if (refusFiche) return refusFiche;
+
+  // 19/12/2026 : un P+ proche sur cette fiche se confirme AVANT d'écrire
+  // l'adresse — sinon un « annuler » laisserait la fiche modifiée.
+  const doublon = await doublonAConfirmer(fiche.id, dateRetenue(complement, rdv.date), complement.confirmerDoublon);
+  if (doublon) return doublon;
 
   // Règle 5 : un email saisi ne se remplace jamais ; une adresse déjà portée
   // par un AUTRE contact est refusée, en nommant qui suit cette fiche.
