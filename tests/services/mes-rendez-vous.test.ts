@@ -146,3 +146,51 @@ describe("les états, l'ordre, le filtre et ce que dit chaque ligne", () => {
     expect(lu.total).toBe(4);
   });
 });
+
+describe("la colonne Client : le compte du RDV, sinon celui du contact (correctif du 20/12/2026)", () => {
+  it("un RDV consigné sans compte montre le compte ACTUEL du contact, sans rien écrire", async () => {
+    const moi = await creerUtilisateur("MANAGER");
+    const maisonMere = await creerCompte("Mes RDV Groupe Orion");
+    const compte = await creerCompte("Mes RDV Orion Lyon");
+    await db.compte.update({ where: { id: compte.id }, data: { compteParentId: maisonMere.id } });
+    // Le contact n'avait pas de compte quand le RDV a été consigné…
+    const contact = await creerContact({ compteId: null, proprietaireId: moi.id });
+    const sansCompte = await rdv(moi.id, contact, "2026-12-18", "PRIS");
+    // … puis on l'y a rattaché.
+    await db.contact.update({ where: { id: contact.id }, data: { compteId: compte.id } });
+
+    const lu = await lireMesRendezVous(contexteManager(moi.id), {}, MAINTENANT);
+    const ligne = lu.lignes.find((l) => l.id === sansCompte.id)!;
+    expect(ligne.compte).toMatchObject({ id: compte.id, nom: "Mes RDV Orion Lyon", maisonMere: { nom: "Mes RDV Groupe Orion" } });
+    // Affichage seul : le compte propre du RDV (périmètre, entonnoir) ne bouge pas.
+    const relu = await db.activite.findUniqueOrThrow({ where: { id: sansCompte.id }, select: { compteId: true } });
+    expect(relu.compteId).toBeNull();
+  });
+
+  it("le compte propre du RDV prime sur celui du contact", async () => {
+    const moi = await creerUtilisateur("MANAGER");
+    const ancien = await creerCompte("Mes RDV Ancien employeur");
+    const nouveau = await creerCompte("Mes RDV Nouvel employeur");
+    const contact = await creerContact({ compteId: ancien.id, proprietaireId: moi.id });
+    const pris = await rdv(moi.id, contact, "2026-12-18", "PRIS");
+    await db.contact.update({ where: { id: contact.id }, data: { compteId: nouveau.id } });
+
+    const lu = await lireMesRendezVous(contexteManager(moi.id), {}, MAINTENANT);
+    expect(lu.lignes.find((l) => l.id === pris.id)!.compte).toMatchObject({ id: ancien.id });
+  });
+
+  it("ni le RDV ni le contact n'ont de compte : « — » (null) ; un compte supprimé n'est pas montré", async () => {
+    const moi = await creerUtilisateur("MANAGER");
+    const contact = await creerContact({ compteId: null, proprietaireId: moi.id });
+    const sans = await rdv(moi.id, contact, "2026-12-18", "PRIS");
+    const autre = await creerContact({ compteId: null, proprietaireId: moi.id });
+    const supprime = await rdv(moi.id, autre, "2026-12-19", "PRIS");
+    const cache = await creerCompte("Mes RDV Supprimé");
+    await db.compte.update({ where: { id: cache.id }, data: { archiveLe: new Date(), supprimeLe: new Date() } });
+    await db.contact.update({ where: { id: autre.id }, data: { compteId: cache.id } });
+
+    const lu = await lireMesRendezVous(contexteManager(moi.id), {}, MAINTENANT);
+    expect(lu.lignes.find((l) => l.id === sans.id)!.compte).toBeNull();
+    expect(lu.lignes.find((l) => l.id === supprime.id)!.compte).toBeNull();
+  });
+});

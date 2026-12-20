@@ -4213,7 +4213,10 @@ décision, pas paraphraser le *quoi* du code.
       P+ dont l'AUTEUR est moi (« Moi », par défaut) ou ma descendance (« Mon
       équipe », `descendanceDe` : la pyramide, jamais la portée), chacun LU
       COMME SON CONTACT (`filtreContacts`, sinon son compte). Colonnes Date ·
-      Client (et sa maison-mère) · Contact · Fonction · Statut · Information
+      Client (et sa maison-mère : le compte PROPRE du RDV, sinon le compte
+      ACTUEL du contact — repli d'AFFICHAGE du 20/12/2026, `compteAffiche` ;
+      `Activite.compteId` ne bouge pas et reste seul lu par le périmètre et
+      les comptages) · Contact · Fonction · Statut · Information
       (le compte rendu) · Action (la relance OUVERTE la plus proche du contact
       — une tâche n'est pas liée à l'échange qui l'a fait naître). Aucun
       chiffre financier. Libellés par état dans `ETATS_MES_RENDEZ_VOUS`
