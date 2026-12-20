@@ -35,6 +35,8 @@ import { descendanceDe, perimetreDe } from "@/lib/services/perimetre";
 /** Lignes affichées d'emblée ; « Voir plus » en ajoute autant. */
 export const LIGNES_MES_RDV_MAX = 50;
 
+const COMPTE_AFFICHE = { id: true, nom: true, compteParent: { select: { id: true, nom: true } } } as const;
+
 const SELECTION = {
   id: true,
   dateActivite: true,
@@ -42,13 +44,15 @@ const SELECTION = {
   compteRendu: true,
   sujet: true,
   auteur: { select: { id: true, prenom: true, nom: true } },
-  compte: { select: { id: true, nom: true, compteParent: { select: { id: true, nom: true } } } },
+  compte: { select: COMPTE_AFFICHE },
   contact: {
     select: {
       id: true,
       prenom: true,
       nom: true,
       intitulePoste: true,
+      // Repli d'AFFICHAGE de la colonne Client (correctif du 20/12/2026).
+      compte: { select: { ...COMPTE_AFFICHE, supprimeLe: true } },
       taches: {
         where: { ...ACTIF, statut: "A_FAIRE" },
         orderBy: [{ echeanceLe: "asc" }, { id: "asc" }],
@@ -84,8 +88,25 @@ export type MesRendezVous = {
   nombre: number;
 };
 
+/**
+ * LA COLONNE CLIENT (correctif du 20/12/2026) : le compte PROPRE du rendez-vous
+ * (`Activite.compteId`, figé à la création), sinon le compte ACTUEL de son
+ * contact — un RDV consigné avant que le contact ait un compte restait « — ».
+ * C'est un repli d'AFFICHAGE seulement : rien n'est écrit, et le périmètre
+ * comme les comptages de l'entonnoir (règles 17 et 21) lisent toujours
+ * `compteId`. Le contact est déjà lu comme sa fiche ; on ne montre que le nom
+ * de SON compte, jamais un compte supprimé définitivement (règle 70).
+ */
+function compteAffiche(lu: Lu): Lu["compte"] {
+  if (lu.compte) return lu.compte;
+  const duContact = lu.contact?.compte;
+  if (!duContact || duContact.supprimeLe) return null;
+  return { id: duContact.id, nom: duContact.nom, compteParent: duContact.compteParent };
+}
+
 function enLigne(lu: Lu, maintenant: Date): LigneMesRendezVous {
   const action = lu.contact?.taches[0];
+  const compte = compteAffiche(lu);
   return {
     id: lu.id,
     date: lu.dateActivite,
@@ -94,9 +115,7 @@ function enLigne(lu: Lu, maintenant: Date): LigneMesRendezVous {
     information: lu.compteRendu,
     sujet: lu.sujet,
     auteur: lu.auteur ? { id: lu.auteur.id, nom: `${lu.auteur.prenom} ${lu.auteur.nom}`.trim() } : null,
-    compte: lu.compte
-      ? { id: lu.compte.id, nom: lu.compte.nom, maisonMere: lu.compte.compteParent ?? null }
-      : null,
+    compte: compte ? { id: compte.id, nom: compte.nom, maisonMere: compte.compteParent ?? null } : null,
     contact: lu.contact
       ? {
           id: lu.contact.id,

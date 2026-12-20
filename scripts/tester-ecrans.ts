@@ -6871,7 +6871,10 @@ async function lesRendezVous(utilisateurs: Personne[]) {
   const duMembre = await rdv(membre.id, chezMembre, jour(2), "PRIS");
   const cache = await rdv(chef.id, horsChamp, jour(4), "PRIS");
   const pris = await rdv(chef.id, aConclure, jour(-1), "PRIS");
-  const crees = [prevu, loin, effectue, noShow, duMembre, cache, pris].map((a) => a.id);
+  // Consigné quand le contact n'avait pas encore de compte (correctif du 20/12/2026) :
+  // la colonne Client lit alors le compte ACTUEL du contact.
+  const sansCompte = await rdv(chef.id, { id: chezChef.id, compteId: null }, jour(5), "PRIS");
+  const crees = [prevu, loin, effectue, noShow, duMembre, cache, pris, sansCompte].map((a) => a.id);
 
   try {
     const tag = (html: string, id: string) => html.match(new RegExp(`<tr[^>]*data-rdv="${id}"[^>]*>`))?.[0] ?? "";
@@ -6890,6 +6893,12 @@ async function lesRendezVous(utilisateurs: Personne[]) {
     verifier(
       "les « Prévu » à venir d'abord, puis le passé du plus récent au plus ancien",
       [prevu, loin, pris, effectue, noShow].every((a, rang, tous) => lignes.indexOf(a.id) >= 0 && (rang === 0 || lignes.indexOf(tous[rang - 1].id) < lignes.indexOf(a.id))),
+    );
+    const ligneEntiere = moiSeul.html.match(new RegExp(`<tr[^>]*data-rdv="${sansCompte.id}"[^>]*>[\\s\\S]*?</tr>`))?.[0] ?? "";
+    verifier(
+      "un RDV consigné sans compte montre dans « Client » le compte actuel de son contact",
+      ligneEntiere !== "" && ligneEntiere.includes(compteChef.nom) && ligneEntiere.includes(`/comptes/${compteChef.id}`),
+      ligneEntiere === "" ? "Ligne absente." : "Colonne Client vide.",
     );
     // La liste est lue (le RDV prévu y est) : sans quoi « absent » passerait à vide.
     const lue = lignes.includes(prevu.id);
