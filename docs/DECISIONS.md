@@ -47,6 +47,15 @@ aucun interrupteur ; le menu de gauche ne change pas (règle 34).
   ligne même si la société choisie ne le compte pas ; un profil hors pilotage
   n'en a toujours pas. Le style « manager » (pastille teintée) vaut aussi pour
   « Autres objectifs » : un seul composant (règle 77).
+- **Nom court** (21/12/2026) : chaque ligne de « Mon équipe » dit « Prénom N. »
+  (`nomCourt`), le nom complet au survol — la marque « moi » ne coupe plus
+  rien. Les pastilles gardent les initiales du nom complet.
+- **Suivi des candidats, Poste et Prétention** : l'étiquette du contrat suit le
+  contrat RECHERCHÉ (`typeContrat`), pas celui d'une Propal ; elle reste
+  affichée quand le montant est « réservé » (un type de contrat n'est pas une
+  rémunération). Montants compacts : « 45 k€/an », « 550 €/j ». Pour tenir
+  sans défiler à 1 280 px (mesuré : 964 px pour 964 disponibles), les colonnes
+  Nom, Poste, Suivi par et Source et la marge des cellules ont été resserrées.
 - **Cockpit** : seul le libellé de l'onglet change ; ⌘K le lit
   « Tableau de bord · Cockpit ». « Détail par semaine » s'ouvre déplié.
 - **À voir en recette** : Tableau de bord › Cockpit, en Founder puis en

@@ -4494,6 +4494,14 @@ décision, pas paraphraser le *quoi* du code.
       `/candidats/suivi` (200 par page, total annoncé), ouverte depuis la page
       Candidats et ⌘K — JAMAIS sur le tableau de bord, aucun onglet, Ma journée
       comprise (décision de Louis du 19/12/2026, contrôle 110). L'issue se lit (`issueDuCandidat`), rien n'est stocké.
+      **POSTE ET PRÉTENTION** (21/12/2026) : le métier (`titre`) et la
+      prétention selon le contrat — salaire pour un salarié, TJM pour un
+      freelance ou un porté, les deux pour « ouvert aux deux »
+      (`remunerationDe`, règle 35) — avec l'étiquette CDI / CDD / Freelance /
+      Porté (`pretentionDeSuivi`, `src/lib/suivi-candidats.ts`, pur). Le
+      MASQUE n'est pas refait : le service a déjà vidé la prétention de qui ne
+      la voit pas (`masquerRemunerationRecrutement`, règle 55), l'écran lit
+      « réservé » ; absente, « — ». `npm run test:ecrans` (contrôle 124).
     - **LA RÉGION SE DÉDUIT** (`src/lib/regions.ts`, pur) : code postal du
       COMPTE → département → l'une des 13 régions (Corse « 20 », DOM exclus),
       sinon la ville du compte si son nom ne laisse aucun doute. La règle

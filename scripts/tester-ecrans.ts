@@ -5044,6 +5044,7 @@ async function main() {
     await laPriseDeReferences(utilisateurs);
     await lOngletPointHebdoDesObjectifs(utilisateurs);
     await leCockpit(utilisateurs);
+    await lePosteEtLaPretentionDuSuivi(utilisateurs);
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
       console.log("  ✅ LES ÉCRANS DISENT LA VÉRITÉ");
@@ -9563,5 +9564,76 @@ async function leCockpit(utilisateurs: Personne[]) {
       details !== null && /\sopen(=""|\s|$)/.test(`${details[1]} ${details[2]}`),
       details ? `Balise : <details${details[1]}data-detail-semaine${details[2]}>.` : "Section introuvable.",
     );
+  }
+}
+
+/**
+ * 124. SUIVI DES CANDIDATS : POSTE ET PRÉTENTION (21/12/2026). Deux colonnes :
+ * le poste (`titre`), et la prétention selon le contrat — salaire pour un
+ * CDI, TJM pour un freelance — avec son étiquette. Une donnée RÉSERVÉE
+ * (règle 55) : un Business Manager lit « réservé » pour un candidat hors
+ * recrutement, le COSMIC FOUNDER le montant — dans le HTML, pas seulement à
+ * l'écran.
+ */
+async function lePosteEtLaPretentionDuSuivi(utilisateurs: Personne[]) {
+  titre("124. Suivi des candidats : colonnes « Poste » et « Prétention », la prétention réservée");
+  const { founder, manager } = await unFounderEtUnBm(utilisateurs);
+  if (!founder || !manager) return verifier("un COSMIC FOUNDER et un Business Manager existent", false);
+  const marque = `Pret${Date.now().toString(36)}`;
+  const creer = (nom: string, donnees: Record<string, unknown>) =>
+    db.candidat.create({
+      data: { prenom: "Inès", nom, proprietaireId: founder.id, etape: "SOURCING", source: "SAISIE_MANUELLE", cleNom: cleNom("Inès", nom), entite: "mistral", ...donnees },
+      select: { id: true },
+    });
+  const enProcess = await creer(`${marque}A`, {
+    statut: "EN_PROCESS", titre: "Architecte cloud et sécurité des systèmes", typeContrat: "FREELANCE", pretentionTjm: 650,
+  });
+  const ecarte = await creer(`${marque}B`, { statut: "ECARTE", typeContrat: "SALARIE", pretentionSalaireCentimes: 7_300_000 });
+  try {
+    const cellule = (html: string, id: string) => {
+      const debut = html.indexOf(`data-suivi-ligne="${id}"`);
+      const tr = debut < 0 ? "" : html.slice(debut, html.indexOf("</tr>", debut));
+      return {
+        poste: /data-suivi-poste[^>]*>([\s\S]*?)<\/td>/.exec(tr)?.[1].replace(/<[^>]+>/g, "") ?? null,
+        pretention: /data-suivi-pretention="([A-Z]+)"[^>]*>([\s\S]*?)<\/td>/.exec(tr),
+      };
+    };
+    const adresse = `/candidats/suivi?q=${marque}&statut=TOUS&agence=TOUS`;
+    const vuFondateur = await ouvrir(adresse, founder);
+    const vuBm = await ouvrir(adresse, manager);
+    const entetes = (html: string) => (html.match(/<thead[\s\S]*?<\/thead>/)?.[0] ?? "").replace(/<[^>]+>/g, " ");
+    verifier(
+      "les colonnes « Poste » et « Prétention » sont dans l'en-tête",
+      vuFondateur.statut === 200 && /\bPoste\b/.test(entetes(vuFondateur.html)) && /Prétention/.test(entetes(vuFondateur.html)),
+      `Statut ${vuFondateur.statut}.`,
+    );
+    const a = cellule(vuFondateur.html, enProcess.id);
+    verifier("le poste du candidat s'affiche", a.poste?.includes("Architecte cloud") === true, `Lu : ${a.poste ?? "rien"}.`);
+    verifier(
+      "un freelance : « Freelance » et son TJM",
+      a.pretention?.[1] === "VISIBLE" && a.pretention[2].includes("Freelance") && /650\s*€\/j/.test(a.pretention[2].replace(/&nbsp;|\u202f|\u00a0/g, " ")),
+      `Lu : ${a.pretention?.[2] ?? "rien"}.`,
+    );
+    const b = cellule(vuFondateur.html, ecarte.id);
+    verifier(
+      "le COSMIC FOUNDER lit la prétention d'un CDI hors recrutement (« CDI », 73 k€/an)",
+      b.pretention?.[1] === "VISIBLE" && b.pretention[2].includes("CDI") && b.pretention[2].includes("73 k€/an"),
+      `Lu : ${b.pretention?.[2] ?? "rien"}.`,
+    );
+    verifier("un poste absent se lit « — »", b.poste?.trim() === "—", `Lu : ${b.poste ?? "rien"}.`);
+    const c = cellule(vuBm.html, ecarte.id);
+    verifier(
+      "un Business Manager lit « réservé », jamais le montant (règle 55)",
+      vuBm.statut === 200 && c.pretention?.[1] === "RESERVEE" && c.pretention[2].includes("réservé") && !vuBm.html.includes("73 k€"),
+      `Statut ${vuBm.statut}, lu : ${c.pretention?.[2] ?? "ligne absente"}.`,
+    );
+    const d = cellule(vuBm.html, enProcess.id);
+    verifier(
+      "…mais la prétention d'un candidat EN RECRUTEMENT lui reste visible (l'autre sens)",
+      d.pretention?.[1] === "VISIBLE" && /650/.test(d.pretention[2]),
+      `Lu : ${d.pretention?.[2] ?? "ligne absente"}.`,
+    );
+  } finally {
+    await db.candidat.updateMany({ where: { id: { in: [enProcess.id, ecarte.id] } }, data: { archiveLe: new Date(), archiveParId: founder.id } });
   }
 }
