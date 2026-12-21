@@ -156,7 +156,7 @@ describe("lot 2 — la campagne d'une liste appartient à son BM", () => {
 });
 
 describe("lot 2 — sortir d'une liste retire de sa campagne Flunter", () => {
-  it("retirer, déplacer : retirés tout de suite ; un P+ ne retire plus (18/12/2026) ; un refus de Flunter se rattrape", async () => {
+  it("retirer, déplacer, P+ : retirés tout de suite de la campagne ; un refus de Flunter se rattrape", async () => {
     const d = await decor("Sortie");
     const flunter = fauxFlunter([
       { uuid: "u-founder", email: d.founder.email },
@@ -177,8 +177,9 @@ describe("lot 2 — sortir d'une liste retire de sa campagne Flunter", () => {
       await creerActivite({ type: "RDV", sens: "SORTANT", sujet: "RDV", dateActivite: "2026-12-20T09:00:00.000Z", contactId: cleo.id, compteId: d.compte.id }, contexte),
     );
     // Le P+ de Cléo la range dans « Déjà rencontré » SANS la sortir de la
-    // liste : elle reste dans la campagne (décision de Louis du 18/12/2026).
-    expect(campagne.membres.size).toBe(2);
+    // liste (18/12/2026) — mais elle quitte la campagne FROIDE tout de suite
+    // (règle 94, 21/12/2026) : Flunter ne la rappellera pas à froid.
+    expect(campagne.membres.size).toBe(1);
     expect(await db.contactDansListe.count({ where: { contactId: cleo.id, listeId: d.liste.id } })).toBe(1);
     expect(await compterSortiesAFaire(d.liste.id)).toBe(0);
 
@@ -189,7 +190,7 @@ describe("lot 2 — sortir d'une liste retire de sa campagne Flunter", () => {
     flunter.refuserLesRetraits(false);
     const rattrapage = await retirerLesSortisDesCampagnes({ listeId: d.liste.id, lire: flunter.lire, pause: 0 });
     expect(rattrapage.retires).toBe(1);
-    expect(campagne.membres.size).toBe(1);
+    expect(campagne.membres.size).toBe(0);
     expect(await compterSortiesAFaire(d.liste.id)).toBe(0);
   });
 

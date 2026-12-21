@@ -17,7 +17,7 @@ export type BilanDeLot = {
   ajoutes: number;
   dejaPresents: number;
   retires: number;
-  ecartes: { repere: string; motif: string }[];
+  ecartes: { repere: string; motif: string; code?: string }[];
   interrompu: boolean;
   arret: string | null;
   total: number;
@@ -53,4 +53,27 @@ export function cumulerLots(avant: BilanDeLot | null, lot: BilanDeLot): BilanDeL
 /** Combien de contacts de la liste sont traités, pour « 300 sur 1 120 ». */
 export function contactsTraites(bilan: BilanDeLot): number {
   return bilan.suivant === null ? bilan.total : Math.min(bilan.suivant, bilan.total);
+}
+
+/** Les groupes du bilan, dans l'ordre de l'écran : les deux garanties de Louis d'abord (21/12/2026). */
+const GROUPES_ECARTES: readonly { code: string; titre: string }[] = [
+  { code: "CAMPAGNE_AILLEURS", titre: "Déjà dans une autre campagne Flunter" },
+  { code: "DEJA_RENCONTRE", titre: "Déjà rencontrés" },
+  { code: "OPPOSE", titre: "Opposés au démarchage" },
+  { code: "NUMERO", titre: "Sans numéro français" },
+  { code: "REFUS_FLUNTER", titre: "Refusés par Flunter" },
+];
+
+export type GroupeEcartes = { code: string; titre: string; ecartes: BilanDeLot["ecartes"] };
+
+/**
+ * Les écartés GROUPÉS par raison : chaque groupe a son titre et son nombre,
+ * chaque contact reste nommé avec son motif. Un écarté sans code (ancien
+ * format) va dans « Autres ». Pure.
+ */
+export function grouperEcartes(ecartes: BilanDeLot["ecartes"]): GroupeEcartes[] {
+  const connus = new Set(GROUPES_ECARTES.map((g) => g.code));
+  const groupes = GROUPES_ECARTES.map((g) => ({ ...g, ecartes: ecartes.filter((e) => e.code === g.code) }));
+  groupes.push({ code: "AUTRES", titre: "Autres", ecartes: ecartes.filter((e) => !e.code || !connus.has(e.code)) });
+  return groupes.filter((g) => g.ecartes.length > 0);
 }

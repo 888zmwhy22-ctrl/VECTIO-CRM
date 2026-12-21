@@ -13,7 +13,11 @@
  *  (`membres_campagnes_flunter.retireLe` vide) doit en sortir quand
  *    · le contact n'est plus dans la liste de la campagne ;
  *    · la liste est terminée ;
- *    · la campagne a été remplacée par celle du BM de la liste.
+ *    · la campagne a été remplacée par celle du BM de la liste ;
+ *    · le contact est DÉJÀ RENCONTRÉ (liste de rôle `DEJA_RENCONTRE`) et la
+ *      campagne est FROIDE — celle d'une liste ordinaire (règle 94, 21/12/2026).
+ *      Il reste dans la liste du CRM (règle 79) ; seule la campagne le rend,
+ *      pour que Flunter ne le rappelle pas à froid.
  *  Ce qui est « à faire » se lit donc toujours en base, sans file d'attente
  *  à tenir : la porte oubliée n'existe pas.
  *
@@ -31,6 +35,8 @@ import { refusFonctionEteinte } from "@/lib/interrupteurs";
 import { secretDeLEnvironnement } from "@/lib/finance/source";
 import type { LecteurFlunter } from "@/lib/flunter/appels";
 import { estBloquant, PAUSE_ENTRE_ECRITURES, retirerDeLaCampagne } from "@/lib/flunter/ecriture";
+import { ROLE_DEJA_RENCONTRE } from "@/lib/referentiels";
+import { contactsDejaRencontres } from "@/lib/services/reservations";
 
 /** Juste après un geste : peu de retraits, pour que l'écran réponde vite. */
 export const RETRAITS_IMMEDIATS = 20;
@@ -83,7 +89,7 @@ export async function membresASortir(
     select: {
       campagneId: true,
       contactId: true,
-      campagne: { select: { campagneUuid: true, listeId: true, remplaceeLe: true, liste: { select: { termineeLe: true } } } },
+      campagne: { select: { campagneUuid: true, listeId: true, remplaceeLe: true, liste: { select: { termineeLe: true, role: true } } } },
       contact: { select: { contactFlunter: { select: { flunterUuid: true } } } },
     },
   });
@@ -103,8 +109,17 @@ export async function membresASortir(
       })
     ).map((l) => `${l.listeId}|${l.contactId}`),
   );
+  const dejaRencontres = await contactsDejaRencontres(
+    membres.filter((m) => m.campagne.liste.role !== ROLE_DEJA_RENCONTRE).map((m) => m.contactId),
+  );
   return membres
-    .filter((m) => m.campagne.remplaceeLe !== null || m.campagne.liste.termineeLe !== null || !dansLaListe.has(`${m.campagne.listeId}|${m.contactId}`))
+    .filter(
+      (m) =>
+        m.campagne.remplaceeLe !== null ||
+        m.campagne.liste.termineeLe !== null ||
+        !dansLaListe.has(`${m.campagne.listeId}|${m.contactId}`) ||
+        (m.campagne.liste.role !== ROLE_DEJA_RENCONTRE && dejaRencontres.has(m.contactId)),
+    )
     .map(versSortie);
 }
 

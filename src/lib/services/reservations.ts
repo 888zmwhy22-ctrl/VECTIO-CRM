@@ -30,6 +30,7 @@ import { ACTIF } from "@/lib/archivage";
 import { cleTelephone } from "@/lib/dedoublonnage";
 import { ascendantsDe } from "@/lib/point-hebdo";
 import { CLAUSE_COMPTE_CLIENT, RELANCE_OUVERTE } from "@/lib/prospection";
+import { ROLE_DEJA_RENCONTRE } from "@/lib/referentiels";
 import {
   libelleReservation,
   natureDeLEchange,
@@ -215,9 +216,38 @@ export async function contactsChezUnClient(contactIds: readonly string[]): Promi
   );
 }
 
+/**
+ * DÉJÀ RENCONTRÉ (décision de Louis du 21/12/2026) : les contacts membres
+ * d'une liste de rôle `DEJA_RENCONTRE` (règle 79) — de n'importe quel BM.
+ * Ce rôle EST le signal : on ne recalcule pas « a-t-il un P+ », la liste est
+ * alimentée par chaque P+ dans sa transaction. Lu par la porte du démarchage
+ * (`blocagesDeDemarchage`) et par celle des listes (`refusDeComposition`),
+ * jamais ailleurs. Rend, pour chaque contact, le nom d'un BM qui l'a rencontré.
+ */
+export async function contactsDejaRencontres(contactIds: readonly string[]): Promise<Map<string, string>> {
+  const resultat = new Map<string, string>();
+  const ids = [...new Set(contactIds)];
+  for (let debut = 0; debut < ids.length; debut += 2_000) {
+    const membres = await db.contactDansListe.findMany({
+      where: { contactId: { in: ids.slice(debut, debut + 2_000) }, liste: { is: { role: ROLE_DEJA_RENCONTRE } } },
+      orderBy: { ajouteLe: "asc" },
+      select: { contactId: true, liste: { select: { proprietaire: { select: { prenom: true, nom: true } }, creePar: { select: { prenom: true, nom: true } } } } },
+    });
+    for (const membre of membres) {
+      if (resultat.has(membre.contactId)) continue;
+      const qui = membre.liste.proprietaire ?? membre.liste.creePar;
+      resultat.set(membre.contactId, qui ? nomComplet(qui.prenom, qui.nom) : "un collègue");
+    }
+  }
+  return resultat;
+}
+
+/** Le motif nommé d'un contact déjà rencontré, le même partout (Mode appel, envoi Flunter, listes). */
+export const LIBELLE_DEJA_RENCONTRE = "Déjà rencontré";
+
 /** Pourquoi un contact ne se démarche pas — ou rien. */
 export type Blocage = {
-  type: "CLIENT" | "RESERVE";
+  type: "CLIENT" | "RESERVE" | "DEJA_RENCONTRE";
   libelle: string;
   parId: string | null;
   parNom: string | null;
@@ -238,6 +268,8 @@ export async function blocagesDeDemarchage(
   maintenant: Date,
   {
     clientsAppelables = false,
+    reservationsIgnorees = false,
+    destination,
   }: {
     /**
      * Le filtre « Clients seulement » du mode appel (décision de Louis du
@@ -245,18 +277,39 @@ export async function blocagesDeDemarchage(
      * écartés. La réservation par un collègue, elle, vaut toujours.
      */
     clientsAppelables?: boolean;
+    /**
+     * L'envoi Flunter part EN ENTIER (règle 25) : ni client ni réservation ne
+     * l'arrêtent, il ne demande ici que « déjà rencontré » — sans lire les
+     * réservations pour rien.
+     */
+    reservationsIgnorees?: boolean;
+    /**
+     * OÙ L'ON APPELLE (21/12/2026). Donnée, la porte écarte aussi les contacts
+     * DÉJÀ RENCONTRÉS de la prospection FROIDE — sauf quand la destination est
+     * TIÈDE : une liste « Déjà rencontré » (la relance de son BM) ou une
+     * session de relance (« À recontacter »). Absente (fiche, doublon, import
+     * des appels), rien n'est écarté pour ce motif.
+     */
+    destination?: { tiede: boolean };
   } = {},
 ): Promise<Map<string, Blocage>> {
   const blocages = new Map<string, Blocage>();
   if (contactIds.length === 0) return blocages;
 
-  const [clients, reservations] = await Promise.all([
-    contactsChezUnClient(contactIds),
-    reservationsDesContacts(contactIds, maintenant),
+  const [clients, reservations, dejaRencontres] = await Promise.all([
+    clientsAppelables ? Promise.resolve(new Map<string, string | null>()) : contactsChezUnClient(contactIds),
+    reservationsIgnorees ? Promise.resolve(new Map<string, ReservationLue>()) : reservationsDesContacts(contactIds, maintenant),
+    destination && !destination.tiede ? contactsDejaRencontres(contactIds) : Promise.resolve(new Map<string, string>()),
   ]);
   for (const id of contactIds) {
     if (clients.has(id) && !clientsAppelables) {
       blocages.set(id, { type: "CLIENT", libelle: libelleReservation({ type: "CLIENT", gerePar: clients.get(id) ?? null }), parId: null, parNom: null, jusquAu: null });
+      continue;
+    }
+    // Un contact déjà rencontré n'est pas un prospect froid : il ne se
+    // rappelle que depuis sa fiche ou la liste « Déjà rencontré » de son BM.
+    if (dejaRencontres.has(id)) {
+      blocages.set(id, { type: "DEJA_RENCONTRE", libelle: LIBELLE_DEJA_RENCONTRE, parId: null, parNom: dejaRencontres.get(id) ?? null, jusquAu: null });
       continue;
     }
     const reservation = reservations.get(id) ?? null;

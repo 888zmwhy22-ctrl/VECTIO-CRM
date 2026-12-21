@@ -233,6 +233,11 @@ describe("règle 15 — les droits sont vérifiés dans la couche de services", 
     // vérifié leur droit. Hors du catalogue d'API (aucun contexte reçu).
     "flunter-sorties.ts",
     "flunter-campagne-bm.ts",
+    // 21/12/2026 (règle 94) : la place d'un contact dans UNE campagne Flunter.
+    // Une étape de `envoyerListeAFlunter`, qui a déjà vérifié son droit
+    // (`exigerDroit`, jamais en « voir comme ») ; elle n'écrit que la ligne
+    // technique `membres_campagnes_flunter`. Hors du catalogue d'API.
+    "campagnes-exclusives.ts",
   ]);
 
   const SERVICES = fichiersSource("src/lib/services");
@@ -1845,6 +1850,22 @@ describe("règle 53 — le journal des modifications passe par sa porte réserv�
     const fautifs = INTERFACE.filter((fichier) => /\blireJournal\s*\(/.test(codeSansCommentaires(fichier))).map(
       (fichier) => path.relative(".", fichier),
     );
+    expect(fautifs).toEqual([]);
+  });
+});
+
+describe("règle 94 — un contact, une seule campagne Flunter", () => {
+  it("seul campagnes-exclusives.ts fait ENTRER un contact dans une campagne (création ou remise en campagne)", () => {
+    // Le verrou par contact ne protège que les écritures qui passent par lui :
+    // une seconde porte d'entrée rouvrirait la course entre deux envois. Les
+    // autres fichiers ne font que RETIRER (`retireLe` posé).
+    const fautifs = fichiersSource("src")
+      .filter((fichier) => !fichier.endsWith(path.join("services", "campagnes-exclusives.ts")))
+      .filter((fichier) => {
+        const code = codeSansCommentaires(fichier);
+        if (!code.includes("membreCampagneFlunter")) return false;
+        return /membreCampagneFlunter\.(create|createMany|upsert)\b/.test(code) || /data:\s*\{[^}]*retireLe:\s*null/.test(code);
+      });
     expect(fautifs).toEqual([]);
   });
 });

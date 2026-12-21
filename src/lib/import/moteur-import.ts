@@ -946,7 +946,7 @@ export async function executerImport({
   // à une liste complète.
   if (listeId && versLaListe.size > 0) {
     const ids = [...versLaListe];
-    const refus = await refusDeComposition(ids, filtresListe, bmDeLaListeImportee, maintenant);
+    const refus = await refusDeComposition(ids, filtresListe, bmDeLaListeImportee, maintenant, { listeId });
     const entrants = ids.filter((id) => !refus.has(id));
     for (let debut = 0; debut < entrants.length; debut += 1_000) {
       await db.contactDansListe.createMany({

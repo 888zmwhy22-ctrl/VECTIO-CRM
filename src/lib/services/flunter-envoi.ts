@@ -77,7 +77,10 @@ import { exigerDroit } from "@/lib/services/droits";
 import { perimetreDe } from "@/lib/services/perimetre";
 import { bmDe } from "@/lib/services/listes-actives";
 import { alignerCampagneSurLeBm, type EtatCampagneDuBm } from "@/lib/services/flunter-campagne-bm";
-import { retirerLesSortisDesCampagnes } from "@/lib/services/flunter-sorties";
+import { membresASortir, retirerLesSortisDesCampagnes } from "@/lib/services/flunter-sorties";
+import { blocagesDeDemarchage } from "@/lib/services/reservations";
+import { motifCampagneAilleurs, reserverPlaceDansLaCampagne } from "@/lib/services/campagnes-exclusives";
+import { ROLE_DEJA_RENCONTRE } from "@/lib/referentiels";
 
 /**
  * L'ENVOI PAR LOTS (correctif du 14/12/2026, incident WJ4N3DHG). Envoyer une
@@ -121,13 +124,20 @@ type OptionsEnvoi = Options & {
   chrono?: () => number;
 };
 
+/**
+ * Pourquoi un contact ne part pas — le bilan les GROUPE par raison (21/12/2026).
+ * `CAMPAGNE_AILLEURS` et `DEJA_RENCONTRE` sont les deux garanties de Louis :
+ * jamais deux campagnes à la fois, jamais un déjà rencontré en appel froid.
+ */
+export type CodeEcarteFlunter = "OPPOSE" | "NUMERO" | "DEJA_RENCONTRE" | "CAMPAGNE_AILLEURS" | "REFUS_FLUNTER";
+
 export type BilanEnvoiFlunter = {
   campagneCreee: boolean;
   ajoutes: number;
   dejaPresents: number;
   retires: number;
   /** Les contacts qui ne partent pas, chacun avec sa raison. */
-  ecartes: { repere: string; motif: string }[];
+  ecartes: { repere: string; motif: string; code?: CodeEcarteFlunter }[];
   /** Vrai quand une panne de Flunter a arrêté l'envoi en route : le renvoyer reprend. */
   interrompu: boolean;
   /** Pourquoi Flunter a arrêté l'envoi (clé refusée, limite horaire…), quand `interrompu`. */
@@ -259,7 +269,7 @@ export async function envoyerListeAFlunter(
   const cle = secretDeLEnvironnement("FLUNTER_CLE_API");
   if (!cle) return echec("Flunter n'est pas configuré : la clé FLUNTER-CLE-API n'est pas au coffre.");
 
-  const liste = await db.liste.findUnique({ where: { id: listeId }, select: { id: true, nom: true, proprietaireId: true, creeParId: true } });
+  const liste = await db.liste.findUnique({ where: { id: listeId }, select: { id: true, nom: true, role: true, proprietaireId: true, creeParId: true } });
   if (!liste) return echecIntrouvable("Cette liste n'existe plus.");
 
   // Lot « Listes par BM » 2 : interrupteur allumé, la campagne appartient au
@@ -293,6 +303,10 @@ export async function envoyerListeAFlunter(
   // celle du BM, confiée à lui chez Flunter (une fois par envoi).
   let etatBm: EtatCampagneDuBm | null = null;
   if (premierLot) etatBm = await alignerCampagneSurLeBm(listeId, { lire, maintenant, pause });
+  // Les campagnes REMPLACÉES de la liste rendent leurs contacts AVANT qu'on
+  // remplisse celle du BM : sans cela, l'exclusivité (un contact, une seule
+  // campagne) les garderait dans l'ancienne.
+  if (premierLot) await retirerLesSortisDesCampagnes({ lire, maintenant, pause, listeId });
 
   // La liste à envoyer se relit à CHAQUE lot, dans un ordre STABLE (date
   // d'entrée, puis identifiant) : le rang `depuis` désigne le même contact
@@ -318,6 +332,17 @@ export async function envoyerListeAFlunter(
   };
   const contacts = membres.map((m) => m.contact);
 
+  // DÉJÀ RENCONTRÉ (décision de Louis du 21/12/2026) : par la porte unique du
+  // démarchage (règle 54), qui ne juge ici que ce motif — la liste part en
+  // entier pour le reste. Levé quand la liste envoyée est elle-même une liste
+  // « Déjà rencontré » : c'est la campagne de relance de son BM.
+  const dejaRencontres = await blocagesDeDemarchage(
+    contacts.filter((contact) => !contact.optOut).map((contact) => contact.id),
+    contexte,
+    maintenant,
+    { clientsAppelables: true, reservationsIgnorees: true, destination: { tiede: liste.role === ROLE_DEJA_RENCONTRE } },
+  );
+
   type Partant = (typeof contacts)[number] & { numero: string; repere: string };
   const partants: Partant[] = [];
   for (const contact of contacts) {
@@ -325,14 +350,25 @@ export async function envoyerListeAFlunter(
     // Les écartés se NOMMENT une fois par envoi, au premier lot : l'écran
     // cumule les comptes rendus des lots, il ne doit pas les compter deux fois.
     if (contact.optOut) {
-      if (premierLot) bilan.ecartes.push({ repere, motif: "Opposé(e) au démarchage." });
+      if (premierLot) bilan.ecartes.push({ repere, motif: "Opposé(e) au démarchage.", code: "OPPOSE" });
+      continue;
+    }
+    const blocage = dejaRencontres.get(contact.id);
+    if (blocage?.type === "DEJA_RENCONTRE") {
+      if (premierLot) {
+        bilan.ecartes.push({
+          repere,
+          motif: `Déjà rencontré${blocage.parNom ? ` (par ${blocage.parNom})` : ""} : jamais dans une campagne froide — il se relance depuis la liste « Déjà rencontré » de son BM.`,
+          code: "DEJA_RENCONTRE",
+        });
+      }
       continue;
     }
     // Seul un numéro FRANÇAIS part ; un numéro étranger ou illisible reste sur
     // la fiche, et le contact est nommé (`numeroPourFlunter`).
     const numero = numeroPourFlunter(contact);
     if ("motif" in numero) {
-      if (premierLot) bilan.ecartes.push({ repere, motif: numero.motif });
+      if (premierLot) bilan.ecartes.push({ repere, motif: numero.motif, code: "NUMERO" });
       continue;
     }
     partants.push({ ...contact, numero: numero.numero, repere });
@@ -408,6 +444,26 @@ export async function envoyerListeAFlunter(
       rang += 1;
       continue;
     }
+    // JAMAIS DEUX CAMPAGNES À LA FOIS (21/12/2026) : la place se réserve dans
+    // la base, sous verrou, AVANT de parler à Flunter. Déjà dans la campagne
+    // d'une autre liste : le premier arrivé garde le contact, il est nommé ici.
+    let place = await reserverPlaceDansLaCampagne(contact.id, campagne.id, maintenant);
+    // SEULES LES CAMPAGNES ACTIVES RETIENNENT : si l'autre campagne est
+    // terminée, remplacée, ou ne doit plus le porter (sorti de sa liste, déjà
+    // rencontré), il en sort d'abord — chez Flunter puis en base —, et la
+    // place se redemande. Un retrait refusé le laisse écarté, et nommé.
+    if (!place.reservee) {
+      const occupee = place.ailleurs.campagneId;
+      if ((await membresASortir({ contactIds: [contact.id] })).some((m) => m.campagneId === occupee)) {
+        await retirerLesSortisDesCampagnes({ lire, maintenant, pause, contactIds: [contact.id] });
+        place = await reserverPlaceDansLaCampagne(contact.id, campagne.id, maintenant);
+      }
+    }
+    if (!place.reservee) {
+      bilan.ecartes.push({ repere: contact.repere, motif: motifCampagneAilleurs(place.ailleurs), code: "CAMPAGNE_AILLEURS" });
+      rang += 1;
+      continue;
+    }
     if (!uuid) {
       const cree = await creerContactFlunter(lire, cle, {
         prenom: contact.prenom,
@@ -420,9 +476,10 @@ export async function envoyerListeAFlunter(
       });
       await attendre(pause);
       if (!cree.succes) {
+        await place.rendre();
         if (estBloquant(cree)) return interrompre(rang, cree.message);
         // UN REFUS NE COÛTE QUE CE CONTACT (règle 26) : il est nommé, l'envoi continue.
-        bilan.ecartes.push({ repere: contact.repere, motif: cree.message });
+        bilan.ecartes.push({ repere: contact.repere, motif: cree.message, code: "REFUS_FLUNTER" });
         rang += 1;
         continue;
       }
@@ -437,16 +494,13 @@ export async function envoyerListeAFlunter(
     const ajout = await ajouterALaCampagne(lire, cle, campagne.campagneUuid, uuid);
     await attendre(pause);
     if (!ajout.succes) {
+      await place.rendre();
       if (estBloquant(ajout)) return interrompre(rang, ajout.message);
-      bilan.ecartes.push({ repere: contact.repere, motif: ajout.message });
+      bilan.ecartes.push({ repere: contact.repere, motif: ajout.message, code: "REFUS_FLUNTER" });
       rang += 1;
       continue;
     }
-    await db.membreCampagneFlunter.upsert({
-      where: { campagneId_contactId: { campagneId: campagne.id, contactId: contact.id } },
-      create: { campagneId: campagne.id, contactId: contact.id, ajouteLe: maintenant },
-      update: { ajouteLe: maintenant, retireLe: null },
-    });
+    // La ligne de membre est déjà écrite : c'est la place réservée ci-dessus.
     bilan.ajoutes += 1;
     rang += 1;
   }

@@ -98,7 +98,7 @@ describe("A — l'envoi part en entier, réservés par un collègue compris", ()
 
     const bilan = await envoyer(liste.id, a, flunter.lire);
     expect(bilan.ajoutes).toBe(3);
-    expect(bilan.ecartes).toEqual([{ repere: expect.stringContaining(oppose.nom), motif: expect.stringMatching(/opposé/i) }]);
+    expect(bilan.ecartes).toEqual([{ repere: expect.stringContaining(oppose.nom), motif: expect.stringMatching(/opposé/i), code: "OPPOSE" }]);
     for (const contact of [parBruno, parAlice, libre]) expect((await membre(liste.id, a.id, contact.id))?.retireLe).toBeNull();
     expect(await membre(liste.id, a.id, oppose.id)).toBeNull();
 

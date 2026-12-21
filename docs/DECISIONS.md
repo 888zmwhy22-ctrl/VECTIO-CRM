@@ -28,6 +28,44 @@ Six états, et un seul fichier pour les quatre du milieu.
 
 
 
+## Flunter : un contact, une seule campagne ; un déjà rencontré jamais rappelé à froid (21/12/2026)
+
+Branche `lot/flunter-exclusivite-deja-rencontre`, pas encore fusionnée. Aucune
+migration, aucun interrupteur (l'envoi reste sous `ENVOI_FLUNTER`). Règle 94.
+
+- **Garantie du CODE, pas de la base** (précisé le 21/12/2026) : la place
+  d'un contact se réserve sous un verrou PostgreSQL propre au contact
+  (`pg_advisory_xact_lock`), dans une transaction, AVANT l'appel à Flunter.
+  Deux envois simultanés se sérialisent sur ce verrou : pas de course entre
+  eux. La garantie suppose que `campagnes-exclusives.ts` reste la seule porte
+  d'entrée, ce qu'un test d'architecture tient. **Index unique partiel
+  proposé, pas posé** : `CREATE UNIQUE INDEX … ON membres_campagnes_flunter
+  ("contactId") WHERE "retireLe" IS NULL` la porterait en base, mais une
+  migration échouerait (et bloquerait la mise en production) s'il reste des
+  doublons d'avant la règle. `scripts/sql/doublons-campagnes-flunter.sql`
+  (lecture seule) les compte : à zéro en production, la migration additive se
+  pose sans risque. À décider par Louis.
+- **Rencontré après le lancement** : le P+ le retire tout de suite de ses
+  campagnes FROIDES (`creerActivite` → `retirerDeFlunterApresSortie`) ;
+  `membresASortir` le compte comme « à sortir », donc une panne de Flunter
+  se rattrape au prochain envoi ou à la relecture automatique (toutes les
+  cinq minutes d'activité). Il reste dans la liste du CRM.
+- **À l'envoi, l'état PHYSIQUE** (tout membre non retiré, même d'une liste
+  terminée en attente de retrait) ; **à la composition, les campagnes
+  VIVANTES** seulement : une liste terminée ne retient personne, ses membres
+  sortent au prochain passage.
+- **Choix pris sans attendre, à confirmer** :
+  - un déjà rencontré est un BLOCAGE DUR à l'entrée d'une liste ordinaire (la
+    ligne « toujours exclus » du panneau), pas une case ;
+  - ~~le Mode appel l'écarte de TOUTES les sélections, « À recontacter »
+    compris~~ — **corrigé le 21/12/2026 (Louis)** : seule la prospection
+    FROIDE l'écarte. « À recontacter » et son « Appeler » sont une session de
+    relance (`?relance=1`) qui le garde ;
+  - le Mode appel sur une liste « Déjà rencontré » lève l'exclusion, comme
+    l'envoi de cette liste ;
+  - la fiche, le message de doublon, l'import des appels Flunter et
+    l'intelligence de compte n'appliquent PAS l'exclusion (aucune destination).
+
 ## « Mon équipe » : le lecteur en racine, des frères jamais nichés ; Cockpit (21/12/2026)
 
 Fusionné dans `main` le 21/12/2026 (branche `lot/mon-equipe-hierarchie-cockpit`). Aucune migration,

@@ -4614,6 +4614,78 @@ décision, pas paraphraser le *quoi* du code.
     - `tests/services/references-candidat.test.ts` ; `npm run test:ecrans`
       (contrôle 121).
 
+94. **Un contact n'est JAMAIS dans deux campagnes Flunter à la fois, et un
+    contact déjà rencontré n'est jamais rappelé à froid** (conditions
+    absolues de Louis, 21/12/2026 ; elles complètent les règles 25, 54, 79,
+    80 et 87 — « seule l'opposition refuse » s'y lit avec ces deux exceptions).
+
+    - **L'EXCLUSIVITÉ À L'ENVOI** (`services/campagnes-exclusives.ts`) :
+      `campagnesFlunterAilleurs` est la SEULE vérification (règle 21) — « dans
+      une campagne » = une ligne `membres_campagnes_flunter` sans `retireLe`,
+      l'état même que tiennent envoi, retraits et sorties ; rien de stocké à
+      part (règle 20). `envoyerListeAFlunter` RÉSERVE la place de chaque
+      contact AVANT de parler à Flunter (`reserverPlaceDansLaCampagne` : une
+      transaction, verrou `pg_advisory_xact_lock` par contact, vérification,
+      ligne de membre) et la REND si Flunter refuse. **C'EST UNE GARANTIE DU
+      CODE, PAS UNE CONTRAINTE DE LA BASE** : deux envois simultanés se
+      sérialisent sur le verrou, donc pas de course ENTRE EUX ; elle ne tient
+      que parce que ce fichier est la SEULE porte d'entrée dans une campagne
+      (`tests/architecture.test.ts` refuse toute autre création ou remise en
+      campagne). Un index unique partiel (`contactId` où `retireLe` est vide)
+      la porterait en base, mais la base réelle peut déjà contenir des doublons
+      d'avant la règle : `scripts/sql/doublons-campagnes-flunter.sql` les
+      compte, l'index se pose quand il rend zéro. SEULES LES CAMPAGNES ACTIVES
+      RETIENNENT : un membre d'une campagne terminée, remplacée ou qui ne doit
+      plus le porter (`membresASortir`) en sort d'abord, puis la place se
+      redemande. Premier arrivé garde le contact ; les suivants
+      l'écartent, code `CAMPAGNE_AILLEURS`, motif « Déjà dans la campagne de X
+      (liste « Y ») ». Les campagnes REMPLACÉES de la liste rendent leurs
+      contacts au premier lot, avant le remplissage. On déplace un contact en
+      le retirant de A (ou par « Répartir entre BM ») ; changer le BM d'une
+      liste n'y touche pas.
+    - **DÉJÀ RENCONTRÉ = MEMBRE D'UNE LISTE DE RÔLE `DEJA_RENCONTRE`**
+      (règle 79), lu par `contactsDejaRencontres` (`reservations.ts`) — on ne
+      recalcule jamais « a-t-il un P+ ». Il passe par la porte unique
+      `blocagesDeDemarchage` (règle 54), option `destination` : DONNÉE, la
+      porte écarte (type `DEJA_RENCONTRE`) — sauf quand la destination est
+      elle-même une liste « Déjà rencontré », la relance tiède de son BM.
+      Absente (fiche, doublon, import des appels, intelligence de compte),
+      rien n'est écarté : sa fiche reste ouverte et appelable. Le Mode appel
+      (`selectionnerProspects`, donc « À recontacter » et l'export aussi)
+      passe la destination de son filtre « Liste » ; l'envoi Flunter celle de
+      la liste envoyée (`reservationsIgnorees` : la liste part toujours en
+      entier pour le reste, règle 25). **LA RELANCE TIÈDE LES GARDE**
+      (correction du 21/12/2026) : « À recontacter » de Ma journée et son
+      « Appeler » sont une session de RELANCE (`FiltresBase.relance`,
+      `?relance=1`, posée par `filtresARecontacter`) — destination tiède,
+      comme une liste « Déjà rencontré ». Seule la prospection FROIDE les
+      écarte : Mode appel ordinaire, envoi Flunter, composition d'une liste.
+      **RENCONTRÉ APRÈS LE LANCEMENT** : `membresASortir`
+      (`flunter-sorties.ts`) compte un déjà rencontré dans une campagne
+      FROIDE parmi les membres à sortir, et `creerActivite` appelle
+      `retirerDeFlunterApresSortie` après tout P+ (fiche, Mode appel, RDV
+      Flunter ou Outlook confirmé) : il quitte la campagne tout de suite, reste
+      dans la liste du CRM (règle 79) ; une panne de Flunter laisse le retrait
+      « à faire », rattrapé au prochain envoi ou à la relecture automatique.
+    - **À LA COMPOSITION** (`refusDeComposition`, la même lecture) : un
+      déjà rencontré est un BLOCAGE DUR, comme l'opposé (« Ajouter quand
+      même » ne le lève pas), sauf vers une liste « Déjà rencontré » ;
+      « Exclure ceux déjà dans une autre campagne Flunter »
+      (`exclureDansAutreCampagne`) est une CASE cochée par défaut, qui ne
+      compte que les campagnes VIVANTES (liste non terminée, campagne non
+      remplacée) hors de la liste visée et, dans un déplacement, de celle
+      qu'on quitte (`sortantDe`). Toute porte passe la liste visée
+      (`listeId`).
+    - **À L'ÉCRAN** : le panneau « Ce que la liste écarte » porte « Déjà
+      rencontrés — toujours exclus » ; le bilan d'envoi GROUPE les écartés par
+      code (`grouperEcartes`, `src/lib/flunter/lots.ts`), les deux garanties
+      en tête ; le Mode appel compte « N déjà rencontrés » parmi les non
+      affichés. L'onglet Contacts de Comptes & contacts filtre par RÉGION
+      (`?region=`, `filtresContactsDeLAdresse`, `clauseRegions` — la règle du
+      Mode appel, rien de dupliqué), page, export et listes compris.
+    - `tests/services/flunter-exclusivite-deja-rencontre.test.ts` ;
+      `npm run test:ecrans` (contrôle 125).
+
 ## Avant de livrer
 
 ```bash

@@ -13,7 +13,11 @@
  *    · exclure les contacts qui ont un rendez-vous à venir ;
  *    · exclure les contacts appelés ces `JOURS_APPEL_RECENT` derniers jours ;
  *    · exclure les contacts réservés par un collègue (règle 54).
- *  Seule la dernière est cochée par défaut : deux BM ne doivent pas appeler le
+ *    · exclure ceux déjà dans une autre campagne Flunter (21/12/2026).
+ *  DEUX BLOCAGES DURS depuis le 21/12/2026 : l'opposition, et les contacts
+ *  DÉJÀ RENCONTRÉS (membres d'une liste « Déjà rencontré », règle 79) — sauf
+ *  pour remplir une liste « Déjà rencontré » elle-même (la relance voulue).
+ *  Les réservés et les autres campagnes sont cochés par défaut : deux BM ne doivent pas appeler le
  *  même prospect PAR ACCIDENT, mais l'utilisateur garde le dernier mot — un
  *  réservé écarté est NOMMÉ (« réservé par X ») et s'ajoute d'un clic.
  *
@@ -33,6 +37,8 @@ export type FiltresComposition = {
   exclureRdvAVenir: boolean;
   exclureAppelesRecemment: boolean;
   exclureReservesCollegue: boolean;
+  /** Un contact déjà dans la campagne Flunter d'une autre liste (21/12/2026). */
+  exclureDansAutreCampagne: boolean;
 };
 
 /** Le défaut : tout entre, sauf les réservés d'un collègue (protection, décochable). */
@@ -41,6 +47,7 @@ export const FILTRES_COMPOSITION_PAR_DEFAUT: FiltresComposition = {
   exclureRdvAVenir: false,
   exclureAppelesRecemment: false,
   exclureReservesCollegue: true,
+  exclureDansAutreCampagne: true,
 };
 
 /** Aucune case cochée : ce que « Ajouter quand même » applique aux écartés nommés. */
@@ -49,6 +56,7 @@ export const AUCUN_FILTRE_COMPOSITION: FiltresComposition = {
   exclureRdvAVenir: false,
   exclureAppelesRecemment: false,
   exclureReservesCollegue: false,
+  exclureDansAutreCampagne: false,
 };
 
 /** Un filtre absent prend sa valeur par défaut — une entrée d'API minimale reste valable. */
@@ -58,6 +66,7 @@ export const schemaFiltresComposition = z
     exclureRdvAVenir: z.boolean().optional(),
     exclureAppelesRecemment: z.boolean().optional(),
     exclureReservesCollegue: z.boolean().optional(),
+    exclureDansAutreCampagne: z.boolean().optional(),
   })
   .optional()
   .transform(
@@ -66,12 +75,14 @@ export const schemaFiltresComposition = z
       exclureRdvAVenir: lus?.exclureRdvAVenir ?? FILTRES_COMPOSITION_PAR_DEFAUT.exclureRdvAVenir,
       exclureAppelesRecemment: lus?.exclureAppelesRecemment ?? FILTRES_COMPOSITION_PAR_DEFAUT.exclureAppelesRecemment,
       exclureReservesCollegue: lus?.exclureReservesCollegue ?? FILTRES_COMPOSITION_PAR_DEFAUT.exclureReservesCollegue,
+      exclureDansAutreCampagne: lus?.exclureDansAutreCampagne ?? FILTRES_COMPOSITION_PAR_DEFAUT.exclureDansAutreCampagne,
     }),
   );
 
 /** Les cases, dans l'ordre de l'écran, avec leur libellé (règle 14 : le libellé appartient au métier). */
 export const CASES_COMPOSITION: readonly { cle: keyof FiltresComposition; libelle: string }[] = [
   { cle: "exclureReservesCollegue", libelle: "Exclure les contacts réservés par un collègue" },
+  { cle: "exclureDansAutreCampagne", libelle: "Exclure ceux déjà dans une autre campagne Flunter" },
   { cle: "exclureClients", libelle: "Exclure les clients" },
   { cle: "exclureRdvAVenir", libelle: "Exclure ceux qui ont un rendez-vous à venir" },
   { cle: "exclureAppelesRecemment", libelle: `Exclure ceux appelés ces ${JOURS_APPEL_RECENT} derniers jours` },
@@ -96,6 +107,13 @@ export type FaitsComposition = {
   appeleLe: Date | null;
   /** La réservation d'un COLLÈGUE (jamais la sienne), s'il y en a une. */
   reserve: { parNom: string; jusquAu: Date } | null;
+  /**
+   * Déjà rencontré (membre d'une liste « Déjà rencontré ») : qui l'a rencontré.
+   * `null` aussi quand la liste visée est elle-même « Déjà rencontré ».
+   */
+  dejaRencontrePar?: string | null;
+  /** La campagne Flunter d'une AUTRE liste qui le porte déjà. */
+  campagneAilleurs?: { bm: string; listeNom: string } | null;
 };
 
 const jourMois = (date: Date) =>
@@ -111,6 +129,18 @@ export function motifDeComposition(faits: FaitsComposition, filtres: FiltresComp
     return { raison: "Opposé(e) au démarchage (RGPD) : ne peut jamais entrer dans une liste.", filtre: null };
   }
   if (faits.archive) return { raison: "Fiche archivée : ne peut pas entrer dans une liste.", filtre: null };
+  if (faits.dejaRencontrePar) {
+    return {
+      raison: `Déjà rencontré (par ${faits.dejaRencontrePar}) : toujours exclu d'une liste de prospection — il se relance depuis la liste « Déjà rencontré ».`,
+      filtre: null,
+    };
+  }
+  if (filtres.exclureDansAutreCampagne && faits.campagneAilleurs) {
+    return {
+      raison: `Déjà dans la campagne Flunter de ${faits.campagneAilleurs.bm} (liste « ${faits.campagneAilleurs.listeNom} ») (filtre « autre campagne Flunter »).`,
+      filtre: "exclureDansAutreCampagne",
+    };
+  }
   if (filtres.exclureReservesCollegue && faits.reserve) {
     return {
       raison: `Réservé par ${faits.reserve.parNom} jusqu'au ${jourMois(faits.reserve.jusquAu)} (filtre « réservés par un collègue »).`,

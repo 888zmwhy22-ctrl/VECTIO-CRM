@@ -62,6 +62,7 @@ import { Information } from "@/app/listes/[id]/information";
 import { modifierChampContactSurPlace } from "@/app/contacts/actions";
 import { ListeDepuisSelection } from "@/app/prospection/liste-depuis-selection";
 import { AjoutDepuisLaBase } from "@/app/prospection/ajout-depuis-la-base";
+import { REGIONS } from "@/lib/regions";
 
 const PAR_PAGE = 25;
 
@@ -80,6 +81,8 @@ type ParametresRecherche = {
   ajouterA?: string;
   /** La société des contacts (11/12/2026) : un code, « toutes », sinon l'active. */
   societe?: string;
+  /** La région du compte (21/12/2026), la règle du Mode appel. */
+  region?: string;
 };
 
 export async function ListeContacts({
@@ -203,6 +206,7 @@ export async function ListeContacts({
             { parametre: "statut", libelle: "Statut", options: STATUTS_CONTACT_PROPOSES },
             { parametre: "seniorite", libelle: "Séniorité", options: SENIORITES },
             { parametre: "source", libelle: "Source", options: SOURCES_CONTACT },
+            { parametre: "region", libelle: "Région", options: REGIONS.map((region) => ({ ...region, ton: "neutre" as const })) },
           ]}
         />
         <VuesContacts

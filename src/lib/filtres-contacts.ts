@@ -10,6 +10,7 @@
  */
 
 import { lireVueArchives } from "@/lib/archivage";
+import { REGIONS, type CodeRegion } from "@/lib/regions";
 import type { VueArchives } from "@/lib/referentiels";
 
 type Brut = Record<string, string | string[] | undefined>;
@@ -33,7 +34,16 @@ export type FiltresContactsAdresse = {
    * (`societeDuFiltre`), comme toute liste du CRM (règle 11).
    */
   societe: string | undefined;
+  /**
+   * 21/12/2026 : la RÉGION du compte du contact (`?region=`), lue par la même
+   * règle que le Mode appel (`clauseRegions`). Une valeur inconnue est ignorée.
+   */
+  region: CodeRegion | undefined;
 };
+
+function regionConnue(valeur: string | undefined): CodeRegion | undefined {
+  return REGIONS.find((region) => region.valeur === valeur)?.valeur;
+}
 
 /** « Les deux » : le filtre Société ne restreint rien (dans le périmètre). */
 export const TOUTES_LES_SOCIETES = "toutes";
@@ -59,6 +69,7 @@ export function filtresContactsDeLAdresse(brut: Brut): FiltresContactsAdresse {
     optOutSeulement: un(brut.optOut) === "1",
     sansTelephone: un(brut.telephone) === "sans",
     societe: un(brut.societe),
+    region: regionConnue(un(brut.region)),
   };
 }
 
@@ -71,7 +82,7 @@ export function brutDeLaRequete(requete: string): Brut {
 
 /**
  * LES CRITÈRES D'UNE VUE PARTAGÉE (14/12/2026), réécrits dans un ordre fixe :
- * recherche, statut, séniorité, source, société. Une vue partage des
+ * recherche, statut, séniorité, source, société, région. Une vue partage des
  * critères, jamais des contacts : ni archives, ni compte, ni « sans
  * téléphone » — et une valeur inventée dans un appel d'API ne s'y range pas
  * telle quelle, deux vues identiques ont le même texte.
@@ -84,6 +95,7 @@ export function parametresDeVue(filtres: FiltresContactsAdresse): string {
     ["seniorite", filtres.seniorite],
     ["source", filtres.source],
     ["societe", filtres.societe],
+    ["region", filtres.region],
   ];
   for (const [nom, valeur] of champs) if (valeur) requete.set(nom, valeur);
   return requete.toString();

@@ -55,6 +55,12 @@ export type FiltresBase = {
    * accès : sans région choisie, rien n'est filtré.
    */
   regions: CodeRegion[];
+  /**
+   * 21/12/2026 (règle 94) : une session de RELANCE TIÈDE — « À recontacter »
+   * de Ma journée et son « Appeler ». Les contacts déjà rencontrés y restent ;
+   * partout ailleurs (prospection froide), ils sont écartés.
+   */
+  relance: boolean;
 };
 
 export const FILTRES_PAR_DEFAUT: FiltresBase = {
@@ -75,6 +81,7 @@ export const FILTRES_PAR_DEFAUT: FiltresBase = {
   porteurId: null,
   societe: null,
   regions: [],
+  relance: false,
 };
 
 /** Les noms des paramètres, écrits une fois. */
@@ -92,6 +99,7 @@ export const PARAMETRES_FILTRES = {
   porteurId: "porteur",
   societe: "societe",
   regions: "region",
+  relance: "relance",
 } as const satisfies Record<keyof FiltresBase, string>;
 
 type Brut = Record<string, string | string[] | undefined>;
@@ -156,6 +164,7 @@ export function lireFiltresBase(brut: Brut): FiltresBase {
     porteurId: une(brut, p.porteurId),
     societe: une(brut, p.societe),
     regions: connues(toutes(brut, p.regions), REGIONS),
+    relance: une(brut, p.relance) === "1",
   };
 }
 
@@ -181,6 +190,7 @@ export function versParametres(filtres: FiltresBase): URLSearchParams {
   if (filtres.porteurId) sortie.set(p.porteurId, filtres.porteurId);
   if (filtres.societe) sortie.set(p.societe, filtres.societe);
   for (const v of filtres.regions) sortie.append(p.regions, v);
+  if (filtres.relance) sortie.set(p.relance, "1");
   return sortie;
 }
 
@@ -231,7 +241,9 @@ export function filtresProspectionDuJour(utilisateurId: string): FiltresBase {
  * exactement le filtre du Mode appel — que « Voir les N » rouvre.
  */
 export function filtresARecontacter(utilisateurId: string): FiltresBase {
-  return { ...FILTRES_PAR_DEFAUT, statut: "A_RELANCER", porteurId: utilisateurId };
+  // Une relance TIÈDE (21/12/2026) : les déjà rencontrés y restent — ce sont
+  // les leads les plus chauds.
+  return { ...FILTRES_PAR_DEFAUT, statut: "A_RELANCER", porteurId: utilisateurId, relance: true };
 }
 
 /**
