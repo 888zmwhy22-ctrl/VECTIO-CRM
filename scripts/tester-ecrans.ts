@@ -119,6 +119,126 @@ const COL_EBITDA_REEL = SAISIE_FINANCE ? "EBITDA réel" : "EBITDA à date";
 
 
 /**
+ * 125. EXCLUSIVITÉ DES CAMPAGNES FLUNTER ET DÉJÀ RENCONTRÉS (21/12/2026,
+ * décision de Louis). À l'écran et par les VRAIES actions :
+ *   · le panneau « Ce que la liste écarte » dit « Déjà rencontrés — toujours
+ *     exclus » et coche « Exclure ceux déjà dans une autre campagne Flunter » ;
+ *   · « Ajouter ces N contacts » écarte et NOMME le déjà rencontré (blocage
+ *     dur) et celui que porte déjà la campagne Flunter d'une autre liste ;
+ *   · le Mode appel ne fait pas appeler un déjà rencontré (et le dit), sauf
+ *     sur la liste « Déjà rencontré » elle-même ;
+ *   · le filtre « Région » restreint l'onglet Contacts.
+ * Chaque point est éprouvé dans les deux sens. Flunter n'est jamais appelé :
+ * la campagne de l'autre liste est posée en base, l'état même que l'envoi lit.
+ */
+async function lExclusiviteDesCampagnesEtLesDejaRencontres(utilisateurs: Personne[]) {
+  titre("125. Flunter : un contact, une seule campagne ; un déjà rencontré n'est jamais rappelé à froid ; le filtre région");
+  const cosmic = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  if (!cosmic) return verifier("un COSMIC FOUNDER existe", false);
+  const marque = `Excl${Date.now().toString(36).replace(/\d/g, (c) => "abcdefghij"[Number(c)])}`;
+  const toulouse = await db.compte.create({ data: { nom: `Toulouse ${marque}`, entite: "mistral", codePostal: "31000" } });
+  const paris = await db.compte.create({ data: { nom: `Paris ${marque}`, entite: "mistral", codePostal: "75001" } });
+  const contactDe = (prenom: string, compteId: string) =>
+    db.contact.create({
+      data: { prenom, nom: marque, compteId, entite: "mistral", telephone: numeroDeControle(), proprietaireId: cosmic.id, societes: { create: [{ societeCode: "mistral" }] } },
+    });
+  const libre = await contactDe("Libre", toulouse.id);
+  const rencontre = await contactDe("Rencontre", toulouse.id);
+  const enCampagne = await contactDe("Campagne", paris.id);
+  const dejaRencontre =
+    (await db.liste.findFirst({ where: { creeParId: cosmic.id, role: "DEJA_RENCONTRE" }, orderBy: { id: "asc" }, select: { id: true } })) ??
+    (await db.liste.create({ data: { nom: "Déjà rencontré", role: "DEJA_RENCONTRE", creeParId: cosmic.id, proprietaireId: cosmic.id }, select: { id: true } }));
+  await db.contactDansListe.create({ data: { listeId: dejaRencontre.id, contactId: rencontre.id } });
+  const autre = await db.liste.create({ data: { nom: `Occitanie · ${marque}`, creeParId: cosmic.id, proprietaireId: cosmic.id }, select: { id: true } });
+  const campagne = await db.campagneFlunter.create({ data: { listeId: autre.id, utilisateurId: cosmic.id, campagneUuid: `controle-125-${marque}` } });
+  await db.contactDansListe.create({ data: { listeId: autre.id, contactId: enCampagne.id } });
+  await db.membreCampagneFlunter.create({ data: { campagneId: campagne.id, contactId: enCampagne.id } });
+  const liste = await db.liste.create({ data: { nom: `Contrôle 125 · ${marque}`, creeParId: cosmic.id, proprietaireId: cosmic.id }, select: { id: true } });
+  const membres = async () => (await db.contactDansListe.findMany({ where: { listeId: liste.id }, orderBy: { contactId: "asc" }, select: { contactId: true } })).map((m) => m.contactId);
+  const ajouter = async (cases?: Record<string, boolean>) => {
+    const id = idActionServeur("src/app/prospection/actions.ts", "ajouterALaListeDepuisContacts");
+    if (!id) return null;
+    const reponse = await fetch(`${BASE}/comptes?onglet=contacts&ajouterA=${liste.id}`, {
+      method: "POST",
+      headers: { ...enTetesDe(cosmic, "mistral"), "next-action": id, accept: "text/x-component", "content-type": "text/plain;charset=UTF-8" },
+      body: JSON.stringify(cases ? [liste.id, `q=${marque}&societe=toutes`, cases] : [liste.id, `q=${marque}&societe=toutes`]),
+      redirect: "manual",
+    });
+    return { statut: reponse.status, texte: await reponse.text() };
+  };
+
+  try {
+    const page = await ouvrir(`/comptes?onglet=contacts&ajouterA=${liste.id}&q=${marque}&societe=toutes`, cosmic);
+    const caseDe = (cle: string) => page.html.match(new RegExp(`<input[^>]*name="${cle}"[^>]*>`))?.[0] ?? "";
+    verifier(
+      "le panneau dit « Déjà rencontrés — toujours exclus » et coche « Exclure ceux déjà dans une autre campagne Flunter »",
+      page.statut === 200 &&
+        page.html.includes("data-deja-rencontres-toujours") &&
+        page.texte.includes("Déjà rencontrés — toujours exclus") &&
+        /checked/.test(caseDe("exclureDansAutreCampagne")),
+      `Statut ${page.statut}.`,
+    );
+
+    const ajout = await ajouter();
+    if (!ajout) return verifier("l'action « ajouterALaListeDepuisContacts » est au manifeste de Next", false);
+    const apres = await membres();
+    verifier(
+      "par défaut : le libre entre ; le déjà rencontré et celui d'une autre campagne Flunter sont écartés et NOMMÉS",
+      ajout.statut === 200 &&
+        apres.includes(libre.id) &&
+        !apres.includes(rencontre.id) &&
+        !apres.includes(enCampagne.id) &&
+        ajout.texte.includes("Déjà rencontré") &&
+        ajout.texte.includes("campagne Flunter") &&
+        ajout.texte.includes(`Occitanie · ${marque}`),
+      `Statut ${ajout.statut}, membres : ${apres.length}.`,
+    );
+    // L'autre sens : la case décochée, celui de l'autre campagne entre ; le
+    // déjà rencontré, jamais (aucune case ne le lève).
+    const sansCase = await ajouter({ exclureDansAutreCampagne: false, exclureReservesCollegue: false });
+    const ensuite = await membres();
+    verifier(
+      "case décochée : celui de l'autre campagne entre ; le déjà rencontré reste dehors",
+      sansCase?.statut === 200 && ensuite.includes(enCampagne.id) && !ensuite.includes(rencontre.id),
+      `Membres : ${ensuite.length}.`,
+    );
+
+    const depuis = encodeURIComponent(new Date().toISOString());
+    const appel = await ouvrir(`/prospection/appel?q=${marque}&statut=TOUS&societe=toutes&depuis=${depuis}`, cosmic);
+    verifier(
+      "Mode appel : le déjà rencontré n'est pas à appeler, et la page le dit",
+      appel.statut === 200 &&
+        appel.html.includes(`data-ligne-appel="${libre.id}"`) &&
+        !appel.html.includes(`data-ligne-appel="${rencontre.id}"`) &&
+        appel.html.includes('data-motif-non-affiche="DEJA_RENCONTRES"'),
+      `Statut ${appel.statut}.`,
+    );
+    const relance = await ouvrir(`/prospection/appel?q=${marque}&statut=TOUS&societe=toutes&liste=${dejaRencontre.id}&depuis=${depuis}`, cosmic);
+    verifier(
+      "…sauf sur la liste « Déjà rencontré » elle-même : la relance voulue (l'autre sens)",
+      relance.statut === 200 && relance.html.includes(`data-ligne-appel="${rencontre.id}"`),
+      `Statut ${relance.statut}.`,
+    );
+
+    const tous = await ouvrir(`/comptes?onglet=contacts&q=${marque}&societe=toutes`, cosmic);
+    const occitanie = await ouvrir(`/comptes?onglet=contacts&q=${marque}&societe=toutes&region=OCC`, cosmic);
+    verifier(
+      "le filtre « Région » restreint l'onglet Contacts (Occitanie : Toulouse oui, Paris non)",
+      tous.statut === 200 &&
+        occitanie.statut === 200 &&
+        tous.html.includes(`/contacts/${enCampagne.id}`) &&
+        occitanie.html.includes(`/contacts/${libre.id}`) &&
+        !occitanie.html.includes(`/contacts/${enCampagne.id}`),
+      `Statuts ${tous.statut} / ${occitanie.statut}.`,
+    );
+  } finally {
+    await db.membreCampagneFlunter.updateMany({ where: { campagneId: campagne.id }, data: { retireLe: new Date() } });
+    await db.liste.updateMany({ where: { id: { in: [liste.id, autre.id] } }, data: { termineeLe: new Date() } });
+    await db.contact.updateMany({ where: { id: { in: [libre.id, rencontre.id, enCampagne.id] } }, data: { archiveLe: new Date() } });
+  }
+}
+
+/**
  * Un numéro de téléphone propre à un contrôle (lot E : sans numéro, un contact
  * n'entre pas dans le mode appel). Jamais deux fois le même : la réservation
  * d'un contact vaut sur toutes les fiches au même numéro (règle 54).
@@ -5045,6 +5165,7 @@ async function main() {
     await lOngletPointHebdoDesObjectifs(utilisateurs);
     await leCockpit(utilisateurs);
     await lePosteEtLaPretentionDuSuivi(utilisateurs);
+    await lExclusiviteDesCampagnesEtLesDejaRencontres(utilisateurs);
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
       console.log("  ✅ LES ÉCRANS DISENT LA VÉRITÉ");

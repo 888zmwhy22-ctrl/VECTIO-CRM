@@ -400,7 +400,7 @@ export async function basculerContactDansListe(
     return reussite({ contactId, listeId });
   }
 
-  const refusEntree = await refusDEntreeDansUneListe(contactId, maintenant, { bmId: bmDe(listeVisee), filtres });
+  const refusEntree = await refusDEntreeDansUneListe(contactId, maintenant, { bmId: bmDe(listeVisee), filtres, listeId });
   if (refusEntree) return refusEntree;
 
   await db.contactDansListe.upsert({
@@ -428,7 +428,7 @@ export type RefusEntree = EchecService & { filtre: MotifComposition["filtre"] };
 async function refusDEntreeDansUneListe(
   contactId: string,
   maintenant: Date,
-  options: { bmId: string | null; filtres?: FiltresComposition },
+  options: { bmId: string | null; filtres?: FiltresComposition; listeId: string; sortantDe?: string | null },
 ): Promise<RefusEntree | null> {
   return (await refusDEntreeEnMasse([contactId], maintenant, options)).get(contactId) ?? null;
 }
@@ -437,10 +437,22 @@ async function refusDEntreeDansUneListe(
 export async function refusDEntreeEnMasse(
   contactIds: readonly string[],
   maintenant: Date,
-  { bmId, filtres = FILTRES_COMPOSITION_PAR_DEFAUT }: { bmId: string | null; filtres?: FiltresComposition },
+  {
+    bmId,
+    filtres = FILTRES_COMPOSITION_PAR_DEFAUT,
+    listeId,
+    sortantDe = null,
+  }: {
+    bmId: string | null;
+    filtres?: FiltresComposition;
+    /** La liste visée (21/12/2026). */
+    listeId: string;
+    /** Un déplacement : la liste quittée (sa campagne ne retient pas le contact). */
+    sortantDe?: string | null;
+  },
 ): Promise<Map<string, RefusEntree>> {
   const ids = [...new Set(contactIds)];
-  const motifs = await refusDeComposition(ids, filtres, bmId, maintenant);
+  const motifs = await refusDeComposition(ids, filtres, bmId, maintenant, { listeId, sortantDe });
   const refus = new Map<string, RefusEntree>();
   const connus = new Set<string>();
   for (let debut = 0; debut < ids.length; debut += 2_000) {
@@ -528,7 +540,7 @@ export async function deplacerContactsDeLImport(
   // La porte commune (18/12/2026) : opposition et archive, puis les cases par
   // défaut (réservé par un collègue). Plus de « liste active unique », et un
   // client n'est plus refusé.
-  const refusEntree = await refusDEntreeEnMasse(contacts.map((c) => c.id), maintenant, { bmId: bmDe(vers) });
+  const refusEntree = await refusDEntreeEnMasse(contacts.map((c) => c.id), maintenant, { bmId: bmDe(vers), listeId: versListeId, sortantDe: depuisListeId });
   const bilan: BilanDeplacement = { retires: 0, ajoutes: 0, nonAjoutes: 0 };
   const nomVers = (await db.liste.findUniqueOrThrow({ where: { id: versListeId }, select: { nom: true } })).nom;
   const noms = (listes: string[]) => (listes.length > 0 ? [...listes].sort((a, b) => a.localeCompare(b, "fr")).join(", ") : null);
@@ -708,7 +720,7 @@ export async function sortirContactsDeListe(
     const nom = `${membre.prenom} ${membre.nom}`.trim();
     const dejaDansVers = vers ? membre.listes.some(({ liste }) => liste.id === versListeId) : false;
     if (vers && !dejaDansVers) {
-      const refus = await refusDEntreeDansUneListe(contactId, maintenant, { bmId: bmDe(vers) });
+      const refus = await refusDEntreeDansUneListe(contactId, maintenant, { bmId: bmDe(vers), listeId: vers.id, sortantDe: depuis.id });
       if (refus) {
         bilan.ecartes.push({ contactId, nom, raison: refus.message });
         continue;

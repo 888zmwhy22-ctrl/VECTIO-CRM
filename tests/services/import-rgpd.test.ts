@@ -134,7 +134,7 @@ describe("lot 9b — la case « clients » tient un compte client hors de la lis
       ],
       liste.id,
       { 0: "prenom", 1: "nom", 2: "email", 3: "intitulePoste", 4: "notes", 5: "compte.nom" },
-      { exclureClients: true, exclureRdvAVenir: false, exclureAppelesRecemment: false, exclureReservesCollegue: true },
+      { exclureClients: true, exclureRdvAVenir: false, exclureAppelesRecemment: false, exclureReservesCollegue: true, exclureDansAutreCampagne: true },
     );
 
     // La FICHE est bien créée : seul le rattachement à la liste est refusé.
@@ -164,7 +164,7 @@ describe("lot 9b — la case « clients » tient un compte client hors de la lis
       ],
       liste.id,
       { 0: "prenom", 1: "nom", 2: "email", 3: "intitulePoste", 4: "notes", 5: "compte.nom" },
-      { exclureClients: true, exclureRdvAVenir: false, exclureAppelesRecemment: false, exclureReservesCollegue: true },
+      { exclureClients: true, exclureRdvAVenir: false, exclureAppelesRecemment: false, exclureReservesCollegue: true, exclureDansAutreCampagne: true },
     );
 
     expect(resultat.contactsMaj).toBe(1);

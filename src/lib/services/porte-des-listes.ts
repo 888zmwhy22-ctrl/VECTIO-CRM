@@ -23,7 +23,9 @@ import {
   type MotifComposition,
 } from "@/lib/filtres-composition";
 import { reserveAUnAutre } from "@/lib/reservation-contact";
-import { contactsChezUnClient, reservationsDesContacts } from "@/lib/services/reservations";
+import { ROLE_DEJA_RENCONTRE } from "@/lib/referentiels";
+import { contactsChezUnClient, contactsDejaRencontres, reservationsDesContacts } from "@/lib/services/reservations";
+import { campagnesFlunterAilleurs } from "@/lib/services/campagnes-exclusives";
 
 /** PostgreSQL plafonne les paramètres d'une requête : les faits se lisent par paquets. */
 const TAILLE_PAQUET_FAITS = 2_000;
@@ -40,9 +42,24 @@ export async function refusDeComposition(
   filtres: FiltresComposition,
   bmId: string | null,
   maintenant: Date,
+  {
+    listeId = null,
+    sortantDe = null,
+  }: {
+    /** Un DÉPLACEMENT : la campagne de la liste qu'on quitte ne retient pas le contact. */
+    sortantDe?: string | null;
+    /**
+     * La liste visée, quand elle existe déjà (21/12/2026) : ses propres
+     * campagnes Flunter ne sont pas « une autre campagne », et une liste
+     * « Déjà rencontré » reçoit les déjà rencontrés.
+     */
+    listeId?: string | null;
+  } = {},
 ): Promise<Map<string, MotifComposition>> {
   const refus = new Map<string, MotifComposition>();
   const tous = [...new Set(ids)];
+  const visee = listeId ? await db.liste.findUnique({ where: { id: listeId }, select: { role: true } }) : null;
+  const versDejaRencontre = visee?.role === ROLE_DEJA_RENCONTRE;
   for (let debut = 0; debut < tous.length; debut += TAILLE_PAQUET_FAITS) {
     const paquet = tous.slice(debut, debut + TAILLE_PAQUET_FAITS);
     const contacts = await db.contact.findMany({
@@ -50,7 +67,7 @@ export async function refusDeComposition(
       select: { id: true, optOut: true, archiveLe: true },
     });
     const vivants = contacts.filter((c) => !c.optOut && !c.archiveLe).map((c) => c.id);
-    const [clients, rendezVous, appels, reservations] = await Promise.all([
+    const [clients, rendezVous, appels, reservations, dejaRencontres, campagnes] = await Promise.all([
       filtres.exclureClients ? contactsChezUnClient(vivants) : new Map<string, string | null>(),
       filtres.exclureRdvAVenir
         ? db.activite.findMany({
@@ -67,6 +84,9 @@ export async function refusDeComposition(
           })
         : [],
       filtres.exclureReservesCollegue ? reservationsDesContacts(vivants, maintenant) : new Map(),
+      // Le même signal que la porte du démarchage (`blocagesDeDemarchage`).
+      versDejaRencontre ? new Map<string, string>() : contactsDejaRencontres(vivants),
+      filtres.exclureDansAutreCampagne ? campagnesFlunterAilleurs(vivants, { saufListeIds: [listeId, sortantDe], vivantesSeulement: true }) : new Map(),
     ]);
     // Le PREMIER lu est le plus proche (rendez-vous) ou le plus récent (appel).
     const premier = (lignes: { contactId: string | null; dateActivite: Date }[]) => {
@@ -87,6 +107,8 @@ export async function refusDeComposition(
           rdvAVenirLe: rdvDe.get(contact.id) ?? null,
           appeleLe: appelDe.get(contact.id) ?? null,
           reserve: reservation && reserveAUnAutre(reservation, bmId) ? { parNom: reservation.parNom, jusquAu: reservation.jusquAu } : null,
+          dejaRencontrePar: dejaRencontres.get(contact.id) ?? null,
+          campagneAilleurs: campagnes.get(contact.id) ?? null,
         },
         filtres,
       );

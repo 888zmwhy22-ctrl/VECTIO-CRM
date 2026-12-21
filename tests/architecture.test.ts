@@ -233,6 +233,11 @@ describe("règle 15 — les droits sont vérifiés dans la couche de services", 
     // vérifié leur droit. Hors du catalogue d'API (aucun contexte reçu).
     "flunter-sorties.ts",
     "flunter-campagne-bm.ts",
+    // 21/12/2026 (règle 94) : la place d'un contact dans UNE campagne Flunter.
+    // Une étape de `envoyerListeAFlunter`, qui a déjà vérifié son droit
+    // (`exigerDroit`, jamais en « voir comme ») ; elle n'écrit que la ligne
+    // technique `membres_campagnes_flunter`. Hors du catalogue d'API.
+    "campagnes-exclusives.ts",
   ]);
 
   const SERVICES = fichiersSource("src/lib/services");

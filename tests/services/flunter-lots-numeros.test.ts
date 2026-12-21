@@ -148,7 +148,7 @@ describe("l'envoi par lots couvre TOUTE la liste", () => {
     const flunter = fauxFlunter(moi.email!);
     const { bilan } = await envoyerTout(liste.id, contexteDUn(moi), flunter.lire);
     expect(bilan.ajoutes).toBe(2);
-    expect(bilan.ecartes).toEqual([{ repere: expect.stringContaining(contacts.find((c) => c.mobile?.startsWith("+1"))!.nom), motif: expect.stringContaining("Numéro étranger (+1)") }]);
+    expect(bilan.ecartes).toEqual([{ repere: expect.stringContaining(contacts.find((c) => c.mobile?.startsWith("+1"))!.nom), motif: expect.stringContaining("Numéro étranger (+1)"), code: "NUMERO" }]);
     expect(JSON.stringify(flunter.requetes)).not.toContain("415");
     const fiche = await db.contact.findFirstOrThrow({ where: { mobile: "+1 415 555 0101", nom: { in: contacts.map((c) => c.nom) } } });
     expect(fiche.mobile).toBe("+1 415 555 0101");
@@ -161,7 +161,7 @@ describe("l'envoi par lots couvre TOUTE la liste", () => {
     const flunter = fauxFlunter(moi.email!, (r) => (r.methode === "POST" && r.chemin === "/v1/contacts" && r.corps?.lastName === refuse.nom ? 400 : null));
     const { bilan } = await envoyerTout(liste.id, contexteDUn(moi), flunter.lire);
     expect(bilan).toMatchObject({ suivant: null, interrompu: false, ajoutes: 249, total: 250 });
-    expect(bilan.ecartes).toEqual([{ repere: expect.stringContaining(refuse.nom), motif: "Flunter a répondu 400." }]);
+    expect(bilan.ecartes).toEqual([{ repere: expect.stringContaining(refuse.nom), motif: "Flunter a répondu 400.", code: "REFUS_FLUNTER" }]);
   });
 });
 

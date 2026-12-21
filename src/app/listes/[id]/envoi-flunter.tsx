@@ -19,7 +19,7 @@ import { useState } from "react";
 import { Loader2, PhoneOutgoing, RotateCw } from "lucide-react";
 import { Bouton } from "@/components/ui/primitives";
 import { envoyerListeVersFlunter } from "@/app/listes/actions";
-import { contactsTraites, cumulerLots, type BilanDeLot } from "@/lib/flunter/lots";
+import { contactsTraites, cumulerLots, grouperEcartes, type BilanDeLot } from "@/lib/flunter/lots";
 import { formaterDate } from "@/lib/utils";
 
 type Etat = {
@@ -114,13 +114,24 @@ export function EnvoiFlunter({ listeId, dernierEnvoiLe }: { listeId: string; der
             </p>
           ) : null}
           {bilan.ecartes.length > 0 ? (
-            <ul className="max-h-80 space-y-1 overflow-y-auto rounded-lg border border-bordure bg-surface-basse px-4 py-3" data-flunter-ecartes={bilan.ecartes.length}>
-              {bilan.ecartes.map((ecarte, index) => (
-                <li key={index} className="text-xs leading-relaxed">
-                  <span className="font-semibold text-texte">{ecarte.repere}</span> — {ecarte.motif}
-                </li>
+            <div className="max-h-80 space-y-3 overflow-y-auto rounded-lg border border-bordure bg-surface-basse px-4 py-3" data-flunter-ecartes={bilan.ecartes.length}>
+              {/* Groupés par raison (21/12/2026) : « déjà dans une autre
+                  campagne » et « déjà rencontré » en tête. */}
+              {grouperEcartes(bilan.ecartes).map((groupe) => (
+                <section key={groupe.code} data-flunter-groupe={groupe.code} data-nombre={groupe.ecartes.length}>
+                  <h3 className="text-xs font-semibold text-texte">
+                    {groupe.titre} · {groupe.ecartes.length}
+                  </h3>
+                  <ul className="mt-1 space-y-1">
+                    {groupe.ecartes.map((ecarte, index) => (
+                      <li key={index} className="text-xs leading-relaxed">
+                        <span className="font-semibold text-texte">{ecarte.repere}</span> — {ecarte.motif}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
               ))}
-            </ul>
+            </div>
           ) : null}
         </div>
       ) : null}

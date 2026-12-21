@@ -184,7 +184,7 @@ export async function ajouterALaListeDepuisContacts(
   if (total > LISTE_DEPUIS_SELECTION_MAX) return tropDeContacts(total);
   if (ids.length === 0) return echec("Aucun contact ne correspond à ces filtres : rien n'a été ajouté.");
   const bm = (await bmDeLaListe(liste.id))?.bmId ?? contexte.utilisateurId;
-  const refus = await refusDeComposition(ids, cases, bm, maintenant);
+  const refus = await refusDeComposition(ids, cases, bm, maintenant, { listeId: liste.id });
   return ecrireDansLaListe({ liste: { id: liste.id, nom: liste.nom } }, ids, refus, contexte);
 }
 
@@ -225,7 +225,7 @@ export async function ajouterEcartesALaListe(
       })
     ).map((contact) => contact.id),
   );
-  const refus = await refusDeComposition(ids, AUCUN_FILTRE_COMPOSITION, contexte.utilisateurId, maintenant);
+  const refus = await refusDeComposition(ids, AUCUN_FILTRE_COMPOSITION, contexte.utilisateurId, maintenant, { listeId });
   for (const id of ids) {
     if (!visibles.has(id)) refus.set(id, { raison: "Hors de votre périmètre ou supprimé.", filtre: null });
   }

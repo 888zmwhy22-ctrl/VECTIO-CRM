@@ -11,13 +11,13 @@
 
 import Link from "next/link";
 import { useState, useTransition } from "react";
-import { Loader2, ShieldAlert } from "lucide-react";
+import { Handshake, Loader2, ShieldAlert } from "lucide-react";
 import { Bouton } from "@/components/ui/primitives";
 import { CASES_COMPOSITION, type FiltresComposition } from "@/lib/filtres-composition";
 import type { EcarteDeComposition } from "@/lib/services/listes-selection";
 import { ajouterEcartesALaListe } from "./actions";
 
-/** Les cases de la composition, et la ligne fixe de l'opposition. */
+/** Les cases de la composition, et les deux lignes fixes : l'opposition et les déjà rencontrés (21/12/2026). */
 export function CasesComposition({
   filtres,
   changer,
@@ -34,6 +34,10 @@ export function CasesComposition({
         <ShieldAlert aria-hidden className="size-4 shrink-0" />
         Les contacts opposés au démarchage sont toujours exclus (RGPD).
       </p>
+      <p className="flex items-center gap-2 text-xs text-texte-doux" data-deja-rencontres-toujours="">
+        <Handshake aria-hidden className="size-4 shrink-0" />
+        Déjà rencontrés — toujours exclus (ils se relancent depuis la liste « Déjà rencontré »).
+      </p>
       {CASES_COMPOSITION.map(({ cle, libelle }) => (
         <label key={cle} className="flex items-center gap-2 text-xs text-texte">
           <input
@@ -47,7 +51,7 @@ export function CasesComposition({
           {libelle}
         </label>
       ))}
-      <p className="text-xs text-texte-faible">Rien de coché : tous les contacts entrent, sauf les opposés.</p>
+      <p className="text-xs text-texte-faible">Rien de coché : tous les contacts entrent, sauf les opposés et les déjà rencontrés.</p>
     </fieldset>
   );
 }

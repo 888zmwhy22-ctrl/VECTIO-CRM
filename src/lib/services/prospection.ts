@@ -61,6 +61,7 @@ import {
   ISSUES_DECROCHEES,
   libelle,
   METIERS_PROSPECT,
+  ROLE_DEJA_RENCONTRE,
   SENIORITES,
   STATUTS_CONTACT,
   TYPES_COMPTE,
@@ -343,6 +344,8 @@ export type ProspectSelectionne = {
 export type ExclusDeLaSelection = {
   /** Chez un client : visibles seulement avec « Comptes : clients seulement ». */
   clients: number;
+  /** Déjà rencontrés (membres d'une liste « Déjà rencontré ») : hors de la prospection froide. */
+  dejaRencontres: number;
   /** Réservés à un collègue par un échange récent, par nom de collègue. */
   reserves: { nom: string; nombre: number }[];
   /** Attribués à un collègue hors de son périmètre (compte ou contact). */
@@ -502,11 +505,19 @@ export async function selectionnerProspects(
   // LOT 14 : client, ou réservé à un collègue. Calculé sur les seuls
   // contacts visibles : ce sont les seuls qu'on montre ou qu'on appelle.
   // Un contact client ne s'appelle que si l'on a choisi « Clients seulement ».
+  // DÉJÀ RENCONTRÉ (21/12/2026) : hors de la prospection froide — sauf quand
+  // on appelle la liste « Déjà rencontré » elle-même (la relance voulue).
+  const listeFiltree = filtres.listeId
+    ? await db.liste.findUnique({ where: { id: filtres.listeId }, select: { role: true } })
+    : null;
   const tousLesBlocages = await blocagesDeDemarchage(
     visibles.map((ligne) => ligne.id),
     contexte,
     maintenant,
-    { clientsAppelables: filtres.comptes === "CLIENTS" },
+    {
+      clientsAppelables: filtres.comptes === "CLIENTS",
+      destination: { dejaRencontre: listeFiltree?.role === ROLE_DEJA_RENCONTRE },
+    },
   );
   // LES FOUNDERS VOIENT LES RÉSERVÉS (décision de Louis du
   // 09/12/2026) : les Founders appellent aussi un contact réservé à un
@@ -524,8 +535,10 @@ export async function selectionnerProspects(
 
   const parReservant = new Map<string, number>();
   let clientsExclus = 0;
+  let dejaRencontres = 0;
   for (const blocage of blocages.values()) {
     if (blocage.type === "CLIENT") clientsExclus += 1;
+    else if (blocage.type === "DEJA_RENCONTRE") dejaRencontres += 1;
     else {
       const nom = blocage.parNom ?? "un collègue";
       parReservant.set(nom, (parReservant.get(nom) ?? 0) + 1);
@@ -549,6 +562,7 @@ export async function selectionnerProspects(
     reservesPar,
     exclus: {
       clients: clientsExclus,
+      dejaRencontres,
       reserves: [...parReservant].map(([nom, nombre]) => ({ nom, nombre })).sort((a, b) => b.nombre - a.nombre || a.nom.localeCompare(b.nom, "fr")),
       // « Toute la base » compte ses contacts cachés à part (`horsPerimetre`) ;
       // dans le périmètre, ils ne sont pas même lus — sauf ceux d'un compte
@@ -1137,6 +1151,7 @@ export async function lireSessionAppel(
       sansTelephone: sansNumero.length,
       horsStatut,
       clients: elargie.exclus.clients,
+      dejaRencontres: elargie.exclus.dejaRencontres,
       reserves: elargie.exclus.reserves,
       collegues: elargie.exclus.collegues,
       opposes: fixes.opposes,
@@ -1159,7 +1174,7 @@ export async function lireSessionAppel(
 export type SessionAppel = Awaited<ReturnType<typeof lireSessionAppel>>;
 
 /** Une raison de ne pas afficher des contacts : « 19 sans téléphone ». */
-export type MotifNonAffiche = { code: "SANS_TELEPHONE" | "HORS_STATUT" | "CLIENTS" | "RESERVES" | "COLLEGUES" | "OPPOSES" | "ESN"; nombre: number; libelle: string };
+export type MotifNonAffiche = { code: "SANS_TELEPHONE" | "HORS_STATUT" | "CLIENTS" | "DEJA_RENCONTRES" | "RESERVES" | "COLLEGUES" | "OPPOSES" | "ESN"; nombre: number; libelle: string };
 
 /**
  * « 21 contacts non affichés : 19 sans téléphone, 1 client, 1 réservé par
@@ -1170,6 +1185,8 @@ export function decrireNonAffiches(comptes: {
   sansTelephone: number;
   horsStatut: number;
   clients: number;
+  /** Absent d'un appel ancien : zéro. */
+  dejaRencontres?: number;
   reserves: readonly { nom: string; nombre: number }[];
   collegues: number;
   opposes: number;
@@ -1180,6 +1197,11 @@ export function decrireNonAffiches(comptes: {
     { code: "SANS_TELEPHONE" as const, nombre: comptes.sansTelephone, libelle: `${comptes.sansTelephone} sans téléphone` },
     { code: "HORS_STATUT" as const, nombre: comptes.horsStatut, libelle: `${comptes.horsStatut} hors du filtre « À appeler »` },
     { code: "CLIENTS" as const, nombre: comptes.clients, libelle: `${comptes.clients} client${s(comptes.clients)}` },
+    {
+      code: "DEJA_RENCONTRES" as const,
+      nombre: comptes.dejaRencontres ?? 0,
+      libelle: `${comptes.dejaRencontres ?? 0} déjà rencontré${s(comptes.dejaRencontres ?? 0)} (liste « Déjà rencontré »)`,
+    },
     ...comptes.reserves.map((r) => ({
       code: "RESERVES" as const,
       nombre: r.nombre,

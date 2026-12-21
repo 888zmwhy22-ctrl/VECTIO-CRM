@@ -22,11 +22,17 @@ const TOUT: FaitsComposition = {
   appeleLe: new Date("2026-12-17T10:00:00+01:00"),
   reserve: { parNom: "Bruno Collègue", jusquAu: new Date("2027-03-17T10:00:00+01:00") },
 };
-const TOUTES = { exclureClients: true, exclureRdvAVenir: true, exclureAppelesRecemment: true, exclureReservesCollegue: true };
+const TOUTES = { exclureClients: true, exclureRdvAVenir: true, exclureAppelesRecemment: true, exclureReservesCollegue: true, exclureDansAutreCampagne: true };
 
 describe("motifDeComposition", () => {
-  it("par défaut, seule la réservation d'un collègue écarte", () => {
-    expect(FILTRES_COMPOSITION_PAR_DEFAUT).toEqual({ exclureClients: false, exclureRdvAVenir: false, exclureAppelesRecemment: false, exclureReservesCollegue: true });
+  it("par défaut, seules la réservation d'un collègue et une autre campagne Flunter écartent", () => {
+    expect(FILTRES_COMPOSITION_PAR_DEFAUT).toEqual({
+      exclureClients: false,
+      exclureRdvAVenir: false,
+      exclureAppelesRecemment: false,
+      exclureReservesCollegue: true,
+      exclureDansAutreCampagne: true,
+    });
     expect(motifDeComposition({ ...TOUT, reserve: null }, FILTRES_COMPOSITION_PAR_DEFAUT)).toBeNull();
     expect(motifDeComposition(TOUT, FILTRES_COMPOSITION_PAR_DEFAUT)).toEqual({
       raison: "Réservé par Bruno Collègue jusqu'au 17/03 (filtre « réservés par un collègue »).",
@@ -47,6 +53,7 @@ describe("motifDeComposition", () => {
         exclureRdvAVenir: !!(masque & 2),
         exclureAppelesRecemment: !!(masque & 4),
         exclureReservesCollegue: !!(masque & 8),
+        exclureDansAutreCampagne: !!(masque & 8),
       };
       expect(motifDeComposition({ ...TOUT, optOut: true }, filtres)).toEqual({ raison: expect.stringMatching(/Opposé\(e\) au démarchage/), filtre: null });
     }
@@ -61,7 +68,7 @@ describe("motifDeComposition", () => {
 
   it("une entrée sans cases prend le défaut ; une case donnée l'emporte", () => {
     expect(schemaFiltresComposition.parse(undefined)).toEqual(FILTRES_COMPOSITION_PAR_DEFAUT);
-    expect(schemaFiltresComposition.parse({ exclureReservesCollegue: false })).toEqual(AUCUN_FILTRE_COMPOSITION);
+    expect(schemaFiltresComposition.parse({ exclureReservesCollegue: false, exclureDansAutreCampagne: false })).toEqual(AUCUN_FILTRE_COMPOSITION);
     expect(CASES_COMPOSITION.map((c) => c.cle).sort()).toEqual(Object.keys(FILTRES_COMPOSITION_PAR_DEFAUT).sort());
   });
 });
