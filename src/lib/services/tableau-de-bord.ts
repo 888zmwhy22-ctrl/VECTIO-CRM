@@ -74,7 +74,7 @@ import {
   type EtatCase,
   type MotDEtat,
 } from "@/lib/rythme";
-import { nomComplet } from "@/lib/utils";
+import { nomComplet, nomCourt } from "@/lib/utils";
 import { schemaCaseTableauDeBord, schemaDetailTableauDeBord, schemaTableauDeBord } from "@/lib/validations";
 import { semaineEcoulee } from "@/lib/point-hebdo";
 import {
@@ -526,6 +526,7 @@ export async function lireTableauDeBord(
           personnes: personnesEquipe.map((ligne) => ({
             id: ligne.id,
             nom: nomDe(pyramide.parId.get(ligne.id)),
+            nomCourt: nomCourtDe(pyramide.parId.get(ligne.id)),
             profondeur: ligne.profondeur,
             estMoi: ligne.estMoi,
           })),
@@ -611,6 +612,11 @@ export type TableauDeBord = NonNullable<
 
 function nomDe(fiche: FichePyramide | undefined): string {
   return fiche ? nomComplet(fiche.prenom, fiche.nom) : "—";
+}
+
+/** « Louis D. » : le libellé d'une ligne de « Mon équipe », jamais coupé. */
+function nomCourtDe(fiche: FichePyramide | undefined): string {
+  return fiche ? nomCourt(fiche.prenom, fiche.nom) : "—";
 }
 
 /**
@@ -1088,6 +1094,8 @@ export type CelluleEquipe = { realise: number; cible: number | null };
 export type LigneEquipe = {
   id: string;
   nom: string;
+  /** « Prénom N. », le libellé affiché ; le nom complet reste au survol (21/12/2026). */
+  nomCourt: string;
   /** Rang dans l'arbre affiché (0 = le lecteur, la racine ; 1 = ses n-1). */
   profondeur: number;
   /** La ligne du lecteur : la racine de l'arbre, marquée « moi ». */
@@ -1096,7 +1104,7 @@ export type LigneEquipe = {
   recrutement: Record<IndicateurRecrutement, CelluleEquipe>;
 };
 
-export type TableauEquipe = { lignes: LigneEquipe[]; total: Omit<LigneEquipe, "id" | "nom" | "profondeur" | "estMoi"> };
+export type TableauEquipe = { lignes: LigneEquipe[]; total: Omit<LigneEquipe, "id" | "nom" | "nomCourt" | "profondeur" | "estMoi"> };
 
 /**
  * LE TABLEAU « MON ÉQUIPE » : une ligne par personne — le lecteur en tête,
@@ -1111,7 +1119,7 @@ export type TableauEquipe = { lignes: LigneEquipe[]; total: Omit<LigneEquipe, "i
 async function lireTableauEquipe(p: {
   contexte: Contexte;
   perimetreChiffres: Perimetre;
-  personnes: readonly { id: string; nom: string; profondeur: number; estMoi: boolean }[];
+  personnes: readonly { id: string; nom: string; nomCourt: string; profondeur: number; estMoi: boolean }[];
   n1Directs: Map<string, string[]>;
   cascade: (id: string) => string[];
   periodicite: PeriodiciteObjectif;

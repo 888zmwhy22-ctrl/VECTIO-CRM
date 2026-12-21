@@ -42,6 +42,7 @@ import { encoderPrincipal } from "../src/lib/principal-client";
 import { cleJour } from "../src/lib/periodes";
 import { ACTIF } from "../src/lib/archivage";
 import { cleNom } from "../src/lib/dedoublonnage";
+import { nomComplet, nomCourt } from "../src/lib/utils";
 import { pdfAvecTexte, pdfSansTexte } from "../tests/cv/fabriquer-cv";
 import { estPermission } from "../src/lib/permissions";
 import { TYPES_DOCUMENT_DEPOSABLES, estIndicateurQualite } from "../src/lib/referentiels";
@@ -4404,6 +4405,8 @@ async function leTableauDeBordParPersonne(utilisateurs: Personne[]) {
     where: { actif: true, anonymiseLe: null },
     select: {
       id: true,
+      prenom: true,
+      nom: true,
       responsableId: true,
       horsPilotageCommercial: true,
       habilitation: { select: { code: true, permissions: { select: { permission: true } } } },
@@ -4491,6 +4494,23 @@ async function leTableauDeBordParPersonne(utilisateurs: Personne[]) {
         `Première ligne : ${balises[0]?.id ?? "aucune"}.`,
       );
     }
+    // LE LIBELLÉ COMPACT (21/12/2026) : « Prénom N. », le nom complet au survol.
+    const libellesFaux = lignes
+      .map((m) => {
+        const fiche = fiches.find((f) => f.id === m[1]);
+        const affiche = /data-libelle-personne[^>]*>([^<]*)</.exec(m[2])?.[1]?.trim() ?? "";
+        const survol = /title="([^"]*)"/.exec(m[2])?.[1] ?? "";
+        const attendu = fiche ? nomCourt(fiche.prenom, fiche.nom) : "";
+        const complet = fiche ? nomComplet(fiche.prenom, fiche.nom) : "";
+        const juste = affiche === attendu && survol.replace(/&#x27;/g, "'") === complet && !affiche.includes("…");
+        return juste ? null : `${affiche || "∅"} (attendu ${attendu}, survol ${survol})`;
+      })
+      .filter((x): x is string => x !== null);
+    verifier(
+      `${lecteur.prenom} : chaque ligne dit « Prénom N. », le nom complet au survol`,
+      lignes.length > 0 && libellesFaux.length === 0,
+      libellesFaux.slice(0, 3).join(" ; "),
+    );
     const profondeurDe = new Map(balises.map((b) => [b.id, b.profondeur]));
     const parResponsable = new Map<string, number[]>();
     const enfantMalPlace: string[] = [];

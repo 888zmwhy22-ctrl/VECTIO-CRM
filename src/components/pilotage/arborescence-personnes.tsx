@@ -55,9 +55,12 @@ export function CellulePersonneArborescence({
   href,
   className,
   racine = false,
+  libelle,
 }: {
   noeud: NoeudArborescence;
   nom: string;
+  /** Le texte affiché, s'il diffère du nom (« Louis D. ») ; le nom complet reste au survol. */
+  libelle?: string;
   href?: string;
   className?: string;
   /** La racine de l'arbre : le lecteur de « Mon équipe », marqué « moi ». */
@@ -78,8 +81,8 @@ export function CellulePersonneArborescence({
       >
         {initiales(nom)}
       </span>
-      <span className={cn("truncate", racine ? "font-bold text-texte" : noeud.aUneEquipe ? "font-semibold text-texte" : "text-texte")}>
-        {nom}
+      <span data-libelle-personne className={cn("truncate", racine ? "font-bold text-texte" : noeud.aUneEquipe ? "font-semibold text-texte" : "text-texte")}>
+        {libelle ?? nom}
       </span>
       {racine ? (
         <span data-marque-moi className="shrink-0 rounded-full bg-marque px-2 py-0.5 text-xs font-semibold text-sur-marque">

@@ -74,6 +74,8 @@ describe("« Mon équipe » vue par Sophie : des frères, jamais nichés", () =>
       // Le lecteur est la RACINE : première ligne, profondeur 0, marquée « moi ».
       expect(equipe.lignes[0]).toMatchObject({ id: o.sophie.id, profondeur: 0, estMoi: true });
       expect(equipe.lignes.filter((ligne) => ligne.estMoi)).toHaveLength(1);
+      // Le libellé compact (21/12/2026) : « Prénom N. », jamais coupé.
+      expect(equipe.lignes.find((l) => l.id === o.guillaume.id)!.nomCourt).toMatch(/^Guillaume \S\.$/);
     });
   }
 

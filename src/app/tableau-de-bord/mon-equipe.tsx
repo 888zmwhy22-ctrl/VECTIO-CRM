@@ -33,6 +33,8 @@ type Colonne = { indicateur: string; libelle: string };
 type Ligne = {
   id: string;
   nom: string;
+  /** « Prénom N. » : jamais coupé par la marque « moi » ; le nom complet au survol. */
+  nomCourt: string;
   profondeur: number;
   /** Le lecteur : la racine de l'arbre, marquée « moi » (21/12/2026). */
   estMoi: boolean;
@@ -128,7 +130,7 @@ export function TableauMonEquipe({
                 {...attributsLigneArborescence(noeud, ligne.estMoi)}
                 className={classesLigneArborescence(noeud, ligne.id === selection, ligne.estMoi)}
               >
-                <CellulePersonneArborescence noeud={noeud} nom={ligne.nom} href={ligne.href} racine={ligne.estMoi} />
+                <CellulePersonneArborescence noeud={noeud} nom={ligne.nom} libelle={ligne.nomCourt} href={ligne.href} racine={ligne.estMoi} />
                 {colonnes.map((colonne) => (
                   <CaseEquipe
                     key={colonne.indicateur}
