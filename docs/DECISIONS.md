@@ -30,7 +30,7 @@ Six états, et un seul fichier pour les quatre du milieu.
 
 ## Flunter : un contact, une seule campagne ; un déjà rencontré jamais rappelé à froid (21/12/2026)
 
-Branche `lot/flunter-exclusivite-deja-rencontre`, pas encore fusionnée. Aucune
+Fusionné dans `main` le 21/12/2026 (branche `lot/flunter-exclusivite-deja-rencontre`). Aucune
 migration, aucun interrupteur (l'envoi reste sous `ENVOI_FLUNTER`). Règle 94.
 
 - **Garantie du CODE, pas de la base** (précisé le 21/12/2026) : la place
