@@ -28,6 +28,27 @@ Six états, et un seul fichier pour les quatre du milieu.
 
 
 
+## Agenda Outlook : la fenêtre tenue (21/12/2026)
+
+Branche `correctif/agenda-outlook-fenetre`, sans migration ni interrupteur
+(le coupe-circuit `AGENDA_OUTLOOK` ne change pas). Règle 89 d'AGENTS.
+
+- **Le défaut** : Ma journée montrait des RDV de septembre 2027 et ratait
+  ceux de janvier. La lecture triait l'agenda du plus lointain au plus proche
+  et s'arrêtait à 250 occurrences : un agenda plein de réunions internes ne
+  laissait remonter que l'avenir lointain.
+- **Ce qui change** : requête encodée ; lecture du plus ancien au plus
+  récent ; plafond de l'agenda porté à 2 000 (les emails gardent 250) ; filet
+  qui écarte tout événement hors fenêtre ; fenêtre devant portée de 30 à
+  90 jours.
+- **Limite honnête** : sans tenant de test, on n'a pas prouvé que l'encodage
+  était LA cause côté Graph (`fetch` répare d'ordinaire un blanc brut). Le
+  filet et le tri ascendant garantissent le résultat quelle que soit la
+  réponse de Graph.
+- **À voir en recette** : Ma journée d'un compte connecté à Microsoft, avec un
+  RDV client dans 6 à 10 semaines : il apparaît ; aucun RDV au-delà de trois
+  mois n'apparaît.
+
 ## Import de candidats : « Rapprocher par nom », opt-in (20/12/2026)
 
 Fusionné dans `main` le 21/12/2026, sans migration ni interrupteur. Règle 5
@@ -730,7 +751,8 @@ connexion au CRM). Détail : EXPLOITATION § 3, « Ouvrir Microsoft Graph en
 ligne ».
 
 **Choix pris sans attendre.**
-- Fenêtre relue : 14 jours en arrière, 30 jours devant. Un RDV passé se
+- Fenêtre relue : 14 jours en arrière, 30 jours devant (90 depuis le
+  21/12/2026, voir « Agenda Outlook : la fenêtre tenue »). Un RDV passé se
   consigne en P+ réalisé (compte rendu et prochaine action facultatifs,
   Business first — règle 63), un RDV à venir en P+ « pris ».
 - La confirmation RELIT l'agenda : objet, date, contact et compte ne viennent

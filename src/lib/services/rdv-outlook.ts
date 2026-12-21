@@ -67,9 +67,15 @@ import {
 } from "@/lib/services/rdv-deja-bookes";
 import type { Activite } from "@/generated/prisma/client";
 
-/** La fenêtre relue : deux semaines en arrière (à conclure), un mois devant (pris). */
+/**
+ * La fenêtre relue. En arrière, deux semaines : un rendez-vous passé à
+ * confirmer. Devant, TROIS MOIS (21/12/2026, 30 jours avant) : un rendez-vous
+ * client se cale souvent à six ou dix semaines, et un RDV de février pris en
+ * décembre doit pouvoir se consigner dès qu'il est pris. Seul cet écran lit
+ * cette fenêtre ; la remontée des échanges a la sienne.
+ */
 export const JOURS_AVANT = 14;
-export const JOURS_APRES = 30;
+export const JOURS_APRES = 90;
 // La détection partagée avec Flunter (19/12/2026) vit dans `rdv-deja-bookes.ts`.
 export { doublonAConfirmer, FENETRE_DEJA_CONSIGNE_MS, rdvBookesDesContacts, rdvProche, type RdvBooke };
 /** Au-delà, l'écran dit combien il en reste : jamais tronqué en silence. */
