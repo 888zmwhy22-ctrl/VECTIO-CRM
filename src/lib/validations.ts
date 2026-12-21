@@ -1923,24 +1923,35 @@ export const schemaAnonymisationContact = z.object({
   opposition: z.boolean().optional(),
 });
 
-export const schemaEntretien = z
-  .object({
-    niveau: z.preprocess(
-      (valeur) => (typeof valeur === "string" ? Number(valeur) : valeur),
-      z.number().int().min(1, "Niveau d'entretien invalide.").max(3, "Niveau d'entretien invalide."),
-    ),
-    dateEntretien: dateHeureObligatoire("La date de l'entretien est obligatoire."),
-    intervieweurId: z.string().trim().min(1, "Indiquez qui a mené l'entretien."),
-    compteRendu: z.string().trim().min(1, "Le compte rendu est obligatoire."),
-    avis: parmiReferentiel(AVIS_ENTRETIEN),
-    motifNoGo: enumOptionnel(valeursAutorisees(MOTIFS_NO_GO)),
-  })
-  // Un no go sans motif n'apprend rien : c'est le motif qui dit si l'on perd
-  // des candidats sur la technique ou sur la prétention.
-  .refine((donnees) => donnees.avis !== "NO_GO" || donnees.motifNoGo !== null, {
-    message: "Indiquez le motif du no go.",
-    path: ["motifNoGo"],
-  });
+const champsEntretien = z.object({
+  niveau: z.preprocess(
+    (valeur) => (typeof valeur === "string" ? Number(valeur) : valeur),
+    z.number().int().min(1, "Niveau d'entretien invalide.").max(3, "Niveau d'entretien invalide."),
+  ),
+  dateEntretien: dateHeureObligatoire("La date de l'entretien est obligatoire."),
+  intervieweurId: z.string().trim().min(1, "Indiquez qui a mené l'entretien."),
+  compteRendu: z.string().trim().min(1, "Le compte rendu est obligatoire."),
+  avis: parmiReferentiel(AVIS_ENTRETIEN),
+  motifNoGo: enumOptionnel(valeursAutorisees(MOTIFS_NO_GO)),
+});
+
+// Un no go sans motif n'apprend rien : c'est le motif qui dit si l'on perd
+// des candidats sur la technique ou sur la prétention.
+const noGoMotive = {
+  verifier: (donnees: { avis: string; motifNoGo: string | null }) => donnees.avis !== "NO_GO" || donnees.motifNoGo !== null,
+  message: { message: "Indiquez le motif du no go.", path: ["motifNoGo"] },
+};
+
+export const schemaEntretien = champsEntretien.refine(noGoMotive.verifier, noGoMotive.message);
+
+/**
+ * Corriger un EC déjà enregistré (21/12/2026) : compte rendu, avis, date et
+ * intervieweur. Le NIVEAU n'en fait pas partie — un EC1 ne devient pas un
+ * EC2 : il s'archive et un autre s'enregistre.
+ */
+export const schemaModificationEntretien = champsEntretien
+  .omit({ niveau: true })
+  .refine(noGoMotive.verifier, noGoMotive.message);
 
 // -----------------------------------------------------------------------------
 //  Lot 10e — sourcing éclair et information RGPD

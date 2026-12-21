@@ -4970,6 +4970,7 @@ async function main() {
     await lesRdvDejaBookes(utilisateurs);
     await leRapprochementParNom(utilisateurs);
     await laRechercheParMots(utilisateurs);
+    await laCorrectionDUnEc(utilisateurs);
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
       console.log("  ✅ LES ÉCRANS DISENT LA VÉRITÉ");
@@ -9250,5 +9251,66 @@ async function laRechercheParMots(utilisateurs: Personne[]) {
     verifier("un mot absent l'exclut", !(await chercher(`${prenom} Absentissime`)));
   } finally {
     await db.candidat.updateMany({ where: { id: fiche.id }, data: { archiveLe: new Date() } });
+  }
+}
+
+/**
+ * 119. CORRIGER UN EC ENREGISTRÉ (21/12/2026). La fiche d'un candidat montre
+ * « Modifier » sur chacun de ses EC à qui peut modifier la fiche, et pas en
+ * « voir comme » un Business Manager qui ne le suit pas ; le bouton rouvre les
+ * notes (le formulaire de correction est dans le code client de la page) ; la
+ * VRAIE action enregistre la correction, relue en base.
+ */
+async function laCorrectionDUnEc(utilisateurs: Personne[]) {
+  titre("119. Corriger un EC : « Modifier » rouvre les notes, la correction s'enregistre");
+  const fondateur = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  if (!fondateur) return verifier("un COSMIC FOUNDER existe", false);
+  const marque = Date.now().toString(36).replace(/\d/g, (c) => "abcdefghij"[Number(c)]);
+  const candidat = await db.candidat.create({
+    data: { prenom: "Ec", nom: `Correction${marque}`, cleNom: cleNom("Ec", `Correction${marque}`), etape: "EC1", statut: "EN_PROCESS", source: "IMPORT_EXCEL", entite: "mistral", dateCollecte: new Date(), proprietaireId: fondateur.id },
+    select: { id: true },
+  });
+  const entretien = await db.entretien.create({
+    data: { candidatId: candidat.id, niveau: 1, dateEntretien: new Date(Date.now() - 2 * 86_400_000), intervieweurId: fondateur.id, compteRendu: "Notes d'origine", avis: "GO" },
+    select: { id: true },
+  });
+  try {
+    const page = await ouvrir(`/candidats/${candidat.id}`, fondateur);
+    verifier("la fiche montre « Modifier » sur l'EC", page.statut === 200 && page.html.includes(`data-modifier-ec="${entretien.id}"`), `Statut ${page.statut}.`);
+    const scripts = [...page.html.matchAll(/<script[^>]+src="([^"]+\.js)"/g)].map((m) => m[1]);
+    let formulaire = false;
+    for (const src of scripts) {
+      const code = await (await fetch(`${BASE}${src}`, { headers: enTetesDe(fondateur, "mistral") })).text();
+      if (code.includes("data-ec-en-correction") && code.includes("Enregistrer les corrections")) formulaire = true;
+    }
+    verifier("le bouton rouvre les notes : le formulaire de correction est servi à la page", formulaire);
+
+    const etranger = utilisateurs.find((u) => u.habilitation === "MANAGER" && u.id !== fondateur.id);
+    if (etranger) {
+      const vue = await ouvrir(`/candidats/${candidat.id}`, etranger);
+      verifier("un Business Manager qui ne suit pas le candidat ne voit pas « Modifier »", !vue.html.includes(`data-modifier-ec="${entretien.id}"`));
+    }
+
+    const action = idActionServeur("src/app/candidats/actions.ts", "modifierEntretien");
+    if (!action) return verifier("l'action modifierEntretien est au manifeste de Next", false);
+    const corps = new FormData();
+    const date = new Date(Date.now() - 86_400_000);
+    date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
+    corps.append("_3_dateEntretien", date.toISOString().slice(0, 16));
+    corps.append("_3_intervieweurId", fondateur.id);
+    corps.append("_3_compteRendu", "Notes corrigées à l'écran");
+    corps.append("_3_avis", "GO");
+    corps.append("0", JSON.stringify([candidat.id, entretien.id, null, "$K3"]));
+    const reponse = await fetch(`${BASE}/candidats/${candidat.id}`, {
+      method: "POST",
+      headers: { ...enTetesDe(fondateur, "mistral"), "next-action": action, accept: "text/x-component" },
+      body: corps,
+      redirect: "manual",
+    });
+    const relu = await db.entretien.findUniqueOrThrow({ where: { id: entretien.id }, select: { compteRendu: true } });
+    verifier("la vraie action enregistre la correction, relue en base", reponse.status === 200 && relu.compteRendu === "Notes corrigées à l'écran", `Statut ${reponse.status}, compte rendu « ${relu.compteRendu} ».`);
+  } finally {
+    await db.entretien.updateMany({ where: { id: entretien.id }, data: { archiveLe: new Date() } });
+    await db.candidat.updateMany({ where: { id: candidat.id }, data: { archiveLe: new Date() } });
   }
 }

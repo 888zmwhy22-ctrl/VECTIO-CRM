@@ -427,7 +427,10 @@ export default async function FicheCandidat({
               intervieweur: entretien.intervieweur
                 ? nomComplet(entretien.intervieweur.prenom, entretien.intervieweur.nom)
                 : null,
+              intervieweurId: entretien.intervieweurId,
             }))}
+            // Corriger un EC : le droit de modifier la fiche, jamais en « voir comme ».
+            corrigeable={surPlace && !contexte.observateur}
             utilisateurs={utilisateurs}
             niveauParDefaut={niveauParDefaut}
             utilisateurCourantId={moi?.id ?? null}
