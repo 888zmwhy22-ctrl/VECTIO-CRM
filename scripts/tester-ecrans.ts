@@ -4968,6 +4968,7 @@ async function main() {
     await leCompteEnLigneDuBesoin(utilisateurs);
     await lePlacementEclair(utilisateurs);
     await lesRdvDejaBookes(utilisateurs);
+    await leRapprochementParNom(utilisateurs);
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
       console.log("  ✅ LES ÉCRANS DISENT LA VÉRITÉ");
@@ -9125,5 +9126,100 @@ async function lesRendezVousClairs(utilisateurs: Personne[]) {
     await db.activite.updateMany({ where: { id: rdv.id }, data: { archiveLe: maintenant } });
     await db.contact.updateMany({ where: { id: { in: [planifie.id, intermediaire.id] } }, data: { archiveLe: maintenant } });
     await db.compte.updateMany({ where: { id: compte.id }, data: { archiveLe: maintenant } });
+  }
+}
+
+/**
+ * 117. IMPORT DE CANDIDATS : « RAPPROCHER PAR NOM » (20/12/2026, décision de
+ * Louis). La case est dans l'assistant (son code client la porte) ; les VRAIES
+ * actions analysent un fichier sans email, LinkedIn ni téléphone, puis le
+ * confirment :
+ *   · cochée : la seule fiche active du même nom est complétée (champ vide), un
+ *     nom inconnu n'est PAS créé et le compte rendu le nomme ;
+ *   · décochée : rien ne se rapproche par le nom, la ligne crée une fiche
+ *     comme avant (dans les deux sens).
+ */
+async function leRapprochementParNom(utilisateurs: Personne[]) {
+  titre("117. Import de candidats : « Rapprocher par nom », opt-in, sans création");
+  const fondateur = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  if (!fondateur) return verifier("un COSMIC FOUNDER existe", false);
+
+  const page = await ouvrir("/import?objet=CANDIDAT", fondateur);
+  // La case ne se montre qu'après l'analyse (état client) : on la cherche dans
+  // le code client que la page charge.
+  const scripts = [...page.html.matchAll(/<script[^>]+src="([^"]+\.js)"/g)].map((m) => m[1]);
+  let caseTrouvee = false;
+  for (const src of scripts) {
+    const code = await (await fetch(`${BASE}${src}`, { headers: enTetesDe(fondateur, "mistral") })).text();
+    if (code.includes("data-rapprocher-par-nom") && code.includes("Rapprocher par nom")) caseTrouvee = true;
+  }
+  verifier("la page d'import des candidats s'ouvre, et l'assistant porte la case « Rapprocher par nom »", page.statut === 200 && caseTrouvee, `Statut ${page.statut}.`);
+
+  const analyser = idActionServeur("src/app/import/actions.ts", "analyserFichier");
+  const confirmer = idActionServeur("src/app/import/actions.ts", "confirmerImport");
+  if (!analyser || !confirmer) return verifier("les actions d'import sont au manifeste de Next", false);
+  const marque = `Parnom${Date.now().toString(36).replace(/\d/g, (c) => "abcdefghij"[Number(c)])}`;
+  const inconnu = `${marque}inconnu`;
+  const existant = await db.candidat.create({
+    data: {
+      prenom: "Iris",
+      nom: marque,
+      // La clé de nom suit la normalisation du CRM, jamais une écriture à la main.
+      cleNom: cleNom("Iris", marque),
+      etape: "SOURCING",
+      statut: "EN_VEILLE",
+      source: "IMPORT_EXCEL",
+      entite: "mistral",
+      dateCollecte: new Date(),
+    },
+    select: { id: true },
+  });
+
+  const enTetes = enTetesDe(fondateur, "mistral");
+  const importer = async (rapprocherParNom: boolean) => {
+    const csv = ["Prénom,Nom,Localisation", `Iris,${marque.toUpperCase()},Nantes`, `Hugo,${inconnu},Lyon`].join("\n");
+    const corps = new FormData();
+    corps.append("_1_objet", "CANDIDAT");
+    corps.append("_1_fichier", new Blob([csv], { type: "text/csv" }), "historique.csv");
+    corps.append("0", JSON.stringify([null, "$K1"]));
+    const analyse = await (
+      await fetch(`${BASE}/import?objet=CANDIDAT`, {
+        method: "POST",
+        headers: { ...enTetes, "next-action": analyser, accept: "text/x-component" },
+        body: corps,
+        redirect: "manual",
+      })
+    ).text();
+    const batchId = analyse.match(/"batchId":"([^"]+)"/)?.[1];
+    if (!batchId) return { texte: analyse, ok: false };
+    const reponse = await fetch(`${BASE}/import?objet=CANDIDAT`, {
+      method: "POST",
+      headers: { ...enTetes, "next-action": confirmer, accept: "text/x-component", "content-type": "text/plain;charset=UTF-8" },
+      body: JSON.stringify([batchId, { "0": "prenom", "1": "nom", "2": "localisation" }, { entite: "mistral", rapprocherParNom }]),
+      redirect: "manual",
+    });
+    return { texte: await reponse.text(), ok: reponse.status === 200 };
+  };
+  const fiches = () => db.candidat.findMany({ where: { nom: { contains: marque, mode: "insensitive" } }, orderBy: ORDRE_FIXE, select: { id: true } });
+
+  try {
+    const coche = await importer(true);
+    const apres = await db.candidat.findUniqueOrThrow({ where: { id: existant.id }, select: { localisation: true } });
+    verifier(
+      "cochée : la seule fiche du même nom est complétée, l'inconnu n'est pas créé et le compte rendu le nomme",
+      coche.ok && apres.localisation === "Nantes" && (await fiches()).length === 1 && coche.texte.includes(inconnu) && coche.texte.includes("non trouvée"),
+      `Réponse ${coche.ok}, localisation ${apres.localisation}, fiches ${(await fiches()).length}.`,
+    );
+    const avant = (await fiches()).length;
+    const decoche = await importer(false);
+    const apresDecoche = (await fiches()).length;
+    verifier(
+      "décochée : rien ne se rapproche par le nom, les deux lignes créent leur fiche comme avant",
+      decoche.ok && apresDecoche === avant + 2,
+      `Fiches ${avant} → ${apresDecoche}.`,
+    );
+  } finally {
+    // Archivées, jamais supprimées (règle 8).
+    await db.candidat.updateMany({ where: { id: { in: (await fiches()).map((f) => f.id) } }, data: { archiveLe: new Date() } });
   }
 }

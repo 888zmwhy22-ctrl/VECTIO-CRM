@@ -78,6 +78,8 @@ export function AssistantImport({
   const [listeId, setListeId] = useState("");
   const [filtresListe, setFiltresListe] = useState(FILTRES_COMPOSITION_PAR_DEFAUT);
   const [entite, setEntite] = useState(societeParDefaut);
+  /** « Rapprocher par nom » (candidats) : décoché par défaut, rien ne change. */
+  const [rapprocherParNom, setRapprocherParNom] = useState(false);
   /** Valeur de la colonne BM → collaborateur, NON_ATTRIBUE, ou "" (automatique). */
   const [choixResponsables, setChoixResponsables] = useState<Record<string, string>>({});
   const [confirmation, setConfirmation] = useState<ResultatConfirmation | null>(null);
@@ -145,6 +147,7 @@ export function AssistantImport({
         listeId: listeId || null,
         filtresListe,
         entite: objet === "CONTACT" || objet === "CANDIDAT" ? entite || null : null,
+        rapprocherParNom: objet === "CANDIDAT" && rapprocherParNom,
         // Seules les valeurs de la colonne BM réellement choisies partent :
         // ce sont elles que le service mémorise pour les imports suivants.
         correspondancesResponsables: valeursResponsables(analyse)
@@ -519,6 +522,27 @@ export function AssistantImport({
                 jamais écrasées.
               </p>
             )}
+
+            {objet === "CANDIDAT" ? (
+              <label className="flex items-start gap-2.5 sm:col-span-2" data-rapprocher-par-nom="">
+                <input
+                  type="checkbox"
+                  name="rapprocherParNom"
+                  checked={rapprocherParNom}
+                  onChange={(evenement) => setRapprocherParNom(evenement.target.checked)}
+                  className="mt-0.5 size-4 shrink-0 accent-marque"
+                />
+                <span className="text-sm text-texte">
+                  Rapprocher par nom
+                  <span className="mt-0.5 block text-xs leading-relaxed text-texte-faible">
+                    Pour reprendre un fichier sans email, LinkedIn ni téléphone. Une ligne
+                    sans ces clés complète la SEULE fiche active du même nom (champs vides
+                    seulement). Homonymes et noms introuvables ne sont ni touchés ni créés :
+                    le compte rendu les liste.
+                  </span>
+                </span>
+              </label>
+            ) : null}
           </div>
 
           {confirmation && !confirmation.succes ? (
@@ -526,7 +550,7 @@ export function AssistantImport({
               role="alert"
               className="mx-5 mb-5 flex items-start gap-2.5 rounded-lg border border-danger/30 bg-danger-doux px-4 py-3 text-sm text-danger"
             >
-              <AlertCircle className="mt-0.5 size-4 shrink-0" />
+              <AlertCircle className="mt-0.5 size-4 shrink-0 accent-marque" />
               <span>{confirmation.message}</span>
             </div>
           ) : null}
@@ -618,7 +642,7 @@ export function AssistantImport({
               role="alert"
               className="mt-5 flex items-start gap-2.5 rounded-lg border border-danger/30 bg-danger-doux px-4 py-3 text-sm text-danger"
             >
-              <AlertCircle className="mt-0.5 size-4 shrink-0" />
+              <AlertCircle className="mt-0.5 size-4 shrink-0 accent-marque" />
               <span>{analyse.message}</span>
             </div>
           ) : null}

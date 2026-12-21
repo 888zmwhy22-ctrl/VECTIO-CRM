@@ -379,8 +379,16 @@ export async function confirmerImport(
   const analyse = schemaConfirmationImport.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
 
-  const { batchId, correspondance, proprietaireId, listeId, entite, correspondancesResponsables, filtresListe } =
-    analyse.data;
+  const {
+    batchId,
+    correspondance,
+    proprietaireId,
+    listeId,
+    entite,
+    correspondancesResponsables,
+    filtresListe,
+    rapprocherParNom,
+  } = analyse.data;
 
   const batch = await db.importBatch.findUnique({ where: { id: batchId } });
   if (!batch) return echecIntrouvable("Cet import n'existe plus.");
@@ -477,6 +485,7 @@ export async function confirmerImport(
             proprietaireId,
             entite: societeChoisie as string,
             contexte,
+            rapprocherParNom,
           }).then((bilan) => ({
             ...bilan,
             fichesCreees: bilan.candidatsCrees,

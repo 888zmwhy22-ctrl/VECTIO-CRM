@@ -2120,6 +2120,11 @@ export const schemaConfirmationImport = z.object({
   /** Les cases de la porte de la liste (18/12/2026) ; absentes, leur défaut. */
   filtresListe: schemaFiltresComposition,
   /**
+   * « Rapprocher par nom » (20/12/2026) : candidats seulement, OPT-IN, faux
+   * par défaut. Un vrai booléen — « oui » ou « 1 » sont refusés.
+   */
+  rapprocherParNom: z.boolean().optional().default(false),
+  /**
    * Ce que désigne chaque valeur de la colonne « BM » : un collaborateur, ou
    * `NON_ATTRIBUE`. Mémorisé pour les imports suivants.
    */

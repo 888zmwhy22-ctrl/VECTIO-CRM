@@ -69,6 +69,8 @@ export async function confirmerImport(
     entite?: string | null;
     correspondancesResponsables?: { valeur: string; choix: string }[];
     filtresListe?: FiltresComposition;
+    /** Candidats seulement : « Rapprocher par nom », OPT-IN (20/12/2026). */
+    rapprocherParNom?: boolean;
   },
 ): Promise<ResultatConfirmation> {
   const resultat = await appelerService(
