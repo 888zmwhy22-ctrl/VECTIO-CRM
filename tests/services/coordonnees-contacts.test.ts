@@ -15,11 +15,14 @@
  * =============================================================================
  */
 
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { ROLE_DEJA_RENCONTRE } from "@/lib/referentiels";
 import { executerOperation, OPERATIONS } from "@/lib/api/catalogue";
-import { lireFicheContact, lireResumeContactAilleurs, listerContacts, modifierChampContact } from "@/lib/services/contacts";
+import { lireFicheContact, lireResumeContactAilleurs, listerContacts, modifierChampContact, verifierEmailLibre } from "@/lib/services/contacts";
+import { rechercherComptesEtContacts } from "@/lib/services/recherche-comptes-contacts";
 import { voitLesCoordonnees } from "@/lib/services/coordonnees-contacts";
 import { exporterContacts } from "@/lib/services/exports-listes";
 import { decrireLignesAppel } from "@/lib/services/liste-appel";
@@ -53,6 +56,8 @@ async function contactA(prenom: string, proprietaireId: string | null, comptePro
       proprietaireId,
       entite: SOCIETE,
       email: `${prenom.toLowerCase()}.${unique().toLowerCase()}@exemple.fr`,
+      // Une coordonnée recopiée dans un texte libre : le balayage doit la voir.
+      linkedinUrl: `https://www.linkedin.com/in/${prenom.toLowerCase()}-${unique().toLowerCase()}`,
       telephone: `01${String(Math.floor(Math.random() * 1e8)).padStart(8, "0")}`,
       mobile: `06${String(Math.floor(Math.random() * 1e8)).padStart(8, "0")}`,
       societes: { create: [{ societeCode: SOCIETE }] },
@@ -197,5 +202,98 @@ describe("l'écriture reste cloisonnée", () => {
     attendreEchec(await modifierChampContact(aAlexis.id, { champ: "intitulePoste", valeur: "CTO" }, ctx(mathys)));
     expect((await db.contact.findUnique({ where: { id: aAlexis.id } }))?.intitulePoste).toBe("DSI");
     attendreReussite(await modifierChampContact(aAlexis.id, { champ: "intitulePoste", valeur: "CTO" }, ctx(alexis)));
+  });
+});
+
+// -----------------------------------------------------------------------------
+//  LA GARDE MÉCANIQUE : aucune coordonnée, nulle part dans la charge utile
+// -----------------------------------------------------------------------------
+
+/** Un email, un numéro français (formaté ou non, +33 compris), une URL LinkedIn. */
+const COORDONNEE = /@|(?:\+33|\b0)[1-9](?:[ .\-]?\d{2}){4}\b|\b33[1-9]\d{8}\b|linkedin\.com\/in\//i;
+
+function fuites(charge: unknown, contact: Contact): string[] {
+  const texte = JSON.stringify(charge);
+  const trouvees = [...(texte.match(new RegExp(COORDONNEE.source, "gi")) ?? [])];
+  for (const valeur of [contact.email, contact.telephone, contact.mobile, contact.linkedinUrl]) {
+    if (valeur && texte.toLowerCase().includes(valeur.toLowerCase())) trouvees.push(valeur);
+  }
+  for (const numero of [contact.telephone, contact.mobile]) {
+    if (numero && texte.replace(/\D/g, " ").includes(numero.replace(/\D/g, "").slice(-8))) trouvees.push(numero);
+  }
+  return trouvees;
+}
+
+describe("aucune coordonnée ne fuit d'un contact masqué", () => {
+  it("API : la ligne de « chercher_contacts » et la fiche de « lire_contact » n'ont ni @ ni numéro, champs dérivés compris", async () => {
+    // La note recopie l'email : un champ libre qui embarque une coordonnée.
+    await db.contact.update({ where: { id: libreRencontre.id }, data: { notes: `Rappeler au ${libreRencontre.mobile} ou ${libreRencontre.email}` } });
+    const lister = OPERATIONS.find((o) => o.nom === "chercher_contacts")!;
+    const lire = OPERATIONS.find((o) => o.nom === "lire_contact")!;
+    const liste = attendreReussite(await executerOperation(lister, { id: "", entree: { recherche: marque } }, ctx(mathys))) as { lignes: { id: string }[] };
+    for (const masque of [aAlexis, libreRencontre]) {
+      const ligne = liste.lignes.find((l) => l.id === masque.id);
+      expect(ligne).toBeTruthy();
+      expect(fuites(ligne, masque)).toEqual([]);
+    }
+    const fiche = attendreReussite(await executerOperation(lire, { id: libreRencontre.id, entree: {} }, ctx(mathys)));
+    expect(fuites(fiche, libreRencontre)).toEqual([]);
+    // L'autre sens : le libre jamais rencontré garde tout, donc la garde voit bien quelque chose.
+    expect(fuites(liste.lignes.find((l) => l.id === libre.id), libre).length).toBeGreaterThan(0);
+  });
+
+  it("export : la ligne d'un contact masqué n'a ni @ ni numéro", async () => {
+    const mathysExporte = { ...ctx(mathys), ...contexteDuCodeAvec("MANAGER", "EXPORTER_DONNEES") };
+    const tableau = attendreReussite(await exporterContacts({ recherche: marque, societe: "toutes" } as never, mathysExporte));
+    for (const masque of [aAlexis, libreRencontre]) {
+      const ligne = tableau.lignes.find((cellules) => cellules.some((c) => typeof c === "string" && c.startsWith(`${masque.prenom} `)));
+      expect(ligne).toBeTruthy();
+      expect(fuites(ligne, masque)).toEqual([]);
+    }
+    expect(fuites(tableau.lignes.find((cellules) => cellules.some((c) => typeof c === "string" && c.startsWith(`${libre.prenom} `))), libre).length).toBeGreaterThan(0);
+  });
+
+  it("le masque ne s'applique qu'à un endroit : `masque-coordonnees` n'est importé que par `coordonnees-contacts`", () => {
+    const fichiers: string[] = [];
+    const parcourir = (dossier: string) => {
+      for (const nom of readdirSync(dossier)) {
+        const chemin = join(dossier, nom);
+        if (statSync(chemin).isDirectory()) parcourir(chemin);
+        else if (/\.(ts|tsx)$/.test(nom)) fichiers.push(chemin);
+      }
+    };
+    parcourir(join(process.cwd(), "src"));
+    const importeurs = fichiers.filter((f) => /masque-coordonnees["']/.test(readFileSync(f, "utf8")));
+    expect(importeurs.map((f) => f.replace(process.cwd() + "/", ""))).toEqual(["src/lib/services/coordonnees-contacts.ts"]);
+  });
+});
+
+describe("la recherche par email suit le masque", () => {
+  const trouve = async (recherche: string, personne: Personne) =>
+    (await listerContacts({ recherche, societe: "toutes" } as never, ctx(personne))).lignes.map((c) => c.id);
+
+  it("l'email exact d'un contact d'Alexis ne le fait plus remonter pour Mathys ; son nom, si", async () => {
+    expect(await trouve(aAlexis.email!, mathys)).not.toContain(aAlexis.id);
+    expect(await trouve(aAlexis.email!.toUpperCase(), mathys)).not.toContain(aAlexis.id);
+    expect(await trouve(`Suivi ${marque}`, mathys)).toContain(aAlexis.id);
+    // Ni par le domaine, ni dans la recherche combinée (même service).
+    expect(await trouve(`@${aAlexis.email!.split("@")[1]}`, mathys)).not.toContain(aAlexis.id);
+    const combinee = await rechercherComptesEtContacts(aAlexis.email!, ctx(mathys));
+    expect(JSON.stringify(combinee)).not.toContain(aAlexis.id);
+  });
+
+  it("un libre rencontré par Alexis non plus ; un libre jamais rencontré, si", async () => {
+    expect(await trouve(libreRencontre.email!, mathys)).not.toContain(libreRencontre.id);
+    expect(await trouve(libre.email!, mathys)).toContain(libre.id);
+  });
+
+  it("l'autre sens : Alexis trouve ses contacts par leur email", async () => {
+    expect(await trouve(aAlexis.email!, alexis)).toContain(aAlexis.id);
+    expect(await trouve(libreRencontre.email!, alexis)).toContain(libreRencontre.id);
+  });
+
+  it("le dédoublonnage n'en est pas touché : l'email déjà pris nomme qui suit la fiche", async () => {
+    const refus = await verifierEmailLibre(aAlexis.email!, ctx(mathys));
+    expect(refus?.message).toContain("Alexis");
   });
 });

@@ -29,7 +29,7 @@ import { natureDeLEchange } from "@/lib/reservation-contact";
 import { lireLibellesFlunter } from "@/lib/services/flunter-referentiels";
 import { reservationsDesContacts } from "@/lib/services/reservations";
 import { SOCIETES_DU_CONTACT, type Perimetre } from "@/lib/perimetre";
-import { coordonneesVisiblesPour } from "@/lib/services/coordonnees-contacts";
+import { selonLeLecteur } from "@/lib/services/coordonnees-contacts";
 
 /** La source d'un appel importé de Flunter (`SOURCE_FLUNTER`, `services/flunter.ts`). */
 const SOURCE_APPEL_FLUNTER = "FLUNTER_APPEL";
@@ -135,8 +135,8 @@ export async function decrireLignesAppel(
 
   const libellesFlunter =
     dernierFlunterDe.size > 0 ? (await lireLibellesFlunter({ issues: [...dernierFlunterDe.values()] })).issues : new Map<number, string>();
-  const parId = new Map(contacts.map((contact) => [contact.id, contact]));
-  const voitLesNumeros = perimetre ? await coordonneesVisiblesPour(contacts, perimetre) : null;
+  const rendus = perimetre ? (await selonLeLecteur(contacts, perimetre)).contacts : contacts;
+  const parId = new Map(rendus.map((contact) => [contact.id, contact]));
   const lignes = ids.flatMap((id): LigneAppel[] => {
     const contact = parId.get(id);
     if (!contact) return [];
@@ -146,7 +146,7 @@ export async function decrireLignesAppel(
         nom: nomComplet(contact.prenom, contact.nom),
         poste: contact.intitulePoste,
         entreprise: contact.compte?.nom ?? null,
-        telephone: voitLesNumeros && !voitLesNumeros.has(id) ? null : contact.mobile || contact.telephone || null,
+        telephone: contact.mobile || contact.telephone || null,
         dernierResultat: dernierDe.get(id) ?? null,
         dernierResultatFlunter: dernierFlunterDe.has(id) ? libelleResultatFlunter(dernierFlunterDe.get(id) ?? null, libellesFlunter) : null,
         tentatives: tentativesDe.get(id) ?? 0,

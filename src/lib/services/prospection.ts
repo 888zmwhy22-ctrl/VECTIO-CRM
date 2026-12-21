@@ -69,8 +69,7 @@ import {
 import { contientTexte, SANS_ACCENTS, nomComplet, rechercheMultiMots } from "@/lib/utils";
 import { reussite, type Contexte } from "@/lib/services/contexte";
 import { perimetreDe } from "@/lib/services/perimetre";
-import { coordonneesVisiblesPour } from "@/lib/services/coordonnees-contacts";
-import { masquerCoordonnees } from "@/lib/services/masque-coordonnees";
+import { clauseRechercheEmailSelonLecteur, selonLeLecteur } from "@/lib/services/coordonnees-contacts";
 import { aLaPermission } from "@/lib/services/droits";
 import { decrireCompteAilleurs } from "@/lib/services/societes";
 import { blocagesDeDemarchage, type Blocage } from "@/lib/services/reservations";
@@ -473,8 +472,10 @@ export async function selectionnerProspects(
     ? { OR: [filtreContacts(perimetre), { compte: { is: { ...ACTIF, ...filtreComptes(perimetre) } } }] }
     : filtreContacts(perimetre);
 
+  // RÈGLE 97 : la recherche par email suit le masque des coordonnées.
+  const emailSelonLecteur = await clauseRechercheEmailSelonLecteur(filtres.recherche, { AND: [...et, portee] }, perimetre);
   const lignes = await db.contact.findMany({
-    where: { AND: [...et, portee] },
+    where: { AND: [...et, portee, emailSelonLecteur] },
     select: {
       ...CHAMPS_LEGERS,
       taches: {
@@ -780,20 +781,15 @@ const CHAMPS_PROSPECT = {
  * `selectionnerProspects`, donc déjà dans le périmètre de qui demande.
  */
 export async function detaillerProspects(ids: readonly string[], perimetre: Perimetre) {
-  const details = await masquerSelonPerimetre(
+  const details = await selonLeLecteurSeul(
     await db.contact.findMany({ where: { id: { in: [...ids] } }, select: CHAMPS_PROSPECT }),
     perimetre,
   );
   return new Map(details.map((contact) => [contact.id, contact]));
 }
 
-/** Règle 97 : les coordonnées vidées pour les fiches dont le lecteur ne les voit pas. */
-async function masquerSelonPerimetre<T extends { id: string; proprietaireId: string | null; compteId: string | null; societes: { societeCode: string }[] }>(
-  contacts: T[],
-  perimetre: Perimetre,
-): Promise<T[]> {
-  const voit = await coordonneesVisiblesPour(contacts, perimetre);
-  return contacts.map((contact) => (voit.has(contact.id) ? contact : masquerCoordonnees(contact)));
+async function selonLeLecteurSeul<T extends Parameters<typeof selonLeLecteur>[0][number]>(contacts: T[], perimetre: Perimetre): Promise<T[]> {
+  return (await selonLeLecteur(contacts, perimetre)).contacts;
 }
 
 export type ProspectAffiche = Prisma.ContactGetPayload<{ select: typeof CHAMPS_PROSPECT }> & {
@@ -826,7 +822,7 @@ export async function lireBaseProspection(
   const [details, demarchables] = await Promise.all([
     db.contact
       .findMany({ where: { id: { in: ids } }, select: CHAMPS_PROSPECT })
-      .then((contacts) => masquerSelonPerimetre(contacts, perimetre)),
+      .then((contacts) => selonLeLecteurSeul(contacts, perimetre)),
     // « N restants sur M » : M compte les prospects VISIBLES et démarchables
     // du compte, tous statuts confondus — la taille du compte pour soi.
     db.contact.groupBy({
@@ -918,7 +914,8 @@ export async function lireProspect(contactId: string, contexte: Contexte, mainte
   if (!contact || contact.optOut) return null;
   // Règle 97 : la carte d'un contact dont on ne voit pas les coordonnées les
   // reçoit vides — la même décision que la fiche et la liste.
-  if (!(await coordonneesVisiblesPour([contact], perimetre)).has(contact.id)) Object.assign(contact, masquerCoordonnees(contact));
+  const [lu] = (await selonLeLecteur([contact], perimetre)).contacts;
+  if (lu && lu !== contact) Object.assign(contact, lu);
 
   const compte = contact.compte;
   const client = compte

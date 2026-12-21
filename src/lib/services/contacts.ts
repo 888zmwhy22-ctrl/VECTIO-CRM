@@ -16,8 +16,7 @@
  */
 
 import { departementDuContact, libelleDepartement } from "@/lib/regions";
-import { masquerCoordonnees } from "@/lib/services/masque-coordonnees";
-import { coordonneesVisiblesPour } from "@/lib/services/coordonnees-contacts";
+import { clauseRechercheEmailSelonLecteur, selonLeLecteur } from "@/lib/services/coordonnees-contacts";
 import { blocagesDeDemarchage } from "@/lib/services/reservations";
 import { db } from "@/lib/db";
 import { manque } from "@/lib/manques";
@@ -179,8 +178,13 @@ export async function listerContacts(filtres: FiltresContacts, contexte: Context
   // (`filtreContactsDeSesSocietes`, règle 81) : ceux d'un collègue hors de son
   // équipe reviennent GRISÉS, COORDONNÉES VIDÉES ICI, dans le service — jamais
   // par l'écran —, avec qui les suit. Un opposé d'un collègue n'apparaît pas.
-  const clause: Prisma.ContactWhereInput = {
+  const base: Prisma.ContactWhereInput = {
     AND: [clauseContacts(filtres, contexte.entite), filtreContactsDeSesSocietes(perimetre)],
+  };
+  // RÈGLE 97 : un email tapé ne confirme pas celui d'un contact dont on ne
+  // voit pas les coordonnées (`clauseRechercheEmailSelonLecteur`).
+  const clause: Prisma.ContactWhereInput = {
+    AND: [base, await clauseRechercheEmailSelonLecteur(filtres.recherche, base, perimetre)],
   };
 
   const [total, contactsLus, compteFiltre] = await Promise.all([
@@ -215,11 +219,9 @@ export async function listerContacts(filtres: FiltresContacts, contexte: Context
   // suivi par un autre, chez un client qui n'est pas à lui ou déjà rencontré
   // par un autre. Vidées ICI, pour l'écran, l'export et l'API à la fois.
   // `grise` dit seulement « pas à vous » (ni case ni édition sur place).
-  const voit = await coordonneesVisiblesPour(contactsLus, perimetre);
-  const contacts = contactsLus.map((contact) => {
+  const contacts = (await selonLeLecteur(contactsLus, perimetre)).contacts.map((contact) => {
     const suiviPar = contact.proprietaire ? nomComplet(contact.proprietaire.prenom, contact.proprietaire.nom) : null;
-    const lu = voit.has(contact.id) ? contact : masquerCoordonnees(contact);
-    return { ...lu, grise: !ouverts.has(contact.id), suiviPar };
+    return { ...contact, grise: !ouverts.has(contact.id), suiviPar };
   });
 
   return { ...liste(contacts, total, bornes), compteFiltre };
@@ -229,7 +231,6 @@ export type ContactListe = Awaited<ReturnType<typeof listerContacts>>["lignes"][
 
 // 21/12/2026 : `masquerCoordonnees` vit dans `masque-coordonnees.ts` ; la
 // DÉCISION de l'appliquer, dans `coordonnees-contacts.ts` (règle 97).
-export { masquerCoordonnees } from "@/lib/services/masque-coordonnees";
 
 /**
  * TOUS les identifiants que la liste montre, avec ses filtres et son
@@ -405,11 +406,12 @@ export async function lireFicheContact(
 
   // LES COORDONNÉES (21/12/2026, règle 97) : la même décision que la liste.
   // Un contact libre déjà rencontré par un autre s'ouvre, sans ses coordonnées.
-  const voit = (await coordonneesVisiblesPour([contact], perimetre)).has(contact.id);
+  const lecture = await selonLeLecteur([contact], perimetre);
+  const rendu = lecture.contacts[0] ?? contact;
 
   return reussite({
-    ...(voit ? contact : masquerCoordonnees(contact)),
-    coordonneesMasquees: !voit,
+    ...rendu,
+    coordonneesMasquees: lecture.masques.has(contact.id),
     activites: contact.activites.map((activite) => ({
       ...activite,
       besoin: etiquetteBesoin(perimetre, activite.besoin),

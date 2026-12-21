@@ -426,6 +426,13 @@ async function lesCoordonneesDesContactsDUnCollegue(utilisateurs: Personne[]) {
       pourPorteur.statut === 200 && pourPorteur.html.includes(email),
       `Statut ${pourPorteur.statut}.`,
     );
+    const parEmail = await ouvrir(`/comptes?onglet=contacts&q=${encodeURIComponent(email)}&societe=toutes`, autre);
+    const parEmailPorteur = await ouvrir(`/comptes?onglet=contacts&q=${encodeURIComponent(email)}&societe=toutes`, porteur);
+    verifier(
+      "son email tapé ne le fait pas remonter pour l'autre BM ; pour son porteur, si",
+      parEmail.statut === 200 && !parEmail.html.includes(marque) && parEmailPorteur.html.includes(marque),
+      `Statuts ${parEmail.statut} / ${parEmailPorteur.statut}.`,
+    );
     const fiche = await ouvrir(`/contacts/${contact.id}`, autre);
     verifier(
       "sa fiche, pour l'autre BM : qui c'est et qui le suit, aucune coordonnée",

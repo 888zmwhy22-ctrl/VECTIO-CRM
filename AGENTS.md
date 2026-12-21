@@ -4756,9 +4756,19 @@ décision, pas paraphraser le *quoi* du code.
     `lireFicheContact` (`coordonneesMasquees`, API `lire_contact`),
     `lireResumeContactAilleurs` (qui ne SÉLECTIONNE aucune coordonnée), la
     carte (`lireProspect`) et la liste (`decrireLignesAppel`) du Mode appel,
-    et l'export de la sélection (`detaillerProspects`) — vidées par
-    `masquerCoordonnees` (`services/masque-coordonnees.ts`), comme un salaire
-    (règle 19), jamais par l'écran. L'ÉCRITURE reste cloisonnée
+    et l'export de la sélection (`detaillerProspects`) — par UNE application,
+    `selonLeLecteur`, comme un salaire (règle 19), jamais par l'écran. Le
+    masque (`masquerCoordonnees`, `services/masque-coordonnees.ts`, importé
+    par ce seul fichier — un test le vérifie) vide les champs connus PUIS
+    BALAIE : tout autre champ texte qui contient l'email, le profil LinkedIn
+    ou un numéro du contact est vidé aussi — un champ dérivé de demain ne fuit
+    pas. Un test cherche « @ » et tout numéro dans la ligne d'API et d'export
+    d'un contact masqué. LA RECHERCHE SUIT LE MASQUE : un mot à « @ » ne fait
+    pas remonter un contact dont on ne voit pas les coordonnées
+    (`clauseRechercheEmailSelonLecteur`, même décision ; au-delà de 5 000
+    candidats, repli sur ses fiches) — Comptes & contacts, ⌘K, API, Mode
+    appel. Son nom le trouve toujours ; le dédoublonnage (`verifierEmailLibre`)
+    dit toujours « déjà pris, suivi par X ». L'ÉCRITURE reste cloisonnée
     (`exigerDroitSurFiche`). Une nouvelle lecture qui rend les coordonnées
     d'un contact passe par cette décision. `tests/services/coordonnees-contacts.test.ts` ;
     `npm run test:ecrans` (contrôle 128).
