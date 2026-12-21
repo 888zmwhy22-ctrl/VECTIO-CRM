@@ -30,7 +30,7 @@ Six états, et un seul fichier pour les quatre du milieu.
 
 ## Territoires & visibilité : département, zones réservées, coordonnées (21/12/2026)
 
-Branche `lot/territoires-visibilite`, pas encore fusionnée. Deux migrations
+Fusionné dans `main` le 21/12/2026 (branche `lot/territoires-visibilite`). Deux migrations
 additives (`code_postal_contact`, `reservations_territoire`), aucun
 interrupteur. Règles 95, 96, 97.
 
