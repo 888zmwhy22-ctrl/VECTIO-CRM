@@ -28,6 +28,31 @@ Six états, et un seul fichier pour les quatre du milieu.
 
 
 
+## Territoires & visibilité : département, zones réservées, coordonnées (21/12/2026)
+
+Branche `lot/territoires-visibilite`, pas encore fusionnée. Deux migrations
+additives (`code_postal_contact`, `reservations_territoire`), aucun
+interrupteur. Règles 95, 96, 97.
+
+- **Le département ne se stocke pas** : il se déduit du code postal du
+  contact, sinon du siège (règle 95). Un code propre hors métropole ne
+  retombe PAS sur le compte : on ne devine pas.
+- **Une zone se stocke au département, se montre en régions** : réserver
+  « l'Occitanie » écrit ses treize départements ; la zone affichée se
+  recompose (région entière, ancienne région entière, sinon le département).
+- **Une zone est une priorité** : elle n'arrête que la prospection froide.
+  Une fiche, un doublon, une relance tiède ne sont jamais bloqués, et qui
+  voit les réservés (Founders) appelle avec le badge.
+- **Les coordonnées se masquent dans le SERVICE**, comme un salaire. La
+  colonne générée `rechercheSansAccents` recopie l'email : elle est vidée
+  avec le reste (le test l'a trouvée dans le JSON de l'API).
+- **Limite connue (C)** : la RECHERCHE garde son comportement — taper
+  l'email exact d'un contact d'un collègue le fait apparaître (sans ses
+  coordonnées). Cela confirme qu'une adresse est connue du CRM ; c'est aussi
+  ce que fait déjà le dédoublonnage (règle 17), qui nomme qui suit la fiche.
+  À trancher par Louis s'il veut fermer la recherche par email aux fiches
+  qu'on ne possède pas.
+
 ## Flunter : un contact, une seule campagne ; un déjà rencontré jamais rappelé à froid (21/12/2026)
 
 Fusionné dans `main` le 21/12/2026 (branche `lot/flunter-exclusivite-deja-rencontre`). Aucune
