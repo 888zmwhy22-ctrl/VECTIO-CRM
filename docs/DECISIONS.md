@@ -30,8 +30,10 @@ Six états, et un seul fichier pour les quatre du milieu.
 
 ## Candidats : recherche, EC, type d'acquisition, références (21/12/2026)
 
-Branche `lot/candidats-recherche-ec-acquisition-references`, quatre commits,
-PAS ENCORE fusionnée. Une migration additive par partie concernée
+Fusionné dans `main` le 21/12/2026 (branche
+`lot/candidats-recherche-ec-acquisition-references`, quatre commits). Les
+contrôles d'écran 118 et 121 ont été éprouvés dans les deux sens (code cassé :
+rouges ; restauré : verts). Une migration additive par partie concernée
 (`20261231420000_type_acquisition_candidat`,
 `20261231430000_references_candidats`), aucun interrupteur. Règles 2, 92 et
 93 d'AGENTS.
