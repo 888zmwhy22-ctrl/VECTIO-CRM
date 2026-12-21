@@ -479,7 +479,6 @@ export async function lireTableauDeBord(
     pyramide,
     perimetreChiffres,
     maCascade,
-    voitToutLeMonde,
     racine,
     seul,
     cascadeRacine,
