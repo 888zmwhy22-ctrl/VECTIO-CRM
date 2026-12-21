@@ -9242,10 +9242,11 @@ async function laRechercheParMots(utilisateurs: Personne[]) {
   const prenom = `Prenommot${marque}`;
   const nom = `Nommot${marque}`;
   const fiche = await db.candidat.create({
-    data: { prenom, nom, cleNom: cleNom(prenom, nom), etape: "SOURCING", statut: "EN_VEILLE", source: "IMPORT_EXCEL", entite: "mistral", dateCollecte: new Date() },
+    // « En process » : le statut que la page Candidats montre par défaut.
+    data: { prenom, nom, cleNom: cleNom(prenom, nom), etape: "EC1", statut: "EN_PROCESS", source: "IMPORT_EXCEL", entite: "mistral", dateCollecte: new Date() },
     select: { id: true },
   });
-  const chercher = async (q: string) => (await ouvrir(`/candidats?q=${encodeURIComponent(q)}`, fondateur)).html.includes(fiche.id);
+  const chercher = async (q: string) => (await ouvrir(`/candidats?statut=TOUS&agence=TOUS&q=${encodeURIComponent(q)}`, fondateur)).html.includes(fiche.id);
   try {
     verifier("« Prénom Nom » trouve la fiche", await chercher(`${prenom} ${nom}`));
     verifier("« Nom Prénom » trouve la fiche", await chercher(`${nom} ${prenom}`));
@@ -9390,7 +9391,7 @@ async function laPriseDeReferences(utilisateurs: Personne[]) {
     const seance = await ouvrir("/candidats/references", fondateur);
     verifier("la séance du porteur liste la référence, numéro cliquable", seance.statut === 200 && seance.html.includes(`data-reference="${reference.id}"`) && seance.html.includes("tel:0600000121"), `Statut ${seance.statut}.`);
 
-    const journee = await ouvrir("/", fondateur);
+    const journee = await ouvrir("/tableau-de-bord?onglet=journee", fondateur);
     verifier("Ma journée du porteur compte « Références à prendre »", journee.statut === 200 && journee.html.includes(`data-reference-a-prendre="${reference.id}"`));
 
     const etranger = utilisateurs.find((u) => u.habilitation === "MANAGER" && u.id !== fondateur.id);
