@@ -61,6 +61,7 @@ import { exigerDroit } from "@/lib/services/droits";
 import { rangerDansDejaRencontre } from "@/lib/services/listes";
 import { bornesPage, liste } from "@/lib/services/liste";
 import { exigerDroitSurFiche, fichesModifiables, perimetreDe } from "@/lib/services/perimetre";
+import { retirerDeFlunterApresSortie } from "@/lib/services/flunter-sorties";
 import type { Activite, Prisma } from "@/generated/prisma/client";
 
 // -----------------------------------------------------------------------------
@@ -279,6 +280,11 @@ export async function creerActivite(
   if (!preparation.succes) return preparation;
   const activite = await db.$transaction(preparation.donnees);
   signalerActivite();
+  // RÈGLE 94 (21/12/2026) : un P+ range le contact dans « Déjà rencontré » ;
+  // il quitte TOUT DE SUITE ses campagnes Flunter FROIDES, pour que Flunter ne
+  // le rappelle pas à froid. Une panne laisse le retrait « à faire », rattrapé
+  // au prochain envoi ou à la prochaine relecture (`flunter-sorties.ts`).
+  if (activite.etapeBusiness === "P_PLUS" && activite.contactId) await retirerDeFlunterApresSortie([activite.contactId]);
   return reussite(activite);
 }
 

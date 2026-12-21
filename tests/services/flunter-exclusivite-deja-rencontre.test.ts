@@ -23,7 +23,9 @@ import { creerActivite } from "@/lib/services/activites";
 import { envoyerListeAFlunter } from "@/lib/services/flunter-envoi";
 import { reserverPlaceDansLaCampagne } from "@/lib/services/campagnes-exclusives";
 import { blocagesDeDemarchage } from "@/lib/services/reservations";
-import { selectionnerProspects } from "@/lib/services/prospection";
+import { lireContactsARecontacter, selectionnerProspects } from "@/lib/services/prospection";
+import { filtresARecontacter, lireFiltresBase } from "@/lib/filtres-prospection";
+import { membresASortir } from "@/lib/services/flunter-sorties";
 import { basculerContactDansListe } from "@/lib/services/listes";
 import { listerContacts, lireFicheContact } from "@/lib/services/contacts";
 import { attendreReussite, contexteDUn, creerCompte, creerContact, creerUtilisateur } from "../outils";
@@ -265,5 +267,85 @@ describe("3 — le filtre région de l'onglet Contacts", () => {
     // Une valeur inconnue est ignorée.
     expect(filtresContactsDeLAdresse({ region: "XYZ" }).region).toBeUndefined();
     expect(await lire({ region: "XYZ" })).toEqual([occ.id, idf.id].sort());
+  });
+});
+
+describe("4 — la relance TIÈDE garde les déjà rencontrés (correction du 21/12/2026)", () => {
+  it("un contact rencontré reste dans « À recontacter » ET est écarté du cold-call, les deux à la fois", async () => {
+    const d = await decor();
+    const rencontreY = await d.contact("Chaud", d.alexis);
+    const froid = await d.contact("Froid", d.alexis);
+    // Un RDV RÉALISÉ (passé), puis une relance datée convenue.
+    attendreReussite(
+      await creerActivite(
+        { type: "RDV", sens: "SORTANT", sujet: "Rendez-vous", dateActivite: "2026-12-15T10:00", contactId: rencontreY.id, compteId: d.compte.id },
+        contexteDUn(d.alexis),
+      ),
+    );
+    await db.contact.updateMany({ where: { id: { in: [rencontreY.id, froid.id] } }, data: { statut: "CONTACTE" } });
+    for (const c of [rencontreY, froid]) await db.tache.create({ data: { titre: "Relancer", echeanceLe: new Date(2026, 11, 22, 9), contactId: c.id } });
+
+    const recontacter = await lireContactsARecontacter(contexteDUn(d.alexis), MAINTENANT);
+    expect(recontacter.lignes.map((l) => l.contactId)).toContain(rencontreY.id);
+    // « Appeler » rouvre une session de RELANCE, qui le garde aussi.
+    const ligne = recontacter.lignes.find((l) => l.contactId === rencontreY.id)!;
+    const filtresDuLien = lireFiltresBase(Object.fromEntries(new URL(ligne.adresseAppel, "http://x").searchParams));
+    expect(filtresDuLien.relance).toBe(true);
+    expect((await selectionnerProspects({ ...filtresDuLien, recherche: d.suffixe }, contexteDUn(d.alexis), { maintenant: MAINTENANT })).ordre).toContain(rencontreY.id);
+    expect(filtresARecontacter(d.alexis.id).relance).toBe(true);
+
+    // Le cold-call (Mode appel ordinaire) l'écarte, toujours.
+    const froide = await selectionnerProspects({ ...FILTRES_PAR_DEFAUT, statut: "TOUS", recherche: d.suffixe }, contexteDUn(d.alexis), { maintenant: MAINTENANT });
+    expect(froide.ordre).toContain(froid.id);
+    expect(froide.ordre).not.toContain(rencontreY.id);
+  });
+});
+
+describe("5 — rencontré après le lancement : il quitte TOUT DE SUITE la campagne froide", () => {
+  it("le P+ le retire de la campagne Flunter de sa liste froide, sans le sortir de la liste du CRM", async () => {
+    const d = await decor();
+    const y = await d.contact("Lance", d.alexis);
+    const autre = await d.contact("Reste", d.alexis);
+    const liste = await d.liste("Froide", d.alexis, [y, autre]);
+    attendreReussite(await d.envoyer(liste.id, d.alexis));
+    expect(await actif(liste.id, y.id)).not.toBeNull();
+    // Les retraits « tout de suite » passent par le `fetch` global.
+    vi.stubGlobal("fetch", d.flunter.lire as unknown as typeof fetch);
+
+    attendreReussite(
+      await creerActivite(
+        { type: "RDV", sens: "SORTANT", sujet: "Rendez-vous", dateActivite: "2026-12-29T10:00", contactId: y.id, compteId: d.compte.id },
+        contexteDUn(d.alexis),
+      ),
+    );
+    expect(await actif(liste.id, y.id)).toBeNull();
+    expect(await actif(liste.id, autre.id)).not.toBeNull();
+    expect([...d.flunter.campagnes.values()][0].membres.size).toBe(1);
+    // Il reste dans la liste du CRM (règle 79).
+    expect(await db.contactDansListe.count({ where: { listeId: liste.id, contactId: y.id } })).toBe(1);
+    // Une liste « Déjà rencontré » envoyée, elle, le garde.
+    const dejaRencontre = await db.liste.findFirstOrThrow({ where: { proprietaireId: d.alexis.id, role: ROLE_DEJA_RENCONTRE } });
+    attendreReussite(await d.envoyer(dejaRencontre.id, d.alexis));
+    expect(await actif(dejaRencontre.id, y.id)).not.toBeNull();
+    expect(await membresASortir({ contactIds: [y.id] })).toEqual([]);
+  });
+});
+
+describe("6 — seules les campagnes ACTIVES retiennent un contact", () => {
+  it("encore membre de la campagne d'une liste TERMINÉE : il en sort, puis entre dans la nouvelle", async () => {
+    const d = await decor();
+    const c = await d.contact("Libéré");
+    const ancienne = await d.liste("Ancienne", d.alexis, [c]);
+    const nouvelle = await d.liste("Nouvelle", d.bruno, [c]);
+    attendreReussite(await d.envoyer(ancienne.id, d.alexis));
+    // Terminée sans que le retrait ait encore eu lieu (panne, ou pas encore de passage).
+    await db.liste.update({ where: { id: ancienne.id }, data: { termineeLe: MAINTENANT } });
+    expect(await actif(ancienne.id, c.id)).not.toBeNull();
+
+    const bilan = attendreReussite(await d.envoyer(nouvelle.id, d.bruno));
+    expect(bilan).toMatchObject({ ajoutes: 1, ecartes: [] });
+    expect(await actif(ancienne.id, c.id)).toBeNull();
+    expect(await actif(nouvelle.id, c.id)).not.toBeNull();
+    expect(await db.membreCampagneFlunter.count({ where: { contactId: c.id, retireLe: null } })).toBe(1);
   });
 });

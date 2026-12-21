@@ -1853,3 +1853,19 @@ describe("règle 53 — le journal des modifications passe par sa porte réserv�
     expect(fautifs).toEqual([]);
   });
 });
+
+describe("règle 94 — un contact, une seule campagne Flunter", () => {
+  it("seul campagnes-exclusives.ts fait ENTRER un contact dans une campagne (création ou remise en campagne)", () => {
+    // Le verrou par contact ne protège que les écritures qui passent par lui :
+    // une seconde porte d'entrée rouvrirait la course entre deux envois. Les
+    // autres fichiers ne font que RETIRER (`retireLe` posé).
+    const fautifs = fichiersSource("src")
+      .filter((fichier) => !fichier.endsWith(path.join("services", "campagnes-exclusives.ts")))
+      .filter((fichier) => {
+        const code = codeSansCommentaires(fichier);
+        if (!code.includes("membreCampagneFlunter")) return false;
+        return /membreCampagneFlunter\.(create|createMany|upsert)\b/.test(code) || /data:\s*\{[^}]*retireLe:\s*null/.test(code);
+      });
+    expect(fautifs).toEqual([]);
+  });
+});

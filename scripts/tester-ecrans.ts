@@ -220,6 +220,29 @@ async function lExclusiviteDesCampagnesEtLesDejaRencontres(utilisateurs: Personn
       `Statut ${relance.statut}.`,
     );
 
+    // CORRECTION DU 21/12/2026 : la relance TIÈDE le garde. Un contact
+    // rencontré avec une relance datée est dans « À recontacter » de Ma
+    // journée ET hors du cold-call — les deux à la fois.
+    await db.contact.update({ where: { id: rencontre.id }, data: { statut: "CONTACTE" } });
+    await db.tache.create({ data: { titre: `Relancer ${marque}`, echeanceLe: new Date(2020, 0, 2, 9), contactId: rencontre.id } });
+    const journee = await ouvrir("/tableau-de-bord?onglet=journee", cosmic);
+    const froid = await ouvrir(`/prospection/appel?q=${marque}&statut=TOUS&societe=toutes&depuis=${depuis}`, cosmic);
+    verifier(
+      "un contact rencontré reste dans « À recontacter » ET reste écarté du cold-call",
+      journee.statut === 200 &&
+        journee.html.includes(`data-a-recontacter-ligne="${rencontre.id}"`) &&
+        froid.statut === 200 &&
+        !froid.html.includes(`data-ligne-appel="${rencontre.id}"`),
+      `Statuts ${journee.statut} / ${froid.statut}.`,
+    );
+    const ligneRelance = journee.html.match(new RegExp(`data-a-recontacter-ligne="${rencontre.id}"[\\s\\S]*?href="(/prospection/appel[^"]+)"`))?.[1]?.replace(/&amp;/g, "&");
+    const sessionRelance = ligneRelance ? await ouvrir(`${ligneRelance}&depuis=${depuis}`, cosmic) : null;
+    verifier(
+      "son « Appeler » ouvre une session de RELANCE qui le garde (l'autre sens)",
+      !!sessionRelance && sessionRelance.statut === 200 && sessionRelance.html.includes(`data-ligne-appel="${rencontre.id}"`),
+      `Lien : ${ligneRelance ?? "absent"}.`,
+    );
+
     const tous = await ouvrir(`/comptes?onglet=contacts&q=${marque}&societe=toutes`, cosmic);
     const occitanie = await ouvrir(`/comptes?onglet=contacts&q=${marque}&societe=toutes&region=OCC`, cosmic);
     verifier(
@@ -234,6 +257,7 @@ async function lExclusiviteDesCampagnesEtLesDejaRencontres(utilisateurs: Personn
   } finally {
     await db.membreCampagneFlunter.updateMany({ where: { campagneId: campagne.id }, data: { retireLe: new Date() } });
     await db.liste.updateMany({ where: { id: { in: [liste.id, autre.id] } }, data: { termineeLe: new Date() } });
+    await db.tache.updateMany({ where: { contactId: rencontre.id, statut: "A_FAIRE" }, data: { archiveLe: new Date() } });
     await db.contact.updateMany({ where: { id: { in: [libre.id, rencontre.id, enCampagne.id] } }, data: { archiveLe: new Date() } });
   }
 }

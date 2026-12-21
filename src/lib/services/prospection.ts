@@ -505,8 +505,9 @@ export async function selectionnerProspects(
   // LOT 14 : client, ou réservé à un collègue. Calculé sur les seuls
   // contacts visibles : ce sont les seuls qu'on montre ou qu'on appelle.
   // Un contact client ne s'appelle que si l'on a choisi « Clients seulement ».
-  // DÉJÀ RENCONTRÉ (21/12/2026) : hors de la prospection froide — sauf quand
-  // on appelle la liste « Déjà rencontré » elle-même (la relance voulue).
+  // DÉJÀ RENCONTRÉ (21/12/2026) : hors de la prospection FROIDE seulement.
+  // Une relance tiède les garde : la liste « Déjà rencontré » elle-même, ou
+  // une session de relance (« À recontacter », `filtres.relance`).
   const listeFiltree = filtres.listeId
     ? await db.liste.findUnique({ where: { id: filtres.listeId }, select: { role: true } })
     : null;
@@ -516,7 +517,7 @@ export async function selectionnerProspects(
     maintenant,
     {
       clientsAppelables: filtres.comptes === "CLIENTS",
-      destination: { dejaRencontre: listeFiltree?.role === ROLE_DEJA_RENCONTRE },
+      destination: { tiede: filtres.relance || listeFiltree?.role === ROLE_DEJA_RENCONTRE },
     },
   );
   // LES FOUNDERS VOIENT LES RÉSERVÉS (décision de Louis du

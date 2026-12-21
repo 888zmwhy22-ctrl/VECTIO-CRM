@@ -285,11 +285,12 @@ export async function blocagesDeDemarchage(
     reservationsIgnorees?: boolean;
     /**
      * OÙ L'ON APPELLE (21/12/2026). Donnée, la porte écarte aussi les contacts
-     * DÉJÀ RENCONTRÉS — sauf quand la destination est elle-même une liste
-     * « Déjà rencontré » : c'est la relance tiède de son BM, voulue. Absente
-     * (fiche, doublon, import des appels), rien n'est écarté pour ce motif.
+     * DÉJÀ RENCONTRÉS de la prospection FROIDE — sauf quand la destination est
+     * TIÈDE : une liste « Déjà rencontré » (la relance de son BM) ou une
+     * session de relance (« À recontacter »). Absente (fiche, doublon, import
+     * des appels), rien n'est écarté pour ce motif.
      */
-    destination?: { dejaRencontre: boolean };
+    destination?: { tiede: boolean };
   } = {},
 ): Promise<Map<string, Blocage>> {
   const blocages = new Map<string, Blocage>();
@@ -298,7 +299,7 @@ export async function blocagesDeDemarchage(
   const [clients, reservations, dejaRencontres] = await Promise.all([
     clientsAppelables ? Promise.resolve(new Map<string, string | null>()) : contactsChezUnClient(contactIds),
     reservationsIgnorees ? Promise.resolve(new Map<string, ReservationLue>()) : reservationsDesContacts(contactIds, maintenant),
-    destination && !destination.dejaRencontre ? contactsDejaRencontres(contactIds) : Promise.resolve(new Map<string, string>()),
+    destination && !destination.tiede ? contactsDejaRencontres(contactIds) : Promise.resolve(new Map<string, string>()),
   ]);
   for (const id of contactIds) {
     if (clients.has(id) && !clientsAppelables) {

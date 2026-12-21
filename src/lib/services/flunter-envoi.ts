@@ -77,7 +77,7 @@ import { exigerDroit } from "@/lib/services/droits";
 import { perimetreDe } from "@/lib/services/perimetre";
 import { bmDe } from "@/lib/services/listes-actives";
 import { alignerCampagneSurLeBm, type EtatCampagneDuBm } from "@/lib/services/flunter-campagne-bm";
-import { retirerLesSortisDesCampagnes } from "@/lib/services/flunter-sorties";
+import { membresASortir, retirerLesSortisDesCampagnes } from "@/lib/services/flunter-sorties";
 import { blocagesDeDemarchage } from "@/lib/services/reservations";
 import { motifCampagneAilleurs, reserverPlaceDansLaCampagne } from "@/lib/services/campagnes-exclusives";
 import { ROLE_DEJA_RENCONTRE } from "@/lib/referentiels";
@@ -340,7 +340,7 @@ export async function envoyerListeAFlunter(
     contacts.filter((contact) => !contact.optOut).map((contact) => contact.id),
     contexte,
     maintenant,
-    { clientsAppelables: true, reservationsIgnorees: true, destination: { dejaRencontre: liste.role === ROLE_DEJA_RENCONTRE } },
+    { clientsAppelables: true, reservationsIgnorees: true, destination: { tiede: liste.role === ROLE_DEJA_RENCONTRE } },
   );
 
   type Partant = (typeof contacts)[number] & { numero: string; repere: string };
@@ -447,7 +447,18 @@ export async function envoyerListeAFlunter(
     // JAMAIS DEUX CAMPAGNES À LA FOIS (21/12/2026) : la place se réserve dans
     // la base, sous verrou, AVANT de parler à Flunter. Déjà dans la campagne
     // d'une autre liste : le premier arrivé garde le contact, il est nommé ici.
-    const place = await reserverPlaceDansLaCampagne(contact.id, campagne.id, maintenant);
+    let place = await reserverPlaceDansLaCampagne(contact.id, campagne.id, maintenant);
+    // SEULES LES CAMPAGNES ACTIVES RETIENNENT : si l'autre campagne est
+    // terminée, remplacée, ou ne doit plus le porter (sorti de sa liste, déjà
+    // rencontré), il en sort d'abord — chez Flunter puis en base —, et la
+    // place se redemande. Un retrait refusé le laisse écarté, et nommé.
+    if (!place.reservee) {
+      const occupee = place.ailleurs.campagneId;
+      if ((await membresASortir({ contactIds: [contact.id] })).some((m) => m.campagneId === occupee)) {
+        await retirerLesSortisDesCampagnes({ lire, maintenant, pause, contactIds: [contact.id] });
+        place = await reserverPlaceDansLaCampagne(contact.id, campagne.id, maintenant);
+      }
+    }
     if (!place.reservee) {
       bilan.ecartes.push({ repere: contact.repere, motif: motifCampagneAilleurs(place.ailleurs), code: "CAMPAGNE_AILLEURS" });
       rang += 1;

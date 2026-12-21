@@ -4626,8 +4626,18 @@ décision, pas paraphraser le *quoi* du code.
       part (règle 20). `envoyerListeAFlunter` RÉSERVE la place de chaque
       contact AVANT de parler à Flunter (`reserverPlaceDansLaCampagne` : une
       transaction, verrou `pg_advisory_xact_lock` par contact, vérification,
-      ligne de membre) et la REND si Flunter refuse : deux envois simultanés
-      n'obtiennent qu'une place. Premier arrivé garde le contact ; les suivants
+      ligne de membre) et la REND si Flunter refuse. **C'EST UNE GARANTIE DU
+      CODE, PAS UNE CONTRAINTE DE LA BASE** : deux envois simultanés se
+      sérialisent sur le verrou, donc pas de course ENTRE EUX ; elle ne tient
+      que parce que ce fichier est la SEULE porte d'entrée dans une campagne
+      (`tests/architecture.test.ts` refuse toute autre création ou remise en
+      campagne). Un index unique partiel (`contactId` où `retireLe` est vide)
+      la porterait en base, mais la base réelle peut déjà contenir des doublons
+      d'avant la règle : `scripts/sql/doublons-campagnes-flunter.sql` les
+      compte, l'index se pose quand il rend zéro. SEULES LES CAMPAGNES ACTIVES
+      RETIENNENT : un membre d'une campagne terminée, remplacée ou qui ne doit
+      plus le porter (`membresASortir`) en sort d'abord, puis la place se
+      redemande. Premier arrivé garde le contact ; les suivants
       l'écartent, code `CAMPAGNE_AILLEURS`, motif « Déjà dans la campagne de X
       (liste « Y ») ». Les campagnes REMPLACÉES de la liste rendent leurs
       contacts au premier lot, avant le remplissage. On déplace un contact en
@@ -4644,8 +4654,19 @@ décision, pas paraphraser le *quoi* du code.
       (`selectionnerProspects`, donc « À recontacter » et l'export aussi)
       passe la destination de son filtre « Liste » ; l'envoi Flunter celle de
       la liste envoyée (`reservationsIgnorees` : la liste part toujours en
-      entier pour le reste, règle 25). Un déjà rencontré dans une campagne
-      froide en est retiré au dernier lot de l'envoi suivant.
+      entier pour le reste, règle 25). **LA RELANCE TIÈDE LES GARDE**
+      (correction du 21/12/2026) : « À recontacter » de Ma journée et son
+      « Appeler » sont une session de RELANCE (`FiltresBase.relance`,
+      `?relance=1`, posée par `filtresARecontacter`) — destination tiède,
+      comme une liste « Déjà rencontré ». Seule la prospection FROIDE les
+      écarte : Mode appel ordinaire, envoi Flunter, composition d'une liste.
+      **RENCONTRÉ APRÈS LE LANCEMENT** : `membresASortir`
+      (`flunter-sorties.ts`) compte un déjà rencontré dans une campagne
+      FROIDE parmi les membres à sortir, et `creerActivite` appelle
+      `retirerDeFlunterApresSortie` après tout P+ (fiche, Mode appel, RDV
+      Flunter ou Outlook confirmé) : il quitte la campagne tout de suite, reste
+      dans la liste du CRM (règle 79) ; une panne de Flunter laisse le retrait
+      « à faire », rattrapé au prochain envoi ou à la relecture automatique.
     - **À LA COMPOSITION** (`refusDeComposition`, la même lecture) : un
       déjà rencontré est un BLOCAGE DUR, comme l'opposé (« Ajouter quand
       même » ne le lève pas), sauf vers une liste « Déjà rencontré » ;
