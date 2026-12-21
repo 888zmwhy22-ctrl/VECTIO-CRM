@@ -877,6 +877,8 @@ export const ROUTES: Record<string, readonly PointAcces[]> = {
   "/tableau-de-bord": [menu("tableau-de-bord"), { type: "onglet" }],
   "/pilotage/objectifs": [menu("objectifs"), lien("src/app/tableau-de-bord/onglets/activite.tsx")],
   "/pilotage/point-hebdo": [
+    // 21/12/2026 : l'onglet « Mon point hebdo » de la page Objectifs.
+    lien("src/app/pilotage/objectifs/page.tsx"),
     lien("src/app/tableau-de-bord/grille-activite.tsx"),
     lien("src/components/journee/ma-journee.tsx"),
     BULLE,

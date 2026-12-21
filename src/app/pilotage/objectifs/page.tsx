@@ -18,6 +18,7 @@ import { peutExporter } from "@/lib/services/exports";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { EnTetePage } from "@/components/layout/en-tete-page";
+import { OngletsPage } from "@/components/ui/onglets-page";
 import { BoutonLien } from "@/components/ui/primitives";
 import { SelecteurSegmente } from "@/components/ui/carte-chiffre";
 import { lireObjectifs } from "@/lib/services/objectifs";
@@ -88,6 +89,19 @@ export default async function PageObjectifs({
     <>
       <EnTetePage
         filAriane={[{ libelle: "Tableau de bord", href: "/tableau-de-bord" }, { libelle: "Objectifs" }]}
+        // 21/12/2026 : le point hebdo, à côté des objectifs qu'il compare. Même
+        // adresse que ⌘K et la bulle : la page ouvre le point à remplir de la
+        // personne connectée. Aucune entrée de menu (règle 34).
+        onglets={
+          <OngletsPage
+            libelle="Objectifs"
+            actif="objectifs"
+            onglets={[
+              { cle: "objectifs", libelle: "Objectifs", href: "/pilotage/objectifs" },
+              { cle: "point-hebdo", libelle: "Mon point hebdo", href: "/pilotage/point-hebdo" },
+            ]}
+          />
+        }
         titre="Objectifs"
         sousTitre={`${donnees.libelle} — l'objectif de chaque société, puis celui de votre périmètre et sa répartition.`}
         actions={

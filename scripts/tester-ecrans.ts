@@ -4973,6 +4973,7 @@ async function main() {
     await laCorrectionDUnEc(utilisateurs);
     await leTypeDAcquisition(utilisateurs);
     await laPriseDeReferences(utilisateurs);
+    await lOngletPointHebdoDesObjectifs(utilisateurs);
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
       console.log("  ✅ LES ÉCRANS DISENT LA VÉRITÉ");
@@ -9419,5 +9420,38 @@ async function laPriseDeReferences(utilisateurs: Personne[]) {
   } finally {
     await db.referenceCandidat.updateMany({ where: { id: reference.id }, data: { archiveLe: new Date() } });
     await db.candidat.updateMany({ where: { id: candidat.id }, data: { archiveLe: new Date() } });
+  }
+}
+
+/**
+ * 122. « MON POINT HEBDO » DEPUIS OBJECTIFS (21/12/2026). La page Objectifs
+ * porte un onglet « Mon point hebdo » (la barre d'onglets du tableau de bord)
+ * qui ouvre le point hebdo de la personne CONNECTÉE — pour un COSMIC FOUNDER
+ * comme pour un Business Manager. Le menu de gauche ne change pas (règle 34).
+ */
+async function lOngletPointHebdoDesObjectifs(utilisateurs: Personne[]) {
+  titre("122. Objectifs : l'onglet « Mon point hebdo » ouvre le point hebdo de la personne");
+  const fondateur = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  const bm = await unBusinessManagerSansEquipe(utilisateurs);
+  for (const personne of [fondateur, bm]) {
+    if (!personne) {
+      verifier("une personne de chaque habilitation existe", false);
+      continue;
+    }
+    const objectifs = await ouvrir("/pilotage/objectifs", personne);
+    const barre = objectifs.html.match(/<nav aria-label="Objectifs"[^>]*>([\s\S]*?)<\/nav>/)?.[1] ?? "";
+    const onglet = barre.match(/<a[^>]*href="([^"]+)"[^>]*>Mon point hebdo<\/a>/);
+    verifier(
+      `${personne.habilitation} : la page Objectifs porte l'onglet « Mon point hebdo »`,
+      objectifs.statut === 200 && onglet !== null,
+      `Statut ${objectifs.statut}.`,
+    );
+    if (!onglet) continue;
+    const point = await ouvrir(onglet[1].replace(/&amp;/g, "&"), personne);
+    verifier(
+      `${personne.habilitation} : l'onglet ouvre SON point hebdo`,
+      point.statut === 200 && point.texte.includes(`Point hebdo · ${personne.prenom}`),
+      `Statut ${point.statut}, adresse ${onglet[1]}.`,
+    );
   }
 }
