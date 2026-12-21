@@ -43,6 +43,7 @@ import {
 import { fr } from "date-fns/locale";
 import { db } from "@/lib/db";
 import { n1SansHorsPilotage } from "@/lib/hors-pilotage";
+import { rangerMonEquipe } from "@/lib/mon-equipe";
 import { estRattacheAuGroupe } from "@/lib/rattachement-groupe";
 import { ENTITES, PORTEE_GROUPE, type Portee } from "@/lib/entite";
 import { filtreBesoins, filtreVivier, intersection, type Perimetre } from "@/lib/perimetre";
@@ -427,14 +428,16 @@ async function resoudreVue(
     if (!fiche) return false;
     return estRattacheAuGroupe(fiche) || fiche.societes.some((societe) => societe.societeCode === portee);
   };
-  const vus = new Set<string>();
-  const personnesEquipe = (
-    voitToutLeMonde ? racinesDuGroupe.flatMap((fiche) => pyramide.cascade(fiche.id)) : maCascade
-  ).filter((ligne) => {
-    if (ligne.id === moi || pyramide.horsPilotage.has(ligne.id) || !dansLaSociete(ligne.id)) return false;
-    if (vus.has(ligne.id)) return false;
-    vus.add(ligne.id);
-    return true;
+  // L'ORDRE ET LA PROFONDEUR DES LIGNES (correctif du 21/12/2026) : le
+  // LECTEUR est la racine, puis sa cascade ; pour une portée « groupe », les
+  // autres arbres suivent. La profondeur se compte sur les lignes AFFICHÉES
+  // (`rangerMonEquipe`) : des frères ne se nichent plus l'un sous l'autre.
+  const personnesEquipe = rangerMonEquipe({
+    moi,
+    moiAffiche: !pyramide.horsPilotage.has(moi),
+    autresRacines: voitToutLeMonde ? racinesDuGroupe.map((fiche) => fiche.id) : [],
+    n1Directs: pyramide.n1Directs,
+    affiche: (id) => !pyramide.horsPilotage.has(id) && dansLaSociete(id),
   });
 
   return reussite({
@@ -516,14 +519,16 @@ export async function lireTableauDeBord(
     // « Par origine » et « Par source » vivent sur la page Indicateurs
     // qualité depuis le 10/12/2026 (`lireOriginesEtSources`).
     lireMotifsNoGo({ intervieweurIds: perimetre.total ? membres : perimetre.utilisateurIds, debut, fin }),
-    personnesEquipe.length > 0
+    // Le tableau n'existe qu'avec une équipe : moi seul n'en fait pas une.
+    personnesEquipe.some((ligne) => !ligne.estMoi)
       ? lireTableauEquipe({
           contexte,
           perimetreChiffres,
           personnes: personnesEquipe.map((ligne) => ({
             id: ligne.id,
             nom: nomDe(pyramide.parId.get(ligne.id)),
-            profondeur: voitToutLeMonde ? ligne.profondeur : Math.max(0, ligne.profondeur - 1),
+            profondeur: ligne.profondeur,
+            estMoi: ligne.estMoi,
           })),
           n1Directs: pyramide.n1Directs,
           cascade: (id) => pyramide.cascade(id).map((ligne) => ligne.id),
@@ -1084,18 +1089,21 @@ export type CelluleEquipe = { realise: number; cible: number | null };
 export type LigneEquipe = {
   id: string;
   nom: string;
-  /** Rang dans l'organigramme, pour l'indentation (0 = n-1 direct). */
+  /** Rang dans l'arbre affiché (0 = le lecteur, la racine ; 1 = ses n-1). */
   profondeur: number;
+  /** La ligne du lecteur : la racine de l'arbre, marquée « moi ». */
+  estMoi: boolean;
   business: Record<string, CelluleEquipe>;
   recrutement: Record<IndicateurRecrutement, CelluleEquipe>;
 };
 
-export type TableauEquipe = { lignes: LigneEquipe[]; total: Omit<LigneEquipe, "id" | "nom" | "profondeur"> };
+export type TableauEquipe = { lignes: LigneEquipe[]; total: Omit<LigneEquipe, "id" | "nom" | "profondeur" | "estMoi"> };
 
 /**
- * LE TABLEAU « MON ÉQUIPE » : une ligne par personne, ses PROPRES chiffres
- * (pas ceux de sa cascade), si bien que la ligne « Total équipe » est la
- * somme exacte des lignes. Mêmes services que les cartes (règle 21) : les
+ * LE TABLEAU « MON ÉQUIPE » : une ligne par personne — le lecteur en tête,
+ * racine de l'arbre (21/12/2026) —, ses PROPRES chiffres (pas ceux de sa
+ * cascade), si bien que la ligne « Total · moi + mon équipe » est la somme
+ * exacte des lignes : le total du périmètre (moi + toute ma descendance). Mêmes services que les cartes (règle 21) : les
  * événements d'activité, les ETP en mission, les faits du recrutement. Le
  * périmètre est celui des chiffres, croisé avec les personnes : jamais
  * élargi. L'objectif d'une ligne est SA PART (`repartirObjectifs`) — ce
@@ -1104,7 +1112,7 @@ export type TableauEquipe = { lignes: LigneEquipe[]; total: Omit<LigneEquipe, "i
 async function lireTableauEquipe(p: {
   contexte: Contexte;
   perimetreChiffres: Perimetre;
-  personnes: readonly { id: string; nom: string; profondeur: number }[];
+  personnes: readonly { id: string; nom: string; profondeur: number; estMoi: boolean }[];
   n1Directs: Map<string, string[]>;
   cascade: (id: string) => string[];
   periodicite: PeriodiciteObjectif;

@@ -7,8 +7,10 @@
  * =============================================================================
  *  Pas de tableau à rallonge : un sélecteur « Business | Recrutement » en tête
  *  bascule les colonnes — sept chiffres au plus, plus le nom, qui tiennent
- *  dans l'écran sans défiler sur le côté. « Total équipe » en bas, somme
- *  exacte des lignes (calculée par le service). Un clic sur un nom ouvre le
+ *  dans l'écran sans défiler sur le côté. Le LECTEUR en tête, racine de
+ *  l'arbre et marqué « moi » (21/12/2026), sa chaîne en cascade dessous ;
+ *  « Total · moi + mon équipe » en bas, somme exacte des lignes — le total
+ *  du périmètre (calculé par le service). Un clic sur un nom ouvre le
  *  tableau de bord de la personne seule ; un clic sur une case, son détail
  *  dans le tiroir.
  * =============================================================================
@@ -32,6 +34,8 @@ type Ligne = {
   id: string;
   nom: string;
   profondeur: number;
+  /** Le lecteur : la racine de l'arbre, marquée « moi » (21/12/2026). */
+  estMoi: boolean;
   href: string;
   business: Record<string, Cellule>;
   recrutement: Record<string, Cellule>;
@@ -121,10 +125,10 @@ export function TableauMonEquipe({
               <tr
                 key={ligne.id}
                 data-personne={ligne.id}
-                {...attributsLigneArborescence(noeud)}
-                className={classesLigneArborescence(noeud, ligne.id === selection)}
+                {...attributsLigneArborescence(noeud, ligne.estMoi)}
+                className={classesLigneArborescence(noeud, ligne.id === selection, ligne.estMoi)}
               >
-                <CellulePersonneArborescence noeud={noeud} nom={ligne.nom} href={ligne.href} />
+                <CellulePersonneArborescence noeud={noeud} nom={ligne.nom} href={ligne.href} racine={ligne.estMoi} />
                 {colonnes.map((colonne) => (
                   <CaseEquipe
                     key={colonne.indicateur}
@@ -139,7 +143,7 @@ export function TableauMonEquipe({
             );
           })}
           <tr className="border-t-2 border-bordure-forte bg-surface-basse font-semibold" data-total-equipe>
-            <td className="px-3 py-2.5 text-texte">Total équipe</td>
+            <td className="px-3 py-2.5 text-texte">Total · moi + mon équipe</td>
             {colonnes.map((colonne) => (
               <CaseEquipe key={colonne.indicateur} cellule={cellules(total)[colonne.indicateur]} vue={vue} indicateur={colonne.indicateur} />
             ))}

@@ -411,7 +411,8 @@ export async function OngletActivite({
           </Carte>
         ) : null}
 
-        <details>
+        {/* Ouvert d'emblée (décision de Louis du 21/12/2026) : on le replie si l'on veut. */}
+        <details open data-detail-semaine>
           <summary className="cursor-pointer text-sm font-semibold text-marque-texte hover:underline">
             Détail par semaine
           </summary>

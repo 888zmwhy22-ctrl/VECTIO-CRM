@@ -4444,12 +4444,14 @@ async function leTableauDeBordParPersonne(utilisateurs: Personne[]) {
 
     const tableau = page.html.split("data-tableau-equipe")[1]?.split("</table>")[0] ?? null;
     const total = await voitToutLeMonde(lecteur.id);
-    const attendus = new Set(
+    // Le lecteur en tête, racine de l'arbre (21/12/2026) : moi + ma cascade.
+    const equipeSansMoi = new Set(
       [...(total ? fiches.map((f) => f.id).filter((id) => id !== lecteur.id) : descendance(lecteur.id))].filter(
         (id) => !horsPilotage.has(id),
       ),
     );
-    if (attendus.size === 0) {
+    const attendus = new Set([...equipeSansMoi, ...(horsPilotage.has(lecteur.id) ? [] : [lecteur.id])]);
+    if (equipeSansMoi.size === 0) {
       verifier(`${lecteur.prenom} : sans n-1, pas de « Mon équipe »`, tableau === null, "Le tableau « Mon équipe » s'affiche sans n-1.");
       continue;
     }
@@ -4464,13 +4466,56 @@ async function leTableauDeBordParPersonne(utilisateurs: Personne[]) {
       intrus.length === 0 && lignes.length > 0,
       intrus.length > 0 ? `Hors cascade : ${intrus.join(", ")}.` : "Aucune ligne.",
     );
+    if (!total) {
+      const manquants = [...attendus].filter((id) => !lignes.some((m) => m[1] === id));
+      verifier(
+        `${lecteur.prenom} : « Mon équipe » = moi + toute ma descendance`,
+        manquants.length === 0,
+        `Absents : ${manquants.join(", ")}.`,
+      );
+    }
+    // LA RACINE, puis des frères au même niveau (correctif du 21/12/2026).
+    const balises = [...tableau.matchAll(/<tr([^>]*data-personne="([^"]+)"[^>]*)>/g)].map((m) => ({
+      id: m[2],
+      profondeur: Number(/data-profondeur="(\d+)"/.exec(m[1])?.[1] ?? -1),
+      racine: m[1].includes("data-racine"),
+    }));
+    if (!horsPilotage.has(lecteur.id)) {
+      verifier(
+        `${lecteur.prenom} : la première ligne est la sienne, racine marquée « moi »`,
+        balises[0]?.id === lecteur.id &&
+          balises[0].racine &&
+          balises[0].profondeur === 0 &&
+          balises.filter((b) => b.racine).length === 1 &&
+          /data-marque-moi[^>]*>moi</.test(tableau),
+        `Première ligne : ${balises[0]?.id ?? "aucune"}.`,
+      );
+    }
+    const profondeurDe = new Map(balises.map((b) => [b.id, b.profondeur]));
+    const parResponsable = new Map<string, number[]>();
+    const enfantMalPlace: string[] = [];
+    for (const b of balises) {
+      if (b.id === lecteur.id) continue;
+      const resp = fiches.find((f) => f.id === b.id)?.responsableId;
+      if (!resp || !profondeurDe.has(resp) || horsPilotage.has(resp)) continue;
+      parResponsable.set(resp, [...(parResponsable.get(resp) ?? []), b.profondeur]);
+      if (b.profondeur !== profondeurDe.get(resp)! + 1) enfantMalPlace.push(b.id);
+    }
+    const fratriesInegales = [...parResponsable].filter(([, p]) => new Set(p).size > 1).map(([id]) => id);
+    verifier(
+      `${lecteur.prenom} : des frères au même niveau, chacun un cran sous son responsable`,
+      fratriesInegales.length === 0 && enfantMalPlace.length === 0,
+      `Fratries inégales sous ${fratriesInegales.join(", ") || "—"} ; mal placés : ${enfantMalPlace.join(", ") || "—"}.`,
+    );
     const valeurs = (html: string) => [...html.matchAll(/<td[^>]*data-realise="(-?\d+)"/g)].map((m) => Number(m[1]));
     const ligneTotal = /<tr[^>]*data-total-equipe[^>]*>([\s\S]*?)<\/tr>/.exec(tableau)?.[1] ?? "";
     const totaux = valeurs(ligneTotal);
     const sommes = totaux.map((_, colonne) => lignes.reduce((somme, m) => somme + (valeurs(m[2])[colonne] ?? 0), 0));
     verifier(
-      `${lecteur.prenom} : « Total équipe » = somme des lignes, colonne par colonne`,
-      totaux.length > 0 && totaux.every((valeur, colonne) => valeur === sommes[colonne]),
+      `${lecteur.prenom} : « Total · moi + mon équipe » = somme des lignes, colonne par colonne`,
+      totaux.length > 0 &&
+        totaux.every((valeur, colonne) => valeur === sommes[colonne]) &&
+        ligneTotal.includes("Total · moi + mon équipe"),
       `Total ${totaux.join(",")} ; somme ${sommes.join(",")}.`,
     );
     // Le lien d'une ligne ouvre cette personne seule.
@@ -4511,7 +4556,8 @@ async function horsPilotageEtSociete(utilisateurs: Personne[]) {
   };
   const adresse = "/tableau-de-bord?onglet=activite";
   const avant = await lignesDe(adresse);
-  const cible = avant.ids[0];
+  // La première ligne est le lecteur lui-même (racine, 21/12/2026) : on éprouve un autre.
+  const cible = avant.ids.find((id) => id !== fondateur.id);
   if (!cible) return verifier("« Mon équipe » du COSMIC FOUNDER a au moins une ligne", false);
   await db.utilisateur.update({ where: { id: cible }, data: { horsPilotageCommercial: true } });
   try {
@@ -4536,14 +4582,17 @@ async function horsPilotageEtSociete(utilisateurs: Personne[]) {
   for (const societe of ["mistral", "consulting"]) {
     const filtree = await lignesDe(`${adresse}&portee=${societe}`);
     // Une personne au Groupe couvre toutes les sociétés (règle 32).
-    const intrus = filtree.ids.filter((id) => !(societes.get(id) ?? []).some((code) => code === societe || code === "groupe"));
+    // Le lecteur, racine, est toujours là (21/12/2026) : on juge les autres.
+    const intrus = filtree.ids.filter(
+      (id) => id !== fondateur.id && !(societes.get(id) ?? []).some((code) => code === societe || code === "groupe"),
+    );
     verifier(
       `société ${societe} : « Mon équipe » ne liste que ses membres (${filtree.ids.length} ligne(s)), total = somme`,
       intrus.length === 0 && (filtree.ids.length === 0 || filtree.juste),
       intrus.length > 0 ? `Hors société : ${intrus.join(", ")}.` : "Le total ne retombe pas.",
     );
   }
-  const horsMistral = apres.ids.filter((id) => !(societes.get(id) ?? []).includes("mistral"));
+  const horsMistral = apres.ids.filter((id) => id !== fondateur.id && !(societes.get(id) ?? []).includes("mistral"));
   verifier(
     "Groupe : « Mon équipe » liste aussi des personnes hors Mistral (l'autre sens)",
     horsMistral.length > 0,
@@ -4974,6 +5023,7 @@ async function main() {
     await leTypeDAcquisition(utilisateurs);
     await laPriseDeReferences(utilisateurs);
     await lOngletPointHebdoDesObjectifs(utilisateurs);
+    await leCockpit(utilisateurs);
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
       console.log("  ✅ LES ÉCRANS DISENT LA VÉRITÉ");
@@ -9452,6 +9502,43 @@ async function lOngletPointHebdoDesObjectifs(utilisateurs: Personne[]) {
       `${personne.habilitation} : l'onglet ouvre SON point hebdo`,
       point.statut === 200 && point.texte.includes(`Point hebdo · ${personne.prenom}`),
       `Statut ${point.statut}, adresse ${onglet[1]}.`,
+    );
+  }
+}
+
+/**
+ * 123. LE COCKPIT (21/12/2026). L'onglet du tableau de bord qui doublonnait
+ * l'entrée de menu se lit « Cockpit » (valeur et adresse inchangées,
+ * règle 14), « Ma journée » reste le premier, et le menu de gauche garde
+ * « Tableau de bord » (règle 34). « Détail par semaine » s'ouvre déplié.
+ */
+async function leCockpit(utilisateurs: Personne[]) {
+  titre("123. Tableau de bord : l'onglet « Cockpit », le détail par semaine ouvert d'emblée");
+  const fondateur = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  const bm = await unBusinessManagerSansEquipe(utilisateurs);
+  for (const personne of [fondateur, bm]) {
+    if (!personne) {
+      verifier("une personne de chaque habilitation existe", false);
+      continue;
+    }
+    const page = await ouvrir("/tableau-de-bord?onglet=activite", personne);
+    const barre = page.html.match(/<nav aria-label="Tableau de bord"[^>]*>([\s\S]*?)<\/nav>/)?.[1] ?? "";
+    const libelles = [...barre.matchAll(/<a[^>]*>([\s\S]*?)<\/a>/g)].map((m) => m[1].replace(/<[^>]+>/g, "").trim());
+    verifier(
+      `${personne.habilitation} : les onglets disent « Ma journée » puis « Cockpit », plus « Tableau de bord »`,
+      page.statut === 200 && libelles[0] === "Ma journée" && libelles[1] === "Cockpit" && !libelles.includes("Tableau de bord"),
+      `Statut ${page.statut}, onglets : ${libelles.join(" | ") || "aucun"}.`,
+    );
+    verifier(
+      `${personne.habilitation} : le menu de gauche garde « Tableau de bord »`,
+      /href="\/tableau-de-bord"[^>]*>[\s\S]{0,400}?Tableau de bord/.test(page.html),
+      "L'entrée de menu a changé.",
+    );
+    const details = /<details([^>]*)data-detail-semaine([^>]*)>/.exec(page.html);
+    verifier(
+      `${personne.habilitation} : « Détail par semaine » est déplié d'emblée`,
+      details !== null && /\sopen(=""|\s|$)/.test(`${details[1]} ${details[2]}`),
+      details ? `Balise : <details${details[1]}data-detail-semaine${details[2]}>.` : "Section introuvable.",
     );
   }
 }
