@@ -12,6 +12,16 @@
  *  JAMAIS : deux homonymes sont deux personnes. La ligne crée une fiche, et le
  *  bilan signale l'homonyme possible pour qu'un humain tranche.
  *
+ *  UNE EXCEPTION, OPT-IN ET BORNÉE (« Rapprocher par nom », 20/12/2026,
+ *  décision de Louis) : pour reprendre un fichier historique sans email,
+ *  LinkedIn ni téléphone. Cochée, et SEULEMENT après l'échec des trois clés,
+ *  la ligne cherche les fiches ACTIVES (ni archivées, ni supprimées, ni
+ *  anonymisées) de même `cleNom` — la normalisation de la détection
+ *  d'homonyme. UNE seule : elle est COMPLÉTÉE, champs vides seulement, sans
+ *  toucher porteur, statut, étape ni une valeur présente. Plusieurs : rien
+ *  n'est touché, les noms sont listés (un humain tranche). Aucune : RIEN N'EST
+ *  CRÉÉ, le nom est listé. Décochée (par défaut), rien ne change.
+ *
  *  MISE À JOUR NON DESTRUCTIVE (règle 5) : une fiche retrouvée n'est que
  *  COMPLÉTÉE — seuls ses champs vides reçoivent la valeur du fichier. Rien de
  *  ce qui a été saisi à la main n'est écrasé.
@@ -65,8 +75,14 @@ import { Prisma } from "@/generated/prisma/client";
 export type ResultatImportCandidats = {
   lignesTotal: number;
   candidatsCrees: number;
-  /** Fiches retrouvées par email, LinkedIn ou téléphone, et complétées. */
+  /** Fiches retrouvées (email, LinkedIn, téléphone, ou le nom en mode opt-in) et complétées. */
   candidatsCompletes: number;
+  /** « Rapprocher par nom » : fiches complétées par le nom seul (comptées aussi ci-dessus). */
+  completesParNom: number;
+  /** « Rapprocher par nom » : lignes dont le nom désigne PLUSIEURS fiches actives, non touchées. */
+  homonymesNonTouches: string[];
+  /** « Rapprocher par nom » : lignes dont le nom ne désigne aucune fiche active, non créées. */
+  nonTrouves: string[];
   lignesIgnorees: number;
   erreurs: LigneEnErreur[];
   avertissements: string[];
@@ -232,6 +248,7 @@ export async function executerImportCandidats({
   entite,
   contexte,
   maintenant = new Date(),
+  rapprocherParNom = false,
 }: {
   batchId: string;
   lignes: string[][];
@@ -243,11 +260,16 @@ export async function executerImportCandidats({
   /** Qui lance l'import : chaque écriture est journalisée en son nom. */
   contexte: Contexte;
   maintenant?: Date;
+  /** Mode OPT-IN « Rapprocher par nom » (voir l'en-tête). Désactivé par défaut. */
+  rapprocherParNom?: boolean;
 }): Promise<ResultatImportCandidats> {
   const resultat: ResultatImportCandidats = {
     lignesTotal: lignes.length,
     candidatsCrees: 0,
     candidatsCompletes: 0,
+    completesParNom: 0,
+    homonymesNonTouches: [],
+    nonTrouves: [],
     lignesIgnorees: 0,
     erreurs: [],
     avertissements: [],
@@ -402,9 +424,29 @@ export async function executerImportCandidats({
           ? await db.candidat.findUnique({ where: { cleTelephone: cles.cleTelephone }, select })
           : null);
 
-      if (existant) {
+      // --- « Rapprocher par nom » : seulement après l'échec des trois clés ----
+      let cible = existant;
+      let parLeNom = false;
+      if (!cible && rapprocherParNom) {
+        const libelleNom = `${prenom ?? ""} ${nom ?? ""}`.trim();
+        const memeNom = await db.candidat.findMany({
+          where: { cleNom: cleNom(prenom ?? "", nom ?? ""), archiveLe: null, supprimeLe: null, anonymiseLe: null },
+          select,
+          take: 2,
+        });
+        if (memeNom.length !== 1) {
+          // Plusieurs : un humain tranche. Aucune : ce mode ne crée jamais.
+          (memeNom.length > 1 ? resultat.homonymesNonTouches : resultat.nonTrouves).push(libelleNom);
+          resultat.lignesIgnorees++;
+          continue;
+        }
+        cible = memeNom[0];
+        parLeNom = true;
+      }
+
+      if (cible) {
         const lu = await db.candidat.findUniqueOrThrow({
-          where: { id: existant.id },
+          where: { id: cible.id },
           include: { leviers: { select: { levier: true } } },
         });
         const { leviers: leviersActuels, ...actuel } = lu;
@@ -426,8 +468,9 @@ export async function executerImportCandidats({
 
         const aCompleter = champsACompleter(actuel, {
           ...donnees,
-          // Le responsable ne se complète que s'il n'y en a aucun.
-          proprietaireId: responsable,
+          // Le responsable ne se complète que s'il n'y en a aucun — jamais par
+          // le nom seul, qui ne prouve pas assez pour attribuer une fiche.
+          ...(parLeNom ? {} : { proprietaireId: responsable }),
         });
 
         // Une clé unique ne se recopie que si personne d'autre ne la porte :
@@ -452,7 +495,11 @@ export async function executerImportCandidats({
         }
 
         // Le dernier contact suit le plus récent : c'est un fait, pas une saisie.
-        if (dernierContactLe && (!actuel.dernierContactLe || dernierContactLe > actuel.dernierContactLe)) {
+        // Par le nom seul, il ne se pose que s'il est vide (non destructif).
+        if (
+          dernierContactLe &&
+          (!actuel.dernierContactLe || (!parLeNom && dernierContactLe > actuel.dernierContactLe))
+        ) {
           aCompleter.dernierContactLe = dernierContactLe;
         }
         // Une opposition se pose, ne se lève jamais par un import.
@@ -494,6 +541,7 @@ export async function executerImportCandidats({
           if (restaure) candidatsRestaures++;
         }
         resultat.candidatsCompletes++;
+        if (parLeNom) resultat.completesParNom++;
         continue;
       }
 
@@ -564,6 +612,23 @@ export async function executerImportCandidats({
         .slice(0, 10)
         .join(", ")}${homonymes.length > 10 ? ` et ${homonymes.length - 10} autre(s)` : ""}. Vérifiez qu'il ne s'agit pas des mêmes personnes.`,
     );
+  }
+  if (rapprocherParNom) {
+    const liste = (noms: string[]) =>
+      `${noms.slice(0, 20).join(", ")}${noms.length > 20 ? ` et ${noms.length - 20} autre(s)` : ""}`;
+    resultat.avertissements.push(
+      `Rapprocher par nom : ${resultat.completesParNom} fiche(s) complétée(s) par le nom (champs vides seulement).`,
+    );
+    if (resultat.homonymesNonTouches.length > 0) {
+      resultat.avertissements.push(
+        `${resultat.homonymesNonTouches.length} ligne(s) désignent plusieurs fiches du même nom (homonymes), non touchées — à trancher à la main : ${liste(resultat.homonymesNonTouches)}.`,
+      );
+    }
+    if (resultat.nonTrouves.length > 0) {
+      resultat.avertissements.push(
+        `${resultat.nonTrouves.length} ligne(s) non trouvée(s), aucune fiche créée dans ce mode : ${liste(resultat.nonTrouves)}.`,
+      );
+    }
   }
   if (clesEnConflit.length > 0) {
     resultat.avertissements.push(

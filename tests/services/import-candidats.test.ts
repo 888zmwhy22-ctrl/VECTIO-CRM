@@ -380,3 +380,132 @@ describe("droits et taille des fichiers", () => {
     expect(megaOctets * 1024 * 1024).toBeGreaterThan(TAILLE_MAX_OCTETS);
   });
 });
+
+/**
+ * « RAPPROCHER PAR NOM » (20/12/2026, décision de Louis) : un mode OPT-IN pour
+ * compléter des fiches depuis un fichier historique sans email, LinkedIn ni
+ * téléphone. Exception bornée à « le nom seul ne fusionne jamais » : nom exact
+ * normalisé, UNE seule fiche active, non destructif, homonymes et inconnus
+ * listés, aucune création.
+ */
+describe("option « Rapprocher par nom »", () => {
+  async function importerParNom(cles: string[], lignes: string[][], rapprocherParNom = true) {
+    const lot = await db.importBatch.create({
+      data: { nomFichier: "historique.xlsx", tailleOctets: 1, objet: "CANDIDAT" },
+    });
+    return executerImportCandidats({
+      batchId: lot.id,
+      entite: "mistral",
+      lignes,
+      correspondance: Object.fromEntries(cles.map((cle, index) => [index, cle])),
+      contexte: contexteImport(null),
+      maintenant: new Date("2026-10-15T10:00:00Z"),
+      rapprocherParNom,
+    });
+  }
+
+  it("désactivée : rien ne se rapproche par le nom, la ligne crée une fiche comme avant", async () => {
+    const existant = await creerCandidatEnBase({ prenom: "Léa", nom: "Fontaine" });
+    const bilan = await importerParNom(["prenom", "nom", "localisation"], [["Lea", "FONTAINE", "Lyon"]], false);
+    expect(bilan).toMatchObject({ candidatsCrees: 1, candidatsCompletes: 0, completesParNom: 0 });
+    expect((await db.candidat.findUniqueOrThrow({ where: { id: existant.id } })).localisation).toBeNull();
+  });
+
+  it("une seule fiche du même nom : seuls ses champs VIDES sont complétés, et c'est journalisé", async () => {
+    const porteur = await creerUtilisateur("MANAGER");
+    const existant = await creerCandidatEnBase({
+      prenom: "Léa",
+      nom: "Fontaine",
+      competences: "Saisie à la main",
+      proprietaireId: porteur.id,
+      statut: "EN_PROCESS",
+    });
+    const autre = await creerUtilisateur("MANAGER", { prenom: "Autre" });
+
+    const bilan = await importerParNom(
+      ["prenom", "nom", "competences", "localisation", "statutCandidat", "proprietaire"],
+      [["Lea", "FONTAINE", "Écrasement tenté", "Lyon", "En veille", `${autre.prenom} ${autre.nom}`]],
+    );
+
+    expect(bilan).toMatchObject({ candidatsCrees: 0, completesParNom: 1, homonymesNonTouches: [], nonTrouves: [] });
+    const apres = await db.candidat.findUniqueOrThrow({ where: { id: existant.id } });
+    expect(apres).toMatchObject({
+      competences: "Saisie à la main",
+      localisation: "Lyon",
+      proprietaireId: porteur.id,
+      statut: "EN_PROCESS",
+      etape: existant.etape,
+    });
+    expect(await db.journalModification.count({ where: { objetId: existant.id, champ: "localisation" } })).toBe(1);
+    expect(bilan.avertissements.join(" ")).toMatch(/1 fiche\(s\) complétée\(s\) par le nom/);
+  });
+
+  it("homonymes : aucune fiche touchée, les noms sont listés", async () => {
+    const a = await creerCandidatEnBase({ prenom: "Léa", nom: "Fontaine" });
+    const b = await creerCandidatEnBase({ prenom: "Lea", nom: "FONTAINE" });
+    const bilan = await importerParNom(["prenom", "nom", "localisation"], [["Léa", "Fontaine", "Lyon"]]);
+    expect(bilan).toMatchObject({ candidatsCrees: 0, completesParNom: 0, homonymesNonTouches: ["Léa Fontaine"] });
+    for (const id of [a.id, b.id]) {
+      expect((await db.candidat.findUniqueOrThrow({ where: { id } })).localisation).toBeNull();
+    }
+    expect(await db.candidat.count()).toBe(2);
+    expect(bilan.avertissements.join(" ")).toMatch(/homonymes.*Léa Fontaine/i);
+  });
+
+  it("aucune fiche du même nom : rien n'est créé, le nom est listé", async () => {
+    const bilan = await importerParNom(["prenom", "nom", "localisation"], [["Hugo", "Lemoine", "Lyon"]]);
+    expect(bilan).toMatchObject({ candidatsCrees: 0, completesParNom: 0, nonTrouves: ["Hugo Lemoine"] });
+    expect(await db.candidat.count()).toBe(0);
+    expect(bilan.avertissements.join(" ")).toMatch(/non trouvée.*Hugo Lemoine/i);
+  });
+
+  it("une fiche archivée ou anonymisée ne se rapproche pas par le nom", async () => {
+    const archivee = await creerCandidatEnBase({ prenom: "Léa", nom: "Fontaine" });
+    await db.candidat.update({ where: { id: archivee.id }, data: { archiveLe: new Date() } });
+    const bilan = await importerParNom(["prenom", "nom", "localisation"], [["Léa", "Fontaine", "Lyon"]]);
+    expect(bilan).toMatchObject({ completesParNom: 0, nonTrouves: ["Léa Fontaine"] });
+    expect((await db.candidat.findUniqueOrThrow({ where: { id: archivee.id } })).archiveLe).not.toBeNull();
+  });
+
+  it("l'email l'emporte : une ligne qui porte l'email d'une fiche la complète, pas l'homonyme", async () => {
+    const parEmail = await creerCandidatEnBase({ prenom: "Léa", nom: "Martin", email: "lea@exemple.test" });
+    const homonyme = await creerCandidatEnBase({ prenom: "Léa", nom: "Fontaine" });
+    const bilan = await importerParNom(
+      ["prenom", "nom", "email", "localisation"],
+      [["Léa", "Fontaine", "lea@exemple.test", "Lyon"]],
+    );
+    expect(bilan).toMatchObject({ candidatsCompletes: 1, completesParNom: 0 });
+    expect((await db.candidat.findUniqueOrThrow({ where: { id: parEmail.id } })).localisation).toBe("Lyon");
+    expect((await db.candidat.findUniqueOrThrow({ where: { id: homonyme.id } })).localisation).toBeNull();
+  });
+
+  it("une opposition venue du fichier se pose sur la fiche retrouvée par le nom", async () => {
+    const existant = await creerCandidatEnBase({ prenom: "Léa", nom: "Fontaine" });
+    await importerParNom(["prenom", "nom", "optOut"], [["Léa", "Fontaine", "oui"]]);
+    expect((await db.candidat.findUniqueOrThrow({ where: { id: existant.id } })).optOut).toBe(true);
+  });
+
+  it("le service transmet l'option et la refuse si elle n'est pas un booléen", async () => {
+    const moi = await creerUtilisateur("RECRUTEUR");
+    const contexte = contexteImport(moi.id, "RECRUTEUR");
+    const existant = await creerCandidatEnBase({ prenom: "Léa", nom: "Fontaine" });
+    const analyse = attendreReussite(
+      await imports.analyserFichier(fichierCsv(["Prénom,Nom,Localisation", "Léa,Fontaine,Lyon", "Hugo,Lemoine,Nantes"]), contexte),
+    );
+    attendreEchec(
+      await imports.confirmerImport(
+        { batchId: analyse.batchId, correspondance: analyse.correspondanceProposee, entite: "mistral", rapprocherParNom: "oui" },
+        contexte,
+      ),
+    );
+    const bilan = attendreReussite(
+      await imports.confirmerImport(
+        { batchId: analyse.batchId, correspondance: analyse.correspondanceProposee, entite: "mistral", rapprocherParNom: true },
+        contexte,
+      ),
+    );
+    expect(bilan).toMatchObject({ fichesCreees: 0, fichesCompletees: 1 });
+    expect((await db.candidat.findUniqueOrThrow({ where: { id: existant.id } })).localisation).toBe("Lyon");
+    expect(await db.candidat.count()).toBe(1);
+  });
+});

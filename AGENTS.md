@@ -136,6 +136,25 @@ décision, pas paraphraser le *quoi* du code.
    maison-mère archivée. Le TYPE DE COMPTE ne s'applique qu'à une création ;
    une ESN concurrente n'entre pas dans la liste de prospection.
 
+   **LE NOM SEUL NE FUSIONNE JAMAIS UN CANDIDAT, SAUF « RAPPROCHER PAR NOM »**
+   (20/12/2026, décision de Louis, reprise d'un fichier historique sans
+   email, LinkedIn ni téléphone). L'import de candidats
+   (`moteur-import-candidats.ts`) rapproche par email, LinkedIn puis
+   téléphone ; sans l'une de ces clés, il CRÉE et signale l'homonyme. La case
+   « Rapprocher par nom » de l'assistant (`rapprocherParNom`, booléen Zod de
+   `schemaConfirmationImport`, FAUX par défaut, candidats seulement) est
+   l'EXCEPTION explicite et bornée : SEULEMENT après l'échec des trois clés,
+   la ligne cherche les fiches ACTIVES (ni archivées, ni supprimées, ni
+   anonymisées) de même `cleNom` — la normalisation de la détection
+   d'homonyme. UNE seule : COMPLÉTÉE, champs vides seulement (règle 5), sans
+   toucher porteur, statut, étape, ni un dernier contact déjà posé, dans une
+   transaction, journalisée ; une opposition du fichier se pose (règle 4).
+   Plusieurs : RIEN n'est touché, les noms sont listés (« homonymes à
+   trancher »). Aucune : RIEN N'EST CRÉÉ, le nom est listé (« non
+   trouvées »). Le compte rendu compte « complétées par le nom ». Décochée,
+   l'import ne change en rien. `tests/services/import-candidats.test.ts`
+   (option « Rapprocher par nom ») ; `npm run test:ecrans` (contrôle 117).
+
 6. **Versions figées** : `prisma` et `@prisma/client` sont épinglés en 7.10.1.
    Ne pas passer à `latest` sans vérifier — au 15/09/2026, ce tag pointait sur
    une *release candidate* 8.0 avec une CLI entièrement différente.

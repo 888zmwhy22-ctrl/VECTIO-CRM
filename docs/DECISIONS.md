@@ -28,6 +28,31 @@ Six états, et un seul fichier pour les quatre du milieu.
 
 
 
+## Import de candidats : « Rapprocher par nom », opt-in (20/12/2026)
+
+Branche `lot/import-candidats-par-nom`, sans migration ni interrupteur. Règle 5
+d'AGENTS (dernier paragraphe).
+
+- **Pourquoi une exception** à « le nom seul ne fusionne jamais » : reprendre
+  un fichier historique de recrutement qui n'a ni email, ni LinkedIn, ni
+  téléphone. Sans elle, chaque ligne aurait CRÉÉ un doublon de la fiche
+  existante.
+- **Ce qui la borne** : une case, décochée par défaut ; seulement après
+  l'échec des trois clés ; nom EXACT normalisé (`cleNom`) ; UNE seule fiche
+  ACTIVE ; non destructif ; homonymes jamais touchés, listés ; aucune
+  création, les inconnus listés.
+- **Choix pris sans demander** (à confirmer) :
+  - par le nom, le PORTEUR ne se remplit pas même vide (le nom ne prouve pas
+    assez pour attribuer une fiche) — l'import ordinaire, lui, le remplit ;
+  - le dernier contact ne se pose que s'il est vide (l'import ordinaire le
+    fait suivre la date la plus récente) ;
+  - une fiche ARCHIVÉE ne se retrouve pas par le nom (l'import ordinaire la
+    restaure quand une clé la désigne) : elle est « non trouvée » ;
+  - homonymes et non trouvés comptent dans « lignes ignorées ».
+- **À voir en recette** : Import › Candidats, déposer un fichier sans
+  email, cocher « Rapprocher par nom », lancer : le compte rendu dit « N fiche(s)
+  complétée(s) par le nom » et liste homonymes et non trouvés.
+
 ## Placement éclair : une mission de bout en bout en un écran (19/12/2026)
 
 Même branche que les retours de Sophie (`lot/retours-sophie`), sans
