@@ -30,7 +30,7 @@ Six états, et un seul fichier pour les quatre du milieu.
 
 ## Import de candidats : « Rapprocher par nom », opt-in (20/12/2026)
 
-Branche `lot/import-candidats-par-nom`, sans migration ni interrupteur. Règle 5
+Fusionné dans `main` le 21/12/2026, sans migration ni interrupteur. Règle 5
 d'AGENTS (dernier paragraphe).
 
 - **Pourquoi une exception** à « le nom seul ne fusionne jamais » : reprendre
