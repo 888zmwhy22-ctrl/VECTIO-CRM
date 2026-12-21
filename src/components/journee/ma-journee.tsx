@@ -38,6 +38,7 @@ import {
   CalendarClock,
   ListChecks,
   Phone,
+  PhoneCall,
   ShieldAlert,
   Users,
 } from "lucide-react";
@@ -417,6 +418,7 @@ function JourneeRefondue({
     acces: demandesEnAttente,
     ia: journee.alerteIa ? (journee.alerteIa.etat === "ATTEINT" ? "ATTEINT" : "ALERTE") : null,
     aCompleter: journee.aCompleter.total,
+    references: journee.referencesAPrendre.total,
   });
   const contenus: Record<FamilleSuivi, ReactNode> = {
     POINTS_HEBDO: journee.pointHebdo ? <PointsHebdoRegroupes rappel={journee.pointHebdo} /> : null,
@@ -427,6 +429,7 @@ function JourneeRefondue({
     RGPD: administration.rgpd,
     ACCES: administration.acces,
     IA: administration.ia,
+    REFERENCES: <ReferencesEnLignes references={journee.referencesAPrendre} />,
     A_COMPLETER: <ACompleterEnLignes aCompleter={journee.aCompleter} />,
   };
 
@@ -793,6 +796,44 @@ function PointsHebdoRegroupes({ rappel }: { rappel: RappelsPointHebdo }) {
           </li>
         ) : null}
       </ul>
+    </Carte>
+  );
+}
+
+/**
+ * « Références à prendre » (21/12/2026) : les références de MES candidats qui
+ * attendent un appel. Calculé à l'affichage ; « Prendre les références »
+ * ouvre la séance dédiée, où l'on appelle et consigne.
+ */
+function ReferencesEnLignes({ references }: { references: MaJournee["referencesAPrendre"] }) {
+  const STATUTS = { A_PRENDRE: "À prendre", A_RELANCER: "À relancer" } as Record<string, string>;
+  return (
+    <Carte aria-label="Références à prendre" className="p-0" data-references-a-prendre={references.total}>
+      <div className="flex flex-wrap items-center gap-2 border-b border-bordure px-4 py-3">
+        <PhoneCall aria-hidden className="size-4 text-texte-doux" />
+        <h3 className="text-sm font-semibold text-texte">Références à prendre</h3>
+        <Link href="/candidats/references" className="ml-auto text-sm font-medium text-marque-texte hover:underline">
+          Prendre les références
+        </Link>
+      </div>
+      <ul className="divide-y divide-bordure">
+        {references.lignes.slice(0, 8).map((ligne) => (
+          <li key={ligne.id} className="flex flex-wrap items-baseline gap-x-2 px-4 py-2.5 text-sm" data-reference-a-prendre={ligne.id}>
+            <span className="text-texte">{ligne.nom}</span>
+            <span className="text-xs text-texte-doux">
+              pour{" "}
+              <Link href={`/candidats/${ligne.candidatId}#references`} className="hover:text-marque-texte">
+                {ligne.candidat}
+              </Link>
+              {" · "}
+              {STATUTS[ligne.statut] ?? ligne.statut}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {references.total > 8 ? (
+        <p className="border-t border-bordure px-4 py-2.5 text-xs text-texte-doux">… et {references.total - 8} de plus.</p>
+      ) : null}
     </Carte>
   );
 }

@@ -856,6 +856,16 @@ async function ficheDuJournalVisible(
   }
   // Lot « Intelligence de compte » : une expérience se lit comme le candidat
   // qui l'a citée — la règle du vivier, jamais le compte où elle se passe.
+  // 21/12/2026 : une référence se lit comme son candidat, comme une expérience.
+  if (objet === "REFERENCE_CANDIDAT") {
+    if (!contexte) return { visible: false, chiffresMasques: true };
+    const reference = await db.referenceCandidat.findUnique({
+      where: { id: objetId },
+      select: { candidat: { select: { statut: true, proprietaireId: true, missions: MISSIONS_QUI_OCCUPENT } } },
+    });
+    if (!reference) return OUVERTE;
+    return { visible: refusSurPersonne(contexte, await perimetreDe(contexte), reference.candidat) === null, chiffresMasques: false };
+  }
   if (objet === "EXPERIENCE") {
     if (!contexte) return { visible: false, chiffresMasques: true };
     const experience = await db.experienceCandidat.findUnique({

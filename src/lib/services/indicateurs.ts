@@ -338,6 +338,8 @@ export type EvenementRecrutement = {
   personneId: string | null;
   /** La source du CANDIDAT (« LINKEDIN »…) : le tableau « Par source » (09/12/2026). */
   source: string;
+  /** Son type d'acquisition (ANNONCE, SOURCING…) : « Par type d'acquisition » (21/12/2026). */
+  typeAcquisition: string;
   /**
    * La fiche derrière le fait (09/12/2026) : le DÉTAIL d'une case du bloc
    * Recrutement relit ces mêmes faits, si bien que la case et son détail
@@ -403,14 +405,14 @@ export async function lireEvenementsRecrutement(
     besoin: { is: { ...ACTIF, ...portee, ...societes } },
   };
   const porteurDuCandidat = {
-    candidat: { select: { id: true, prenom: true, nom: true, proprietaireId: true, source: true } },
+    candidat: { select: { id: true, prenom: true, nom: true, proprietaireId: true, source: true, typeAcquisition: true } },
   } as const;
   const leBesoin = { besoin: { select: { id: true, titre: true, compte: { select: { nom: true } } } } } as const;
 
   const [sources, entretiens, cvEnvoyes, rt, rPlus, rhPlus] = await Promise.all([
     db.candidat.findMany({
       where: { ...ACTIF, ...dans("sourceParId"), creeLe: periode },
-      select: { id: true, prenom: true, nom: true, creeLe: true, sourceParId: true, source: true },
+      select: { id: true, prenom: true, nom: true, creeLe: true, sourceParId: true, source: true, typeAcquisition: true },
     }),
     db.entretien.findMany({
       where: { ...ACTIF, ...dans("intervieweurId"), dateEntretien: periode, candidat: { is: ACTIF } },
@@ -418,7 +420,7 @@ export async function lireEvenementsRecrutement(
         dateEntretien: true,
         intervieweurId: true,
         niveau: true,
-        candidat: { select: { id: true, prenom: true, nom: true, source: true } },
+        candidat: { select: { id: true, prenom: true, nom: true, source: true, typeAcquisition: true } },
       },
     }),
     db.positionnement.findMany({ where: { ...positionnement, creeLe: periode }, select: { creeLe: true, ...porteurDuCandidat, ...leBesoin } }),
@@ -426,7 +428,7 @@ export async function lireEvenementsRecrutement(
     db.positionnement.findMany({ where: { ...positionnement, rPlusLe: periode }, select: { rPlusLe: true, ...porteurDuCandidat, ...leBesoin } }),
     db.candidat.findMany({
       where: { ...candidatsDuPerimetre, etape: "RH_PLUS", rhPlusLe: periode },
-      select: { id: true, prenom: true, nom: true, rhPlusLe: true, proprietaireId: true, source: true, propositionContrat: true },
+      select: { id: true, prenom: true, nom: true, rhPlusLe: true, proprietaireId: true, source: true, typeAcquisition: true, propositionContrat: true },
     }),
   ]);
 
@@ -435,12 +437,12 @@ export async function lireEvenementsRecrutement(
     indicateur: IndicateurRecrutement,
     date: Date | null,
     personneId: string | null,
-    candidat: { id: string; prenom: string; nom: string; source: string },
+    candidat: { id: string; prenom: string; nom: string; source: string; typeAcquisition: string },
     precision: string | null = null,
     besoinId: string | null = null,
   ): EvenementRecrutement[] =>
     date
-      ? [{ indicateur, date, personneId, source: candidat.source, candidatId: candidat.id, candidat: nomDuCandidat(candidat), precision, besoinId }]
+      ? [{ indicateur, date, personneId, source: candidat.source, typeAcquisition: candidat.typeAcquisition, candidatId: candidat.id, candidat: nomDuCandidat(candidat), precision, besoinId }]
       : [];
   const surLeBesoin = (p: { besoin: { id: string; titre: string; compte: { nom: string } } }) =>
     [`${p.besoin.titre} · ${p.besoin.compte.nom}`, p.besoin.id] as const;

@@ -729,6 +729,7 @@ export const ALLER_A: readonly Raccourci[] = [
   { libelle: "Comptes ouverts récemment", motsCles: "ouvertures nouveaux clients d+", href: "/comptes?filtre=ouverts", condition: TOUJOURS },
   { libelle: "Mes RT", motsCles: "rt positionnements", href: "/besoins?affichage=mes-rt", condition: TOUJOURS },
   { libelle: "Suivi des candidats", motsCles: "suivi candidats tableau entretiens issue recrutement", href: "/candidats/suivi", condition: permission("RECRUTEMENT_VOIR") },
+  { libelle: "Prendre les références", motsCles: "references candidats appel prise de reference", href: "/candidats/references", condition: permission("RECRUTEMENT_VOIR") },
   { libelle: "Pipeline du recrutement", motsCles: "pipeline colonnes candidats", href: "/candidats?affichage=colonnes", condition: TOUJOURS },
   { libelle: "Demandes d'accès", motsCles: "acces comptes autre societe", href: "/acces", condition: TOUJOURS },
   { libelle: "Import", motsCles: "import fichier excel csv", href: "/import", condition: TOUJOURS },
@@ -948,6 +949,9 @@ export const ROUTES: Record<string, readonly PointAcces[]> = {
   // 19/12/2026 (retours de Sophie) : depuis le bloc Recrutement du tableau de
   // bord, la page Candidats et ⌘K — aucune entrée de menu (règle 34).
   "/candidats/suivi": [lien("src/app/candidats/page.tsx"), ALLER],
+  // 21/12/2026 : la séance de prise de références, depuis Ma journée et ⌘K —
+  // aucune entrée de menu (règle 34).
+  "/candidats/references": [lien("src/components/journee/ma-journee.tsx"), ALLER],
   "/candidats/[id]/modifier": [lien("src/app/candidats/[id]/page.tsx")],
   "/candidats/[id]/dossier-competences": [
     lien("src/components/dossier/bouton-dossier-competences.tsx"),

@@ -231,7 +231,7 @@ async function exporterCandidat(id: string, contexte: Contexte): Promise<Resulta
     );
   }
 
-  const [activites, taches, entretiens, positionnements, missions, documents, experiences, pointsSuivi, evaluations, bilans, entretiensParcours, formations, cra] =
+  const [activites, taches, entretiens, positionnements, missions, documents, experiences, pointsSuivi, evaluations, bilans, entretiensParcours, formations, cra, references] =
     await Promise.all([
       db.activite.findMany({ where: { candidatId: id }, orderBy: { dateActivite: "asc" }, include: { auteur: NOM } }),
       db.tache.findMany({ where: { candidatId: id }, orderBy: { echeanceLe: "asc" }, include: { assigneA: NOM } }),
@@ -258,6 +258,8 @@ async function exporterCandidat(id: string, contexte: Contexte): Promise<Resulta
       db.entretienParcours.findMany({ where: { candidatId: id }, orderBy: { tenuLe: "asc" } }),
       db.formation.findMany({ where: { candidatId: id }, orderBy: { debutLe: "asc" } }),
       db.craMensuel.findMany({ where: { candidatId: id }, orderBy: { mois: "asc" } }),
+      // 21/12/2026 : les références qu'il a données.
+      db.referenceCandidat.findMany({ where: { candidatId: id, supprimeLe: null }, orderBy: { creeLe: "asc" } }),
     ]);
 
   // Lot I : ce que Claude a écrit sur cette personne — ses dossiers rédigés
@@ -382,6 +384,7 @@ async function exporterCandidat(id: string, contexte: Contexte): Promise<Resulta
       { objet: "POINT_SUIVI", ids: pointsSuivi.map((l) => l.id) },
       { objet: "EVALUATION_PRESTATAIRE", ids: evaluations.map((l) => l.id) },
       { objet: "EXPERIENCE", ids: experiences.map((l) => l.id) },
+      { objet: "REFERENCE_CANDIDAT", ids: references.map((l) => l.id) },
     ],
     salaireVisible,
   );
@@ -405,6 +408,19 @@ async function exporterCandidat(id: string, contexte: Contexte): Promise<Resulta
           Début: e.debut,
           Fin: e.fin,
           "Accord pour une référence": e.accordReference,
+        })),
+      },
+      {
+        cle: "references",
+        titre: "Références données",
+        // Ce que la référence a dit de lui le concerne ; son nom et ses
+        // coordonnées sont ceux d'un TIERS et restent dehors, comme pour le parcours.
+        lignes: references.map((r) => ({
+          Relation: r.relation,
+          Statut: r.statut,
+          "Accord pour être contacté": r.accordReference,
+          "Prise le": date(r.prisLe),
+          Note: r.note,
         })),
       },
       {

@@ -39,7 +39,7 @@ import {
   remunerationDe,
   type EtapeRecrutement,
 } from "@/lib/referentiels";
-import { schemaEntretien, schemaPassageEtape } from "@/lib/validations";
+import { schemaEntretien, schemaModificationEntretien, schemaPassageEtape } from "@/lib/validations";
 import {
   avecManques,
   echec,
@@ -792,7 +792,23 @@ export async function ecrireEntretien(
     data: { ...donnees, candidatId: candidat.id },
   });
   await journaliserCreation(transaction, "ENTRETIEN", cree.id, contexte);
+  await effetsDeLEntretienSurLaFiche(transaction, candidat, donnees, contexte);
+  return cree;
+}
 
+/**
+ * Ce qu'un EC change sur la fiche du candidat, écrit UNE fois pour sa
+ * création et sa correction (21/12/2026) : le dernier contact avance, et un
+ * « no go » écarte un candidat en process. Un « go » ne rouvre RIEN de
+ * lui-même : « Remettre en process » (`remettreEnProcess`) reste le geste,
+ * qui revérifie qu'aucun autre « no go » ne tient.
+ */
+async function effetsDeLEntretienSurLaFiche(
+  transaction: Prisma.TransactionClient,
+  candidat: Candidat,
+  donnees: Pick<EntretienValide, "dateEntretien" | "avis">,
+  contexte: Contexte,
+): Promise<void> {
   const miseAJour: Partial<Candidat> = {};
   if (!candidat.dernierContactLe || candidat.dernierContactLe < donnees.dateEntretien) {
     miseAJour.dernierContactLe = donnees.dateEntretien;
@@ -806,7 +822,61 @@ export async function ecrireEntretien(
     const modifie = await transaction.candidat.update({ where: { id: candidat.id }, data: miseAJour });
     await journaliserModification(transaction, "CANDIDAT", candidat.id, candidat, modifie, contexte);
   }
-  return cree;
+}
+
+/**
+ * CORRIGER UN EC ENREGISTRÉ (21/12/2026) : compte rendu, avis (et son motif),
+ * date, intervieweur. Jamais le niveau ni le candidat. Mêmes garde-fous qu'à
+ * l'enregistrement (règle 41) : un EC a eu lieu, donc sa date n'est pas dans
+ * le futur, et quelqu'un l'a mené. L'EC d'une fiche archivée ou anonymisée,
+ * ou archivé lui-même, se lit sans se corriger (règle 8). Le droit est celui
+ * de MODIFIER la fiche du candidat, donc rien en « voir comme » (règle 15).
+ * L'entretien, son journal (relu complet avant l'écriture, règle 9) et ce
+ * que l'avis change sur la fiche sont écrits dans UNE transaction.
+ */
+export async function modifierEntretien(
+  id: string,
+  entree: unknown,
+  contexte: Contexte,
+  maintenant: Date = new Date(),
+): Promise<ResultatService<Entretien>> {
+  const analyse = schemaModificationEntretien.safeParse(entree);
+  if (!analyse.success) return echecValidation(analyse.error);
+
+  const actuel = await db.entretien.findUnique({ where: { id } });
+  if (!actuel || actuel.supprimeLe) return echecIntrouvable("Cet entretien n'existe plus.");
+  if (actuel.archiveLe) return echecFicheArchivee("Cet entretien est archivé");
+
+  const candidat = await db.candidat.findUnique({ where: { id: actuel.candidatId } });
+  if (!candidat) return echecIntrouvable("Ce candidat n'existe plus.");
+  if (candidat.anonymiseLe) return echecFicheAnonymisee();
+  if (candidat.archiveLe) return echecFicheArchivee("Ce candidat est archivé");
+
+  const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "CANDIDAT", candidat);
+  if (refusDroit) return refusDroit;
+
+  if (analyse.data.dateEntretien.getTime() > maintenant.getTime() + 60 * 60 * 1000) {
+    return echec("Un entretien s'enregistre une fois mené : sa date ne peut pas être dans le futur.", {
+      dateEntretien: ["Indiquez la date à laquelle l'entretien a eu lieu."],
+    });
+  }
+
+  const donnees = { ...analyse.data, motifNoGo: analyse.data.avis === "NO_GO" ? analyse.data.motifNoGo : null };
+  const inchange =
+    actuel.compteRendu === donnees.compteRendu &&
+    actuel.avis === donnees.avis &&
+    actuel.motifNoGo === donnees.motifNoGo &&
+    actuel.intervieweurId === donnees.intervieweurId &&
+    actuel.dateEntretien.getTime() === donnees.dateEntretien.getTime();
+  if (inchange) return reussite(actuel);
+
+  const entretien = await db.$transaction(async (transaction) => {
+    const modifie = await transaction.entretien.update({ where: { id }, data: donnees });
+    await journaliserModification(transaction, "ENTRETIEN", id, actuel, modifie, contexte);
+    await effetsDeLEntretienSurLaFiche(transaction, candidat, donnees, contexte);
+    return modifie;
+  });
+  return reussite(entretien);
 }
 
 /** Un entretien saisi par erreur s'archive ; on en enregistre alors un autre. */

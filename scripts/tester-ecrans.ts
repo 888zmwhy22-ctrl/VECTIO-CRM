@@ -4969,6 +4969,10 @@ async function main() {
     await lePlacementEclair(utilisateurs);
     await lesRdvDejaBookes(utilisateurs);
     await leRapprochementParNom(utilisateurs);
+    await laRechercheParMots(utilisateurs);
+    await laCorrectionDUnEc(utilisateurs);
+    await leTypeDAcquisition(utilisateurs);
+    await laPriseDeReferences(utilisateurs);
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
       console.log("  ✅ LES ÉCRANS DISENT LA VÉRITÉ");
@@ -9221,5 +9225,199 @@ async function leRapprochementParNom(utilisateurs: Personne[]) {
   } finally {
     // Archivées, jamais supprimées (règle 8).
     await db.candidat.updateMany({ where: { id: { in: (await fiches()).map((f) => f.id) } }, data: { archiveLe: new Date() } });
+  }
+}
+
+/**
+ * 118. RECHERCHE « PRÉNOM NOM » (21/12/2026). La page Candidats, cherchée avec
+ * le prénom ET le nom d'une fiche, dans les deux ordres, la montre ; avec un
+ * mot que la fiche ne porte pas, elle ne la montre plus (dans les deux sens :
+ * la saisie entière cherchée dans un seul champ ne trouvait rien).
+ */
+async function laRechercheParMots(utilisateurs: Personne[]) {
+  titre("118. Recherche « Prénom Nom » : chaque mot dans au moins un champ");
+  const fondateur = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  if (!fondateur) return verifier("un COSMIC FOUNDER existe", false);
+  const marque = Date.now().toString(36).replace(/\d/g, (c) => "abcdefghij"[Number(c)]);
+  const prenom = `Prenommot${marque}`;
+  const nom = `Nommot${marque}`;
+  const fiche = await db.candidat.create({
+    // « En process » : le statut que la page Candidats montre par défaut.
+    data: { prenom, nom, cleNom: cleNom(prenom, nom), etape: "EC1", statut: "EN_PROCESS", source: "IMPORT_EXCEL", entite: "mistral", dateCollecte: new Date() },
+    select: { id: true },
+  });
+  const chercher = async (q: string) => (await ouvrir(`/candidats?statut=TOUS&agence=TOUS&q=${encodeURIComponent(q)}`, fondateur)).html.includes(fiche.id);
+  try {
+    verifier("« Prénom Nom » trouve la fiche", await chercher(`${prenom} ${nom}`));
+    verifier("« Nom Prénom » trouve la fiche", await chercher(`${nom} ${prenom}`));
+    verifier("un seul mot la trouve toujours", await chercher(nom));
+    verifier("un mot absent l'exclut", !(await chercher(`${prenom} Absentissime`)));
+  } finally {
+    await db.candidat.updateMany({ where: { id: fiche.id }, data: { archiveLe: new Date() } });
+  }
+}
+
+/**
+ * 119. CORRIGER UN EC ENREGISTRÉ (21/12/2026). La fiche d'un candidat montre
+ * « Modifier » sur chacun de ses EC à qui peut modifier la fiche, et pas en
+ * « voir comme » un Business Manager qui ne le suit pas ; le bouton rouvre les
+ * notes (le formulaire de correction est dans le code client de la page) ; la
+ * VRAIE action enregistre la correction, relue en base.
+ */
+async function laCorrectionDUnEc(utilisateurs: Personne[]) {
+  titre("119. Corriger un EC : « Modifier » rouvre les notes, la correction s'enregistre");
+  const fondateur = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  if (!fondateur) return verifier("un COSMIC FOUNDER existe", false);
+  const marque = Date.now().toString(36).replace(/\d/g, (c) => "abcdefghij"[Number(c)]);
+  const candidat = await db.candidat.create({
+    data: { prenom: "Ec", nom: `Correction${marque}`, cleNom: cleNom("Ec", `Correction${marque}`), etape: "EC1", statut: "EN_PROCESS", source: "IMPORT_EXCEL", entite: "mistral", dateCollecte: new Date(), proprietaireId: fondateur.id },
+    select: { id: true },
+  });
+  const entretien = await db.entretien.create({
+    data: { candidatId: candidat.id, niveau: 1, dateEntretien: new Date(Date.now() - 2 * 86_400_000), intervieweurId: fondateur.id, compteRendu: "Notes d'origine", avis: "GO" },
+    select: { id: true },
+  });
+  try {
+    const page = await ouvrir(`/candidats/${candidat.id}`, fondateur);
+    verifier("la fiche montre « Modifier » sur l'EC", page.statut === 200 && page.html.includes(`data-modifier-ec="${entretien.id}"`), `Statut ${page.statut}.`);
+    const scripts = [...page.html.matchAll(/<script[^>]+src="([^"]+\.js)"/g)].map((m) => m[1]);
+    let formulaire = false;
+    for (const src of scripts) {
+      const code = await (await fetch(`${BASE}${src}`, { headers: enTetesDe(fondateur, "mistral") })).text();
+      if (code.includes("data-ec-en-correction") && code.includes("Enregistrer les corrections")) formulaire = true;
+    }
+    verifier("le bouton rouvre les notes : le formulaire de correction est servi à la page", formulaire);
+
+    const etranger = utilisateurs.find((u) => u.habilitation === "MANAGER" && u.id !== fondateur.id);
+    if (etranger) {
+      const vue = await ouvrir(`/candidats/${candidat.id}`, etranger);
+      verifier("un Business Manager qui ne suit pas le candidat ne voit pas « Modifier »", !vue.html.includes(`data-modifier-ec="${entretien.id}"`));
+    }
+
+    const action = idActionServeur("src/app/candidats/actions.ts", "modifierEntretien");
+    if (!action) return verifier("l'action modifierEntretien est au manifeste de Next", false);
+    const corps = new FormData();
+    const date = new Date(Date.now() - 86_400_000);
+    date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
+    corps.append("_3_dateEntretien", date.toISOString().slice(0, 16));
+    corps.append("_3_intervieweurId", fondateur.id);
+    corps.append("_3_compteRendu", "Notes corrigées à l'écran");
+    corps.append("_3_avis", "GO");
+    corps.append("0", JSON.stringify([candidat.id, entretien.id, null, "$K3"]));
+    const reponse = await fetch(`${BASE}/candidats/${candidat.id}`, {
+      method: "POST",
+      headers: { ...enTetesDe(fondateur, "mistral"), "next-action": action, accept: "text/x-component" },
+      body: corps,
+      redirect: "manual",
+    });
+    const relu = await db.entretien.findUniqueOrThrow({ where: { id: entretien.id }, select: { compteRendu: true } });
+    verifier("la vraie action enregistre la correction, relue en base", reponse.status === 200 && relu.compteRendu === "Notes corrigées à l'écran", `Statut ${reponse.status}, compte rendu « ${relu.compteRendu} ».`);
+  } finally {
+    await db.entretien.updateMany({ where: { id: entretien.id }, data: { archiveLe: new Date() } });
+    await db.candidat.updateMany({ where: { id: candidat.id }, data: { archiveLe: new Date() } });
+  }
+}
+
+/**
+ * 120. TYPE D'ACQUISITION (21/12/2026). La fiche candidat montre « Arrivé
+ * par » ; le sourcing éclair propose Annonce / Sourcing ; Indicateurs qualité
+ * ventile par type d'acquisition, et son total est EXACTEMENT celui de « Par
+ * source » (mêmes faits, règle 21).
+ */
+async function leTypeDAcquisition(utilisateurs: Personne[]) {
+  titre("120. Type d'acquisition : fiche, sourcing éclair, ventilation = Par source");
+  const fondateur = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  if (!fondateur) return verifier("un COSMIC FOUNDER existe", false);
+  const marque = Date.now().toString(36).replace(/\d/g, (c) => "abcdefghij"[Number(c)]);
+  const candidat = await db.candidat.create({
+    data: { prenom: "Acq", nom: `Annonce${marque}`, cleNom: cleNom("Acq", `Annonce${marque}`), etape: "SOURCING", statut: "EN_VEILLE", source: "LINKEDIN", typeAcquisition: "ANNONCE", entite: "mistral", dateCollecte: new Date(), proprietaireId: fondateur.id, sourceParId: fondateur.id },
+    select: { id: true },
+  });
+  try {
+    const fiche = await ouvrir(`/candidats/${candidat.id}`, fondateur);
+    verifier("la fiche montre « Arrivé par : Annonce »", fiche.statut === 200 && fiche.html.includes(`data-type-acquisition-candidat="ANNONCE"`) && fiche.texte.includes("Arrivé par"));
+
+    const sourcing = await ouvrir("/candidats/sourcing", fondateur);
+    const scripts = [...sourcing.html.matchAll(/<script[^>]+src="([^"]+\.js)"/g)].map((m) => m[1]);
+    let puces = false;
+    for (const src of scripts) {
+      const code = await (await fetch(`${BASE}${src}`, { headers: enTetesDe(fondateur, "mistral") })).text();
+      if (code.includes("data-type-acquisition") && code.includes("Arrivé par")) puces = true;
+    }
+    verifier("le sourcing éclair propose Annonce / Sourcing", sourcing.statut === 200 && puces);
+
+    const mois = new Date().toISOString().slice(0, 7);
+    const page = await ouvrir(`/qualite/indicateurs?mois=${mois}`, fondateur);
+    const totalDe = (attribut: string) => {
+      const bloc = page.html.split(attribut)[1] ?? "";
+      const m = bloc.match(/data-indicateur="SOURCE" data-realise="(\d+)"/);
+      return m ? Number(m[1]) : null;
+    };
+    const parType = totalDe("data-total-par-type-acquisition");
+    const parSource = totalDe("data-total-par-source");
+    verifier(
+      "Indicateurs qualité ventile par type d'acquisition, avec le même total de sourcés que « Par source »",
+      page.statut === 200 && page.html.includes("data-tableau-par-type-acquisition") && parType !== null && parType === parSource && parType >= 1,
+      `Par type ${parType}, par source ${parSource}.`,
+    );
+  } finally {
+    await db.candidat.updateMany({ where: { id: candidat.id }, data: { archiveLe: new Date() } });
+  }
+}
+
+/**
+ * 121. RÉFÉRENCES DE CANDIDATS (21/12/2026). Une référence « À prendre », avec
+ * l'accord du candidat, se voit sur la fiche, dans la séance du porteur et
+ * dans sa Ma journée ; pas chez un autre BM. La VRAIE action consigne la
+ * prise : la référence quitte la séance, et aucun échange n'est créé (règle 54).
+ */
+async function laPriseDeReferences(utilisateurs: Personne[]) {
+  titre("121. Références de candidats : fiche, séance, Ma journée, prise consignée sans échange");
+  const fondateur = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  if (!fondateur) return verifier("un COSMIC FOUNDER existe", false);
+  const marque = Date.now().toString(36).replace(/\d/g, (c) => "abcdefghij"[Number(c)]);
+  const candidat = await db.candidat.create({
+    data: { prenom: "Ref", nom: `Candidat${marque}`, cleNom: cleNom("Ref", `Candidat${marque}`), etape: "EC1", statut: "EN_PROCESS", source: "IMPORT_EXCEL", entite: "mistral", dateCollecte: new Date(), proprietaireId: fondateur.id },
+    select: { id: true },
+  });
+  const reference = await db.referenceCandidat.create({
+    data: { candidatId: candidat.id, nom: `Claire ${marque}`, relation: "Ancienne manager", telephone: "0600000121", accordReference: "OUI", accordReferenceLe: new Date(), creeParId: fondateur.id },
+    select: { id: true },
+  });
+  try {
+    const fiche = await ouvrir(`/candidats/${candidat.id}`, fondateur);
+    verifier("la fiche candidat montre la carte « Références » et la référence", fiche.statut === 200 && fiche.html.includes("data-references-candidat") && fiche.html.includes(`data-reference="${reference.id}"`), `Statut ${fiche.statut}.`);
+
+    const seance = await ouvrir("/candidats/references", fondateur);
+    verifier("la séance du porteur liste la référence, numéro cliquable", seance.statut === 200 && seance.html.includes(`data-reference="${reference.id}"`) && seance.html.includes("tel:0600000121"), `Statut ${seance.statut}.`);
+
+    const journee = await ouvrir("/tableau-de-bord?onglet=journee", fondateur);
+    verifier("Ma journée du porteur compte « Références à prendre »", journee.statut === 200 && journee.html.includes(`data-reference-a-prendre="${reference.id}"`));
+
+    const etranger = utilisateurs.find((u) => u.habilitation === "MANAGER" && u.id !== fondateur.id);
+    if (etranger) {
+      const autre = await ouvrir("/candidats/references", etranger);
+      verifier("un autre Business Manager ne la voit pas dans sa séance", autre.statut === 200 && !autre.html.includes(reference.id));
+    }
+
+    const action = idActionServeur("src/app/candidats/[id]/actions-references.ts", "consignerAppelDeReference");
+    if (!action) return verifier("l'action consignerAppelDeReference est au manifeste de Next", false);
+    const corps = new FormData();
+    corps.append("0", JSON.stringify([candidat.id, reference.id, "PRISE", "Très bon retour"]));
+    const reponse = await fetch(`${BASE}/candidats/references`, {
+      method: "POST",
+      headers: { ...enTetesDe(fondateur, "mistral"), "next-action": action, accept: "text/x-component" },
+      body: corps,
+      redirect: "manual",
+    });
+    const relue = await db.referenceCandidat.findUniqueOrThrow({ where: { id: reference.id }, select: { statut: true, prisLe: true } });
+    verifier("la vraie action consigne la prise, relue en base", reponse.status === 200 && relue.statut === "PRISE" && relue.prisLe !== null, `Statut ${reponse.status}, référence « ${relue.statut} ».`);
+    const apres = await ouvrir("/candidats/references", fondateur);
+    verifier("une référence prise quitte la séance", !apres.html.includes(`data-reference="${reference.id}"`));
+    const echanges = await db.activite.count({ where: { candidatId: candidat.id } });
+    verifier("aucun échange n'est créé par une prise de référence", echanges === 0, `${echanges} échange(s).`);
+  } finally {
+    await db.referenceCandidat.updateMany({ where: { id: reference.id }, data: { archiveLe: new Date() } });
+    await db.candidat.updateMany({ where: { id: candidat.id }, data: { archiveLe: new Date() } });
   }
 }

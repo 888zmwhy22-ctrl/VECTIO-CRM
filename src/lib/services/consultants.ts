@@ -41,7 +41,7 @@ import {
 } from "@/lib/missions";
 import { filtreMissions, filtrePyramide, filtreVivier, type Perimetre } from "@/lib/perimetre";
 import { masquerChiffres } from "@/lib/services/missions";
-import { contientTexte, nomComplet } from "@/lib/utils";
+import { contientTexte, nomComplet, rechercheMultiMots } from "@/lib/utils";
 import { remunerationDe } from "@/lib/referentiels";
 import { schemaCoutSaisi, schemaSalaire } from "@/lib/validations";
 import {
@@ -120,16 +120,15 @@ export type FiltresConsultants = {
 export async function listerConsultants(filtres: FiltresConsultants, contexte: Contexte, maintenant = new Date()) {
   const perimetre = await perimetreDe(contexte);
   const et: Prisma.CandidatWhereInput[] = [filtreVivier(perimetre)];
-  if (filtres.recherche) {
-    et.push({
-      OR: [
-        { nom: contientTexte(filtres.recherche) },
-        { prenom: contientTexte(filtres.recherche) },
-        { titre: contientTexte(filtres.recherche) },
-        { competences: contientTexte(filtres.recherche) },
-      ],
-    });
-  }
+  // Par mots (21/12/2026) : « Prénom Nom » trouve le consultant.
+  et.push(
+    rechercheMultiMots(filtres.recherche, (mot): Prisma.CandidatWhereInput[] => [
+      { nom: contientTexte(mot) },
+      { prenom: contientTexte(mot) },
+      { titre: contientTexte(mot) },
+      { competences: contientTexte(mot) },
+    ]),
+  );
   const avecOccupation = await consultantsAvecOccupation(
     { ...clauseConsultants(filtres.societe), AND: et },
     maintenant,

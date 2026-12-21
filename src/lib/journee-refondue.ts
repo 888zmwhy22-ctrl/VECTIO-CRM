@@ -65,6 +65,8 @@ export const FAMILLES_SUIVI = [
   "RGPD",
   "ACCES",
   "IA",
+  // 21/12/2026 : les références de MES candidats qui attendent un appel.
+  "REFERENCES",
   "A_COMPLETER",
 ] as const;
 export type FamilleSuivi = (typeof FAMILLES_SUIVI)[number];
@@ -78,6 +80,7 @@ export const LIBELLES_FAMILLES_SUIVI: Record<FamilleSuivi, string> = {
   RGPD: "Information RGPD",
   ACCES: "Demandes d'accès",
   IA: "Appels à Claude",
+  REFERENCES: "Références à prendre",
   A_COMPLETER: "À compléter",
 };
 
@@ -105,6 +108,8 @@ export function famillesDuSuivi(entree: {
   /** Le plafond des appels à Claude approche (`ALERTE`) ou est atteint. */
   ia: "ALERTE" | "ATTEINT" | null;
   aCompleter: number;
+  /** Les références de mes candidats « À prendre » ou « À relancer » (21/12/2026). */
+  references?: number;
 }): CompteurFamille[] {
   const nombres: Record<FamilleSuivi, { nombre: number; urgent: boolean }> = {
     POINTS_HEBDO: {
@@ -120,6 +125,7 @@ export function famillesDuSuivi(entree: {
     RGPD: { nombre: entree.rgpd, urgent: true },
     ACCES: { nombre: entree.acces, urgent: false },
     IA: { nombre: entree.ia ? 1 : 0, urgent: entree.ia === "ATTEINT" },
+    REFERENCES: { nombre: entree.references ?? 0, urgent: false },
     A_COMPLETER: { nombre: entree.aCompleter, urgent: false },
   };
   return FAMILLES_SUIVI.filter((famille) => nombres[famille].nombre > 0).map((famille) => ({

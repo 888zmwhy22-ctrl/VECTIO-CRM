@@ -14,7 +14,7 @@
 import { useActionState, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useFormStatus } from "react-dom";
-import { Loader2, Plus } from "lucide-react";
+import { Loader2, Pencil, Plus } from "lucide-react";
 import { Bouton, Carte, Champ, EnTeteCarte, ZoneTexte } from "@/components/ui/primitives";
 import { ListeChoix, optionsDeFiches } from "@/components/ui/liste-choix";
 import { Badge } from "@/components/ui/badge";
@@ -22,7 +22,7 @@ import { AlerteFormulaire, ChampFormulaire } from "@/components/ui/champ-formula
 import { AVIS_ENTRETIEN, MOTIFS_NO_GO, NIVEAUX_ENTRETIEN, lireReferentiel } from "@/lib/referentiels";
 import { formaterDateHeure } from "@/lib/utils";
 import type { OptionSimple } from "@/lib/options-formulaire";
-import { enregistrerEntretien } from "@/app/candidats/actions";
+import { enregistrerEntretien, modifierEntretien } from "@/app/candidats/actions";
 
 export type EntretienAffiche = {
   id: string;
@@ -32,6 +32,8 @@ export type EntretienAffiche = {
   avis: string;
   motifNoGo: string | null;
   intervieweur: string | null;
+  /** Pour pré-remplir la correction (21/12/2026). */
+  intervieweurId: string | null;
 };
 
 export function EntretiensCandidat({
@@ -41,9 +43,12 @@ export function EntretiensCandidat({
   niveauParDefaut,
   utilisateurCourantId,
   lectureSeule,
+  corrigeable = false,
   ajoutExperience,
 }: {
   candidatId: string;
+  /** Le bouton « Modifier » d'un EC : qui peut modifier la fiche (le service revérifie). */
+  corrigeable?: boolean;
   entretiens: EntretienAffiche[];
   utilisateurs: OptionSimple[];
   /** Niveau de l'étape où se trouve le candidat (1 en EC1…), 0 avant EC1. */
@@ -58,6 +63,8 @@ export function EntretiensCandidat({
   ajoutExperience?: React.ReactNode;
 }) {
   const [ouvert, setOuvert] = useState(false);
+  // L'EC en cours de correction (21/12/2026) : un seul à la fois.
+  const [enCorrection, setEnCorrection] = useState<string | null>(null);
 
   return (
     <Carte>
@@ -112,6 +119,20 @@ export function EntretiensCandidat({
         <ul className="divide-y divide-bordure">
           {entretiens.map((entretien) => {
             const avis = lireReferentiel(AVIS_ENTRETIEN, entretien.avis);
+            if (enCorrection === entretien.id) {
+              return (
+                <li key={entretien.id} data-ec-en-correction={entretien.id}>
+                  <FormulaireEntretien
+                    candidatId={candidatId}
+                    utilisateurs={utilisateurs}
+                    niveauParDefaut={entretien.niveau}
+                    utilisateurCourantId={utilisateurCourantId}
+                    entretien={entretien}
+                    onTermine={() => setEnCorrection(null)}
+                  />
+                </li>
+              );
+            }
             return (
               <li key={entretien.id} className="px-5 py-3">
                 <p className="flex flex-wrap items-center gap-2 text-sm">
@@ -124,6 +145,17 @@ export function EntretiensCandidat({
                       {lireReferentiel(MOTIFS_NO_GO, entretien.motifNoGo).libelle}
                     </span>
                   ) : null}
+                  {lectureSeule || !corrigeable ? null : (
+                    <button
+                      type="button"
+                      data-modifier-ec={entretien.id}
+                      onClick={() => setEnCorrection(entretien.id)}
+                      className="ml-auto inline-flex items-center gap-1 text-xs text-texte-doux hover:text-texte"
+                    >
+                      <Pencil aria-hidden className="size-3" />
+                      Modifier
+                    </button>
+                  )}
                 </p>
                 <p className="mt-0.5 text-xs text-texte-faible">
                   {formaterDateHeure(entretien.dateEntretien)}
@@ -146,17 +178,23 @@ function FormulaireEntretien({
   utilisateurs,
   niveauParDefaut,
   utilisateurCourantId,
+  entretien,
   onTermine,
 }: {
   candidatId: string;
   utilisateurs: OptionSimple[];
   niveauParDefaut: number;
   utilisateurCourantId: string | null;
+  /** Donné : on CORRIGE cet EC (son niveau ne change pas). Absent : on en enregistre un. */
+  entretien?: EntretienAffiche;
   onTermine: () => void;
 }) {
   const router = useRouter();
-  const [etat, envoyer] = useActionState(enregistrerEntretien.bind(null, candidatId), null);
-  const [avis, setAvis] = useState("GO");
+  const [etat, envoyer] = useActionState(
+    entretien ? modifierEntretien.bind(null, candidatId, entretien.id) : enregistrerEntretien.bind(null, candidatId),
+    null,
+  );
+  const [avis, setAvis] = useState(entretien?.avis ?? "GO");
   const erreurs = etat?.succes === false ? etat.erreurs : undefined;
 
   useEffect(() => {
@@ -166,33 +204,39 @@ function FormulaireEntretien({
     }
   }, [etat, router, onTermine]);
 
-  const maintenant = new Date();
-  maintenant.setMinutes(maintenant.getMinutes() - maintenant.getTimezoneOffset());
+  // La date à proposer, en heure locale, au format du champ `datetime-local`.
+  const dateLocale = new Date(entretien ? new Date(entretien.dateEntretien) : new Date());
+  dateLocale.setMinutes(dateLocale.getMinutes() - dateLocale.getTimezoneOffset());
 
   return (
     <form action={envoyer} className="border-b border-bordure bg-surface-basse">
       {etat?.succes === false ? <AlerteFormulaire message={etat.message} erreurs={etat.erreurs} /> : null}
       <div className="grid gap-x-4 gap-y-3 p-5 sm:grid-cols-2">
-        <ChampFormulaire id="niveau" libelle="Entretien" obligatoire erreurs={erreurs?.niveau}>
-          <ListeChoix
-            id="niveau"
-            name="niveau"
-            options={Array.from({ length: NIVEAUX_ENTRETIEN }, (_, index) => ({
-              valeur: String(index + 1),
-              libelle: `EC${index + 1}`,
-            }))}
-            valeurInitiale={String(Math.min(niveauParDefaut, NIVEAUX_ENTRETIEN))}
-          />
-        </ChampFormulaire>
+        {entretien ? (
+          // Le niveau ne se corrige pas : un EC1 ne devient pas un EC2.
+          <p className="self-end text-sm font-semibold">Correction de l&apos;EC{entretien.niveau}</p>
+        ) : (
+          <ChampFormulaire id="niveau" libelle="Entretien" obligatoire erreurs={erreurs?.niveau}>
+            <ListeChoix
+              id="niveau"
+              name="niveau"
+              options={Array.from({ length: NIVEAUX_ENTRETIEN }, (_, index) => ({
+                valeur: String(index + 1),
+                libelle: `EC${index + 1}`,
+              }))}
+              valeurInitiale={String(Math.min(niveauParDefaut, NIVEAUX_ENTRETIEN))}
+            />
+          </ChampFormulaire>
+        )}
         <ChampFormulaire id="dateEntretien" libelle="Date" obligatoire erreurs={erreurs?.dateEntretien}>
-          <Champ id="dateEntretien" name="dateEntretien" type="datetime-local" defaultValue={maintenant.toISOString().slice(0, 16)} required />
+          <Champ id="dateEntretien" name="dateEntretien" type="datetime-local" defaultValue={dateLocale.toISOString().slice(0, 16)} required />
         </ChampFormulaire>
         <ChampFormulaire id="intervieweurId" libelle="Mené par" obligatoire erreurs={erreurs?.intervieweurId}>
           <ListeChoix
             id="intervieweurId"
             name="intervieweurId"
             options={optionsDeFiches(utilisateurs)}
-            valeurInitiale={utilisateurCourantId ?? ""}
+            valeurInitiale={entretien ? (entretien.intervieweurId ?? "") : (utilisateurCourantId ?? "")}
             placeholder="Choisir…"
           />
         </ChampFormulaire>
@@ -211,30 +255,31 @@ function FormulaireEntretien({
               id="motifNoGo"
               name="motifNoGo"
               options={MOTIFS_NO_GO}
+              valeurInitiale={entretien?.motifNoGo ?? undefined}
               placeholder="Choisir…"
             />
           </ChampFormulaire>
         ) : null}
         <ChampFormulaire id="compteRendu" libelle="Compte rendu" obligatoire className="sm:col-span-2" erreurs={erreurs?.compteRendu}>
-          <ZoneTexte id="compteRendu" name="compteRendu" rows={4} required />
+          <ZoneTexte id="compteRendu" name="compteRendu" rows={4} defaultValue={entretien?.compteRendu} required />
         </ChampFormulaire>
       </div>
       <div className="flex justify-end gap-2 px-5 pb-4">
         <button type="button" onClick={onTermine} className="text-xs text-texte-doux hover:text-texte">
           Annuler
         </button>
-        <BoutonEnvoi />
+        <BoutonEnvoi libelle={entretien ? "Enregistrer les corrections" : "Enregistrer l'EC"} />
       </div>
     </form>
   );
 }
 
-function BoutonEnvoi() {
+function BoutonEnvoi({ libelle }: { libelle: string }) {
   const { pending } = useFormStatus();
   return (
     <Bouton type="submit" taille="sm" variante="principal" disabled={pending}>
       {pending ? <Loader2 className="size-3.5 animate-spin" /> : null}
-      Enregistrer l&apos;EC
+      {libelle}
     </Bouton>
   );
 }

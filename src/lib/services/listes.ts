@@ -29,7 +29,7 @@ import {
   type MotifComposition,
 } from "@/lib/filtres-composition";
 import { refusDeComposition } from "@/lib/services/porte-des-listes";
-import { contientTexte } from "@/lib/utils";
+import { contientTexte, rechercheMultiMots } from "@/lib/utils";
 import { lireTriProspection, ROLE_DEJA_RENCONTRE, ROLES_LISTE, STATUTS_CONTACT, type TriProspection } from "@/lib/referentiels";
 import { schemaAppartenanceListe, schemaDeplacementListeImport, schemaListe } from "@/lib/validations";
 import { bmDe } from "@/lib/services/listes-actives";
@@ -110,19 +110,21 @@ const RANG_STATUT = new Map<string, number>(
 function clauseMembres(filtres: FiltresProspection): Prisma.ContactWhereInput {
   const clause: Prisma.ContactWhereInput = { ...ACTIF };
 
-  if (filtres.recherche) {
-    // `contientTexte` porte le `mode: "insensitive"` qu'exige PostgreSQL
-    // (règle 2) : chercher « durand » doit retrouver « DURAND ».
-    clause.OR = [
-      { prenom: contientTexte(filtres.recherche) },
-      { nom: contientTexte(filtres.recherche) },
-      { email: contientTexte(filtres.recherche) },
-      { intitulePoste: contientTexte(filtres.recherche) },
-      { localisation: contientTexte(filtres.recherche) },
-      { notes: contientTexte(filtres.recherche) },
-      { compte: { is: { nom: contientTexte(filtres.recherche) } } },
-    ];
-  }
+  // `contientTexte` porte le `mode: "insensitive"` qu'exige PostgreSQL
+  // (règle 2) : chercher « durand » doit retrouver « DURAND ». Par mots
+  // (21/12/2026) : « Jean Durand » trouve le membre.
+  Object.assign(
+    clause,
+    rechercheMultiMots(filtres.recherche, (mot): Prisma.ContactWhereInput[] => [
+      { prenom: contientTexte(mot) },
+      { nom: contientTexte(mot) },
+      { email: contientTexte(mot) },
+      { intitulePoste: contientTexte(mot) },
+      { localisation: contientTexte(mot) },
+      { notes: contientTexte(mot) },
+      { compte: { is: { nom: contientTexte(mot) } } },
+    ]),
+  );
   if (filtres.statut) clause.statut = filtres.statut;
   if (filtres.seniorite) clause.seniorite = filtres.seniorite;
 

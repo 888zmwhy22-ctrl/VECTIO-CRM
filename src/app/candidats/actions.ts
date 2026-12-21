@@ -249,6 +249,24 @@ export async function enregistrerEntretien(
   return { succes: true, id: resultat.donnees.id };
 }
 
+/** Corriger un EC enregistré (21/12/2026) : le service décide de tout. */
+export async function modifierEntretien(
+  candidatId: string,
+  id: string,
+  _etatPrecedent: ResultatAction | null,
+  donnees: FormData,
+): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => serviceRecrutement.modifierEntretien(id, lireFormulaire(donnees), await contexteCourant()),
+    "L'entretien n'a pas pu être modifié.",
+  );
+  if (!resultat.succes) return echecFormulaire(resultat, donnees);
+
+  rafraichir(candidatId);
+  revalidatePath("/candidats");
+  return { succes: true, id };
+}
+
 export async function archiverEntretien(candidatId: string, id: string): Promise<ResultatAction> {
   const resultat = await appelerService(
     async () => serviceRecrutement.archiverEntretien(id, await contexteCourant()),

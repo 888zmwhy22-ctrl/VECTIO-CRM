@@ -17,7 +17,7 @@ import { contexteCourant } from "@/lib/utilisateur-courant";
 import { appelerService } from "@/lib/actions-serveur";
 import { reclasserProfilsParIa, type ProfilReclasse } from "@/lib/services/ia";
 import type { ResultatService } from "@/lib/services/contexte";
-import { contientTexte, nomComplet } from "@/lib/utils";
+import { contientTexte, nomComplet, rechercheMultiMots } from "@/lib/utils";
 import type { ResultatAction } from "@/lib/validations";
 import type { AnnonceRPlus } from "@/lib/annonce-rplus";
 import { lireAnnonceRPlus } from "@/lib/services/annonces-rplus";
@@ -128,12 +128,13 @@ export async function rechercherCandidatsPositionnables(
       anonymiseLe: null,
       optOut: false,
       positionnements: { none: { besoinId } },
-      OR: [
-        { prenom: contientTexte(texte) },
-        { nom: contientTexte(texte) },
-        { titre: contientTexte(texte) },
-        { competences: contientTexte(texte) },
-      ],
+      // Par mots (21/12/2026) : « Prénom Nom » trouve le candidat à positionner.
+      ...rechercheMultiMots(texte, (mot) => [
+        { prenom: contientTexte(mot) },
+        { nom: contientTexte(mot) },
+        { titre: contientTexte(mot) },
+        { competences: contientTexte(mot) },
+      ]),
     },
     orderBy: [{ nom: "asc" }, { prenom: "asc" }],
     take: 10,

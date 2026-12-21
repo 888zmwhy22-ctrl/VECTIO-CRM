@@ -162,6 +162,7 @@ export default async function PageIndicateursQualite({
           <section aria-label="D'où viennent les affaires et les candidats" className="grid gap-6 xl:grid-cols-2" data-origines-et-sources>
             <TableauParOrigine lignes={origines.donnees.parOrigine} />
             <TableauParSource lignes={origines.donnees.parSource} />
+            <TableauParSource lignes={origines.donnees.parTypeAcquisition} parType />
           </section>
         ) : null}
 

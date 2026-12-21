@@ -602,6 +602,17 @@ export type StatutCandidat = (typeof STATUTS_CANDIDAT)[number]["valeur"];
  * de copie exigée, plus d'alerte d'échéance. Seule reste la règle du RH+ :
  * vide, « À vérifier » ou « Non » bloquent l'embauche (C. trav. L5221-8).
  */
+/**
+ * LE TYPE D'ACQUISITION D'UN CANDIDAT (21/12/2026) : a-t-il répondu à une
+ * ANNONCE, ou est-on allé le chercher (SOURCING) ? Orthogonal à la source,
+ * qui dit l'OUTIL. Valeurs stables (règle 14) ; `NON_PRECISE` par défaut.
+ */
+export const TYPES_ACQUISITION = [
+  { valeur: "ANNONCE", libelle: "Annonce", ton: "info" },
+  { valeur: "SOURCING", libelle: "Sourcing", ton: "accent" },
+  { valeur: "NON_PRECISE", libelle: "Non précisé", ton: "neutre" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
 export const AUTORISATIONS_TRAVAIL = [
   { valeur: "UE", libelle: "UE / EEE / Suisse", ton: "succes" },
   { valeur: "TITRE_SEJOUR", libelle: "Titre de séjour", ton: "info" },
@@ -1671,6 +1682,21 @@ export type FamilleDirection = (typeof FAMILLES_DIRECTION)[number]["valeur"];
  * SANS « OUI », AUCUNE PRISE DE RÉFÉRENCE (règle RGPD du lot) : le service la
  * refuse, et la carte ne propose pas le contact pour une référence.
  */
+/**
+ * LA PRISE DE RÉFÉRENCE D'UN CANDIDAT (21/12/2026). « À prendre » et « À
+ * relancer » attendent un appel (Ma journée les montre au porteur) ; « Prise »
+ * et « Pas de réponse » sont des issues.
+ */
+export const STATUTS_REFERENCE = [
+  { valeur: "A_PRENDRE", libelle: "À prendre", ton: "attention" },
+  { valeur: "PRISE", libelle: "Prise", ton: "succes" },
+  { valeur: "PAS_DE_REPONSE", libelle: "Pas de réponse", ton: "neutre" },
+  { valeur: "A_RELANCER", libelle: "À relancer", ton: "info" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+/** Les statuts qui attendent encore un appel : la famille « Références à prendre ». */
+export const STATUTS_REFERENCE_EN_ATTENTE = ["A_PRENDRE", "A_RELANCER"] as const;
+
 export const ACCORDS_REFERENCE = [
   { valeur: "A_DEMANDER", libelle: "À demander", ton: "attention" },
   { valeur: "OUI", libelle: "Accepte qu'on le contacte", ton: "succes" },
@@ -1867,6 +1893,8 @@ export const OBJETS_JOURNALISES = [
   { valeur: "DOSSIER_ISO", libelle: "Dossier ISO 9001", ton: "neutre" },
   // Lot « Intelligence de compte » : une expérience citée par un candidat.
   { valeur: "EXPERIENCE", libelle: "Expérience d'un candidat", ton: "info" },
+  // 21/12/2026 : une référence donnée par un candidat.
+  { valeur: "REFERENCE_CANDIDAT", libelle: "Référence d'un candidat", ton: "info" },
   // Lot G : une animation de R+, de D+ ou d'ouverture de compte.
   { valeur: "ANIMATION", libelle: "Animation", ton: "neutre" },
   // Lot K : le son court d'un événement.

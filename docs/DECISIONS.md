@@ -28,6 +28,50 @@ Six états, et un seul fichier pour les quatre du milieu.
 
 
 
+## Candidats : recherche, EC, type d'acquisition, références (21/12/2026)
+
+Branche `lot/candidats-recherche-ec-acquisition-references`, quatre commits,
+PAS ENCORE fusionnée. Une migration additive par partie concernée
+(`20261231420000_type_acquisition_candidat`,
+`20261231430000_references_candidats`), aucun interrupteur. Règles 2, 92 et
+93 d'AGENTS.
+
+- **Recherche « Prénom Nom »** : `rechercheMultiMots` (une clause, chaque mot
+  dans au moins un champ) partout où l'on cherche une personne — candidats,
+  consultants, Mode appel, membres d'une liste, missions, utilisateurs,
+  « Positionner un candidat ». GARDENT leur logique propre, voulue : besoins
+  et tableau des besoins (titre, compétences, description), bibliothèque
+  (nom de fichier), comptes « ailleurs » du Mode appel, sourcing (déjà mot à
+  mot sur `cleNom`), opposition (profil LinkedIn), correspondances d'un
+  besoin (UN mot suffit, c'est un classement). Comptes & contacts y étaient
+  déjà.
+- **Corriger un EC** : compte rendu, avis, date, intervieweur — jamais le
+  niveau. Un « no go » posé à la correction écarte un candidat en process ;
+  un « go » ne le rouvre PAS (« Remettre en process » reste le geste).
+- **Type d'acquisition** (Annonce / Sourcing / Non précisé) : orthogonal à la
+  source. Choix pris sans attendre : défaut « Non précisé » pour toutes les
+  fiches existantes (aucune reprise devinée) ; l'import ne remplit qu'une
+  fiche « Non précisé » ; la ventilation est sur la page Indicateurs qualité,
+  à côté de « Par source », avec le même total.
+- **Références** : une fiche légère par référence, au niveau du candidat.
+  Choix pris sans attendre :
+  - l'ACCORD se porte sur la référence elle-même (la case de l'expérience
+    reste pour la prise de référence d'une expérience, lot « Intelligence de
+    compte », qui elle consigne un échange sur le contact) ;
+  - « consigner l'appel » = statut + note datée sur la référence, SANS échange
+    — sinon l'appel réserverait le contact et compterait en cold call ;
+  - l'opposition se vérifie par les empreintes ET les contacts opposés en
+    base (adresse, numéro) ;
+  - à l'anonymisation : nom remplacé, relation, coordonnées et note vidés,
+    journal compris ; l'export RGPD rend la relation, le statut, l'accord, la
+    date et la note, pas le nom ni les coordonnées du tiers.
+- **À voir en recette** : fiche d'un candidat en process — carte
+  « Références », ajouter une référence avec accord, « Prise » propose « en
+  faire un contact » ; Ma journée › Suivi & administration › « Références à
+  prendre » ; `/candidats/references` ; « Modifier » sur un EC ; « Arrivé
+  par » sur la fiche et au sourcing éclair ; Indicateurs qualité › « Par type
+  d'acquisition » ; chercher « Prénom Nom » dans Candidats.
+
 ## Agenda Outlook : la fenêtre tenue (21/12/2026)
 
 Fusionné dans `main` le 21/12/2026, sans migration ni interrupteur

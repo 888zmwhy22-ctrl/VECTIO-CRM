@@ -461,6 +461,15 @@ export const CHAMPS_CANDIDATS: ChampImportable[] = [
     alias: ["source", "origine", "canal", "provenance", "sourcing"],
   },
   {
+    // 21/12/2026 : orthogonal à la source (l'outil). « annonce », « candidature »
+    // → Annonce ; « sourcing », « chasse », « approche » → Sourcing.
+    cle: "typeAcquisition",
+    libelle: "Type d'acquisition (annonce / sourcing)",
+    groupe: "Suivi",
+    aide: "Annonce : il a répondu à une annonce. Sourcing : on est allé le chercher. Ne remplit qu'une fiche « Non précisé ».",
+    alias: ["type d acquisition", "type acquisition", "acquisition", "mode d acquisition", "annonce ou sourcing", "type de candidature"],
+  },
+  {
     cle: "proprietaire",
     libelle: "Suivi par (recruteur)",
     groupe: "Suivi",

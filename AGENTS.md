@@ -58,6 +58,10 @@ décision, pas paraphraser le *quoi* du code.
    saisie de plusieurs mots passe par `clausesRechercheMots` (même fichier,
    16/12/2026) : CHAQUE mot dans au moins un champ, ordre indifférent —
    « Jean Dupont » trouve Jean Dupont. Son résultat se pose sous `AND`.
+   `rechercheMultiMots` (21/12/2026) en fait UNE clause (`{ AND }` ou `{}`) :
+   Candidats, Consultants, Mode appel, membres d'une liste, Missions (et leur
+   résumé de groupe), Utilisateurs et « Positionner un candidat » y passent
+   (`tests/services/recherche-multi-mots.test.ts`, contrôle 118).
    **SANS ACCENTS** (18/12/2026) : « Neomi » trouve « Néomi ». PostgreSQL tient
    des colonnes GÉNÉRÉES en minuscules sans accents (`comptes.nomSansAccents`,
    `comptes.rechercheSansAccents`, `contacts.rechercheSansAccents`, migration
@@ -4538,6 +4542,59 @@ décision, pas paraphraser le *quoi* du code.
       ordinaires en BROUILLON ; « Aucun modèle déposé » est dit, jamais tu.
     - Rien en « voir comme » (`exigerDroit`). `tests/services/placement-eclair.test.ts` ;
       `npm run test:ecrans` (contrôle 115).
+
+92. **Comment un candidat est arrivé n'est pas d'où il vient** (décision de
+    Louis du 21/12/2026). `Candidat.typeAcquisition` — `ANNONCE` (il a
+    répondu à une annonce), `SOURCING` (on est allé le chercher),
+    `NON_PRECISE` par défaut (`TYPES_ACQUISITION`, `referentiels.ts`, aucune
+    reprise devinée, migration additive `type_acquisition_candidat`) — est
+    ORTHOGONAL à la source (l'outil, règle 72) : une annonce LinkedIn est
+    « LinkedIn » ET « Annonce ». Choisi en puces au sourcing éclair (« Arrivé
+    par »), modifiable sur place (`modifierChampCandidat`, journalisé, jamais
+    en « voir comme »), repris par l'import dans une fiche « Non précisé »
+    SEULEMENT (règle 5). Il se ventile là où « Par source » se lit
+    (`lireOriginesEtSources`, `tableauParTypeAcquisition`, pur, mêmes faits :
+    les deux totaux de sourcés sont égaux, règle 21).
+    `tests/services/type-acquisition.test.ts` ; `npm run test:ecrans`
+    (contrôle 120).
+
+93. **Une référence de candidat est une fiche légère, appelée avec son
+    accord, et ce n'est pas de la prospection** (décision de Louis du
+    21/12/2026, `ReferenceCandidat`, `services/references-candidat.ts`,
+    migration additive `references_candidats`).
+
+    - **AU NIVEAU DU CANDIDAT** : nom, relation, téléphone, email, statut
+      (`STATUTS_REFERENCE` : À prendre, Prise, Pas de réponse, À relancer),
+      note, accord, prise par / le, contact lié. Se lit comme la fiche
+      (règle du vivier), s'écrit avec le droit de la MODIFIER
+      (`exigerDroitSurFiche`, jamais en « voir comme »), journalisée (objet
+      `REFERENCE_CANDIDAT`), archivée, jamais supprimée (règle 8).
+    - **L'ACCORD AVANT L'APPEL** : tout statut autre que « À prendre » exige
+      `accordReference = OUI` sur la référence (règle 43). **JAMAIS VERS UN
+      OPPOSÉ** (règle 4) : `refusSiReferenceOpposee` lit les empreintes
+      (illisibles = refus) et les contacts opposés en base, par adresse ou
+      numéro, à l'ajout, à la correction et à chaque appel.
+    - **CONSIGNER L'APPEL** (`changerStatutReference`) écrit le statut et une
+      note DATÉE sur la référence — AUCUN échange : rien ne réserve un
+      contact (règle 54), rien ne compte en cold call.
+    - **CONVERTIBLE, JAMAIS D'OFFICE** : à la prise, le service rend
+      `suggererContact` et l'écran propose « Créer un contact »
+      (`creerContactDepuisReference`, par `preparerCreationContact` :
+      dédoublonnage, opposition) ou « Lier à un contact existant »
+      (`lierReferenceAContact` : un contact visible, non opposé ; rien
+      n'est écrit sur lui). Les deux restent offerts à tout moment.
+    - **« RÉFÉRENCES À PRENDRE »** : `lireReferencesAPrendre`, calculé à
+      l'affichage (règle 20) — les références « À prendre » ou « À relancer »
+      des candidats dont je suis le PORTEUR —, famille `REFERENCES` de Ma
+      journée (`FAMILLES_SUIVI`) et séance `/candidats/references` (Ma
+      journée, ⌘K, aucune entrée de menu, règle 34). Prise ou « Pas de
+      réponse », elle disparaît.
+    - **RGPD** : données d'un TIERS — anonymisées avec le candidat
+      (`rgpd-candidats.ts`, journal compris), rendues par son export sans le
+      nom ni les coordonnées du tiers, masquées à la suppression définitive ;
+      `REFERENCES_A_UN_UTILISATEUR` porte ses trois colonnes.
+    - `tests/services/references-candidat.test.ts` ; `npm run test:ecrans`
+      (contrôle 121).
 
 ## Avant de livrer
 

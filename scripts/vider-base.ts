@@ -162,6 +162,7 @@ async function main() {
   await db.positionnement.deleteMany();
   // Lot « Intelligence de compte » : avant les candidats, comptes et contacts.
   await db.experienceCandidat.deleteMany();
+  await db.referenceCandidat.deleteMany();
   await db.entretien.deleteMany();
   await db.levierCandidat.deleteMany();
   await db.besoin.deleteMany();

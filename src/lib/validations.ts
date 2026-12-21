@@ -53,6 +53,8 @@ import {
   MOTIFS_FIN_MISSION,
   ETAPES_RECRUTEMENT,
   AUTORISATIONS_TRAVAIL,
+  TYPES_ACQUISITION,
+  STATUTS_REFERENCE,
   LEVIERS,
   AVIS_ENTRETIEN,
   MOTIFS_NO_GO,
@@ -1723,6 +1725,12 @@ export const schemaCandidat = z
     localisation: texteOptionnel,
     // 18/12/2026 : texte libre, sans liste fermée (règle 16 inversée).
     nationalite: texteGarde,
+    // 21/12/2026 : Annonce / Sourcing. ABSENT ou vide = inchangé (le défaut
+    // de la base, « Non précisé », à la création).
+    typeAcquisition: z.preprocess(
+      (valeur) => (normaliserVide(valeur) === "" ? undefined : valeur),
+      parmiReferentiel(TYPES_ACQUISITION).optional(),
+    ),
     mobilite: enumOptionnel(valeursAutorisees(MOBILITES)),
     mobiliteDetail: texteOptionnel,
     teletravail: enumOptionnel(valeursAutorisees(TELETRAVAIL)),
@@ -1781,6 +1789,8 @@ export const CHAMPS_CANDIDAT_SUR_PLACE = [
   "nationalite",
   // 19/12/2026 (retours de Sophie) : l'autorisation de travail en France.
   "autorisationTravail",
+  // 21/12/2026 : Annonce / Sourcing / Non précisé.
+  "typeAcquisition",
 ] as const;
 
 export const schemaChampCandidatSurPlace = z.object({
@@ -1923,24 +1933,59 @@ export const schemaAnonymisationContact = z.object({
   opposition: z.boolean().optional(),
 });
 
-export const schemaEntretien = z
-  .object({
-    niveau: z.preprocess(
-      (valeur) => (typeof valeur === "string" ? Number(valeur) : valeur),
-      z.number().int().min(1, "Niveau d'entretien invalide.").max(3, "Niveau d'entretien invalide."),
-    ),
-    dateEntretien: dateHeureObligatoire("La date de l'entretien est obligatoire."),
-    intervieweurId: z.string().trim().min(1, "Indiquez qui a mené l'entretien."),
-    compteRendu: z.string().trim().min(1, "Le compte rendu est obligatoire."),
-    avis: parmiReferentiel(AVIS_ENTRETIEN),
-    motifNoGo: enumOptionnel(valeursAutorisees(MOTIFS_NO_GO)),
-  })
-  // Un no go sans motif n'apprend rien : c'est le motif qui dit si l'on perd
-  // des candidats sur la technique ou sur la prétention.
-  .refine((donnees) => donnees.avis !== "NO_GO" || donnees.motifNoGo !== null, {
-    message: "Indiquez le motif du no go.",
-    path: ["motifNoGo"],
-  });
+const champsEntretien = z.object({
+  niveau: z.preprocess(
+    (valeur) => (typeof valeur === "string" ? Number(valeur) : valeur),
+    z.number().int().min(1, "Niveau d'entretien invalide.").max(3, "Niveau d'entretien invalide."),
+  ),
+  dateEntretien: dateHeureObligatoire("La date de l'entretien est obligatoire."),
+  intervieweurId: z.string().trim().min(1, "Indiquez qui a mené l'entretien."),
+  compteRendu: z.string().trim().min(1, "Le compte rendu est obligatoire."),
+  avis: parmiReferentiel(AVIS_ENTRETIEN),
+  motifNoGo: enumOptionnel(valeursAutorisees(MOTIFS_NO_GO)),
+});
+
+// Un no go sans motif n'apprend rien : c'est le motif qui dit si l'on perd
+// des candidats sur la technique ou sur la prétention.
+const noGoMotive = {
+  verifier: (donnees: { avis: string; motifNoGo: string | null }) => donnees.avis !== "NO_GO" || donnees.motifNoGo !== null,
+  message: { message: "Indiquez le motif du no go.", path: ["motifNoGo"] },
+};
+
+export const schemaEntretien = champsEntretien.refine(noGoMotive.verifier, noGoMotive.message);
+
+/**
+ * Corriger un EC déjà enregistré (21/12/2026) : compte rendu, avis, date et
+ * intervieweur. Le NIVEAU n'en fait pas partie — un EC1 ne devient pas un
+ * EC2 : il s'archive et un autre s'enregistre.
+ */
+/**
+ * Une référence donnée par un candidat (21/12/2026) : une fiche légère. Le
+ * nom suffit ; un numéro ou une adresse se complètent ensuite. Le STATUT ne
+ * se pose pas ici : `changerStatutReference` le décide, accord et
+ * opposition vérifiés.
+ */
+export const schemaReferenceCandidat = z.object({
+  nom: z.string().trim().min(1, "Le nom de la référence est obligatoire.").max(160, "160 signes au plus."),
+  relation: texteOptionnel,
+  telephone: texteOptionnel,
+  email: emailOptionnel,
+  note: texteOptionnel,
+  accordReference: z.preprocess(
+    (valeur) => (normaliserVide(valeur) === "" ? undefined : valeur),
+    parmiReferentiel(ACCORDS_REFERENCE).optional(),
+  ),
+});
+
+/** Un appel consigné ou un statut changé : le statut, et une note facultative. */
+export const schemaStatutReference = z.object({
+  statut: parmiReferentiel(STATUTS_REFERENCE),
+  note: texteOptionnel,
+});
+
+export const schemaModificationEntretien = champsEntretien
+  .omit({ niveau: true })
+  .refine(noGoMotive.verifier, noGoMotive.message);
 
 // -----------------------------------------------------------------------------
 //  Lot 10e — sourcing éclair et information RGPD

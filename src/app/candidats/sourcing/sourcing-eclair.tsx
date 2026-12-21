@@ -39,6 +39,7 @@ import {
   libelle,
   remunerationDe,
   sourceDuLien,
+  TYPES_ACQUISITION,
 } from "@/lib/referentiels";
 import { cn, formaterDateHeure } from "@/lib/utils";
 import type { CandidatConnu, LectureCv } from "@/lib/services/sourcing";
@@ -75,6 +76,8 @@ type Fiche = {
   competences: string;
   typeContrat: string;
   source: string;
+  /** 21/12/2026 : ANNONCE | SOURCING ; vide = « Non précisé ». */
+  typeAcquisition: string;
   /** Cooptation (09/12/2026) : un seul des trois, si la source est « Cooptation ». */
   coopteParUtilisateurId: string;
   coopteParCandidatId: string;
@@ -101,6 +104,7 @@ const FICHE_VIDE: Fiche = {
   competences: "",
   typeContrat: "",
   source: "",
+  typeAcquisition: "",
   coopteParUtilisateurId: "",
   coopteParCandidatId: "",
   coopteParNom: "",
@@ -575,6 +579,33 @@ export function SourcingEclair({
               }
               messageErreur={erreurDe("source") ?? erreurDe("coopteParNom") ?? erreurDe("coopteParUtilisateurId") ?? erreurDe("coopteParCandidatId")}
             />
+          </div>
+
+          {/* 21/12/2026 : a-t-il répondu à une annonce, ou est-on allé le chercher ? */}
+          <div role="radiogroup" aria-label="Type d'acquisition" className="flex flex-wrap items-center gap-1.5" data-type-acquisition>
+            <span className="mr-1 text-xs font-semibold text-texte-doux">Arrivé par</span>
+            {TYPES_ACQUISITION.filter((type) => type.valeur !== "NON_PRECISE").map((type) => {
+              const choisi = fiche.typeAcquisition === type.valeur;
+              return (
+                <button
+                  key={type.valeur}
+                  type="button"
+                  role="radio"
+                  aria-checked={choisi}
+                  data-acquisition={type.valeur}
+                  // Un second clic retire le choix : « Non précisé ».
+                  onClick={() => maj("typeAcquisition")(choisi ? "" : type.valeur)}
+                  className={cn(
+                    "rounded-full border px-3 py-1 text-sm font-medium transition-colors",
+                    choisi
+                      ? "border-marque bg-marque text-sur-marque"
+                      : "border-bordure bg-surface text-texte hover:border-marque-texte hover:text-marque-texte",
+                  )}
+                >
+                  {type.libelle}
+                </button>
+              );
+            })}
           </div>
 
           {/* L'échange : appel ou SMS, et une note facultative. */}

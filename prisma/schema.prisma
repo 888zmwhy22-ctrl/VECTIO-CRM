@@ -399,6 +399,10 @@ model Utilisateur {
   entretiensArchives      Entretien[]          @relation("ArchivageEntretien")
   /// Lot « Intelligence de compte ».
   experiencesArchivees    ExperienceCandidat[] @relation("ArchivageExperience")
+  /// 21/12/2026 : les références de candidats qu'elle a créées, prises, archivées.
+  referencesCreees        ReferenceCandidat[]  @relation("CreationReference")
+  referencesPrises        ReferenceCandidat[]  @relation("PriseDeReference")
+  referencesArchivees     ReferenceCandidat[]  @relation("ArchivageReference")
   missionsArchivees       Mission[]            @relation("ArchivageMission")
   renouvellementsArchives Renouvellement[]     @relation("ArchivageRenouvellement")
 
@@ -688,6 +692,12 @@ model Compte {
 
   documents Document[] @relation("DocumentCompte")
 
+  /// RECHERCHE SANS ACCENTS (18/12/2026) : colonnes GÉNÉRÉES par PostgreSQL —
+  /// minuscules, accents retirés —, que la recherche lit
+  /// (`contientTexte(mot, SANS_ACCENTS)`). Le code ne les écrit JAMAIS.
+  nomSansAccents       String?
+  rechercheSansAccents String?
+
   @@index([statut])
   @@index([nom])
   @@index([siren])
@@ -696,12 +706,6 @@ model Compte {
   // Audit du 16/11/2026 (index manquants, migration 20261117090000_index_audit).
   @@index([entite])
   @@map("comptes")
-
-  /// RECHERCHE SANS ACCENTS (18/12/2026) : colonnes GÉNÉRÉES par PostgreSQL —
-  /// minuscules, accents retirés —, que la recherche lit
-  /// (`contientTexte(mot, SANS_ACCENTS)`). Le code ne les écrit JAMAIS.
-  nomSansAccents       String?
-  rechercheSansAccents String?
 }
 
 // =============================================================================
@@ -857,12 +861,18 @@ model Contact {
   /// Lot « Intelligence de compte » : les expériences où ce contact est
   /// l'interlocuteur CITÉ par un candidat (ancien manager).
   citations               ExperienceCandidat[]
+  /// 21/12/2026 : les références de candidats que ce contact représente.
+  referencesCandidats     ReferenceCandidat[]
   /// Lot « Flunter » : son identifiant chez Flunter, ses campagnes.
   contactFlunter          ContactFlunter?
   rdvFlunterTraite        RdvFlunterTraite?
   membresCampagnesFlunter MembreCampagneFlunter[]
   appelsFlunterInconnus   AppelFlunterInconnu[]
   appelsFlunterSansAuteur AppelFlunterSansAuteur[]
+
+  /// RECHERCHE SANS ACCENTS (18/12/2026) : colonne GÉNÉRÉE par PostgreSQL
+  /// (prénom, nom, email, poste), que la recherche lit. Jamais écrite.
+  rechercheSansAccents String?
 
   // Un même email ne peut pas exister deux fois : c'est le garde-fou anti-doublon
   // le plus important quand on importe plusieurs fichiers Evaboot qui se recoupent.
@@ -879,10 +889,6 @@ model Contact {
   @@index([managerId])
   @@index([anonymiseLe])
   @@map("contacts")
-
-  /// RECHERCHE SANS ACCENTS (18/12/2026) : colonne GÉNÉRÉE par PostgreSQL
-  /// (prénom, nom, email, poste), que la recherche lit. Jamais écrite.
-  rechercheSansAccents String?
 }
 
 /// LISTE D'OPPOSITION QUI SURVIT À L'EFFACEMENT (lot I6, règle 4). Quand un
@@ -1268,6 +1274,10 @@ model Candidat {
   /// 16) : texte libre, aucune liste fermée. Vidée à l'anonymisation, rendue
   /// par l'export du droit d'accès.
   nationalite               String?
+  /// Type d'acquisition (21/12/2026) : ANNONCE | SOURCING | NON_PRECISE —
+  /// voir TYPES_ACQUISITION. Orthogonal à la source (l'outil) : un candidat
+  /// LinkedIn a pu répondre à une annonce ou être approché.
+  typeAcquisition           String    @default("NON_PRECISE")
   /// Voir MOBILITES.
   mobilite                  String?
   /// Précision : rayon, régions acceptées (« Lyon + 50 km, Grenoble »).
@@ -1449,6 +1459,8 @@ model Candidat {
   formations         Formation[]
   /// Lot « Intelligence de compte » : son parcours passé, structuré.
   experiences        ExperienceCandidat[]
+  /// 21/12/2026 : les références qu'il a données (prise de référence).
+  references         ReferenceCandidat[]
 
   /// Lot I : sa place et ce qu'en a dit Claude, et ses dossiers rédigés par Claude.
   lignesRechercheIa     RechercheProfilsIaLigne[]
@@ -5177,6 +5189,65 @@ model ExperienceCandidat {
   @@index([interlocuteurContactId])
   @@index([archiveLe])
   @@map("experiences_candidats")
+}
+
+/// UNE RÉFÉRENCE DONNÉE PAR UN CANDIDAT (21/12/2026) : qui appeler pour
+/// prendre une référence — un ancien manager, un client. Au niveau du
+/// CANDIDAT, jamais d'un besoin. FICHE LÉGÈRE : elle ne devient un contact
+/// que par un geste (« Créer un contact », « Lier à un contact existant »).
+///
+/// ⚠️ RGPD — DONNÉES D'UN TIERS : aucune prise sans l'accord du candidat
+/// (`accordReference = OUI`), jamais vers une personne opposée au démarchage
+/// (règle 4) ; nom, relation, coordonnées et note sont vidés à
+/// l'anonymisation du candidat (`rgpd-candidats.ts`) et rendus par son export.
+///
+/// CE N'EST PAS DE LA PROSPECTION : une référence ne crée aucun échange, ne
+/// réserve aucun contact (règle 54) et n'entre dans aucune liste d'appel.
+model ReferenceCandidat {
+  id String @id @default(cuid())
+
+  candidatId String
+  candidat   Candidat @relation(fields: [candidatId], references: [id], onDelete: Restrict)
+
+  nom       String
+  /// Son rôle ou sa relation au candidat (« ancien manager chez X »).
+  relation  String?
+  telephone String?
+  email     String?
+  /// Voir STATUTS_REFERENCE : A_PRENDRE | PRISE | PAS_DE_REPONSE | A_RELANCER.
+  statut    String  @default("A_PRENDRE")
+  /// Ce qu'a dit la référence, et les appels consignés, datés.
+  note      String?
+
+  /// Voir ACCORDS_REFERENCE. Sans « OUI », aucun appel ne se consigne.
+  accordReference   String    @default("A_DEMANDER")
+  accordReferenceLe DateTime?
+
+  /// Qui l'a prise, et quand (passage en « Prise »).
+  prisParId String?
+  prisPar   Utilisateur? @relation("PriseDeReference", fields: [prisParId], references: [id], onDelete: SetNull)
+  prisLe    DateTime?
+
+  /// Le contact qui la représente, une fois créé ou lié — un geste, jamais d'office.
+  contactId String?
+  contact   Contact? @relation(fields: [contactId], references: [id], onDelete: Restrict)
+
+  creeParId String?
+  creePar   Utilisateur? @relation("CreationReference", fields: [creeParId], references: [id], onDelete: SetNull)
+  creeLe    DateTime     @default(now())
+  modifieLe DateTime     @updatedAt
+
+  // --- Archivage (voir en tête de fichier) ---
+  archiveLe    DateTime?
+  supprimeLe   DateTime?
+  archiveParId String?
+  archivePar   Utilisateur? @relation("ArchivageReference", fields: [archiveParId], references: [id], onDelete: SetNull)
+
+  @@index([candidatId])
+  @@index([statut])
+  @@index([contactId])
+  @@index([archiveLe])
+  @@map("references_candidats")
 }
 
 /// Les directions qu'on s'attend à trouver sur la carte d'un compte (DSI,

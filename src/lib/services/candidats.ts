@@ -41,7 +41,7 @@ import {
   type CorrespondanceCandidat,
   type MotifRapprochement,
 } from "@/lib/dedoublonnage";
-import { contientTexte, nomComplet, sansAccents } from "@/lib/utils";
+import { contientTexte, nomComplet, rechercheMultiMots, sansAccents } from "@/lib/utils";
 import { ETAPES_RECRUTEMENT, LEVIERS, libelle, type VueArchives } from "@/lib/referentiels";
 import {
   schemaCandidat,
@@ -141,19 +141,19 @@ function clauseCandidats(
 ): Prisma.CandidatWhereInput {
   const conditions: Prisma.CandidatWhereInput[] = [filtreArchives(filtres.vue ?? "actifs")];
 
-  if (filtres.recherche) {
-    conditions.push({
-      OR: [
-        { prenom: contientTexte(filtres.recherche) },
-        { nom: contientTexte(filtres.recherche) },
-        { email: contientTexte(filtres.recherche) },
-        { titre: contientTexte(filtres.recherche) },
-        { competences: contientTexte(filtres.recherche) },
-        // 19/12/2026 : « marocaine », « italien » trouvent la nationalité saisie.
-        { nationalite: contientTexte(filtres.recherche) },
-      ],
-    });
-  }
+  // PAR MOTS (21/12/2026) : « Prénom Nom » comme « Nom Prénom » trouvent la
+  // fiche — chaque mot dans au moins un champ (`rechercheMultiMots`).
+  conditions.push(
+    rechercheMultiMots(filtres.recherche, (mot): Prisma.CandidatWhereInput[] => [
+      { prenom: contientTexte(mot) },
+      { nom: contientTexte(mot) },
+      { email: contientTexte(mot) },
+      { titre: contientTexte(mot) },
+      { competences: contientTexte(mot) },
+      // 19/12/2026 : « marocaine », « italien » trouvent la nationalité saisie.
+      { nationalite: contientTexte(mot) },
+    ]),
+  );
   if (filtres.etape) conditions.push({ etape: filtres.etape });
   if (filtres.statut) conditions.push({ statut: filtres.statut });
   if (filtres.seniorite) conditions.push({ seniorite: filtres.seniorite });
@@ -595,16 +595,12 @@ export async function listerPipelineCandidats(
       // Lot 10h : les colonnes suivent les filtres de la page Candidats.
       ...(filtres.agenceId ? { proprietaire: { is: { agenceId: filtres.agenceId } } } : {}),
       ...(filtres.societe ? { entite: filtres.societe } : {}),
-      ...(filtres.recherche
-        ? {
-            OR: [
-              { prenom: contientTexte(filtres.recherche) },
-              { nom: contientTexte(filtres.recherche) },
-              { titre: contientTexte(filtres.recherche) },
-              { competences: contientTexte(filtres.recherche) },
-            ],
-          }
-        : {}),
+      ...rechercheMultiMots(filtres.recherche, (mot): Prisma.CandidatWhereInput[] => [
+        { prenom: contientTexte(mot) },
+        { nom: contientTexte(mot) },
+        { titre: contientTexte(mot) },
+        { competences: contientTexte(mot) },
+      ]),
     },
     orderBy: { modifieLe: "asc" },
     select: {
@@ -1324,7 +1320,8 @@ export async function modifierChampCandidat(
     | "autorisationTravail"
     | "pretentionSalaireCentimes"
     | "pretentionTjm"
-    | "entite";
+    | "entite"
+    | "typeAcquisition";
   let valeur: string | Date | number | null;
   if (champ === "entite") {
     // Une société de la table, jamais le Groupe ; jamais vide.
@@ -1333,6 +1330,12 @@ export async function modifierChampCandidat(
     if (!valeur) return echec("Choisissez une société.", { entite: ["Quelle société ?"] });
     const refusSociete = await refusSocieteDuCandidat(valeur);
     if (refusSociete) return refusSociete;
+  } else if (champ === "typeAcquisition") {
+    // Jamais vide : « Non précisé » est une valeur, pas une absence.
+    colonne = "typeAcquisition";
+    const lue = schemaCandidat.shape.typeAcquisition.safeParse(brute);
+    if (!lue.success) return echecValidation(lue.error);
+    valeur = lue.data ?? "NON_PRECISE";
   } else if (champ === "pretentionSalaire") {
     colonne = "pretentionSalaireCentimes";
     const montant = brute.trim() === "" ? null : lireMontantCentimes(brute);

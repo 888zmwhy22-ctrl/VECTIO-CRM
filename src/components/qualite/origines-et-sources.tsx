@@ -25,13 +25,26 @@ import {
  * vraiment. Les mêmes faits que les cartes, regroupés par la source du
  * candidat.
  */
-export function TableauParSource({ lignes }: { lignes: LigneParSource[] }) {
+export function TableauParSource({
+  lignes,
+  parType = false,
+}: {
+  lignes: LigneParSource[];
+  /** 21/12/2026 : le même tableau, par type d'acquisition (Annonce, Sourcing). */
+  parType?: boolean;
+}) {
   const total = (indicateur: (typeof COLONNES_PAR_SOURCE)[number]["indicateur"]) =>
     lignes.reduce((somme, ligne) => somme + ligne.compte[indicateur], 0);
   return (
-    <Carte aria-label="Par source" data-tableau-par-source className="p-4 sm:p-5">
+    <Carte
+      aria-label={parType ? "Par type d'acquisition" : "Par source"}
+      {...(parType ? { "data-tableau-par-type-acquisition": true } : { "data-tableau-par-source": true })}
+      className="p-4 sm:p-5"
+    >
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-sm font-semibold text-texte">Par source · quel outil rapporte vraiment</h2>
+        <h2 className="text-sm font-semibold text-texte">
+          {parType ? "Par type d'acquisition · annonce ou sourcing" : "Par source · quel outil rapporte vraiment"}
+        </h2>
         <span className="text-xs text-texte-doux">
           Sourcés comptés par « Sourcé par » ; candidats en RT, R+ et RH+ par qui suit le candidat
         </span>
@@ -40,7 +53,7 @@ export function TableauParSource({ lignes }: { lignes: LigneParSource[] }) {
         <table className="w-full min-w-max text-sm">
           <thead>
             <tr className="text-xs text-texte-doux">
-              <th className="border-b border-bordure px-2 py-2 text-left font-semibold">Source</th>
+              <th className="border-b border-bordure px-2 py-2 text-left font-semibold">{parType ? "Arrivé par" : "Source"}</th>
               {COLONNES_PAR_SOURCE.map((colonne) => (
                 <th key={colonne.indicateur} className="border-b border-bordure px-2 py-2 text-right font-semibold">
                   {colonne.libelle}
@@ -66,7 +79,7 @@ export function TableauParSource({ lignes }: { lignes: LigneParSource[] }) {
             ))}
           </tbody>
           <tfoot>
-            <tr data-total-par-source className="text-texte">
+            <tr {...(parType ? { "data-total-par-type-acquisition": true } : { "data-total-par-source": true })} className="text-texte">
               <td className="px-2 py-2 font-semibold">Total</td>
               {COLONNES_PAR_SOURCE.map(({ indicateur }) => (
                 <td key={indicateur} data-indicateur={indicateur} data-realise={total(indicateur)} className="px-2 py-2 text-right font-semibold tabular-nums">
