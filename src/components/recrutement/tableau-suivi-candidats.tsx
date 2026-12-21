@@ -16,6 +16,7 @@ import type { TonBadge } from "@/lib/referentiels";
 import { Carte } from "@/components/ui/primitives";
 import { signalerNavigation } from "@/components/layout/barre-navigation";
 import { cn } from "@/lib/utils";
+import type { PretentionSuivi } from "@/lib/suivi-candidats";
 
 /**
  * DES LIGNES DENSES, COMME « RENDEZ-VOUS À CONFIRMER » (audit du 19/12/2026) :
@@ -24,9 +25,9 @@ import { cn } from "@/lib/utils";
  * leur texte entier au survol, et les dates sont courtes (« 30/12/26 »).
  * Avant, la carte du tableau de bord faisait trois lignes par candidat.
  */
-const CELLULE = "whitespace-nowrap px-2 py-1.5";
+const CELLULE = "whitespace-nowrap px-1.5 py-1.5";
 /** Un en-tête peut passer à la ligne (« Suivi / rencontré par ») : ce sont les LIGNES qui restent denses. */
-const ENTETE = "px-2 py-1.5 align-bottom leading-tight";
+const ENTETE = "px-1.5 py-1.5 align-bottom leading-tight";
 const dateCourte = (date: Date) =>
   new Intl.DateTimeFormat("fr-FR", { day: "2-digit", month: "2-digit", year: "2-digit" }).format(date);
 
@@ -39,6 +40,10 @@ export type LigneSuivi = {
   source: string;
   disponibleLe: Date | null;
   issue: { libelle: string; ton: TonBadge } | null;
+  /** Le métier du candidat (`titre`), 21/12/2026. */
+  poste: string | null;
+  /** Déjà masquée par le service pour qui ne la voit pas (règle 55). */
+  pretention: PretentionSuivi;
 };
 
 export type ColonneTriable = "nom" | "etape" | "entretien" | "dispo" | "source";
@@ -91,11 +96,13 @@ export function TableauSuiviCandidats({
             <thead>
               <tr className="border-b border-bordure text-left text-xs font-semibold text-texte-doux">
                 <th className={cn(ENTETE, "pl-3")}>{enTete("Nom", "nom")}</th>
+                <th className={ENTETE}>Poste</th>
                 <th className={ENTETE}>{enTete("Étape", "etape")}</th>
                 <th className={ENTETE}>{enTete("Dernier entretien", "entretien")}</th>
                 <th className={ENTETE}>Suivi / rencontré par</th>
                 <th className={ENTETE}>{enTete("Source", "source")}</th>
                 <th className={ENTETE}>{enTete("Dispo", "dispo")}</th>
+                <th className={ENTETE}>Prétention</th>
                 <th className={cn(ENTETE, "pr-3")}>Issue</th>
               </tr>
             </thead>
@@ -114,11 +121,14 @@ export function TableauSuiviCandidats({
                     <Link
                       href={`/candidats/${ligne.id}`}
                       onClick={(e) => e.stopPropagation()}
-                      className="block max-w-[10rem] truncate hover:text-marque-texte"
+                      className="block max-w-[8rem] truncate hover:text-marque-texte"
                       title={ligne.nom}
                     >
                       {ligne.nom}
                     </Link>
+                  </td>
+                  <td className={cn(CELLULE, "text-texte-doux")} title={ligne.poste ?? undefined} data-suivi-poste="">
+                    <span className="block max-w-[6.5rem] truncate">{ligne.poste ?? "—"}</span>
                   </td>
                   <td className={CELLULE}>
                     <Badge ton={ligne.etape.ton} petit>
@@ -135,14 +145,15 @@ export function TableauSuiviCandidats({
                     const texte = `${ligne.suiviPar ?? "—"}${rencontre ? ` / ${rencontre}` : ""}`;
                     return (
                       <td className={cn(CELLULE, "text-texte-doux")} title={rencontre ? `Suivi par ${ligne.suiviPar ?? "personne"}, rencontré par ${rencontre}` : undefined}>
-                        <span className="block max-w-[9rem] truncate">{texte}</span>
+                        <span className="block max-w-[6.5rem] truncate">{texte}</span>
                       </td>
                     );
                   })()}
                   <td className={cn(CELLULE, "text-texte-doux")} title={ligne.source}>
-                    <span className="block max-w-[6.5rem] truncate">{ligne.source}</span>
+                    <span className="block max-w-[5rem] truncate">{ligne.source}</span>
                   </td>
                   <td className={cn(CELLULE, "text-texte-doux")}>{ligne.disponibleLe ? dateCourte(ligne.disponibleLe) : "—"}</td>
+                  <CellulePretention pretention={ligne.pretention} />
                   <td className={cn(CELLULE, "pr-3")}>
                     {ligne.issue ? (
                       <Badge ton={ligne.issue.ton} petit>
@@ -159,5 +170,25 @@ export function TableauSuiviCandidats({
         </div>
       )}
     </Carte>
+  );
+}
+
+/**
+ * La prétention : l'étiquette du contrat (CDI, Freelance, Porté…), puis le
+ * montant — ou « réservé » quand le service l'a masquée, « — » quand elle
+ * manque. L'écran ne décide rien : il lit ce que le service a laissé.
+ */
+function CellulePretention({ pretention }: { pretention: PretentionSuivi }) {
+  return (
+    <td className={cn(CELLULE, "text-texte-doux")} data-suivi-pretention={pretention.etat}>
+      {pretention.etiquette ? <span className="mr-1 text-xs font-semibold text-texte-doux">{pretention.etiquette}</span> : null}
+      {pretention.etat === "VISIBLE" ? (
+        <span className="tabular-nums text-texte">{pretention.texte}</span>
+      ) : pretention.etat === "RESERVEE" ? (
+        <span className="italic">réservé</span>
+      ) : (
+        "—"
+      )}
+    </td>
   );
 }

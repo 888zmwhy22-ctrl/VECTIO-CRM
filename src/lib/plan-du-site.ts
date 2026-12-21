@@ -197,7 +197,10 @@ export const ENTREE_ADMINISTRATION = {
  */
 export const ONGLETS_TABLEAU_DE_BORD = [
   { valeur: "journee", libelle: "Ma journée", condition: TOUJOURS },
-  { valeur: "activite", libelle: "Tableau de bord", condition: TOUJOURS },
+  // 21/12/2026 (décision de Louis) : l'onglet se LIT « Cockpit », pour ne plus
+  // doublonner l'entrée « Tableau de bord » du menu. Sa valeur et son adresse
+  // (`?onglet=activite`) ne changent pas (règle 14) ; le menu non plus (règle 34).
+  { valeur: "activite", libelle: "Cockpit", condition: TOUJOURS },
   // Lot D : les alertes du périmètre, et la qualité qu'il a absorbée — les
   // indicateurs ISO 9001 y sont une section, pour qui les lit. L'ancienne
   // adresse `?onglet=qualite` y ramène (`page.tsx`).

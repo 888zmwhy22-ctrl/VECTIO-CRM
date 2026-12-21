@@ -42,6 +42,7 @@ import { encoderPrincipal } from "../src/lib/principal-client";
 import { cleJour } from "../src/lib/periodes";
 import { ACTIF } from "../src/lib/archivage";
 import { cleNom } from "../src/lib/dedoublonnage";
+import { nomComplet, nomCourt } from "../src/lib/utils";
 import { pdfAvecTexte, pdfSansTexte } from "../tests/cv/fabriquer-cv";
 import { estPermission } from "../src/lib/permissions";
 import { TYPES_DOCUMENT_DEPOSABLES, estIndicateurQualite } from "../src/lib/referentiels";
@@ -4404,6 +4405,8 @@ async function leTableauDeBordParPersonne(utilisateurs: Personne[]) {
     where: { actif: true, anonymiseLe: null },
     select: {
       id: true,
+      prenom: true,
+      nom: true,
       responsableId: true,
       horsPilotageCommercial: true,
       habilitation: { select: { code: true, permissions: { select: { permission: true } } } },
@@ -4444,12 +4447,14 @@ async function leTableauDeBordParPersonne(utilisateurs: Personne[]) {
 
     const tableau = page.html.split("data-tableau-equipe")[1]?.split("</table>")[0] ?? null;
     const total = await voitToutLeMonde(lecteur.id);
-    const attendus = new Set(
+    // Le lecteur en tête, racine de l'arbre (21/12/2026) : moi + ma cascade.
+    const equipeSansMoi = new Set(
       [...(total ? fiches.map((f) => f.id).filter((id) => id !== lecteur.id) : descendance(lecteur.id))].filter(
         (id) => !horsPilotage.has(id),
       ),
     );
-    if (attendus.size === 0) {
+    const attendus = new Set([...equipeSansMoi, ...(horsPilotage.has(lecteur.id) ? [] : [lecteur.id])]);
+    if (equipeSansMoi.size === 0) {
       verifier(`${lecteur.prenom} : sans n-1, pas de « Mon équipe »`, tableau === null, "Le tableau « Mon équipe » s'affiche sans n-1.");
       continue;
     }
@@ -4464,13 +4469,73 @@ async function leTableauDeBordParPersonne(utilisateurs: Personne[]) {
       intrus.length === 0 && lignes.length > 0,
       intrus.length > 0 ? `Hors cascade : ${intrus.join(", ")}.` : "Aucune ligne.",
     );
+    if (!total) {
+      const manquants = [...attendus].filter((id) => !lignes.some((m) => m[1] === id));
+      verifier(
+        `${lecteur.prenom} : « Mon équipe » = moi + toute ma descendance`,
+        manquants.length === 0,
+        `Absents : ${manquants.join(", ")}.`,
+      );
+    }
+    // LA RACINE, puis des frères au même niveau (correctif du 21/12/2026).
+    const balises = [...tableau.matchAll(/<tr([^>]*data-personne="([^"]+)"[^>]*)>/g)].map((m) => ({
+      id: m[2],
+      profondeur: Number(/data-profondeur="(\d+)"/.exec(m[1])?.[1] ?? -1),
+      racine: m[1].includes("data-racine"),
+    }));
+    if (!horsPilotage.has(lecteur.id)) {
+      verifier(
+        `${lecteur.prenom} : la première ligne est la sienne, racine marquée « moi »`,
+        balises[0]?.id === lecteur.id &&
+          balises[0].racine &&
+          balises[0].profondeur === 0 &&
+          balises.filter((b) => b.racine).length === 1 &&
+          /data-marque-moi[^>]*>moi</.test(tableau),
+        `Première ligne : ${balises[0]?.id ?? "aucune"}.`,
+      );
+    }
+    // LE LIBELLÉ COMPACT (21/12/2026) : « Prénom N. », le nom complet au survol.
+    const libellesFaux = lignes
+      .map((m) => {
+        const fiche = fiches.find((f) => f.id === m[1]);
+        const affiche = /data-libelle-personne[^>]*>([^<]*)</.exec(m[2])?.[1]?.trim() ?? "";
+        const survol = /title="([^"]*)"/.exec(m[2])?.[1] ?? "";
+        const attendu = fiche ? nomCourt(fiche.prenom, fiche.nom) : "";
+        const complet = fiche ? nomComplet(fiche.prenom, fiche.nom) : "";
+        const juste = affiche === attendu && survol.replace(/&#x27;/g, "'") === complet && !affiche.includes("…");
+        return juste ? null : `${affiche || "∅"} (attendu ${attendu}, survol ${survol})`;
+      })
+      .filter((x): x is string => x !== null);
+    verifier(
+      `${lecteur.prenom} : chaque ligne dit « Prénom N. », le nom complet au survol`,
+      lignes.length > 0 && libellesFaux.length === 0,
+      libellesFaux.slice(0, 3).join(" ; "),
+    );
+    const profondeurDe = new Map(balises.map((b) => [b.id, b.profondeur]));
+    const parResponsable = new Map<string, number[]>();
+    const enfantMalPlace: string[] = [];
+    for (const b of balises) {
+      if (b.id === lecteur.id) continue;
+      const resp = fiches.find((f) => f.id === b.id)?.responsableId;
+      if (!resp || !profondeurDe.has(resp) || horsPilotage.has(resp)) continue;
+      parResponsable.set(resp, [...(parResponsable.get(resp) ?? []), b.profondeur]);
+      if (b.profondeur !== profondeurDe.get(resp)! + 1) enfantMalPlace.push(b.id);
+    }
+    const fratriesInegales = [...parResponsable].filter(([, p]) => new Set(p).size > 1).map(([id]) => id);
+    verifier(
+      `${lecteur.prenom} : des frères au même niveau, chacun un cran sous son responsable`,
+      fratriesInegales.length === 0 && enfantMalPlace.length === 0,
+      `Fratries inégales sous ${fratriesInegales.join(", ") || "—"} ; mal placés : ${enfantMalPlace.join(", ") || "—"}.`,
+    );
     const valeurs = (html: string) => [...html.matchAll(/<td[^>]*data-realise="(-?\d+)"/g)].map((m) => Number(m[1]));
     const ligneTotal = /<tr[^>]*data-total-equipe[^>]*>([\s\S]*?)<\/tr>/.exec(tableau)?.[1] ?? "";
     const totaux = valeurs(ligneTotal);
     const sommes = totaux.map((_, colonne) => lignes.reduce((somme, m) => somme + (valeurs(m[2])[colonne] ?? 0), 0));
     verifier(
-      `${lecteur.prenom} : « Total équipe » = somme des lignes, colonne par colonne`,
-      totaux.length > 0 && totaux.every((valeur, colonne) => valeur === sommes[colonne]),
+      `${lecteur.prenom} : « Total · moi + mon équipe » = somme des lignes, colonne par colonne`,
+      totaux.length > 0 &&
+        totaux.every((valeur, colonne) => valeur === sommes[colonne]) &&
+        ligneTotal.includes("Total · moi + mon équipe"),
       `Total ${totaux.join(",")} ; somme ${sommes.join(",")}.`,
     );
     // Le lien d'une ligne ouvre cette personne seule.
@@ -4511,7 +4576,8 @@ async function horsPilotageEtSociete(utilisateurs: Personne[]) {
   };
   const adresse = "/tableau-de-bord?onglet=activite";
   const avant = await lignesDe(adresse);
-  const cible = avant.ids[0];
+  // La première ligne est le lecteur lui-même (racine, 21/12/2026) : on éprouve un autre.
+  const cible = avant.ids.find((id) => id !== fondateur.id);
   if (!cible) return verifier("« Mon équipe » du COSMIC FOUNDER a au moins une ligne", false);
   await db.utilisateur.update({ where: { id: cible }, data: { horsPilotageCommercial: true } });
   try {
@@ -4536,14 +4602,17 @@ async function horsPilotageEtSociete(utilisateurs: Personne[]) {
   for (const societe of ["mistral", "consulting"]) {
     const filtree = await lignesDe(`${adresse}&portee=${societe}`);
     // Une personne au Groupe couvre toutes les sociétés (règle 32).
-    const intrus = filtree.ids.filter((id) => !(societes.get(id) ?? []).some((code) => code === societe || code === "groupe"));
+    // Le lecteur, racine, est toujours là (21/12/2026) : on juge les autres.
+    const intrus = filtree.ids.filter(
+      (id) => id !== fondateur.id && !(societes.get(id) ?? []).some((code) => code === societe || code === "groupe"),
+    );
     verifier(
       `société ${societe} : « Mon équipe » ne liste que ses membres (${filtree.ids.length} ligne(s)), total = somme`,
       intrus.length === 0 && (filtree.ids.length === 0 || filtree.juste),
       intrus.length > 0 ? `Hors société : ${intrus.join(", ")}.` : "Le total ne retombe pas.",
     );
   }
-  const horsMistral = apres.ids.filter((id) => !(societes.get(id) ?? []).includes("mistral"));
+  const horsMistral = apres.ids.filter((id) => id !== fondateur.id && !(societes.get(id) ?? []).includes("mistral"));
   verifier(
     "Groupe : « Mon équipe » liste aussi des personnes hors Mistral (l'autre sens)",
     horsMistral.length > 0,
@@ -4974,6 +5043,8 @@ async function main() {
     await leTypeDAcquisition(utilisateurs);
     await laPriseDeReferences(utilisateurs);
     await lOngletPointHebdoDesObjectifs(utilisateurs);
+    await leCockpit(utilisateurs);
+    await lePosteEtLaPretentionDuSuivi(utilisateurs);
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
       console.log("  ✅ LES ÉCRANS DISENT LA VÉRITÉ");
@@ -9453,5 +9524,116 @@ async function lOngletPointHebdoDesObjectifs(utilisateurs: Personne[]) {
       point.statut === 200 && point.texte.includes(`Point hebdo · ${personne.prenom}`),
       `Statut ${point.statut}, adresse ${onglet[1]}.`,
     );
+  }
+}
+
+/**
+ * 123. LE COCKPIT (21/12/2026). L'onglet du tableau de bord qui doublonnait
+ * l'entrée de menu se lit « Cockpit » (valeur et adresse inchangées,
+ * règle 14), « Ma journée » reste le premier, et le menu de gauche garde
+ * « Tableau de bord » (règle 34). « Détail par semaine » s'ouvre déplié.
+ */
+async function leCockpit(utilisateurs: Personne[]) {
+  titre("123. Tableau de bord : l'onglet « Cockpit », le détail par semaine ouvert d'emblée");
+  const fondateur = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  const bm = await unBusinessManagerSansEquipe(utilisateurs);
+  for (const personne of [fondateur, bm]) {
+    if (!personne) {
+      verifier("une personne de chaque habilitation existe", false);
+      continue;
+    }
+    const page = await ouvrir("/tableau-de-bord?onglet=activite", personne);
+    const barre = page.html.match(/<nav aria-label="Tableau de bord"[^>]*>([\s\S]*?)<\/nav>/)?.[1] ?? "";
+    const libelles = [...barre.matchAll(/<a[^>]*>([\s\S]*?)<\/a>/g)].map((m) => m[1].replace(/<[^>]+>/g, "").trim());
+    verifier(
+      `${personne.habilitation} : les onglets disent « Ma journée » puis « Cockpit », plus « Tableau de bord »`,
+      page.statut === 200 && libelles[0] === "Ma journée" && libelles[1] === "Cockpit" && !libelles.includes("Tableau de bord"),
+      `Statut ${page.statut}, onglets : ${libelles.join(" | ") || "aucun"}.`,
+    );
+    verifier(
+      `${personne.habilitation} : le menu de gauche garde « Tableau de bord »`,
+      (() => {
+        const aside = (page.html.split('id="navigation-principale"')[1] ?? "").split("</aside>")[0];
+        return aside.includes('href="/tableau-de-bord"') && aside.includes(">Tableau de bord</span>") && !aside.includes(">Cockpit<");
+      })(),
+      "L'entrée de menu a changé.",
+    );
+    const details = /<details([^>]*)data-detail-semaine([^>]*)>/.exec(page.html);
+    verifier(
+      `${personne.habilitation} : « Détail par semaine » est déplié d'emblée`,
+      details !== null && /\sopen(=""|\s|$)/.test(`${details[1]} ${details[2]}`),
+      details ? `Balise : <details${details[1]}data-detail-semaine${details[2]}>.` : "Section introuvable.",
+    );
+  }
+}
+
+/**
+ * 124. SUIVI DES CANDIDATS : POSTE ET PRÉTENTION (21/12/2026). Deux colonnes :
+ * le poste (`titre`), et la prétention selon le contrat — salaire pour un
+ * CDI, TJM pour un freelance — avec son étiquette. Une donnée RÉSERVÉE
+ * (règle 55) : un Business Manager lit « réservé » pour un candidat hors
+ * recrutement, le COSMIC FOUNDER le montant — dans le HTML, pas seulement à
+ * l'écran.
+ */
+async function lePosteEtLaPretentionDuSuivi(utilisateurs: Personne[]) {
+  titre("124. Suivi des candidats : colonnes « Poste » et « Prétention », la prétention réservée");
+  const { founder, manager } = await unFounderEtUnBm(utilisateurs);
+  if (!founder || !manager) return verifier("un COSMIC FOUNDER et un Business Manager existent", false);
+  const marque = `Pret${Date.now().toString(36)}`;
+  const creer = (nom: string, donnees: Record<string, unknown>) =>
+    db.candidat.create({
+      data: { prenom: "Inès", nom, proprietaireId: founder.id, etape: "SOURCING", source: "SAISIE_MANUELLE", cleNom: cleNom("Inès", nom), entite: "mistral", ...donnees },
+      select: { id: true },
+    });
+  const enProcess = await creer(`${marque}A`, {
+    statut: "EN_PROCESS", titre: "Architecte cloud et sécurité des systèmes", typeContrat: "FREELANCE", pretentionTjm: 650,
+  });
+  const ecarte = await creer(`${marque}B`, { statut: "ECARTE", typeContrat: "SALARIE", pretentionSalaireCentimes: 7_300_000 });
+  try {
+    const cellule = (html: string, id: string) => {
+      const debut = html.indexOf(`data-suivi-ligne="${id}"`);
+      const tr = debut < 0 ? "" : html.slice(debut, html.indexOf("</tr>", debut));
+      return {
+        poste: /data-suivi-poste[^>]*>([\s\S]*?)<\/td>/.exec(tr)?.[1].replace(/<[^>]+>/g, "") ?? null,
+        pretention: /data-suivi-pretention="([A-Z]+)"[^>]*>([\s\S]*?)<\/td>/.exec(tr),
+      };
+    };
+    const adresse = `/candidats/suivi?q=${marque}&statut=TOUS&agence=TOUS`;
+    const vuFondateur = await ouvrir(adresse, founder);
+    const vuBm = await ouvrir(adresse, manager);
+    const entetes = (html: string) => (html.match(/<thead[\s\S]*?<\/thead>/)?.[0] ?? "").replace(/<[^>]+>/g, " ");
+    verifier(
+      "les colonnes « Poste » et « Prétention » sont dans l'en-tête",
+      vuFondateur.statut === 200 && /\bPoste\b/.test(entetes(vuFondateur.html)) && /Prétention/.test(entetes(vuFondateur.html)),
+      `Statut ${vuFondateur.statut}.`,
+    );
+    const a = cellule(vuFondateur.html, enProcess.id);
+    verifier("le poste du candidat s'affiche", a.poste?.includes("Architecte cloud") === true, `Lu : ${a.poste ?? "rien"}.`);
+    verifier(
+      "un freelance : « Freelance » et son TJM",
+      a.pretention?.[1] === "VISIBLE" && a.pretention[2].includes("Freelance") && /650\s*€\/j/.test(a.pretention[2].replace(/&nbsp;|\u202f|\u00a0/g, " ")),
+      `Lu : ${a.pretention?.[2] ?? "rien"}.`,
+    );
+    const b = cellule(vuFondateur.html, ecarte.id);
+    verifier(
+      "le COSMIC FOUNDER lit la prétention d'un CDI hors recrutement (« CDI », 73 k€/an)",
+      b.pretention?.[1] === "VISIBLE" && b.pretention[2].includes("CDI") && b.pretention[2].includes("73 k€/an"),
+      `Lu : ${b.pretention?.[2] ?? "rien"}.`,
+    );
+    verifier("un poste absent se lit « — »", b.poste?.trim() === "—", `Lu : ${b.poste ?? "rien"}.`);
+    const c = cellule(vuBm.html, ecarte.id);
+    verifier(
+      "un Business Manager lit « réservé », jamais le montant (règle 55)",
+      vuBm.statut === 200 && c.pretention?.[1] === "RESERVEE" && c.pretention[2].includes("réservé") && !vuBm.html.includes("73 k€"),
+      `Statut ${vuBm.statut}, lu : ${c.pretention?.[2] ?? "ligne absente"}.`,
+    );
+    const d = cellule(vuBm.html, enProcess.id);
+    verifier(
+      "…mais la prétention d'un candidat EN RECRUTEMENT lui reste visible (l'autre sens)",
+      d.pretention?.[1] === "VISIBLE" && /650/.test(d.pretention[2]),
+      `Lu : ${d.pretention?.[2] ?? "ligne absente"}.`,
+    );
+  } finally {
+    await db.candidat.updateMany({ where: { id: { in: [enProcess.id, ecarte.id] } }, data: { archiveLe: new Date(), archiveParId: founder.id } });
   }
 }

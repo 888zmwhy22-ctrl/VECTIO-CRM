@@ -17,7 +17,7 @@ import {
   listerSuiviCandidats,
   modifierChampCandidat,
 } from "@/lib/services/candidats";
-import { ligneDeSuivi } from "@/lib/suivi-candidats";
+import { ligneDeSuivi, pretentionDeSuivi } from "@/lib/suivi-candidats";
 import {
   attendreReussite,
   contexteDUn,
@@ -128,5 +128,54 @@ describe("le suivi des candidats (partie D)", () => {
     for (let i = 0; i < 3; i += 1) await creerCandidatEnBase({ nom: `${marque}${i}`, proprietaireId: bm.id });
     const page2 = await listerSuiviCandidats({ recherche: marque, parPage: 2, page: 2 }, contexteDUn(bm));
     expect([page2.total, page2.nombrePages, page2.lignes.length]).toEqual([3, 2, 1]);
+  });
+});
+
+describe("le suivi des candidats : Poste et Prétention (21/12/2026)", () => {
+  it("le poste et la prétention selon le contrat : salaire pour un CDI, TJM pour un freelance", async () => {
+    const bm = await creerUtilisateur("MANAGER");
+    const marque = `Pre${unique()}`;
+    const cdi = await creerCandidatEnBase({
+      nom: `${marque}a`, proprietaireId: bm.id, statut: "EN_PROCESS",
+      typeContrat: "SALARIE", pretentionSalaireCentimes: 4_500_000, pretentionTjm: 400,
+    });
+    const freelance = await creerCandidatEnBase({
+      nom: `${marque}b`, proprietaireId: bm.id, statut: "EN_PROCESS", typeContrat: "FREELANCE", pretentionTjm: 550,
+    });
+    const sansPretention = await creerCandidatEnBase({ nom: `${marque}c`, proprietaireId: bm.id, statut: "EN_PROCESS", typeContrat: "PORTAGE" });
+    await db.candidat.update({ where: { id: cdi.id }, data: { titre: "Développeur Java" } });
+
+    const suivi = await listerSuiviCandidats({ recherche: marque }, contexteDUn(bm));
+    const lignes = new Map(suivi.lignes.map((ligne) => [ligne.id, ligneDeSuivi(ligne, (code) => code)]));
+    expect(lignes.get(cdi.id)).toMatchObject({ poste: "Développeur Java", pretention: { etat: "VISIBLE", etiquette: "CDI", texte: "45 k€/an" } });
+    expect(lignes.get(freelance.id)).toMatchObject({ poste: null, pretention: { etat: "VISIBLE", etiquette: "Freelance", texte: "550 €/j" } });
+    expect(lignes.get(sansPretention.id)!.pretention).toEqual({ etat: "ABSENTE", etiquette: "Porté" });
+  });
+
+  it("la prétention est « réservée » à qui n'a pas le droit, visible pour un Founder (les deux sens)", async () => {
+    const founder = await creerUtilisateur("FOUNDER");
+    const bm = await creerUtilisateur("MANAGER", { responsableId: founder.id });
+    const marque = `Res${unique()}`;
+    // Un candidat HORS recrutement (écarté), suivi par le Founder : la case
+    // « rémunérations du recrutement » du BM ne l'ouvre pas (règle 55).
+    const ecarte = await creerCandidatEnBase({
+      nom: marque, proprietaireId: founder.id, statut: "ECARTE", typeContrat: "SALARIE", pretentionSalaireCentimes: 6_000_000,
+    });
+    const lire = async (qui: { id: string; code: string }) => {
+      const suivi = await listerSuiviCandidats({ recherche: marque }, contexteDUn(qui));
+      const ligne = suivi.lignes.find((l) => l.id === ecarte.id)!;
+      return ligneDeSuivi(ligne, (code) => code).pretention;
+    };
+    expect(await lire(bm)).toEqual({ etat: "RESERVEE", etiquette: "CDI" });
+    expect(await lire(founder)).toEqual({ etat: "VISIBLE", etiquette: "CDI", texte: "60 k€/an" });
+  });
+
+  it("pretentionDeSuivi ne montre jamais un montant que le service a déclaré masqué", () => {
+    const base = { typeContrat: "SALARIE", propositionContrat: null, contratTravail: "CDD", pretentionSalaireCentimes: 5_000_000, pretentionTjm: null };
+    expect(pretentionDeSuivi({ ...base, remunerationRecrutementVisible: false })).toEqual({ etat: "RESERVEE", etiquette: "CDD" });
+    expect(pretentionDeSuivi({ ...base, remunerationRecrutementVisible: true })).toMatchObject({ texte: "50 k€/an" });
+    expect(
+      pretentionDeSuivi({ ...base, typeContrat: "LES_DEUX", contratTravail: null, pretentionTjm: 600, remunerationRecrutementVisible: true }),
+    ).toEqual({ etat: "VISIBLE", etiquette: null, texte: "50 k€/an · 600 €/j" });
   });
 });

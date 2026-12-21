@@ -3384,8 +3384,9 @@ décision, pas paraphraser le *quoi* du code.
       l'EC1 (gardés dans la marche) et « N sautés » aux EC facultatifs.
     - **LE TABLEAU DE BORD UNIQUE** (lot S6 ; permanent depuis le lot E,
       l'interrupteur `TABLEAU_DE_BORD_UNIQUE` est retiré ; PAR PERSONNE depuis
-      le 09/12/2026, décisions de Louis) : l'onglet s'appelle « Tableau de
-      bord », mêmes filtres (période, équipe, société) pour tout ce qu'il
+      le 09/12/2026, décisions de Louis) : l'onglet se lit « Cockpit » depuis
+      le 21/12/2026 (valeur `activite` et adresse inchangées, règle 14 ; le
+      menu garde « Tableau de bord », règle 34), mêmes filtres (période, équipe, société) pour tout ce qu'il
       montre, et DEUX BLOCS de cartes, l'un sous l'autre, dans le style des
       objectifs (`JaugeRonde` : anneau, « 3 sur 5 », courbe, taux depuis
       l'étape précédente) : « Business » — P+, RDV, Besoins, CV envoyés, RT,
@@ -3397,16 +3398,23 @@ décision, pas paraphraser le *quoi* du code.
       son objectif (lot C : saisi, sinon proposé depuis le mois) et dit le
       reste à faire du mois. Aucun objectif de recrutement n'existe au
       catalogue : ses cartes n'ont pas d'anneau rempli. « MON ÉQUIPE »
-      (`lireTableauEquipe`) : une ligne par personne sous moi — tout le monde
+      (`lireTableauEquipe`) : MOI EN TÊTE, racine de l'arbre marquée « moi »
+      (21/12/2026), puis une ligne par personne sous moi — tout le monde
       pour une portée « groupe » (COSMIC FOUNDER, Founder ; règle 32 : les
       sociétés bornent toujours les chiffres) —, ses PROPRES
-      chiffres face à SA PART d'objectif, et « Total équipe », la somme exacte
-      des lignes ; absent sans n-1. Un clic ouvre la personne SEULE
+      chiffres face à SA PART d'objectif, et « Total · moi + mon équipe », la
+      somme exacte des lignes, donc le total du périmètre ; absent sans n-1.
+      **LA PROFONDEUR SE COMPTE SUR LES LIGNES AFFICHÉES** (`rangerMonEquipe`,
+      `src/lib/mon-equipe.ts`, pur, correctif du 21/12/2026) : deux personnes
+      de même responsable ont TOUJOURS la même profondeur — un ancêtre masqué
+      (autre société, hors pilotage) ne décale personne. Les profondeurs de
+      l'organigramme brut, ligne du lecteur retirée, nichaient des frères l'un
+      sous l'autre. `tests/services/mon-equipe-hierarchie.test.ts`. Un clic ouvre la personne SEULE
       (`equipe=seul-<id>`, `PREFIXE_PERSONNE_SEULE`) ; le service refuse
       toute personne hors de la cascade, sauf portée « groupe ». En dessous :
       chiffres de l'équipe (`lireChiffres`),
       « no go » des entretiens menés par les personnes affichées, et la
-      grille « Détail par semaine ». Une case de « Mon équipe » sans objectif
+      grille « Détail par semaine », DÉPLIÉE d'emblée (21/12/2026). Une case de « Mon équipe » sans objectif
       montre le chiffre seul, jamais un anneau vide. Les
       onglets Business et Recrutement sont SUPPRIMÉS (lot E) ; leur adresse
       ramène au tableau. `tests/services/tableau-de-bord-par-personne.test.ts` ;
@@ -3799,7 +3807,7 @@ décision, pas paraphraser le *quoi* du code.
     - **« MON ÉQUIPE » : une bascule Business | Recrutement**
       (`src/app/tableau-de-bord/mon-equipe.tsx`), une ligne par personne,
       sept chiffres au plus (`COLONNES_EQUIPE_BUSINESS` : sans les ETP, qui
-      restent sur leur carte), « Total équipe » en bas, aucun défilement de
+      restent sur leur carte), « Total · moi + mon équipe » en bas, aucun défilement de
       côté (`table-fixed`).
     - **LE DÉTAIL S'OUVRE DANS UN TIROIR** (`TiroirDetail`,
       `src/components/pilotage/tiroir-detail.tsx`) : un `<dialog>` natif
@@ -3981,7 +3989,9 @@ décision, pas paraphraser le *quoi* du code.
       pas de « Cette semaine ». Le tableau : une ligne par personne, « fait /
       objectif » par colonne, aucun texte technique.
     - **« MON ÉQUIPE »** : une arborescence (`arborescence`, `src/lib/arborescence.ts`,
-      pur) — guides verticaux fins et coudes, manager mis en avant, chiffres
+      pur) — guides verticaux fins et coudes, TROIS NIVEAUX (21/12/2026) : la
+      racine (le lecteur, pastille pleine, barre d'accent, « moi »), les
+      managers (pastille teintée, nom en gras), les feuilles —, chiffres
       alignés à droite dans une largeur fixe. **UN SEUL COMPOSANT**
       (`src/components/pilotage/arborescence-personnes.tsx`), que « Mon
       équipe » et « Autres objectifs » (ETP en mission) partagent ; toute
@@ -4484,6 +4494,14 @@ décision, pas paraphraser le *quoi* du code.
       `/candidats/suivi` (200 par page, total annoncé), ouverte depuis la page
       Candidats et ⌘K — JAMAIS sur le tableau de bord, aucun onglet, Ma journée
       comprise (décision de Louis du 19/12/2026, contrôle 110). L'issue se lit (`issueDuCandidat`), rien n'est stocké.
+      **POSTE ET PRÉTENTION** (21/12/2026) : le métier (`titre`) et la
+      prétention selon le contrat — salaire pour un salarié, TJM pour un
+      freelance ou un porté, les deux pour « ouvert aux deux »
+      (`remunerationDe`, règle 35) — avec l'étiquette CDI / CDD / Freelance /
+      Porté (`pretentionDeSuivi`, `src/lib/suivi-candidats.ts`, pur). Le
+      MASQUE n'est pas refait : le service a déjà vidé la prétention de qui ne
+      la voit pas (`masquerRemunerationRecrutement`, règle 55), l'écran lit
+      « réservé » ; absente, « — ». `npm run test:ecrans` (contrôle 124).
     - **LA RÉGION SE DÉDUIT** (`src/lib/regions.ts`, pur) : code postal du
       COMPTE → département → l'une des 13 régions (Corse « 20 », DOM exclus),
       sinon la ville du compte si son nom ne laisse aucun doute. La règle

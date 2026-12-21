@@ -9,7 +9,8 @@
  *    - un Business Manager ne voit que lui, un manager voit ses n-1 et pas
  *      ceux d'à côté, un Founder (portée groupe) voit tout le monde, même
  *      rattaché à une seule société — qui borne alors ses chiffres ;
- *    - la ligne « Total équipe » est la somme exacte des lignes ;
+ *    - le lecteur en tête (racine, 21/12/2026), et la ligne « Total · moi +
+ *      mon équipe » est la somme exacte des lignes ;
  *    - l'objectif de la période s'affiche en face du chiffre (« 3 sur 5 »).
  * =============================================================================
  */
@@ -144,8 +145,10 @@ describe("« Mon équipe » : une ligne par personne, et le total", () => {
     await parcoursComplet(autreBm.id, autreBm.id);
 
     const equipe = (await lire(manager)).equipeTableau!;
-    expect(equipe.lignes.map((ligne) => ligne.id)).toEqual([bm.id]);
-    const ligne = equipe.lignes[0];
+    // Le lecteur en tête, racine de l'arbre (21/12/2026), puis son n-1.
+    expect(equipe.lignes.map((ligne) => ligne.id)).toEqual([manager.id, bm.id]);
+    expect(equipe.lignes[0]).toMatchObject({ estMoi: true, profondeur: 0 });
+    const ligne = equipe.lignes[1];
     expect(ligne.recrutement.SOURCE.realise).toBe(1);
     expect(ligne.business.R_PLUS.realise).toBe(1);
     expect(ligne.business.D_PLUS.realise).toBe(1);
@@ -161,7 +164,9 @@ describe("« Mon équipe » : une ligne par personne, et le total", () => {
     const equipe = (await lire(founder)).equipeTableau!;
     const ids = equipe.lignes.map((ligne) => ligne.id);
     for (const personne of [manager, bm, autreManager, autreBm]) expect(ids).toContain(personne.id);
-    expect(ids).not.toContain(founder.id);
+    // Le Founder est la racine de son propre tableau, une seule fois.
+    expect(ids[0]).toBe(founder.id);
+    expect(ids.filter((id) => id === founder.id)).toHaveLength(1);
     const somme = equipe.lignes.reduce((total, ligne) => total + ligne.recrutement.SOURCE.realise, 0);
     expect(equipe.total.recrutement.SOURCE.realise).toBe(somme);
     expect(somme).toBeGreaterThanOrEqual(2);
@@ -204,7 +209,9 @@ describe("« Mon équipe » : une ligne par personne, et le total", () => {
     await objectifSurPeriode({ utilisateurId: manager.id, fixeParId: founder.id, indicateur: "R_PLUS", cible: 5, periodicite: "MOIS", debutPeriode: MOIS });
 
     const equipe = (await lire(manager)).equipeTableau!;
-    expect(equipe.lignes[0].business.R_PLUS).toEqual({ realise: 1, cible: 3 });
+    expect(equipe.lignes.find((l) => l.id === bm.id)!.business.R_PLUS).toEqual({ realise: 1, cible: 3 });
+    // Le manager, racine : sa part (5 − 3 répartis au BM).
+    expect(equipe.lignes[0].business.R_PLUS).toEqual({ realise: 0, cible: 2 });
     // Le BM seul : « 1 sur 3 » dans sa carte R+ aussi.
     const carte = (await lire(bm)).jauges.find((jauge) => jauge.indicateur === "R_PLUS");
     expect(carte).toMatchObject({ realise: 1, cible: 3 });

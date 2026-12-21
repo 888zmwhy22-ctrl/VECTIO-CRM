@@ -106,6 +106,19 @@ export function nomComplet(prenom?: string | null, nom?: string | null): string 
 }
 
 /**
+ * Le prénom suivi de l'initiale du nom : « Louis D. » (21/12/2026). Pour une
+ * liste dense où le nom complet serait coupé ; le nom complet reste au survol.
+ * Sans prénom, le nom entier ; sans nom, le prénom seul.
+ */
+export function nomCourt(prenom?: string | null, nom?: string | null): string {
+  const p = prenom?.trim() ?? "";
+  const n = nom?.trim() ?? "";
+  if (!p) return nomComplet(null, n);
+  const initiale = Array.from(n)[0];
+  return initiale ? `${p} ${initiale.toLocaleUpperCase("fr-FR")}.` : p;
+}
+
+/**
  * Normalise une chaîne pour la comparaison : minuscules, sans accents,
  * sans espaces superflus. Indispensable pour dédoublonner « SOCIÉTÉ Générale »
  * et « Societe Generale » lors des imports.
