@@ -602,6 +602,17 @@ export type StatutCandidat = (typeof STATUTS_CANDIDAT)[number]["valeur"];
  * de copie exigée, plus d'alerte d'échéance. Seule reste la règle du RH+ :
  * vide, « À vérifier » ou « Non » bloquent l'embauche (C. trav. L5221-8).
  */
+/**
+ * LE TYPE D'ACQUISITION D'UN CANDIDAT (21/12/2026) : a-t-il répondu à une
+ * ANNONCE, ou est-on allé le chercher (SOURCING) ? Orthogonal à la source,
+ * qui dit l'OUTIL. Valeurs stables (règle 14) ; `NON_PRECISE` par défaut.
+ */
+export const TYPES_ACQUISITION = [
+  { valeur: "ANNONCE", libelle: "Annonce", ton: "info" },
+  { valeur: "SOURCING", libelle: "Sourcing", ton: "accent" },
+  { valeur: "NON_PRECISE", libelle: "Non précisé", ton: "neutre" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
 export const AUTORISATIONS_TRAVAIL = [
   { valeur: "UE", libelle: "UE / EEE / Suisse", ton: "succes" },
   { valeur: "TITRE_SEJOUR", libelle: "Titre de séjour", ton: "info" },

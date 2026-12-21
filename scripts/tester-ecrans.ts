@@ -4971,6 +4971,7 @@ async function main() {
     await leRapprochementParNom(utilisateurs);
     await laRechercheParMots(utilisateurs);
     await laCorrectionDUnEc(utilisateurs);
+    await leTypeDAcquisition(utilisateurs);
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
       console.log("  ✅ LES ÉCRANS DISENT LA VÉRITÉ");
@@ -9311,6 +9312,53 @@ async function laCorrectionDUnEc(utilisateurs: Personne[]) {
     verifier("la vraie action enregistre la correction, relue en base", reponse.status === 200 && relu.compteRendu === "Notes corrigées à l'écran", `Statut ${reponse.status}, compte rendu « ${relu.compteRendu} ».`);
   } finally {
     await db.entretien.updateMany({ where: { id: entretien.id }, data: { archiveLe: new Date() } });
+    await db.candidat.updateMany({ where: { id: candidat.id }, data: { archiveLe: new Date() } });
+  }
+}
+
+/**
+ * 120. TYPE D'ACQUISITION (21/12/2026). La fiche candidat montre « Arrivé
+ * par » ; le sourcing éclair propose Annonce / Sourcing ; Indicateurs qualité
+ * ventile par type d'acquisition, et son total est EXACTEMENT celui de « Par
+ * source » (mêmes faits, règle 21).
+ */
+async function leTypeDAcquisition(utilisateurs: Personne[]) {
+  titre("120. Type d'acquisition : fiche, sourcing éclair, ventilation = Par source");
+  const fondateur = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  if (!fondateur) return verifier("un COSMIC FOUNDER existe", false);
+  const marque = Date.now().toString(36).replace(/\d/g, (c) => "abcdefghij"[Number(c)]);
+  const candidat = await db.candidat.create({
+    data: { prenom: "Acq", nom: `Annonce${marque}`, cleNom: cleNom("Acq", `Annonce${marque}`), etape: "SOURCING", statut: "EN_VEILLE", source: "LINKEDIN", typeAcquisition: "ANNONCE", entite: "mistral", dateCollecte: new Date(), proprietaireId: fondateur.id, sourceParId: fondateur.id },
+    select: { id: true },
+  });
+  try {
+    const fiche = await ouvrir(`/candidats/${candidat.id}`, fondateur);
+    verifier("la fiche montre « Arrivé par : Annonce »", fiche.statut === 200 && fiche.html.includes(`data-type-acquisition-candidat="ANNONCE"`) && fiche.texte.includes("Arrivé par"));
+
+    const sourcing = await ouvrir("/candidats/sourcing", fondateur);
+    const scripts = [...sourcing.html.matchAll(/<script[^>]+src="([^"]+\.js)"/g)].map((m) => m[1]);
+    let puces = false;
+    for (const src of scripts) {
+      const code = await (await fetch(`${BASE}${src}`, { headers: enTetesDe(fondateur, "mistral") })).text();
+      if (code.includes("data-type-acquisition") && code.includes("Arrivé par")) puces = true;
+    }
+    verifier("le sourcing éclair propose Annonce / Sourcing", sourcing.statut === 200 && puces);
+
+    const mois = new Date().toISOString().slice(0, 7);
+    const page = await ouvrir(`/qualite/indicateurs?mois=${mois}`, fondateur);
+    const totalDe = (attribut: string) => {
+      const bloc = page.html.split(attribut)[1] ?? "";
+      const m = bloc.match(/data-indicateur="SOURCE" data-realise="(\d+)"/);
+      return m ? Number(m[1]) : null;
+    };
+    const parType = totalDe("data-total-par-type-acquisition");
+    const parSource = totalDe("data-total-par-source");
+    verifier(
+      "Indicateurs qualité ventile par type d'acquisition, avec le même total de sourcés que « Par source »",
+      page.statut === 200 && page.html.includes("data-tableau-par-type-acquisition") && parType !== null && parType === parSource && parType >= 1,
+      `Par type ${parType}, par source ${parSource}.`,
+    );
+  } finally {
     await db.candidat.updateMany({ where: { id: candidat.id }, data: { archiveLe: new Date() } });
   }
 }

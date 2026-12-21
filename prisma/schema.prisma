@@ -1268,6 +1268,10 @@ model Candidat {
   /// 16) : texte libre, aucune liste fermée. Vidée à l'anonymisation, rendue
   /// par l'export du droit d'accès.
   nationalite               String?
+  /// Type d'acquisition (21/12/2026) : ANNONCE | SOURCING | NON_PRECISE —
+  /// voir TYPES_ACQUISITION. Orthogonal à la source (l'outil) : un candidat
+  /// LinkedIn a pu répondre à une annonce ou être approché.
+  typeAcquisition           String    @default("NON_PRECISE")
   /// Voir MOBILITES.
   mobilite                  String?
   /// Précision : rayon, régions acceptées (« Lyon + 50 km, Grenoble »).

@@ -60,6 +60,7 @@ import {
   LEVIERS,
   SOURCES_CANDIDAT,
   STATUTS_CANDIDAT,
+  TYPES_ACQUISITION,
   TYPES_CONTRAT,
   type Levier,
 } from "@/lib/referentiels";
@@ -108,6 +109,21 @@ export function lireTypeContrat(valeur: string | null): string | null {
   if ((salarie && freelance) || /deux|indifferent|ouvert/.test(texte)) return "LES_DEUX";
   if (salarie) return "SALARIE";
   if (freelance) return "FREELANCE";
+  return null;
+}
+
+/**
+ * Le type d'acquisition (21/12/2026) : « Annonce », « réponse à annonce »,
+ * « candidature » → ANNONCE ; « Sourcing », « chasse », « approche directe »
+ * → SOURCING. Rien d'autre n'est deviné : la case reste « Non précisé ».
+ */
+export function lireTypeAcquisition(valeur: string | null): string | null {
+  if (!valeur) return null;
+  const exact = lireReferentielLibre(valeur, TYPES_ACQUISITION);
+  if (exact && exact !== "NON_PRECISE") return exact;
+  const texte = normaliser(valeur);
+  if (/annonce|candidature|postul|offre/.test(texte)) return "ANNONCE";
+  if (/sourc|chass|approch|hunt/.test(texte)) return "SOURCING";
   return null;
 }
 
@@ -406,6 +422,7 @@ export async function executerImportCandidats({
       const dateCollecte = datePasseeOuSignale("Date de collecte", champ("dateCollecte"));
       const dernierContactLe = datePasseeOuSignale("Dernier contact", champ("dernierContactLe"));
       const opposition = lireOui(champ("optOut"));
+      const typeAcquisition = referentielOuSignale("Type d'acquisition", champ("typeAcquisition"), lireTypeAcquisition);
       const responsable = responsables.resoudre(champ("proprietaire"));
 
       const cles = {
@@ -502,6 +519,11 @@ export async function executerImportCandidats({
         ) {
           aCompleter.dernierContactLe = dernierContactLe;
         }
+        // Le type d'acquisition (21/12/2026) : « Non précisé » est sa case
+        // VIDE (règle 5) — une valeur choisie ne se remplace jamais.
+        if (typeAcquisition && actuel.typeAcquisition === "NON_PRECISE") {
+          aCompleter.typeAcquisition = typeAcquisition;
+        }
         // Une opposition se pose, ne se lève jamais par un import.
         if (opposition && !actuel.optOut) {
           aCompleter.optOut = true;
@@ -567,6 +589,7 @@ export async function executerImportCandidats({
             etape: "SOURCING",
             statut,
             source,
+            ...(typeAcquisition ? { typeAcquisition } : {}),
             entite,
             proprietaireId: responsable,
             // 09/12/2026 : qui importe a sourcé (le porteur peut être un autre).

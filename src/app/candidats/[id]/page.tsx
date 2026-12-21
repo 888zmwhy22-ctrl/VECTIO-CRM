@@ -54,6 +54,7 @@ import { aLaPermission, peut, VALEUR_MASQUEE } from "@/lib/services/droits";
 import { BoutonExportPersonne } from "@/components/rgpd/bouton-export-personne";
 import {
   AUTORISATIONS_TRAVAIL,
+  TYPES_ACQUISITION,
   ETAPES_POSITIONNEMENT,
   ETAPES_RECRUTEMENT,
   LEVIERS,
@@ -692,6 +693,18 @@ export default async function FicheCandidat({
             <div className="divide-y divide-bordure px-5 py-1">
               <LigneInfo libelle="Source">
                 <span data-source-candidat={candidat.source}>{libelleDeSource(candidat.source, sources)}</span>
+              </LigneInfo>
+              {/* 21/12/2026 : Annonce / Sourcing, orthogonal à la source (l'outil). */}
+              <LigneInfo libelle="Arrivé par">
+                <span data-type-acquisition-candidat={candidat.typeAcquisition}>
+                  <ChampSurPlace
+                    libelle={`Type d'acquisition de ${nom}`}
+                    valeur={candidat.typeAcquisition}
+                    options={TYPES_ACQUISITION}
+                    enregistrer={champSurPlace("typeAcquisition")}
+                    desactive={!surPlace}
+                  />
+                </span>
               </LigneInfo>
               {candidat.source === "COOPTATION" ? (
                 <LigneInfo libelle="Coopté par">

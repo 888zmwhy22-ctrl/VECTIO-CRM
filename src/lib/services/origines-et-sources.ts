@@ -27,11 +27,17 @@ import { lireSourcesCandidat } from "@/lib/services/sources-candidat";
 import {
   tableauParOrigine,
   tableauParSource,
+  tableauParTypeAcquisition,
   type LigneParOrigine,
   type LigneParSource,
 } from "@/lib/services/tableau-de-bord";
 
-export type OriginesEtSources = { parOrigine: LigneParOrigine[]; parSource: LigneParSource[] };
+export type OriginesEtSources = {
+  parOrigine: LigneParOrigine[];
+  parSource: LigneParSource[];
+  /** 21/12/2026 : les mêmes faits, par type d'acquisition (Annonce, Sourcing). */
+  parTypeAcquisition: LigneParSource[];
+};
 
 /**
  * Les deux tableaux, pour une société (ou le Groupe) et un mois « AAAA-MM ».
@@ -65,5 +71,6 @@ export async function lireOriginesEtSources(
   return reussite({
     parOrigine: tableauParOrigine(activite, personnes(activite), listes.origines),
     parSource: tableauParSource(recrutement, personnes(recrutement), sources),
+    parTypeAcquisition: tableauParTypeAcquisition(recrutement, personnes(recrutement)),
   });
 }

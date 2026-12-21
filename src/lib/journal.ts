@@ -22,6 +22,7 @@
 
 import {
   AUTORISATIONS_TRAVAIL,
+  TYPES_ACQUISITION,
   AVIS_ENTRETIEN,
   ETAPES_BUSINESS,
   ETAPES_POSITIONNEMENT,
@@ -419,6 +420,7 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     levierCommentaire: texte("Commentaire sur les leviers"),
     localisation: texte("Localisation"),
     nationalite: texte("Nationalité"),
+    typeAcquisition: referentiel("Type d'acquisition", TYPES_ACQUISITION),
     mobilite: referentiel("Mobilité", MOBILITES),
     mobiliteDetail: texte("Précision de mobilité"),
     teletravail: referentiel("Télétravail", TELETRAVAIL),

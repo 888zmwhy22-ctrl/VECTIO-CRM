@@ -1320,7 +1320,8 @@ export async function modifierChampCandidat(
     | "autorisationTravail"
     | "pretentionSalaireCentimes"
     | "pretentionTjm"
-    | "entite";
+    | "entite"
+    | "typeAcquisition";
   let valeur: string | Date | number | null;
   if (champ === "entite") {
     // Une société de la table, jamais le Groupe ; jamais vide.
@@ -1329,6 +1330,12 @@ export async function modifierChampCandidat(
     if (!valeur) return echec("Choisissez une société.", { entite: ["Quelle société ?"] });
     const refusSociete = await refusSocieteDuCandidat(valeur);
     if (refusSociete) return refusSociete;
+  } else if (champ === "typeAcquisition") {
+    // Jamais vide : « Non précisé » est une valeur, pas une absence.
+    colonne = "typeAcquisition";
+    const lue = schemaCandidat.shape.typeAcquisition.safeParse(brute);
+    if (!lue.success) return echecValidation(lue.error);
+    valeur = lue.data ?? "NON_PRECISE";
   } else if (champ === "pretentionSalaire") {
     colonne = "pretentionSalaireCentimes";
     const montant = brute.trim() === "" ? null : lireMontantCentimes(brute);

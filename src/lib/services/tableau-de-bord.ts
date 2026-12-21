@@ -61,6 +61,7 @@ import {
   INDICATEURS_OBJECTIF,
   indicateurAPeriodicite,
   libelle,
+  TYPES_ACQUISITION,
   uniteObjectif,
   type PeriodiciteObjectif,
 } from "@/lib/referentiels";
@@ -1047,6 +1048,26 @@ export function tableauParSource(
   return [...parCode.entries()]
     .map(([code, compte]) => ({ code, libelle: libelleDeSource(code, sources), compte }))
     .sort((a, b) => ordre(a.code) - ordre(b.code) || a.libelle.localeCompare(b.libelle, "fr"));
+}
+
+/**
+ * Les mêmes faits, par TYPE D'ACQUISITION du candidat (21/12/2026) : Annonce,
+ * Sourcing, Non précisé — une ligne chacun, même à zéro. Pur, comme
+ * `tableauParSource` ; les deux tableaux comptent le même total.
+ */
+export function tableauParTypeAcquisition(
+  evenements: readonly EvenementRecrutement[],
+  membres: readonly string[],
+): LigneParSource[] {
+  const vide = () => Object.fromEntries(INDICATEURS_RECRUTEMENT.map((i) => [i, 0])) as Record<IndicateurRecrutement, number>;
+  const parCode = new Map<string, Record<IndicateurRecrutement, number>>(TYPES_ACQUISITION.map((type) => [type.valeur, vide()]));
+  for (const fait of evenements) {
+    if (fait.personneId === null || !membres.includes(fait.personneId)) continue;
+    const compte = parCode.get(fait.typeAcquisition) ?? vide();
+    compte[fait.indicateur] += 1;
+    parCode.set(fait.typeAcquisition, compte);
+  }
+  return [...parCode.entries()].map(([code, compte]) => ({ code, libelle: libelle(TYPES_ACQUISITION, code), compte }));
 }
 
 function faitsRecrutementDe(

@@ -53,6 +53,7 @@ import {
   MOTIFS_FIN_MISSION,
   ETAPES_RECRUTEMENT,
   AUTORISATIONS_TRAVAIL,
+  TYPES_ACQUISITION,
   LEVIERS,
   AVIS_ENTRETIEN,
   MOTIFS_NO_GO,
@@ -1723,6 +1724,12 @@ export const schemaCandidat = z
     localisation: texteOptionnel,
     // 18/12/2026 : texte libre, sans liste fermée (règle 16 inversée).
     nationalite: texteGarde,
+    // 21/12/2026 : Annonce / Sourcing. ABSENT ou vide = inchangé (le défaut
+    // de la base, « Non précisé », à la création).
+    typeAcquisition: z.preprocess(
+      (valeur) => (normaliserVide(valeur) === "" ? undefined : valeur),
+      parmiReferentiel(TYPES_ACQUISITION).optional(),
+    ),
     mobilite: enumOptionnel(valeursAutorisees(MOBILITES)),
     mobiliteDetail: texteOptionnel,
     teletravail: enumOptionnel(valeursAutorisees(TELETRAVAIL)),
@@ -1781,6 +1788,8 @@ export const CHAMPS_CANDIDAT_SUR_PLACE = [
   "nationalite",
   // 19/12/2026 (retours de Sophie) : l'autorisation de travail en France.
   "autorisationTravail",
+  // 21/12/2026 : Annonce / Sourcing / Non précisé.
+  "typeAcquisition",
 ] as const;
 
 export const schemaChampCandidatSurPlace = z.object({
