@@ -30,7 +30,7 @@ Six états, et un seul fichier pour les quatre du milieu.
 
 ## Objectifs : un onglet « Mon point hebdo » (21/12/2026)
 
-Branche `lot/objectifs-acces-point-hebdo`, PAS ENCORE fusionnée. Aucune
+Fusionné dans `main` le 21/12/2026 (branche `lot/objectifs-acces-point-hebdo`). Aucune
 migration, aucun interrupteur ; le menu de gauche ne change pas (règle 34).
 
 - **Choix pris sans attendre** : l'onglet mène à `/pilotage/point-hebdo` SANS
