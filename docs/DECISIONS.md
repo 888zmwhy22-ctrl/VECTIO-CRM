@@ -28,6 +28,32 @@ Six états, et un seul fichier pour les quatre du milieu.
 
 
 
+## Flunter : un contact, une seule campagne ; un déjà rencontré jamais rappelé à froid (21/12/2026)
+
+Branche `lot/flunter-exclusivite-deja-rencontre`, pas encore fusionnée. Aucune
+migration, aucun interrupteur (l'envoi reste sous `ENVOI_FLUNTER`). Règle 94.
+
+- **Robuste à deux envois simultanés sans drapeau** : la place d'un contact se
+  réserve en base, sous un verrou PostgreSQL propre au contact
+  (`pg_advisory_xact_lock`), AVANT l'appel à Flunter ; un index unique partiel
+  « un seul membre actif par contact » aurait été plus fort, mais la base
+  réelle peut déjà porter des doublons (chevauchements d'avant) et la
+  migration refuserait.
+- **À l'envoi, l'état PHYSIQUE** (tout membre non retiré, même d'une liste
+  terminée en attente de retrait) ; **à la composition, les campagnes
+  VIVANTES** seulement : une liste terminée ne retient personne, ses membres
+  sortent au prochain passage.
+- **Choix pris sans attendre, à confirmer** :
+  - un déjà rencontré est un BLOCAGE DUR à l'entrée d'une liste ordinaire (la
+    ligne « toujours exclus » du panneau), pas une case ;
+  - le Mode appel l'écarte de TOUTES les sélections, « À recontacter » de Ma
+    journée compris : une relance après un RDV se fait depuis la liste « Déjà
+    rencontré » (filtre Liste du Mode appel) ou la fiche ;
+  - le Mode appel sur une liste « Déjà rencontré » lève l'exclusion, comme
+    l'envoi de cette liste ;
+  - la fiche, le message de doublon, l'import des appels Flunter et
+    l'intelligence de compte n'appliquent PAS l'exclusion (aucune destination).
+
 ## « Mon équipe » : le lecteur en racine, des frères jamais nichés ; Cockpit (21/12/2026)
 
 Fusionné dans `main` le 21/12/2026 (branche `lot/mon-equipe-hierarchie-cockpit`). Aucune migration,
