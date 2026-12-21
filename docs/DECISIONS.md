@@ -28,6 +28,31 @@ Six états, et un seul fichier pour les quatre du milieu.
 
 
 
+## « Mon équipe » : le lecteur en racine, des frères jamais nichés ; Cockpit (21/12/2026)
+
+Branche `lot/mon-equipe-hierarchie-cockpit`, non fusionnée. Aucune migration,
+aucun interrupteur ; le menu de gauche ne change pas (règle 34).
+
+- **Le bug** : Gaëtan, Mathys et Alexis, tous rattachés à Sophie, se
+  dessinaient Mathys et Alexis sous Gaëtan. Pour une portée « groupe », les
+  profondeurs étaient celles de l'organigramme brut (les n-1 de Sophie à 1)
+  et la ligne de Sophie était retirée : le dessin ramenait la première à 0 et
+  nichait les suivantes sous elle. Les données et `arborescence.ts` étaient
+  justes. **Correctif** : `rangerMonEquipe` compte la profondeur sur les lignes
+  affichées ; invariant « même responsable, même profondeur ».
+- **Choix pris sans attendre** : pour une portée « groupe », les personnes hors
+  de ma descendance (un autre Founder et son équipe) restent listées, en arbres
+  à part APRÈS le mien ; le total reste la somme des lignes affichées, donc le
+  total de mon périmètre (tout le groupe pour un Founder). Le lecteur garde sa
+  ligne même si la société choisie ne le compte pas ; un profil hors pilotage
+  n'en a toujours pas. Le style « manager » (pastille teintée) vaut aussi pour
+  « Autres objectifs » : un seul composant (règle 77).
+- **Cockpit** : seul le libellé de l'onglet change ; ⌘K le lit
+  « Tableau de bord · Cockpit ». « Détail par semaine » s'ouvre déplié.
+- **À voir en recette** : Tableau de bord › Cockpit, en Founder puis en
+  « voir comme » un manager : sa ligne en tête marquée « moi », ses n-1 au même
+  niveau, « Total · moi + mon équipe », la grille par semaine dépliée.
+
 ## Objectifs : un onglet « Mon point hebdo » (21/12/2026)
 
 Fusionné dans `main` le 21/12/2026 (branche `lot/objectifs-acces-point-hebdo`). Aucune

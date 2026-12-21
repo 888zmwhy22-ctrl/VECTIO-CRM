@@ -9531,7 +9531,10 @@ async function leCockpit(utilisateurs: Personne[]) {
     );
     verifier(
       `${personne.habilitation} : le menu de gauche garde « Tableau de bord »`,
-      /href="\/tableau-de-bord"[^>]*>[\s\S]{0,400}?Tableau de bord/.test(page.html),
+      (() => {
+        const aside = (page.html.split('id="navigation-principale"')[1] ?? "").split("</aside>")[0];
+        return aside.includes('href="/tableau-de-bord"') && aside.includes(">Tableau de bord</span>") && !aside.includes(">Cockpit<");
+      })(),
       "L'entrée de menu a changé.",
     );
     const details = /<details([^>]*)data-detail-semaine([^>]*)>/.exec(page.html);

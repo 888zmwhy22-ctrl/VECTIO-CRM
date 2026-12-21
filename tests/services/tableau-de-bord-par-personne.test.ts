@@ -9,7 +9,8 @@
  *    - un Business Manager ne voit que lui, un manager voit ses n-1 et pas
  *      ceux d'à côté, un Founder (portée groupe) voit tout le monde, même
  *      rattaché à une seule société — qui borne alors ses chiffres ;
- *    - la ligne « Total équipe » est la somme exacte des lignes ;
+ *    - le lecteur en tête (racine, 21/12/2026), et la ligne « Total · moi +
+ *      mon équipe » est la somme exacte des lignes ;
  *    - l'objectif de la période s'affiche en face du chiffre (« 3 sur 5 »).
  * =============================================================================
  */
