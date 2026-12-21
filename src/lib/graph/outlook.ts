@@ -146,11 +146,41 @@ export async function listerMessages(
 }
 
 /**
- * Les rendez-vous PASSÉS de la fenêtre.
+ * Une chaîne de requête OData ENCODÉE (correctif du 21/12/2026). Les clés
+ * (`$select`, `startDateTime`) restent telles quelles, chaque valeur passe par
+ * `encodeURIComponent` : un blanc devient `%20` (jamais `+`, qu'OData lirait
+ * comme un signe), un `:` d'heure `%3A`. Une adresse écrite à la main avec un
+ * blanc brut laissait au transport le soin de la réparer — et rien ne
+ * garantissait que les dates de la fenêtre arrivent intactes chez Graph.
+ */
+export function requeteGraph(parametres: [string, string][]): string {
+  return parametres.map(([cle, valeur]) => `${cle}=${encodeURIComponent(valeur)}`).join("&");
+}
+
+/**
+ * Plafond de pages de l'AGENDA, à part de celui des emails (21/12/2026) :
+ * 40 pages de 50, soit 2 000 occurrences — un agenda chargé de réunions
+ * internes récurrentes sur trois mois et demi y tient. L'ancien plafond (5
+ * pages, 250) coupait l'agenda en silence. Les emails gardent le leur.
+ */
+export const PAGES_MAX_AGENDA = 40;
+
+/**
+ * Les rendez-vous de la fenêtre, du PLUS ANCIEN au plus récent.
  *
  * `calendarView` et non `/me/events` : lui seul développe les occurrences
  * d'un rendez-vous récurrent. Un point hebdomadaire avec un client
  * n'apparaîtrait sinon qu'une fois, à sa date de création.
+ *
+ * TRI ASCENDANT (21/12/2026) : on lit la fenêtre depuis son DÉBUT. Trié du
+ * plus lointain au plus proche, un agenda plein faisait atteindre le plafond
+ * sur l'avenir lointain et jetait les rendez-vous de la semaine — ceux qu'on
+ * veut voir d'abord. Si le plafond est un jour atteint, c'est l'avenir le
+ * plus lointain qui attend, jamais le proche.
+ *
+ * FILET : seul un rendez-vous dont le DÉBUT tombe dans la fenêtre est rendu,
+ * même si Graph en renvoie d'autres (un rendez-vous de septembre 2027 est
+ * apparu dans Ma journée). Ce fichier ne fait confiance qu'à ce qu'il vérifie.
  *
  * Les rendez-vous ANNULÉS sont écartés : ils n'ont pas eu lieu, et les
  * compter ferait de l'entonnoir une liste d'intentions.
@@ -160,11 +190,16 @@ export async function listerRendezVous(
   options: OptionsGraph,
 ): Promise<ResultatGraph<RendezVousOutlook[]>> {
   const chemin =
-    `/me/calendarView` +
-    `?startDateTime=${iso(fenetre.depuis)}&endDateTime=${iso(fenetre.jusquA)}` +
-    `&$select=${CHAMPS_EVENEMENT}&$orderby=start/dateTime desc&$top=50`;
+    `/me/calendarView?` +
+    requeteGraph([
+      ["startDateTime", iso(fenetre.depuis)],
+      ["endDateTime", iso(fenetre.jusquA)],
+      ["$select", CHAMPS_EVENEMENT],
+      ["$orderby", "start/dateTime asc"],
+      ["$top", "50"],
+    ]);
 
-  const page = await graphCollection<EvenementGraph>(chemin, options);
+  const page = await graphCollection<EvenementGraph>(chemin, options, PAGES_MAX_AGENDA);
   if (!page.succes) return page;
 
   const rendezVous: RendezVousOutlook[] = [];
@@ -174,12 +209,16 @@ export async function listerRendezVous(
     const debut = evenement.start?.dateTime;
     if (!debut) continue;
 
+    // Graph rend l'heure sans fuseau quand `Prefer: outlook.timezone` n'est
+    // pas posé : on la lit en UTC, ce qu'elle est par défaut.
+    const date = new Date(debut.endsWith("Z") ? debut : `${debut}Z`);
+    if (Number.isNaN(date.getTime())) continue;
+    if (date < fenetre.depuis || date > fenetre.jusquA) continue;
+
     rendezVous.push({
       id: evenement.id,
       sujet: evenement.subject?.trim() || "(sans objet)",
-      // Graph rend l'heure sans fuseau quand `Prefer: outlook.timezone` n'est
-      // pas posé : on la lit en UTC, ce qu'elle est par défaut.
-      date: new Date(debut.endsWith("Z") ? debut : `${debut}Z`),
+      date,
       adresses: adresses(evenement.organizer, evenement.attendees),
       participants: participants(evenement.organizer, evenement.attendees),
       enLigne: Boolean(evenement.onlineMeeting?.joinUrl),

@@ -4390,10 +4390,19 @@ décision, pas paraphraser le *quoi* du code.
 89. **Un rendez-vous de l'agenda Outlook se confirme en P+, il ne s'écrit
     jamais tout seul** (18/12/2026, coupe-circuit `AGENDA_OUTLOOK`, allumé
     en recette et en production le 18/12/2026 ; `services/rdv-outlook.ts`). Le jumeau du RDV Flunter (règle 25) :
-    les rendez-vous de SON agenda (14 jours en arrière, 30 devant) avec un
+    les rendez-vous de SON agenda (14 jours en arrière, 90 devant depuis le
+    21/12/2026 — `JOURS_AVANT`, `JOURS_APRES`) avec un
     contact du CRM apparaissent dans SA Ma journée (« Rendez-vous Outlook à
     confirmer », lus APRÈS l'affichage par `lireMesRdvOutlook`, jamais en
-    « voir comme »). Rien n'est stocké (règle 20) : un rendez-vous consigné
+    « voir comme »). **LA FENÊTRE EST TENUE PAR LE CRM** (correctif du
+    21/12/2026, `listerRendezVous`, `src/lib/graph/outlook.ts`) : requête
+    ENCODÉE (`requeteGraph`), lecture du plus ANCIEN au plus récent
+    (`start/dateTime asc`) avec un plafond propre à l'agenda
+    (`PAGES_MAX_AGENDA`, 2 000 occurrences ; les emails gardent le leur), et
+    un FILET : un événement dont le début sort de la fenêtre n'est jamais
+    rendu, même si Graph le renvoie. Trié à l'envers, un agenda chargé
+    remontait septembre 2027 et perdait la semaine.
+    `tests/services/rdv-outlook-fenetre.test.ts`. Rien n'est stocké (règle 20) : un rendez-vous consigné
     disparaît parce que son identifiant Outlook est en base (`sourceExterneId`
     unique, source `OUTLOOK_RDV`). « Consigner le P+ » (`confirmerRdvOutlook`)
     RELIT l'agenda — objet, contact, compte ne viennent jamais de la
