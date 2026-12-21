@@ -405,6 +405,7 @@ async function planCandidat(id: string): Promise<Plan | null> {
       await client.mission.updateMany({ where: { id: { in: idsMissions } }, data: { supprimeLe: maintenant } });
       await client.entretien.updateMany({ where: { candidatId: id }, data: { supprimeLe: maintenant } });
       await client.experienceCandidat.updateMany({ where: { candidatId: id }, data: { supprimeLe: maintenant } });
+      await client.referenceCandidat.updateMany({ where: { candidatId: id }, data: { supprimeLe: maintenant } });
       await client.activite.updateMany({ where: { candidatId: id }, data: { supprimeLe: maintenant } });
       await client.tache.updateMany({ where: { candidatId: id }, data: { supprimeLe: maintenant } });
       await client.document.updateMany({ where: { candidatId: id }, data: { supprimeLe: maintenant } });

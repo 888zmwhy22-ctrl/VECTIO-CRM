@@ -34,6 +34,8 @@ import { EntretiensCandidat } from "@/app/candidats/[id]/entretiens-candidat";
 import { DocumentsCandidat } from "@/app/candidats/[id]/documents-candidat";
 import { AjoutExperience, ExperiencesCandidat } from "@/app/candidats/[id]/experiences-candidat";
 import { listerExperiences } from "@/lib/services/experiences";
+import { listerReferencesDuCandidat } from "@/lib/services/references-candidat";
+import { CarteReferences } from "@/components/recrutement/references-candidat";
 import { etatConservation, finDeConservation } from "@/lib/conservation";
 import { etatInformationRgpd } from "@/lib/information-rgpd";
 import { InformationRgpd } from "@/app/candidats/information-rgpd";
@@ -126,6 +128,8 @@ export default async function FicheCandidat({
   // 11/12/2026 : la société qui porte le candidat — toutes, sauf le Groupe.
   const societes = (await listerSocietes()).filter((societe) => !societe.couvreLeGroupe);
   const experiences = await listerExperiences(id, contexte);
+  // 21/12/2026 : les références qu'il a données, lues comme sa fiche.
+  const references = await listerReferencesDuCandidat(id, contexte);
   // Lot 11b : les contrats du candidat (Propal, RH+, puis le consultant),
   // derrière leur interrupteur (règle 40).
   const contrats = await lireContrats({ source: "CANDIDAT", id }, contexte);
@@ -443,6 +447,15 @@ export default async function FicheCandidat({
 
           {experiences?.succes ? (
             <ExperiencesCandidat candidatId={candidat.id} experiences={experiences.donnees} lectureSeule={lectureSeule} />
+          ) : null}
+
+          {references.succes ? (
+            <CarteReferences
+              candidatId={candidat.id}
+              references={references.donnees}
+              // Le droit de modifier la fiche, jamais en « voir comme » (règle 15).
+              modifiable={surPlace && !contexte.observateur && !lectureSeule}
+            />
           ) : null}
 
           <Carte>

@@ -4972,6 +4972,7 @@ async function main() {
     await laRechercheParMots(utilisateurs);
     await laCorrectionDUnEc(utilisateurs);
     await leTypeDAcquisition(utilisateurs);
+    await laPriseDeReferences(utilisateurs);
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
       console.log("  ✅ LES ÉCRANS DISENT LA VÉRITÉ");
@@ -9359,6 +9360,63 @@ async function leTypeDAcquisition(utilisateurs: Personne[]) {
       `Par type ${parType}, par source ${parSource}.`,
     );
   } finally {
+    await db.candidat.updateMany({ where: { id: candidat.id }, data: { archiveLe: new Date() } });
+  }
+}
+
+/**
+ * 121. RÉFÉRENCES DE CANDIDATS (21/12/2026). Une référence « À prendre », avec
+ * l'accord du candidat, se voit sur la fiche, dans la séance du porteur et
+ * dans sa Ma journée ; pas chez un autre BM. La VRAIE action consigne la
+ * prise : la référence quitte la séance, et aucun échange n'est créé (règle 54).
+ */
+async function laPriseDeReferences(utilisateurs: Personne[]) {
+  titre("121. Références de candidats : fiche, séance, Ma journée, prise consignée sans échange");
+  const fondateur = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  if (!fondateur) return verifier("un COSMIC FOUNDER existe", false);
+  const marque = Date.now().toString(36).replace(/\d/g, (c) => "abcdefghij"[Number(c)]);
+  const candidat = await db.candidat.create({
+    data: { prenom: "Ref", nom: `Candidat${marque}`, cleNom: cleNom("Ref", `Candidat${marque}`), etape: "EC1", statut: "EN_PROCESS", source: "IMPORT_EXCEL", entite: "mistral", dateCollecte: new Date(), proprietaireId: fondateur.id },
+    select: { id: true },
+  });
+  const reference = await db.referenceCandidat.create({
+    data: { candidatId: candidat.id, nom: `Claire ${marque}`, relation: "Ancienne manager", telephone: "0600000121", accordReference: "OUI", accordReferenceLe: new Date(), creeParId: fondateur.id },
+    select: { id: true },
+  });
+  try {
+    const fiche = await ouvrir(`/candidats/${candidat.id}`, fondateur);
+    verifier("la fiche candidat montre la carte « Références » et la référence", fiche.statut === 200 && fiche.html.includes("data-references-candidat") && fiche.html.includes(`data-reference="${reference.id}"`), `Statut ${fiche.statut}.`);
+
+    const seance = await ouvrir("/candidats/references", fondateur);
+    verifier("la séance du porteur liste la référence, numéro cliquable", seance.statut === 200 && seance.html.includes(`data-reference="${reference.id}"`) && seance.html.includes("tel:0600000121"), `Statut ${seance.statut}.`);
+
+    const journee = await ouvrir("/", fondateur);
+    verifier("Ma journée du porteur compte « Références à prendre »", journee.statut === 200 && journee.html.includes(`data-reference-a-prendre="${reference.id}"`));
+
+    const etranger = utilisateurs.find((u) => u.habilitation === "MANAGER" && u.id !== fondateur.id);
+    if (etranger) {
+      const autre = await ouvrir("/candidats/references", etranger);
+      verifier("un autre Business Manager ne la voit pas dans sa séance", autre.statut === 200 && !autre.html.includes(reference.id));
+    }
+
+    const action = idActionServeur("src/app/candidats/[id]/actions-references.ts", "consignerAppelDeReference");
+    if (!action) return verifier("l'action consignerAppelDeReference est au manifeste de Next", false);
+    const corps = new FormData();
+    corps.append("0", JSON.stringify([candidat.id, reference.id, "PRISE", "Très bon retour"]));
+    const reponse = await fetch(`${BASE}/candidats/references`, {
+      method: "POST",
+      headers: { ...enTetesDe(fondateur, "mistral"), "next-action": action, accept: "text/x-component" },
+      body: corps,
+      redirect: "manual",
+    });
+    const relue = await db.referenceCandidat.findUniqueOrThrow({ where: { id: reference.id }, select: { statut: true, prisLe: true } });
+    verifier("la vraie action consigne la prise, relue en base", reponse.status === 200 && relue.statut === "PRISE" && relue.prisLe !== null, `Statut ${reponse.status}, référence « ${relue.statut} ».`);
+    const apres = await ouvrir("/candidats/references", fondateur);
+    verifier("une référence prise quitte la séance", !apres.html.includes(`data-reference="${reference.id}"`));
+    const echanges = await db.activite.count({ where: { candidatId: candidat.id } });
+    verifier("aucun échange n'est créé par une prise de référence", echanges === 0, `${echanges} échange(s).`);
+  } finally {
+    await db.referenceCandidat.updateMany({ where: { id: reference.id }, data: { archiveLe: new Date() } });
     await db.candidat.updateMany({ where: { id: candidat.id }, data: { archiveLe: new Date() } });
   }
 }

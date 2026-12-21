@@ -99,6 +99,7 @@ import {
   FAMILLES_DIRECTION,
   NIVEAUX_RELATION,
   ACCORDS_REFERENCE,
+  STATUTS_REFERENCE,
   type EntreeReferentiel,
   type ObjetJournalise,
   CONDITIONS_STATUT,
@@ -1232,6 +1233,22 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
   // Lot « Intelligence de compte » : le parcours passé d'un candidat. Les
   // champs de l'interlocuteur cité sont des données d'un TIERS : la ligne du
   // journal est vidée avec eux à l'anonymisation du candidat.
+  // 21/12/2026 : une référence de candidat. Données d'un TIERS : ses lignes
+  // sont vidées avec elles à l'anonymisation du candidat.
+  REFERENCE_CANDIDAT: {
+    candidatId: lien("Candidat", "candidat"),
+    nom: texte("Nom de la référence"),
+    relation: texte("Relation au candidat"),
+    telephone: texte("Téléphone"),
+    email: texte("Email"),
+    statut: referentiel("Statut", STATUTS_REFERENCE),
+    note: texte("Note"),
+    accordReference: referentiel("Accord du candidat", ACCORDS_REFERENCE),
+    accordReferenceLe: { libelle: "Accord recueilli le", genre: "dateHeure" },
+    prisParId: lien("Prise par", "utilisateur"),
+    prisLe: { libelle: "Prise le", genre: "dateHeure" },
+    contactId: lien("Contact", "contact"),
+  },
   EXPERIENCE: {
     candidatId: lien("Candidat", "candidat"),
     entreprise: texte("Entreprise citée"),

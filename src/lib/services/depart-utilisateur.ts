@@ -147,6 +147,10 @@ export const REFERENCES_A_UN_UTILISATEUR: readonly Reference[] = [
   { modele: "Entretien", colonne: "archiveParId", libelle: "entretien(s) archivé(s)", compter: (id) => db.entretien.count({ where: { archiveParId: id } }) },
   // Lot « Intelligence de compte » : le parcours passé des candidats.
   { modele: "ExperienceCandidat", colonne: "archiveParId", libelle: "expérience(s) de candidat archivée(s)", compter: (id) => db.experienceCandidat.count({ where: { archiveParId: id } }) },
+  // 21/12/2026 : les références de candidats — créées, prises, archivées.
+  { modele: "ReferenceCandidat", colonne: "creeParId", libelle: "référence(s) de candidat créée(s)", compter: (id) => db.referenceCandidat.count({ where: { creeParId: id } }) },
+  { modele: "ReferenceCandidat", colonne: "prisParId", libelle: "référence(s) de candidat prise(s)", compter: (id) => db.referenceCandidat.count({ where: { prisParId: id } }) },
+  { modele: "ReferenceCandidat", colonne: "archiveParId", libelle: "référence(s) de candidat archivée(s)", compter: (id) => db.referenceCandidat.count({ where: { archiveParId: id } }) },
   { modele: "Positionnement", colonne: "archiveParId", libelle: "positionnement(s) archivé(s)", compter: (id) => db.positionnement.count({ where: { archiveParId: id } }) },
   { modele: "Document", colonne: "archiveParId", libelle: "document(s) archivé(s)", compter: (id) => db.document.count({ where: { archiveParId: id } }) },
   { modele: "Mission", colonne: "archiveParId", libelle: "mission(s) archivée(s)", compter: (id) => db.mission.count({ where: { archiveParId: id } }) },

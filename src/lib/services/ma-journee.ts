@@ -28,6 +28,7 @@
  */
 
 import { lireACompleter } from "@/lib/services/a-completer";
+import { lireReferencesAPrendre } from "@/lib/services/references-candidat";
 import { fonctionActive } from "@/lib/interrupteurs";
 import { lireConsommationIa } from "@/lib/services/ia";
 import { compterCorrespondances } from "@/lib/services/positionnements";
@@ -162,6 +163,7 @@ async function construireMaJournee(contexte: Contexte, moi: string, maintenant: 
     aCompleter,
     rdvFlunter,
     aRecontacter,
+    referencesAPrendre,
   ] = await Promise.all([
     db.utilisateur.findUnique({ where: { id: moi }, select: { prenom: true, nom: true } }),
     seuilsDe(moi),
@@ -241,6 +243,8 @@ async function construireMaJournee(contexte: Contexte, moi: string, maintenant: 
     // 15/12/2026 : mes contacts à recontacter — la sélection « À relancer »
     // du Mode appel, rien de recalculé (règle 21).
     lireContactsARecontacter(contexte, maintenant),
+    // 21/12/2026 : les références de MES candidats qui attendent un appel.
+    lireReferencesAPrendre(contexte),
   ]);
 
   const rdvParSemaine = semaines.map(
@@ -294,6 +298,7 @@ async function construireMaJournee(contexte: Contexte, moi: string, maintenant: 
     // une fois, puis plus jamais.
     alerteIa: consommationIa && consommationIa.etat !== "NORMAL" ? consommationIa : null,
     aCompleter,
+    referencesAPrendre,
     prenom: fiche?.prenom ?? null,
     nom: fiche ? nomComplet(fiche.prenom, fiche.nom) : null,
     maintenant,

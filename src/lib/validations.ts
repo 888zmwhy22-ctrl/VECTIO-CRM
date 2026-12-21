@@ -54,6 +54,7 @@ import {
   ETAPES_RECRUTEMENT,
   AUTORISATIONS_TRAVAIL,
   TYPES_ACQUISITION,
+  STATUTS_REFERENCE,
   LEVIERS,
   AVIS_ENTRETIEN,
   MOTIFS_NO_GO,
@@ -1958,6 +1959,30 @@ export const schemaEntretien = champsEntretien.refine(noGoMotive.verifier, noGoM
  * intervieweur. Le NIVEAU n'en fait pas partie — un EC1 ne devient pas un
  * EC2 : il s'archive et un autre s'enregistre.
  */
+/**
+ * Une référence donnée par un candidat (21/12/2026) : une fiche légère. Le
+ * nom suffit ; un numéro ou une adresse se complètent ensuite. Le STATUT ne
+ * se pose pas ici : `changerStatutReference` le décide, accord et
+ * opposition vérifiés.
+ */
+export const schemaReferenceCandidat = z.object({
+  nom: z.string().trim().min(1, "Le nom de la référence est obligatoire.").max(160, "160 signes au plus."),
+  relation: texteOptionnel,
+  telephone: texteOptionnel,
+  email: emailOptionnel,
+  note: texteOptionnel,
+  accordReference: z.preprocess(
+    (valeur) => (normaliserVide(valeur) === "" ? undefined : valeur),
+    parmiReferentiel(ACCORDS_REFERENCE).optional(),
+  ),
+});
+
+/** Un appel consigné ou un statut changé : le statut, et une note facultative. */
+export const schemaStatutReference = z.object({
+  statut: parmiReferentiel(STATUTS_REFERENCE),
+  note: texteOptionnel,
+});
+
 export const schemaModificationEntretien = champsEntretien
   .omit({ niveau: true })
   .refine(noGoMotive.verifier, noGoMotive.message);
