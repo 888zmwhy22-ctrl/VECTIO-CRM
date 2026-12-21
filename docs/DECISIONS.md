@@ -28,6 +28,20 @@ Six états, et un seul fichier pour les quatre du milieu.
 
 
 
+## Objectifs : un onglet « Mon point hebdo » (21/12/2026)
+
+Branche `lot/objectifs-acces-point-hebdo`, PAS ENCORE fusionnée. Aucune
+migration, aucun interrupteur ; le menu de gauche ne change pas (règle 34).
+
+- **Choix pris sans attendre** : l'onglet mène à `/pilotage/point-hebdo` SANS
+  paramètre, comme ⌘K et la bulle. La page ouvre alors le point de la personne
+  connectée pour la dernière semaine ÉCOULÉE — celle qu'on remplit et que le
+  n+1 valide —, pas la semaine qui court, dont le point ne se fait qu'ensuite.
+  Les trois entrées mènent ainsi au même endroit.
+- **À voir en recette** : Management › Objectifs, en Founder puis en
+  « voir comme » un Business Manager : l'onglet « Mon point hebdo » est à côté
+  de « Objectifs » et ouvre « Point hebdo · <son nom> ».
+
 ## Candidats : recherche, EC, type d'acquisition, références (21/12/2026)
 
 Fusionné dans `main` le 21/12/2026 (branche
