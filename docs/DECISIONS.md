@@ -30,7 +30,7 @@ Six états, et un seul fichier pour les quatre du milieu.
 
 ## Agenda Outlook : la fenêtre tenue (21/12/2026)
 
-Branche `correctif/agenda-outlook-fenetre`, sans migration ni interrupteur
+Fusionné dans `main` le 21/12/2026, sans migration ni interrupteur
 (le coupe-circuit `AGENDA_OUTLOOK` ne change pas). Règle 89 d'AGENTS.
 
 - **Le défaut** : Ma journée montrait des RDV de septembre 2027 et ratait
