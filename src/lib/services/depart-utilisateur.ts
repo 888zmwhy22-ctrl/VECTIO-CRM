@@ -301,6 +301,7 @@ export const REFERENCES_A_UN_UTILISATEUR: readonly Reference[] = [
   // 19/12/2026 : référent d'une région — un réglage d'information, qui part
   // avec lui (au journal, la trace de qui l'a posé reste).
   { modele: "ReferentRegion", colonne: "utilisateurId", libelle: "région(s) dont il est référent", personnelle: true, compter: (id) => db.referentRegion.count({ where: { utilisateurId: id } }) },
+  { modele: "ReservationTerritoire", colonne: "utilisateurId", libelle: "département(s) qui lui sont réservés", personnelle: true, compter: (id) => db.reservationTerritoire.count({ where: { utilisateurId: id } }) },
   { modele: "AppelFlunterSansAuteur", colonne: "traiteParId", libelle: "appel(s) Flunter dont il a confirmé l'auteur", compter: (id) => db.appelFlunterSansAuteur.count({ where: { traiteParId: id } }) },
   { modele: "AppelFlunterSansAuteur", colonne: "auteurId", libelle: "appel(s) Flunter dont il est l'auteur confirmé", compter: (id) => db.appelFlunterSansAuteur.count({ where: { auteurId: id } }) },
   { modele: "ProvenanceAppelFlunter", colonne: "bmId", libelle: "appel(s) Flunter passés sur une de ses listes", compter: (id) => db.provenanceAppelFlunter.count({ where: { bmId: id } }) },

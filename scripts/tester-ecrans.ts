@@ -319,6 +319,72 @@ async function leDepartementDuContact(utilisateurs: Personne[]) {
 }
 
 /**
+ * 127. LA RÉSERVATION TERRITORIALE (21/12/2026, lot « Territoires », partie B).
+ * La Lozère réservée, chez Mistral, à un BM : un prospect libre de Lozère sort
+ * du Mode appel d'un AUTRE BM — et la page le dit (« dans la zone réservée à
+ * … ») —, reste dans celui du réservataire (l'autre sens), et sa fiche porte
+ * le badge. L'écran de réglage s'ouvre au COSMIC FOUNDER, pas à un BM.
+ */
+async function laReservationTerritoriale(utilisateurs: Personne[]) {
+  titre("127. Territoires : la zone d'un BM sort de la prospection froide des autres, avec un badge");
+  const cosmic = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  const autre = await unBusinessManagerSansEquipe(utilisateurs);
+  const reservataire = utilisateurs.find((u) => u.habilitation === "MANAGER" && u.id !== autre?.id);
+  if (!cosmic || !autre || !reservataire) return verifier("un COSMIC FOUNDER et deux Business Managers existent", false);
+  for (const personne of [autre, reservataire]) {
+    await db.utilisateurSociete.upsert({
+      where: { utilisateurId_societeCode: { utilisateurId: personne.id, societeCode: "mistral" } },
+      create: { utilisateurId: personne.id, societeCode: "mistral" },
+      update: {},
+    });
+  }
+  const marque = `Terr${Date.now().toString(36).replace(/\d/g, (c) => "abcdefghij"[Number(c)])}`;
+  const deja = await db.reservationTerritoire.findFirst({ where: { societeCode: "mistral", departement: "48", retireLe: null }, orderBy: { creeLe: "asc" } });
+  const reservation = deja ?? (await db.reservationTerritoire.create({ data: { societeCode: "mistral", departement: "48", utilisateurId: reservataire.id } }));
+  const tenantId = reservation.utilisateurId;
+  const tenant = utilisateurs.find((u) => u.id === tenantId) ?? reservataire;
+  const exclu = tenant.id === autre.id ? reservataire : autre;
+  const compte = await db.compte.create({ data: { nom: `Lozère ${marque}`, entite: "mistral", codePostal: "48000" } });
+  const contact = await db.contact.create({
+    data: { prenom: "Lozere", nom: marque, compteId: compte.id, entite: "mistral", telephone: numeroDeControle(), societes: { create: [{ societeCode: "mistral" }] } },
+  });
+  try {
+    const depuis = encodeURIComponent(new Date().toISOString());
+    const adresse = `/prospection/appel?q=${marque}&statut=TOUS&societe=toutes&depuis=${depuis}`;
+    const pourExclu = await ouvrir(adresse, exclu);
+    verifier(
+      "Mode appel d'un autre BM : le prospect de la zone n'est pas à appeler, et la page le dit",
+      pourExclu.statut === 200 &&
+        !pourExclu.html.includes(`data-ligne-appel="${contact.id}"`) &&
+        pourExclu.html.includes('data-motif-non-affiche="TERRITOIRES"'),
+      `Statut ${pourExclu.statut}.`,
+    );
+    const pourTenant = await ouvrir(adresse, tenant);
+    verifier(
+      "Mode appel du réservataire : le prospect est là (l'autre sens)",
+      pourTenant.statut === 200 && pourTenant.html.includes(`data-ligne-appel="${contact.id}"`),
+      `Statut ${pourTenant.statut}.`,
+    );
+    const fiche = await ouvrir(`/contacts/${contact.id}`, exclu);
+    verifier(
+      "sa fiche reste ouverte, avec le badge « Réservé à … » — un badge, pas un masquage",
+      fiche.statut === 200 && fiche.html.includes("data-territoire-reserve") && fiche.texte.includes(`Réservé à ${tenant.prenom}`),
+      `Statut ${fiche.statut}.`,
+    );
+    const reglage = await ouvrir("/administration/territoires", cosmic);
+    const reglageBm = await ouvrir("/administration/territoires", exclu);
+    verifier(
+      "l'écran des zones s'ouvre au COSMIC FOUNDER, pas à un Business Manager",
+      reglage.statut === 200 && reglage.html.includes("data-reservations-territoire") && reglageBm.statut === 404,
+      `Statuts ${reglage.statut} / ${reglageBm.statut}.`,
+    );
+  } finally {
+    if (!deja) await db.reservationTerritoire.update({ where: { id: reservation.id }, data: { retireLe: new Date() } });
+    await db.contact.update({ where: { id: contact.id }, data: { archiveLe: new Date() } });
+  }
+}
+
+/**
  * Un numéro de téléphone propre à un contrôle (lot E : sans numéro, un contact
  * n'entre pas dans le mode appel). Jamais deux fois le même : la réservation
  * d'un contact vaut sur toutes les fiches au même numéro (règle 54).
@@ -5247,6 +5313,7 @@ async function main() {
     await lePosteEtLaPretentionDuSuivi(utilisateurs);
     await lExclusiviteDesCampagnesEtLesDejaRencontres(utilisateurs);
     await leDepartementDuContact(utilisateurs);
+    await laReservationTerritoriale(utilisateurs);
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
       console.log("  ✅ LES ÉCRANS DISENT LA VÉRITÉ");

@@ -4707,6 +4707,36 @@ décision, pas paraphraser le *quoi* du code.
     `tests/services/departement-contact.test.ts` ; `npm run test:ecrans`
     (contrôle 126).
 
+96. **Une zone réservée est une PRIORITÉ, pas une prison** (lot
+    « Territoires », partie B, 21/12/2026). Dans une société, un département
+    se réserve à UN Business Manager (`reservations_territoire`, index unique
+    PARTIEL sur (société, département) actifs, migration additive) — réglé
+    dans Administration › Territoires par `REPARTIR_SES_COMPTES`, à une
+    personne active de son équipe et de la société (`fixerTerritoireDuBm`,
+    `services/reservations-territoire.ts`), journalisé (objet
+    `RESERVATION_TERRITOIRE`), retiré (`retireLe`), jamais supprimé ; un
+    département déjà à un autre BM est REFUSÉ et nommé. Stocké au
+    département, montré en ZONES (`zonesDe`, `src/lib/territoires.ts` :
+    région entière, ancienne région entière, sinon le département).
+    Le contact se situe par `departementDuContact` (règle 95). La porte
+    UNIQUE `blocagesDeDemarchage` (règle 54) l'écarte — type `TERRITOIRE`,
+    motif « Réservé à Alexis Martin — Occitanie » — de la prospection FROIDE
+    seulement (une `destination` non tiède : Mode appel, envoi Flunter jugé
+    pour le BM de la LISTE, `appelantId`) ; à la composition d'une liste,
+    c'est une CASE cochée par défaut (« Exclure les zones réservées à un
+    autre Business Manager », règle 80). Jugement pur
+    `territoireReserveAUnAutre` : rien pour le réservataire, rien si le
+    contact ou son compte est attribué à l'appelant (règle 29), rien pour un
+    département libre ou illisible ; seules comptent les réservations des
+    sociétés du contact que l'appelant porte. Calculé à la lecture (règle
+    20). Un BADGE, jamais un masquage : la fiche le dit
+    (`lireTerritoireDuContact`), le Mode appel compte « N dans la zone
+    réservée à … » parmi les non affichés, et qui voit les réservés
+    (`VOIR_CONTACTS_RESERVES`) appelle avec le badge. Une fiche, un doublon,
+    une relance tiède ne sont jamais arrêtés.
+    `tests/territoires.test.ts`, `tests/services/reservations-territoire.test.ts` ;
+    `npm run test:ecrans` (contrôle 127).
+
 ## Avant de livrer
 
 ```bash

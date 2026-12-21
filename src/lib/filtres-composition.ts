@@ -13,7 +13,8 @@
  *    · exclure les contacts qui ont un rendez-vous à venir ;
  *    · exclure les contacts appelés ces `JOURS_APPEL_RECENT` derniers jours ;
  *    · exclure les contacts réservés par un collègue (règle 54).
- *    · exclure ceux déjà dans une autre campagne Flunter (21/12/2026).
+ *    · exclure ceux déjà dans une autre campagne Flunter (21/12/2026) ;
+ *    · exclure les zones réservées à un autre BM (21/12/2026, règle 96).
  *  DEUX BLOCAGES DURS depuis le 21/12/2026 : l'opposition, et les contacts
  *  DÉJÀ RENCONTRÉS (membres d'une liste « Déjà rencontré », règle 79) — sauf
  *  pour remplir une liste « Déjà rencontré » elle-même (la relance voulue).
@@ -39,6 +40,8 @@ export type FiltresComposition = {
   exclureReservesCollegue: boolean;
   /** Un contact déjà dans la campagne Flunter d'une autre liste (21/12/2026). */
   exclureDansAutreCampagne: boolean;
+  /** Un contact dans la zone réservée à un autre BM (21/12/2026, règle 96). */
+  exclureTerritoiresAutres: boolean;
 };
 
 /** Le défaut : tout entre, sauf les réservés d'un collègue (protection, décochable). */
@@ -48,6 +51,7 @@ export const FILTRES_COMPOSITION_PAR_DEFAUT: FiltresComposition = {
   exclureAppelesRecemment: false,
   exclureReservesCollegue: true,
   exclureDansAutreCampagne: true,
+  exclureTerritoiresAutres: true,
 };
 
 /** Aucune case cochée : ce que « Ajouter quand même » applique aux écartés nommés. */
@@ -57,6 +61,7 @@ export const AUCUN_FILTRE_COMPOSITION: FiltresComposition = {
   exclureAppelesRecemment: false,
   exclureReservesCollegue: false,
   exclureDansAutreCampagne: false,
+  exclureTerritoiresAutres: false,
 };
 
 /** Un filtre absent prend sa valeur par défaut — une entrée d'API minimale reste valable. */
@@ -67,6 +72,7 @@ export const schemaFiltresComposition = z
     exclureAppelesRecemment: z.boolean().optional(),
     exclureReservesCollegue: z.boolean().optional(),
     exclureDansAutreCampagne: z.boolean().optional(),
+    exclureTerritoiresAutres: z.boolean().optional(),
   })
   .optional()
   .transform(
@@ -76,6 +82,7 @@ export const schemaFiltresComposition = z
       exclureAppelesRecemment: lus?.exclureAppelesRecemment ?? FILTRES_COMPOSITION_PAR_DEFAUT.exclureAppelesRecemment,
       exclureReservesCollegue: lus?.exclureReservesCollegue ?? FILTRES_COMPOSITION_PAR_DEFAUT.exclureReservesCollegue,
       exclureDansAutreCampagne: lus?.exclureDansAutreCampagne ?? FILTRES_COMPOSITION_PAR_DEFAUT.exclureDansAutreCampagne,
+      exclureTerritoiresAutres: lus?.exclureTerritoiresAutres ?? FILTRES_COMPOSITION_PAR_DEFAUT.exclureTerritoiresAutres,
     }),
   );
 
@@ -83,6 +90,7 @@ export const schemaFiltresComposition = z
 export const CASES_COMPOSITION: readonly { cle: keyof FiltresComposition; libelle: string }[] = [
   { cle: "exclureReservesCollegue", libelle: "Exclure les contacts réservés par un collègue" },
   { cle: "exclureDansAutreCampagne", libelle: "Exclure ceux déjà dans une autre campagne Flunter" },
+  { cle: "exclureTerritoiresAutres", libelle: "Exclure les zones réservées à un autre Business Manager" },
   { cle: "exclureClients", libelle: "Exclure les clients" },
   { cle: "exclureRdvAVenir", libelle: "Exclure ceux qui ont un rendez-vous à venir" },
   { cle: "exclureAppelesRecemment", libelle: `Exclure ceux appelés ces ${JOURS_APPEL_RECENT} derniers jours` },
@@ -114,6 +122,8 @@ export type FaitsComposition = {
   dejaRencontrePar?: string | null;
   /** La campagne Flunter d'une AUTRE liste qui le porte déjà. */
   campagneAilleurs?: { bm: string; listeNom: string } | null;
+  /** La zone d'un AUTRE BM (règle 96) qui le réserve : « Réservé à Alexis — Occitanie ». */
+  territoire?: string | null;
 };
 
 const jourMois = (date: Date) =>
@@ -140,6 +150,9 @@ export function motifDeComposition(faits: FaitsComposition, filtres: FiltresComp
       raison: `Déjà dans la campagne Flunter de ${faits.campagneAilleurs.bm} (liste « ${faits.campagneAilleurs.listeNom} ») (filtre « autre campagne Flunter »).`,
       filtre: "exclureDansAutreCampagne",
     };
+  }
+  if (filtres.exclureTerritoiresAutres && faits.territoire) {
+    return { raison: `${faits.territoire} (filtre « zones d'un autre BM »).`, filtre: "exclureTerritoiresAutres" };
   }
   if (filtres.exclureReservesCollegue && faits.reserve) {
     return {

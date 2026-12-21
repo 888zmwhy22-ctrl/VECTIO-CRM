@@ -351,6 +351,8 @@ export type ExclusDeLaSelection = {
   dejaRencontres: number;
   /** Réservés à un collègue par un échange récent, par nom de collègue. */
   reserves: { nom: string; nombre: number }[];
+  /** Dans la zone réservée à un autre BM (règle 96), par « BM — zone ». */
+  territoires: { nom: string; nombre: number }[];
   /** Attribués à un collègue hors de son périmètre (compte ou contact). */
   collegues: number;
 };
@@ -533,17 +535,24 @@ export async function selectionnerProspects(
   const blocages = new Map<string, Blocage>();
   for (const [id, blocage] of tousLesBlocages) {
     if (blocage.type === "RESERVE" && voitLesReserves) reservesPar[id] = blocage.parNom ?? "un collègue";
+    // Une ZONE d'un autre BM (règle 96) : badge, jamais masquage, pour qui
+    // voit les réservés — « Réservé · Alexis — Occitanie ».
+    else if (blocage.type === "TERRITOIRE" && voitLesReserves) reservesPar[id] = `${blocage.parNom ?? "un collègue"} — ${blocage.zone ?? ""}`;
     else blocages.set(id, blocage);
   }
   const appelables = visibles.filter((ligne) => !blocages.has(ligne.id));
 
   const parReservant = new Map<string, number>();
+  const parTerritoire = new Map<string, number>();
   let clientsExclus = 0;
   let dejaRencontres = 0;
   for (const blocage of blocages.values()) {
     if (blocage.type === "CLIENT") clientsExclus += 1;
     else if (blocage.type === "DEJA_RENCONTRE") dejaRencontres += 1;
-    else {
+    else if (blocage.type === "TERRITOIRE") {
+      const nom = `${blocage.parNom ?? "un collègue"} — ${blocage.zone ?? ""}`;
+      parTerritoire.set(nom, (parTerritoire.get(nom) ?? 0) + 1);
+    } else {
       const nom = blocage.parNom ?? "un collègue";
       parReservant.set(nom, (parReservant.get(nom) ?? 0) + 1);
     }
@@ -568,6 +577,8 @@ export async function selectionnerProspects(
       clients: clientsExclus,
       dejaRencontres,
       reserves: [...parReservant].map(([nom, nombre]) => ({ nom, nombre })).sort((a, b) => b.nombre - a.nombre || a.nom.localeCompare(b.nom, "fr")),
+      // 21/12/2026 (règle 96) : les zones réservées à un autre BM, par zone.
+      territoires: [...parTerritoire].map(([nom, nombre]) => ({ nom, nombre })).sort((a, b) => b.nombre - a.nombre || a.nom.localeCompare(b.nom, "fr")),
       // « Toute la base » compte ses contacts cachés à part (`horsPerimetre`) ;
       // dans le périmètre, ils ne sont pas même lus — sauf ceux d'un compte
       // attribué à un collègue, écartés ici.
@@ -1159,6 +1170,7 @@ export async function lireSessionAppel(
       clients: elargie.exclus.clients,
       dejaRencontres: elargie.exclus.dejaRencontres,
       reserves: elargie.exclus.reserves,
+      territoires: elargie.exclus.territoires,
       collegues: elargie.exclus.collegues,
       opposes: fixes.opposes,
       esn: fixes.esn,
@@ -1180,7 +1192,7 @@ export async function lireSessionAppel(
 export type SessionAppel = Awaited<ReturnType<typeof lireSessionAppel>>;
 
 /** Une raison de ne pas afficher des contacts : « 19 sans téléphone ». */
-export type MotifNonAffiche = { code: "SANS_TELEPHONE" | "HORS_STATUT" | "CLIENTS" | "DEJA_RENCONTRES" | "RESERVES" | "COLLEGUES" | "OPPOSES" | "ESN"; nombre: number; libelle: string };
+export type MotifNonAffiche = { code: "SANS_TELEPHONE" | "HORS_STATUT" | "CLIENTS" | "DEJA_RENCONTRES" | "RESERVES" | "TERRITOIRES" | "COLLEGUES" | "OPPOSES" | "ESN"; nombre: number; libelle: string };
 
 /**
  * « 21 contacts non affichés : 19 sans téléphone, 1 client, 1 réservé par
@@ -1194,6 +1206,8 @@ export function decrireNonAffiches(comptes: {
   /** Absent d'un appel ancien : zéro. */
   dejaRencontres?: number;
   reserves: readonly { nom: string; nombre: number }[];
+  /** Absent d'un appel ancien : aucun. « Alexis Martin — Occitanie ». */
+  territoires?: readonly { nom: string; nombre: number }[];
   collegues: number;
   opposes: number;
   esn: number;
@@ -1212,6 +1226,11 @@ export function decrireNonAffiches(comptes: {
       code: "RESERVES" as const,
       nombre: r.nombre,
       libelle: `${r.nombre} réservé${s(r.nombre)} par ${r.nom}`,
+    })),
+    ...(comptes.territoires ?? []).map((t) => ({
+      code: "TERRITOIRES" as const,
+      nombre: t.nombre,
+      libelle: `${t.nombre} dans la zone réservée à ${t.nom}`,
     })),
     { code: "COLLEGUES" as const, nombre: comptes.collegues, libelle: `${comptes.collegues} suivi${s(comptes.collegues)} par un collègue` },
     { code: "OPPOSES" as const, nombre: comptes.opposes, libelle: `${comptes.opposes} opposé${s(comptes.opposes)} au démarchage` },

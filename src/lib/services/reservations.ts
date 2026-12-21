@@ -24,6 +24,8 @@
  * =============================================================================
  */
 
+import { libelleTerritoire, territoireReserveAUnAutre, type FaitsTerritoire } from "@/lib/territoires";
+import { faitsTerritoireDesContacts } from "@/lib/services/reservations-territoire";
 import { addDays } from "date-fns";
 import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
@@ -247,12 +249,14 @@ export const LIBELLE_DEJA_RENCONTRE = "Déjà rencontré";
 
 /** Pourquoi un contact ne se démarche pas — ou rien. */
 export type Blocage = {
-  type: "CLIENT" | "RESERVE" | "DEJA_RENCONTRE";
+  type: "CLIENT" | "RESERVE" | "DEJA_RENCONTRE" | "TERRITOIRE";
   libelle: string;
   parId: string | null;
   parNom: string | null;
   /** La fin de la réservation (RESERVE seulement) : l'envoi Flunter la cite. */
   jusquAu: Date | null;
+  /** La zone du réservataire (TERRITOIRE seulement) : « Occitanie ». */
+  zone?: string | null;
 };
 
 /**
@@ -270,6 +274,7 @@ export async function blocagesDeDemarchage(
     clientsAppelables = false,
     reservationsIgnorees = false,
     destination,
+    appelantId,
   }: {
     /**
      * Le filtre « Clients seulement » du mode appel (décision de Louis du
@@ -291,15 +296,26 @@ export async function blocagesDeDemarchage(
      * des appels), rien n'est écarté pour ce motif.
      */
     destination?: { tiede: boolean };
+    /**
+     * QUI APPELLE, quand ce n'est pas `contexte` (21/12/2026, territoires) :
+     * l'envoi Flunter juge pour le BM de la liste, pas pour qui clique.
+     */
+    appelantId?: string | null;
   } = {},
 ): Promise<Map<string, Blocage>> {
   const blocages = new Map<string, Blocage>();
   if (contactIds.length === 0) return blocages;
 
-  const [clients, reservations, dejaRencontres] = await Promise.all([
+  // LA PROSPECTION FROIDE (une destination donnée, non tiède) est la seule
+  // que juge la réservation TERRITORIALE (règle 96) : une fiche, un doublon ou
+  // une relance tiède n'en sont jamais arrêtés.
+  const froide = !!destination && !destination.tiede;
+  const appelant = appelantId === undefined ? contexte.utilisateurId : appelantId;
+  const [clients, reservations, dejaRencontres, territoires] = await Promise.all([
     clientsAppelables ? Promise.resolve(new Map<string, string | null>()) : contactsChezUnClient(contactIds),
     reservationsIgnorees ? Promise.resolve(new Map<string, ReservationLue>()) : reservationsDesContacts(contactIds, maintenant),
-    destination && !destination.tiede ? contactsDejaRencontres(contactIds) : Promise.resolve(new Map<string, string>()),
+    froide ? contactsDejaRencontres(contactIds) : Promise.resolve(new Map<string, string>()),
+    froide ? faitsTerritoireDesContacts(contactIds, appelant) : Promise.resolve(new Map<string, FaitsTerritoire>()),
   ]);
   for (const id of contactIds) {
     if (clients.has(id) && !clientsAppelables) {
@@ -310,6 +326,14 @@ export async function blocagesDeDemarchage(
     // rappelle que depuis sa fiche ou la liste « Déjà rencontré » de son BM.
     if (dejaRencontres.has(id)) {
       blocages.set(id, { type: "DEJA_RENCONTRE", libelle: LIBELLE_DEJA_RENCONTRE, parId: null, parNom: dejaRencontres.get(id) ?? null, jusquAu: null });
+      continue;
+    }
+    // LA ZONE D'UN AUTRE BM (règle 96) : une priorité, pas une prison — sa
+    // zone, une attribution (règle 29), un département libre ou inconnu
+    // n'écartent rien (`territoireReserveAUnAutre`, pur).
+    const zone = territoireReserveAUnAutre(territoires.get(id), appelant);
+    if (zone) {
+      blocages.set(id, { type: "TERRITOIRE", libelle: libelleTerritoire(zone.nom, zone.zone), parId: zone.id, parNom: zone.nom, jusquAu: null, zone: zone.zone });
       continue;
     }
     const reservation = reservations.get(id) ?? null;

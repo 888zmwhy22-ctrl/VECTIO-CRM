@@ -34,6 +34,8 @@ import {
   ActionEtatVide,
 } from "@/components/ui/primitives";
 import { Badge } from "@/components/ui/badge";
+import { lireTerritoireDuContact } from "@/lib/services/reservations-territoire";
+import { libelleTerritoire } from "@/lib/territoires";
 import { IconeLinkedin } from "@/components/ui/icone-linkedin";
 import { SelecteurStatut } from "@/app/contacts/[id]/selecteur-statut";
 import { GestionListes } from "@/app/contacts/[id]/gestion-listes";
@@ -166,6 +168,7 @@ export default async function FicheContact({
   const nomContact = nomComplet(contact.prenom, contact.nom);
   const source = lireReferentiel(SOURCES_CONTACT, contact.source);
   const regionDuContact = etiquetteRegion(contact, contact.compte, await lireReferentsRegions());
+  const territoires = await lireTerritoireDuContact(contact.id);
 
   return (
     <>
@@ -214,10 +217,20 @@ export default async function FicheContact({
                 >
                   {contact.compte.nom}
                 </Link>
-                {/* 19/12/2026 : la région du compte et ses référents (information). */}
-                {regionDuContact ? <EtiquetteRegionProspect etiquette={regionDuContact} /> : null}
               </>
             ) : null}
+            {/* 19/12/2026 : la région et ses référents (information) ; depuis
+                le 21/12/2026, celle du CONTACT (son code postal, sinon le siège). */}
+            {regionDuContact ? <EtiquetteRegionProspect etiquette={regionDuContact} /> : null}
+            {/* 21/12/2026 (règle 96) : la zone réservée à un BM — un badge,
+                jamais un masquage. */}
+            {territoires.map((territoire) => (
+              <span key={`${territoire.parNom}-${territoire.zone}`} data-territoire-reserve="">
+                <Badge ton="attention" petit>
+                  {libelleTerritoire(territoire.parNom, territoire.zone)}
+                </Badge>
+              </span>
+            ))}
           </span>
         }
         actions={

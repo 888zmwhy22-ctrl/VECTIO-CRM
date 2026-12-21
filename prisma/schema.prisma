@@ -536,6 +536,8 @@ model Utilisateur {
   // Lot « Listes par BM » 2 et 3 (16/12/2026).
   correspondancesFlunter    CorrespondanceFlunter[]
   referentsRegions          ReferentRegion[]
+  /// 21/12/2026 (lot « Territoires ») : les départements qui lui sont réservés.
+  reservationsTerritoire    ReservationTerritoire[]
   appelsSansAuteurTraites   AppelFlunterSansAuteur[] @relation("AppelSansAuteurTraitePar")
   appelsSansAuteurAttribues AppelFlunterSansAuteur[] @relation("AppelSansAuteurAuteur")
   provenancesAppelsBm       ProvenanceAppelFlunter[]
@@ -3171,6 +3173,7 @@ model Societe {
   comptes                  Compte[]                  @relation("SocieteCompte")
   contacts                 Contact[]                 @relation("SocieteContact")
   contactsRattaches        ContactSociete[]
+  reservationsTerritoire   ReservationTerritoire[]
   besoins                  Besoin[]                  @relation("SocieteBesoin")
   missions                 Mission[]                 @relation("SocieteMission")
   candidats                Candidat[]                @relation("SocieteCandidat")
@@ -6308,6 +6311,35 @@ model ProvenanceAppelFlunter {
 /// Administration › Aide à l'appel par les Founders (`GERER_MODELES_ACCROCHE`),
 /// journalisée (objet REFERENT_REGION). Rien ne se supprime : un référent
 /// retiré reçoit `retireLe`, et revient sur la même ligne.
+/// LA RÉSERVATION TERRITORIALE (21/12/2026, lot « Territoires », partie B).
+/// Dans une société, un département est réservé à UN Business Manager : les
+/// prospects de ce département (`departementDuContact`) sortent de la
+/// prospection FROIDE des autres BM — Mode appel, envoi Flunter, composition
+/// d'une liste — par la porte unique (`blocagesDeDemarchage`, règle 54). Une
+/// PRIORITÉ, pas une prison : un département non réservé est à tous, un
+/// contact sans département lisible n'est jamais capté, et un compte attribué
+/// l'emporte sur la zone (règle 29). Rien n'est caché : un badge le dit.
+///
+/// Un seul réservataire ACTIF par (société, département) : index unique
+/// PARTIEL (`retireLe IS NULL`) écrit dans la migration. On retire
+/// (`retireLe`), rien ne se supprime. Journalisée (objet
+/// RESERVATION_TERRITOIRE), réglée par `REPARTIR_SES_COMPTES`.
+model ReservationTerritoire {
+  id            String      @id @default(cuid())
+  societeCode   String
+  societe       Societe     @relation(fields: [societeCode], references: [code], onDelete: Restrict)
+  /// Les deux premiers chiffres du code postal (`DEPARTEMENTS`, « 20 » pour la Corse).
+  departement   String
+  utilisateurId String
+  utilisateur   Utilisateur @relation(fields: [utilisateurId], references: [id], onDelete: Restrict)
+  creeLe        DateTime    @default(now())
+  retireLe      DateTime?
+
+  @@index([societeCode, departement])
+  @@index([utilisateurId])
+  @@map("reservations_territoire")
+}
+
 model ReferentRegion {
   id            String      @id @default(cuid())
   /// Le code d'une région de `REGIONS` (src/lib/regions.ts).

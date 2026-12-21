@@ -709,6 +709,10 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
   REFERENT_REGION: {
     referents: texte("Référents"),
   },
+  // 21/12/2026 (lot « Territoires ») : les départements réservés à un BM.
+  RESERVATION_TERRITOIRE: {
+    departements: texte("Départements réservés"),
+  },
   STATUT_FLUNTER: {
     libelleFlunter: texte("Statut Flunter"),
     statutContact: texte("Statut du CRM"),

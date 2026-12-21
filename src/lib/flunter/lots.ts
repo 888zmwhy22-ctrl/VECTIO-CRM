@@ -59,6 +59,8 @@ export function contactsTraites(bilan: BilanDeLot): number {
 const GROUPES_ECARTES: readonly { code: string; titre: string }[] = [
   { code: "CAMPAGNE_AILLEURS", titre: "Déjà dans une autre campagne Flunter" },
   { code: "DEJA_RENCONTRE", titre: "Déjà rencontrés" },
+  // 21/12/2026 (règle 96) : la zone d'un autre BM.
+  { code: "TERRITOIRE", titre: "Dans la zone d'un autre Business Manager" },
   { code: "OPPOSE", titre: "Opposés au démarchage" },
   { code: "NUMERO", titre: "Sans numéro français" },
   { code: "REFUS_FLUNTER", titre: "Refusés par Flunter" },
