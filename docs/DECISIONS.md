@@ -30,7 +30,7 @@ Six états, et un seul fichier pour les quatre du milieu.
 
 ## « Mon équipe » : le lecteur en racine, des frères jamais nichés ; Cockpit (21/12/2026)
 
-Branche `lot/mon-equipe-hierarchie-cockpit`, non fusionnée. Aucune migration,
+Fusionné dans `main` le 21/12/2026 (branche `lot/mon-equipe-hierarchie-cockpit`). Aucune migration,
 aucun interrupteur ; le menu de gauche ne change pas (règle 34).
 
 - **Le bug** : Gaëtan, Mathys et Alexis, tous rattachés à Sophie, se
