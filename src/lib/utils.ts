@@ -200,3 +200,18 @@ export function motsDeRecherche(saisie: string | null | undefined): string[] {
 export function clausesRechercheMots<T>(saisie: string | null | undefined, champs: (mot: string) => T[]): { OR: T[] }[] {
   return motsDeRecherche(saisie).map((mot) => ({ OR: champs(mot) }));
 }
+
+/**
+ * La même recherche, en UNE clause prête à poser (21/12/2026) : `{ AND: […] }`
+ * — chaque mot dans au moins un champ —, ou `{}` quand la saisie est vide. On
+ * la pousse dans une liste de conditions, ou on l'étale dans un `where` qui
+ * n'a pas déjà son propre `AND`. « Jean Dupont », « Dupont Jean » et
+ * « dupont » trouvent la même fiche ; un mot absent partout l'exclut.
+ */
+export function rechercheMultiMots<T>(
+  recherche: string | null | undefined,
+  champs: (mot: string) => T[],
+): { AND: { OR: T[] }[] } | Record<string, never> {
+  const clauses = clausesRechercheMots(recherche, champs);
+  return clauses.length > 0 ? { AND: clauses } : {};
+}

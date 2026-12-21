@@ -31,7 +31,8 @@ import { lireTailleTexte, lireTheme, type TailleTexte, type Theme } from "@/lib/
 import { autresOnglets, schemaOngletTableauDeBord } from "@/lib/validations";
 import { estRattacheAuGroupe } from "@/lib/rattachement-groupe";
 import { nomDHabilitationAffiche } from "@/lib/habilitations-affichage";
-import { contientTexte, nomComplet, normaliser } from "@/lib/utils";
+import { contientTexte, nomComplet, normaliser, rechercheMultiMots } from "@/lib/utils";
+import type { Prisma } from "@/generated/prisma/client";
 import {
   schemaChoixUtilisateur,
   schemaCorrectionAdresse,
@@ -556,15 +557,12 @@ export async function listerUtilisateurs(
       ...(agenceId !== undefined ? { agenceId } : {}),
       // `contientTexte` et non `{ contains }` : PostgreSQL tient compte de la
       // casse, et « dubarry » ne retrouverait pas « Dubarry ».
-      ...(recherche
-        ? {
-            OR: [
-              { nom: contientTexte(recherche) },
-              { prenom: contientTexte(recherche) },
-              { email: contientTexte(recherche) },
-            ],
-          }
-        : {}),
+      // Par mots (21/12/2026) : « Louis Dubarry » trouve la fiche.
+      ...rechercheMultiMots(recherche, (mot): Prisma.UtilisateurWhereInput[] => [
+        { nom: contientTexte(mot) },
+        { prenom: contientTexte(mot) },
+        { email: contientTexte(mot) },
+      ]),
     },
     select: CHAMPS_ADMINISTRATION,
     orderBy: [{ actif: "desc" }, { nom: "asc" }, { prenom: "asc" }],

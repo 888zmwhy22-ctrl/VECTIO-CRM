@@ -30,7 +30,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
 import { filtreMissions, filtreVivier } from "@/lib/perimetre";
-import { contientTexte, nomComplet } from "@/lib/utils";
+import { contientTexte, nomComplet, rechercheMultiMots } from "@/lib/utils";
 import { listerSocietes } from "@/lib/services/societes";
 import type { Contexte } from "@/lib/services/contexte";
 import { perimetreDe } from "@/lib/services/perimetre";
@@ -100,16 +100,15 @@ type FiltresResume = {
 function clauseRecherche(filtres: FiltresResume): Prisma.MissionWhereInput[] {
   const et: Prisma.MissionWhereInput[] = [];
   if (filtres.societe) et.push({ entite: filtres.societe });
-  if (filtres.recherche) {
-    et.push({
-      OR: [
-        { candidat: { is: { nom: contientTexte(filtres.recherche) } } },
-        { candidat: { is: { prenom: contientTexte(filtres.recherche) } } },
-        { compte: { is: { nom: contientTexte(filtres.recherche) } } },
-        { besoin: { is: { titre: contientTexte(filtres.recherche) } } },
-      ],
-    });
-  }
+  // Par mots (21/12/2026), comme la liste des missions.
+  et.push(
+    rechercheMultiMots(filtres.recherche, (mot): Prisma.MissionWhereInput[] => [
+      { candidat: { is: { nom: contientTexte(mot) } } },
+      { candidat: { is: { prenom: contientTexte(mot) } } },
+      { compte: { is: { nom: contientTexte(mot) } } },
+      { besoin: { is: { titre: contientTexte(mot) } } },
+    ]),
+  );
   return et;
 }
 

@@ -65,7 +65,7 @@ import {
   STATUTS_CONTACT,
   TYPES_COMPTE,
 } from "@/lib/referentiels";
-import { contientTexte, SANS_ACCENTS, nomComplet } from "@/lib/utils";
+import { contientTexte, SANS_ACCENTS, nomComplet, rechercheMultiMots } from "@/lib/utils";
 import { reussite, type Contexte } from "@/lib/services/contexte";
 import { perimetreDe } from "@/lib/services/perimetre";
 import { aLaPermission } from "@/lib/services/droits";
@@ -172,28 +172,27 @@ function clauseCriteres(
   const societe = societeDuFiltre(filtres.societe, societeActive);
   if (societe) et.push({ societes: { some: { societeCode: societe } } });
 
-  if (filtres.recherche) {
-    const q = filtres.recherche;
-    et.push({
-      OR: [
-        { prenom: contientTexte(q) },
-        { nom: contientTexte(q) },
-        { email: contientTexte(q) },
-        { intitulePoste: contientTexte(q) },
-        // Le métier (09/12/2026) : le poste ne le dit pas toujours, le département si.
-        { departement: contientTexte(q) },
-        { localisation: contientTexte(q) },
-        { notes: contientTexte(q) },
-        { compte: { is: { nom: contientTexte(q) } } },
-        { compte: { is: { ville: contientTexte(q) } } },
-        { compte: { is: { secteur: contientTexte(q) } } },
-        // SANS ACCENTS (18/12/2026) : « Neomi » trouve « Néomi », comme dans
-        // Comptes & contacts — les colonnes que PostgreSQL tient sans accents.
-        { rechercheSansAccents: contientTexte(q, SANS_ACCENTS) },
-        { compte: { is: { rechercheSansAccents: contientTexte(q, SANS_ACCENTS) } } },
-      ],
-    });
-  }
+  // PAR MOTS (21/12/2026) : « Jean Dupont » comme « Dupont Jean » — chaque
+  // mot dans au moins un champ, comme Comptes & contacts.
+  et.push(
+    rechercheMultiMots(filtres.recherche, (q): Prisma.ContactWhereInput[] => [
+      { prenom: contientTexte(q) },
+      { nom: contientTexte(q) },
+      { email: contientTexte(q) },
+      { intitulePoste: contientTexte(q) },
+      // Le métier (09/12/2026) : le poste ne le dit pas toujours, le département si.
+      { departement: contientTexte(q) },
+      { localisation: contientTexte(q) },
+      { notes: contientTexte(q) },
+      { compte: { is: { nom: contientTexte(q) } } },
+      { compte: { is: { ville: contientTexte(q) } } },
+      { compte: { is: { secteur: contientTexte(q) } } },
+      // SANS ACCENTS (18/12/2026) : « Neomi » trouve « Néomi », comme dans
+      // Comptes & contacts — les colonnes que PostgreSQL tient sans accents.
+      { rechercheSansAccents: contientTexte(q, SANS_ACCENTS) },
+      { compte: { is: { rechercheSansAccents: contientTexte(q, SANS_ACCENTS) } } },
+    ]),
+  );
   if (filtres.secteurs.length > 0) et.push({ compte: { is: { secteur: { in: filtres.secteurs } } } });
   if (filtres.compteId) et.push({ compteId: filtres.compteId });
   // 19/12/2026 : la région du COMPTE (code postal, sinon ville) ; un contact

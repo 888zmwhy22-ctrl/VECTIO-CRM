@@ -42,7 +42,7 @@ import { estContactLibre } from "@/lib/services/contacts";
 import { remunerationDe, type VueArchives } from "@/lib/referentiels";
 import { moisDe } from "@/lib/finance/valeurs";
 import { recalculerStatutBesoin } from "@/lib/services/besoins";
-import { contientTexte } from "@/lib/utils";
+import { contientTexte, rechercheMultiMots } from "@/lib/utils";
 import {
   schemaAnnulationMission,
   schemaAccueilClient, schemaTauxOccupation, schemaHnoDuMois,
@@ -116,13 +116,17 @@ function clauseMissions(filtres: FiltresMissions, perimetre: Perimetre): Prisma.
     ...filtreMissions(perimetre),
   };
 
-  if (filtres.recherche) {
-    clause.OR = [
-      { candidat: { is: { nom: contientTexte(filtres.recherche) } } },
-      { candidat: { is: { prenom: contientTexte(filtres.recherche) } } },
-      { compte: { is: { nom: contientTexte(filtres.recherche) } } },
-      { besoin: { is: { titre: contientTexte(filtres.recherche) } } },
-    ];
+  // Par mots (21/12/2026) : « Prénom Nom » du consultant trouve la mission.
+  // Posée À CÔTÉ du `AND` des filtres de périmètre, jamais à sa place.
+  const parMots = rechercheMultiMots(filtres.recherche, (mot): Prisma.MissionWhereInput[] => [
+    { candidat: { is: { nom: contientTexte(mot) } } },
+    { candidat: { is: { prenom: contientTexte(mot) } } },
+    { compte: { is: { nom: contientTexte(mot) } } },
+    { besoin: { is: { titre: contientTexte(mot) } } },
+  ]);
+  if ("AND" in parMots) {
+    const existant = clause.AND ? (Array.isArray(clause.AND) ? clause.AND : [clause.AND]) : [];
+    clause.AND = [...existant, parMots];
   }
   if (filtres.statut) clause.statut = filtres.statut;
   if (filtres.activesSeulement) clause.statut = { in: [...STATUTS_MISSION_ACTIFS] };

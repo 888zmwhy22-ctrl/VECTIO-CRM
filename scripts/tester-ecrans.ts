@@ -4969,6 +4969,7 @@ async function main() {
     await lePlacementEclair(utilisateurs);
     await lesRdvDejaBookes(utilisateurs);
     await leRapprochementParNom(utilisateurs);
+    await laRechercheParMots(utilisateurs);
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
       console.log("  ✅ LES ÉCRANS DISENT LA VÉRITÉ");
@@ -9221,5 +9222,33 @@ async function leRapprochementParNom(utilisateurs: Personne[]) {
   } finally {
     // Archivées, jamais supprimées (règle 8).
     await db.candidat.updateMany({ where: { id: { in: (await fiches()).map((f) => f.id) } }, data: { archiveLe: new Date() } });
+  }
+}
+
+/**
+ * 118. RECHERCHE « PRÉNOM NOM » (21/12/2026). La page Candidats, cherchée avec
+ * le prénom ET le nom d'une fiche, dans les deux ordres, la montre ; avec un
+ * mot que la fiche ne porte pas, elle ne la montre plus (dans les deux sens :
+ * la saisie entière cherchée dans un seul champ ne trouvait rien).
+ */
+async function laRechercheParMots(utilisateurs: Personne[]) {
+  titre("118. Recherche « Prénom Nom » : chaque mot dans au moins un champ");
+  const fondateur = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  if (!fondateur) return verifier("un COSMIC FOUNDER existe", false);
+  const marque = Date.now().toString(36).replace(/\d/g, (c) => "abcdefghij"[Number(c)]);
+  const prenom = `Prenommot${marque}`;
+  const nom = `Nommot${marque}`;
+  const fiche = await db.candidat.create({
+    data: { prenom, nom, cleNom: cleNom(prenom, nom), etape: "SOURCING", statut: "EN_VEILLE", source: "IMPORT_EXCEL", entite: "mistral", dateCollecte: new Date() },
+    select: { id: true },
+  });
+  const chercher = async (q: string) => (await ouvrir(`/candidats?q=${encodeURIComponent(q)}`, fondateur)).html.includes(fiche.id);
+  try {
+    verifier("« Prénom Nom » trouve la fiche", await chercher(`${prenom} ${nom}`));
+    verifier("« Nom Prénom » trouve la fiche", await chercher(`${nom} ${prenom}`));
+    verifier("un seul mot la trouve toujours", await chercher(nom));
+    verifier("un mot absent l'exclut", !(await chercher(`${prenom} Absentissime`)));
+  } finally {
+    await db.candidat.updateMany({ where: { id: fiche.id }, data: { archiveLe: new Date() } });
   }
 }

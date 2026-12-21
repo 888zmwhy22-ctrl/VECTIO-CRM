@@ -58,6 +58,10 @@ décision, pas paraphraser le *quoi* du code.
    saisie de plusieurs mots passe par `clausesRechercheMots` (même fichier,
    16/12/2026) : CHAQUE mot dans au moins un champ, ordre indifférent —
    « Jean Dupont » trouve Jean Dupont. Son résultat se pose sous `AND`.
+   `rechercheMultiMots` (21/12/2026) en fait UNE clause (`{ AND }` ou `{}`) :
+   Candidats, Consultants, Mode appel, membres d'une liste, Missions (et leur
+   résumé de groupe), Utilisateurs et « Positionner un candidat » y passent
+   (`tests/services/recherche-multi-mots.test.ts`, contrôle 118).
    **SANS ACCENTS** (18/12/2026) : « Neomi » trouve « Néomi ». PostgreSQL tient
    des colonnes GÉNÉRÉES en minuscules sans accents (`comptes.nomSansAccents`,
    `comptes.rechercheSansAccents`, `contacts.rechercheSansAccents`, migration
