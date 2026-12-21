@@ -77,7 +77,7 @@ export const LIGNES_MAX_CONSERVATION = 500;
 /** Ce que l'anonymisation efface, en mots : la fenêtre de confirmation l'énumère. */
 export const CE_QUI_EST_EFFACE_CONTACT = [
   "le prénom, le nom, les emails, les téléphones et le profil LinkedIn",
-  "le poste, le département, la localisation et les notes",
+  "le poste, le département, la localisation, le code postal et les notes",
   "le sujet et le compte rendu de ses échanges, de ses tâches et de ses réunions Teams",
   "son nom et sa fonction sur les expériences de candidats qui le citent",
   "les anciennes valeurs qui le concernent dans le journal des modifications",
@@ -488,6 +488,7 @@ export async function anonymiserContact(
         intitulePoste: null,
         departement: null,
         localisation: null,
+        codePostal: null,
         notes: null,
         conservationMotif: null,
         ...(opposition && !contact.optOut ? { optOut: true, optOutLe: maintenant } : {}),

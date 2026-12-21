@@ -754,6 +754,14 @@ model Contact {
   /// un décideur basé à Lyon ne se rencontre pas comme un décideur à Paris.
   localisation String?
 
+  /// Code postal de la PERSONNE (21/12/2026, lot « Territoires »), cinq
+  /// chiffres ou vide. Distinct de `localisation` (texte libre) et de
+  /// `departement` (le MÉTIER, pas la géographie). Le département et la
+  /// région s'en DÉDUISENT (`departementDuContact`, `src/lib/regions.ts`),
+  /// avec repli sur le code postal du siège de son compte : rien de dérivé
+  /// n'est stocké.
+  codePostal String?
+
   // --- Rattachement entreprise ---
   compteId String?
   compte   Compte? @relation(fields: [compteId], references: [id], onDelete: SetNull)
@@ -888,6 +896,7 @@ model Contact {
   @@index([entite])
   @@index([managerId])
   @@index([anonymiseLe])
+  @@index([codePostal])
   @@map("contacts")
 }
 

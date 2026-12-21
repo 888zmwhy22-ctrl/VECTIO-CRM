@@ -31,6 +31,11 @@ export type DefinitionFiltre = {
    */
   libelleVide?: string;
   options: readonly EntreeReferentiel<string>[];
+  /**
+   * Plusieurs valeurs à la fois (21/12/2026, filtre « Département ») : le
+   * paramètre se répète dans l'adresse (`dep=31&dep=81`).
+   */
+  multiple?: boolean;
 };
 
 export function BarreFiltres({
@@ -66,6 +71,16 @@ export function BarreFiltres({
   function appliquer(nom: string, valeur: string) {
     demarrerTransition(() => {
       router.replace(construireUrl(nom, valeur), { scroll: false });
+    });
+  }
+
+  function appliquerPlusieurs(nom: string, valeurs: string[]) {
+    const suivants = new URLSearchParams(parametres.toString());
+    suivants.delete(nom);
+    for (const valeur of valeurs) suivants.append(nom, valeur);
+    suivants.delete("page");
+    demarrerTransition(() => {
+      router.replace(`${chemin}?${suivants.toString()}`, { scroll: false });
     });
   }
 
@@ -112,17 +127,32 @@ export function BarreFiltres({
       {/* --- Les filtres ---
           `libelleVide` porte l'option « sans filtre » : la liste à choix la
           propose en tête, et c'est elle qui efface le paramètre de l'URL. */}
-      {filtres.map((filtre) => (
-        <ListeChoix
-          key={filtre.parametre}
-          aria-label={filtre.libelle}
-          options={filtre.options}
-          valeur={parametres.get(filtre.parametre) ?? ""}
-          surChangement={(valeur) => appliquer(filtre.parametre, valeur)}
-          libelleVide={filtre.libelleVide ?? `${filtre.libelle} : tous`}
-          className="w-[13rem]"
-        />
-      ))}
+      {filtres.map((filtre) =>
+        filtre.multiple ? (
+          <ListeChoix
+            key={filtre.parametre}
+            multiple
+            aria-label={filtre.libelle}
+            options={filtre.options}
+            valeur={parametres.getAll(filtre.parametre)}
+            surChangement={(valeurs) =>
+              appliquerPlusieurs(filtre.parametre, valeurs)
+            }
+            placeholder={filtre.libelleVide ?? `${filtre.libelle} : tous`}
+            className="w-[13rem]"
+          />
+        ) : (
+          <ListeChoix
+            key={filtre.parametre}
+            aria-label={filtre.libelle}
+            options={filtre.options}
+            valeur={parametres.get(filtre.parametre) ?? ""}
+            surChangement={(valeur) => appliquer(filtre.parametre, valeur)}
+            libelleVide={filtre.libelleVide ?? `${filtre.libelle} : tous`}
+            className="w-[13rem]"
+          />
+        ),
+      )}
 
       {filtresActifs > 0 ? (
         <button

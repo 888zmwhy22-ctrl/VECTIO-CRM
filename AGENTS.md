@@ -4686,6 +4686,27 @@ décision, pas paraphraser le *quoi* du code.
     - `tests/services/flunter-exclusivite-deja-rencontre.test.ts` ;
       `npm run test:ecrans` (contrôle 125).
 
+95. **Le département d'un contact : son code postal, sinon le siège de son
+    compte** (lot « Territoires », partie A, 21/12/2026). `Contact.codePostal`
+    (cinq chiffres ou vide, Zod `codePostalOptionnel`, migration additive
+    `code_postal_contact`) — ni `localisation` (texte libre) ni
+    `departement` (le MÉTIER). Rien de dérivé n'est stocké :
+    `departementDuContact` et `regionDuContact` (`src/lib/regions.ts`, purs)
+    lisent le code propre, sinon le siège (un code propre hors métropole ne
+    retombe PAS sur le compte) ; leurs jumeaux SQL `clauseDepartementsContact`
+    et `clauseRegionsContact` sont confrontés par un test. Les filtres Région
+    et Département (`?dep=`, `ListeChoix` multiple) du Mode appel et de
+    l'onglet Contacts, l'étiquette de région, l'export (colonnes « Code
+    postal », « Département » après « Sociétés ») et la réservation
+    territoriale (règle 96) les lisent. Saisi au formulaire et sur place
+    (`CHAMPS_CONTACT_SUR_PLACE`), journalisé, vidé à l'anonymisation, rendu
+    par l'export RGPD. L'import lit la colonne « Code postal du contact »
+    (un « Code postal » seul reste celui du siège), sinon un code UNIQUE dans
+    la localisation (`codePostalDansUnTexte`) ; vide plutôt qu'inventé, et
+    jamais un code saisi remplacé (règle 5).
+    `tests/services/departement-contact.test.ts` ; `npm run test:ecrans`
+    (contrôle 126).
+
 ## Avant de livrer
 
 ```bash

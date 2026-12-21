@@ -10,7 +10,7 @@
  */
 
 import { lireVueArchives } from "@/lib/archivage";
-import { REGIONS, type CodeRegion } from "@/lib/regions";
+import { DEPARTEMENTS, REGIONS, type CodeRegion } from "@/lib/regions";
 import type { VueArchives } from "@/lib/referentiels";
 
 type Brut = Record<string, string | string[] | undefined>;
@@ -39,10 +39,21 @@ export type FiltresContactsAdresse = {
    * règle que le Mode appel (`clauseRegions`). Une valeur inconnue est ignorée.
    */
   region: CodeRegion | undefined;
+  /**
+   * 21/12/2026 (lot « Territoires ») : un ou plusieurs DÉPARTEMENTS du contact
+   * (`?dep=`, `departementDuContact` : son code postal, sinon le siège de son
+   * compte). Une valeur inconnue est ignorée.
+   */
+  departements: string[];
 };
 
 function regionConnue(valeur: string | undefined): CodeRegion | undefined {
   return REGIONS.find((region) => region.valeur === valeur)?.valeur;
+}
+
+function departementsConnus(valeur: string | string[] | undefined): string[] {
+  const liste = Array.isArray(valeur) ? valeur : valeur ? [valeur] : [];
+  return [...new Set(liste)].filter((code) => DEPARTEMENTS.some((departement) => departement.valeur === code)).sort();
 }
 
 /** « Les deux » : le filtre Société ne restreint rien (dans le périmètre). */
@@ -70,6 +81,7 @@ export function filtresContactsDeLAdresse(brut: Brut): FiltresContactsAdresse {
     sansTelephone: un(brut.telephone) === "sans",
     societe: un(brut.societe),
     region: regionConnue(un(brut.region)),
+    departements: departementsConnus(brut.dep),
   };
 }
 
@@ -82,7 +94,7 @@ export function brutDeLaRequete(requete: string): Brut {
 
 /**
  * LES CRITÈRES D'UNE VUE PARTAGÉE (14/12/2026), réécrits dans un ordre fixe :
- * recherche, statut, séniorité, source, société, région. Une vue partage des
+ * recherche, statut, séniorité, source, société, région, départements. Une vue partage des
  * critères, jamais des contacts : ni archives, ni compte, ni « sans
  * téléphone » — et une valeur inventée dans un appel d'API ne s'y range pas
  * telle quelle, deux vues identiques ont le même texte.
@@ -98,5 +110,6 @@ export function parametresDeVue(filtres: FiltresContactsAdresse): string {
     ["region", filtres.region],
   ];
   for (const [nom, valeur] of champs) if (valeur) requete.set(nom, valeur);
+  for (const departement of filtres.departements) requete.append("dep", departement);
   return requete.toString();
 }

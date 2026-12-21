@@ -165,7 +165,7 @@ export default async function FicheContact({
   const champSurPlace = (cle: string) => modifierChampContactSurPlace.bind(null, contact.id, cle);
   const nomContact = nomComplet(contact.prenom, contact.nom);
   const source = lireReferentiel(SOURCES_CONTACT, contact.source);
-  const regionDuContact = contact.compte ? etiquetteRegion(contact.compte, await lireReferentsRegions()) : null;
+  const regionDuContact = etiquetteRegion(contact, contact.compte, await lireReferentsRegions());
 
   return (
     <>
@@ -580,6 +580,18 @@ export default async function FicheContact({
                     />
                   ) : (
                     contact.departement ?? <Vide />
+                  )}
+                </LigneInfo>
+                <LigneInfo libelle="Code postal">
+                  {surPlace ? (
+                    <CelluleSurPlace
+                      valeur={contact.codePostal}
+                      libelle={`Code postal de ${nomContact}`}
+                      modifiable
+                      enregistrer={champSurPlace("codePostal")}
+                    />
+                  ) : (
+                    contact.codePostal ?? <Vide />
                   )}
                 </LigneInfo>
                 <LigneInfo libelle="Score ICP">

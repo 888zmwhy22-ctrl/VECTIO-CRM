@@ -72,7 +72,7 @@ import { exigerDroitSurFiche, perimetreDe } from "@/lib/services/perimetre";
 import { exigerAccesAuCompte, societesDuNouveauContact, verifierSocietesDuContact } from "@/lib/services/societes";
 import { verifierOpposition } from "@/lib/services/oppositions";
 import type { Contact, Prisma } from "@/generated/prisma/client";
-import { clauseRegions, type CodeRegion } from "@/lib/regions";
+import { clauseDepartementsContact, clauseRegionsContact, type CodeRegion } from "@/lib/regions";
 
 // -----------------------------------------------------------------------------
 //  Lectures
@@ -99,8 +99,10 @@ export type FiltresContacts = {
   sansTelephone?: boolean;
   /** 11/12/2026 : un code, « toutes », ou absent (la société active, `societeDuFiltre`). */
   societe?: string | null;
-  /** 21/12/2026 : la région du COMPTE (`clauseRegions`, la règle du Mode appel). */
+  /** 21/12/2026 : la région du CONTACT (`clauseRegionsContact`, la règle du Mode appel). */
   region?: CodeRegion | null;
+  /** 21/12/2026 (lot « Territoires ») : les départements du CONTACT (`clauseDepartementsContact`). */
+  departements?: readonly string[] | null;
   page?: number | null;
   parPage?: number | null;
 };
@@ -129,7 +131,8 @@ function clauseContacts(filtres: FiltresContacts, societeActive: string): Prisma
   if (filtres.source) clause.source = filtres.source;
   if (filtres.compteId) clause.compteId = filtres.compteId;
   if (filtres.optOutSeulement) clause.optOut = true;
-  if (filtres.region) et.push({ compte: { is: clauseRegions([filtres.region]) } });
+  if (filtres.region) et.push(clauseRegionsContact([filtres.region]));
+  if (filtres.departements && filtres.departements.length > 0) et.push(clauseDepartementsContact(filtres.departements));
   if (filtres.sansTelephone) {
     et.push(
       { optOut: false },
@@ -187,7 +190,9 @@ export async function listerContacts(filtres: FiltresContacts, contexte: Context
       skip: bornes.skip,
       take: bornes.take,
       include: {
-        compte: { select: { id: true, nom: true } },
+        // Le code postal et la ville du siège : le département du contact s'y
+        // replie quand il n'a pas de code postal à lui (`departementDuContact`).
+        compte: { select: { id: true, nom: true, codePostal: true, ville: true } },
         proprietaire: { select: { prenom: true, nom: true } },
         ...SOCIETES_DU_CONTACT,
       },

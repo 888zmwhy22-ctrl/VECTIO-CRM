@@ -263,6 +263,62 @@ async function lExclusiviteDesCampagnesEtLesDejaRencontres(utilisateurs: Personn
 }
 
 /**
+ * 126. LE DÉPARTEMENT DU CONTACT (21/12/2026, lot « Territoires », partie A).
+ * Le filtre « Département » restreint l'onglet Contacts ET le Mode appel, sur
+ * le code postal du contact, sinon le siège de son compte. Deux sens : un
+ * contact de Toulouse (le sien) et un contact d'un siège toulousain sortent
+ * pour « 31 » ; le parisien n'y est pas, et sort pour « 75 ».
+ */
+async function leDepartementDuContact(utilisateurs: Personne[]) {
+  titre("126. Le département du contact : son code postal, sinon le siège ; un filtre sur les deux écrans");
+  const cosmic = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  if (!cosmic) return verifier("un COSMIC FOUNDER existe", false);
+  const marque = `Dep${Date.now().toString(36).replace(/\d/g, (c) => "abcdefghij"[Number(c)])}`;
+  const paris = await db.compte.create({ data: { nom: `Paris ${marque}`, entite: "mistral", codePostal: "75008" } });
+  const toulouse = await db.compte.create({ data: { nom: `Toulouse ${marque}`, entite: "mistral", codePostal: "31200" } });
+  const contactDe = (prenom: string, compteId: string, codePostal: string | null) =>
+    db.contact.create({
+      data: { prenom, nom: marque, compteId, codePostal, entite: "mistral", telephone: numeroDeControle(), proprietaireId: cosmic.id, societes: { create: [{ societeCode: "mistral" }] } },
+    });
+  const propre = await contactDe("Propre", paris.id, "31000");
+  const replie = await contactDe("Replie", toulouse.id, null);
+  const parisien = await contactDe("Parisien", paris.id, null);
+  try {
+    const depuis = encodeURIComponent(new Date().toISOString());
+    const contacts31 = await ouvrir(`/comptes?onglet=contacts&q=${marque}&societe=toutes&dep=31`, cosmic);
+    const contacts75 = await ouvrir(`/comptes?onglet=contacts&q=${marque}&societe=toutes&dep=75`, cosmic);
+    verifier(
+      "onglet Contacts, « 31 » : le code postal propre et le siège toulousain ; jamais le parisien",
+      contacts31.statut === 200 &&
+        contacts31.html.includes(`/contacts/${propre.id}`) &&
+        contacts31.html.includes(`/contacts/${replie.id}`) &&
+        !contacts31.html.includes(`/contacts/${parisien.id}`),
+      `Statut ${contacts31.statut}.`,
+    );
+    verifier(
+      "onglet Contacts, « 75 » : le parisien seul (l'autre sens — un code propre l'emporte sur le siège)",
+      contacts75.statut === 200 && contacts75.html.includes(`/contacts/${parisien.id}`) && !contacts75.html.includes(`/contacts/${propre.id}`),
+      `Statut ${contacts75.statut}.`,
+    );
+    const appel31 = await ouvrir(`/prospection/appel?q=${marque}&statut=TOUS&societe=toutes&dep=31&depuis=${depuis}`, cosmic);
+    const appel75 = await ouvrir(`/prospection/appel?q=${marque}&statut=TOUS&societe=toutes&dep=75&depuis=${depuis}`, cosmic);
+    verifier(
+      "Mode appel, « 31 » puis « 75 » : la même règle",
+      appel31.statut === 200 &&
+        appel31.html.includes(`data-ligne-appel="${propre.id}"`) &&
+        appel31.html.includes(`data-ligne-appel="${replie.id}"`) &&
+        !appel31.html.includes(`data-ligne-appel="${parisien.id}"`) &&
+        appel75.statut === 200 &&
+        appel75.html.includes(`data-ligne-appel="${parisien.id}"`) &&
+        !appel75.html.includes(`data-ligne-appel="${propre.id}"`),
+      `Statuts ${appel31.statut} / ${appel75.statut}.`,
+    );
+  } finally {
+    await db.contact.updateMany({ where: { id: { in: [propre.id, replie.id, parisien.id] } }, data: { archiveLe: new Date() } });
+  }
+}
+
+/**
  * Un numéro de téléphone propre à un contrôle (lot E : sans numéro, un contact
  * n'entre pas dans le mode appel). Jamais deux fois le même : la réservation
  * d'un contact vaut sur toutes les fiches au même numéro (règle 54).
@@ -5190,6 +5246,7 @@ async function main() {
     await leCockpit(utilisateurs);
     await lePosteEtLaPretentionDuSuivi(utilisateurs);
     await lExclusiviteDesCampagnesEtLesDejaRencontres(utilisateurs);
+    await leDepartementDuContact(utilisateurs);
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
       console.log("  ✅ LES ÉCRANS DISENT LA VÉRITÉ");

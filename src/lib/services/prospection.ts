@@ -29,7 +29,7 @@
  */
 
 import { etiquetteRegion, lireReferentsRegions } from "@/lib/services/referents-regions";
-import { clauseRegions } from "@/lib/regions";
+import { clauseDepartementsContact, clauseRegionsContact } from "@/lib/regions";
 import { addDays, endOfDay, startOfDay } from "date-fns";
 import { db } from "@/lib/db";
 import { decrireLignesAppel } from "@/lib/services/liste-appel";
@@ -196,9 +196,12 @@ function clauseCriteres(
   );
   if (filtres.secteurs.length > 0) et.push({ compte: { is: { secteur: { in: filtres.secteurs } } } });
   if (filtres.compteId) et.push({ compteId: filtres.compteId });
-  // 19/12/2026 : la région du COMPTE (code postal, sinon ville) ; un contact
-  // sans compte, ou un compte sans adresse, n'a pas de région.
-  if (filtres.regions.length > 0) et.push({ compte: { is: clauseRegions(filtres.regions) } });
+  // 19/12/2026 : la région ; depuis le 21/12/2026 celle du CONTACT — son code
+  // postal, sinon le siège de son compte (code postal, puis ville). Le
+  // département suit la même règle (`departementDuContact`). Sans rien de
+  // lisible, ni région ni département.
+  if (filtres.regions.length > 0) et.push(clauseRegionsContact(filtres.regions));
+  if (filtres.departements.length > 0) et.push(clauseDepartementsContact(filtres.departements));
   if (filtres.localisation) {
     // La personne d'abord (un décideur basé à Lyon d'un siège parisien), et
     // la ville du compte quand la personne n'en dit rien.
@@ -750,6 +753,7 @@ const CHAMPS_PROSPECT = {
   mobile: true,
   linkedinUrl: true,
   localisation: true,
+  codePostal: true,
   notes: true,
   dernierContactLe: true,
   proprietaireId: true,
@@ -954,9 +958,10 @@ export async function lireProspect(contactId: string, contexte: Contexte, mainte
   return {
     ...contact,
     client,
-    // 19/12/2026 (retours de Sophie) : la région du compte et ses référents —
-    // une information, jamais un accès. Sans code postal, pas de région.
-    region: etiquetteRegion(compte, await lireReferentsRegions()),
+    // 19/12/2026 (retours de Sophie) : la région et ses référents — une
+    // information, jamais un accès. Depuis le 21/12/2026, celle du CONTACT
+    // (son code postal, sinon le siège du compte). Sans code postal, pas de région.
+    region: etiquetteRegion(contact, compte, await lireReferentsRegions()),
     metiers: metiers.map((m) => libelle(METIERS_PROSPECT, m)),
     dernierEchange: contact.activites[0] ?? null,
     relance: contact.taches[0] ?? null,

@@ -572,6 +572,7 @@ async function exporterContact(id: string, contexte: Contexte): Promise<Resultat
     Département: contact.departement,
     Séniorité: contact.seniorite,
     Localisation: contact.localisation,
+    "Code postal": contact.codePostal,
     Statut: libelle(STATUTS_CONTACT, contact.statut),
     Notes: contact.notes,
     "Suivi par": personneDe(contact.proprietaire),

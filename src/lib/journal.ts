@@ -211,6 +211,7 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     departement: texte("Département"),
     seniorite: referentiel("Séniorité", SENIORITES),
     localisation: texte("Localisation"),
+    codePostal: texte("Code postal"),
     compteId: lien("Entreprise", "compte"),
     managerId: lien("Manager", "contact"),
     statut: referentiel("Statut", STATUTS_CONTACT),

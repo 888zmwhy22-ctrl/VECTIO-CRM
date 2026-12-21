@@ -15,6 +15,7 @@
  * =============================================================================
  */
 
+import { departementDuContact, libelleDepartement } from "@/lib/regions";
 import { type FiltresBase } from "@/lib/filtres-prospection";
 import { STATUTS_COMPTE, STATUTS_CONTACT, TYPES_COMPTE, libelle } from "@/lib/referentiels";
 import { PAR_PAGE_MAX } from "@/lib/services/liste";
@@ -203,6 +204,10 @@ export async function exporterContacts(
       // 11/12/2026 : une ou plusieurs sociétés du groupe, codes triés. En
       // DERNIER, pour ne décaler aucune colonne qu'un fichier existant lit.
       { libelle: "Sociétés", largeur: 18 },
+      // 21/12/2026 (lot « Territoires ») : le code postal de la personne, et
+      // son département (le sien, sinon celui du siège de son compte).
+      { libelle: "Code postal", largeur: 10 },
+      { libelle: "Département", largeur: 22 },
     ],
     lignes: contacts.map((contact) => [
       contact.optOut ? "OUI" : "non",
@@ -218,8 +223,14 @@ export async function exporterContacts(
         .map((societe) => societe.societeCode)
         .sort()
         .join(", "),
+      contact.codePostal,
+      departementAffiche(departementDuContact(contact, contact.compte)),
     ]),
   });
+}
+
+function departementAffiche(departement: string | null): string | null {
+  return departement ? libelleDepartement(departement) : null;
 }
 
 /**

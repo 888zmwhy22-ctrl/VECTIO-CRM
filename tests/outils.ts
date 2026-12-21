@@ -252,6 +252,7 @@ export async function creerContact(
     telephone?: string;
     mobile?: string;
     localisation?: string;
+    codePostal?: string | null;
     notes?: string;
     statut?: string;
     seniorite?: string;

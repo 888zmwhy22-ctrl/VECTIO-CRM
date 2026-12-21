@@ -16,7 +16,7 @@
 
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { REGIONS, libelleRegion, regionDuCompte, type CodeRegion } from "@/lib/regions";
+import { REGIONS, departementDuContact, libelleDepartement, libelleRegion, regionDuContact, type CodeRegion } from "@/lib/regions";
 import { nomComplet } from "@/lib/utils";
 import { echec, echecValidation, reussite, type Contexte, type ResultatService } from "@/lib/services/contexte";
 import { exigerPermission } from "@/lib/services/droits";
@@ -45,18 +45,27 @@ export async function lireReferentsRegions(): Promise<Map<CodeRegion, { id: stri
 }
 
 /**
- * L'étiquette d'un prospect : « Région X — référent : … ». `null` sans région
- * (pas de code postal ni de ville sans doute) : le prospect reste à tous.
+ * L'étiquette d'un prospect : « Région X — référent : … », et son département.
+ * La région suit le CONTACT (21/12/2026, lot « Territoires ») : son code
+ * postal propre, sinon le siège de son compte (`regionDuContact`). `null` sans
+ * région (pas de code postal ni de ville sans doute) : le prospect reste à tous.
  */
-export type EtiquetteRegion = { region: CodeRegion; libelle: string; referents: string[] };
+export type EtiquetteRegion = { region: CodeRegion; libelle: string; referents: string[]; departement: string | null };
 
 export function etiquetteRegion(
+  contact: { codePostal?: string | null } | null | undefined,
   compte: { codePostal?: string | null; ville?: string | null } | null | undefined,
   referents: Map<CodeRegion, { id: string; nom: string }[]>,
 ): EtiquetteRegion | null {
-  const region = regionDuCompte(compte);
+  const region = regionDuContact(contact, compte);
   if (!region) return null;
-  return { region, libelle: libelleRegion(region), referents: (referents.get(region) ?? []).map((referent) => referent.nom) };
+  const departement = departementDuContact(contact, compte);
+  return {
+    region,
+    libelle: libelleRegion(region),
+    referents: (referents.get(region) ?? []).map((referent) => referent.nom),
+    departement: departement ? libelleDepartement(departement) : null,
+  };
 }
 
 /** Le réglage, pour l'écran d'administration : chaque région et ses référents. */

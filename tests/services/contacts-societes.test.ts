@@ -180,15 +180,18 @@ describe("la clause SQL et son jumeau en mémoire disent la même chose", () => 
 });
 
 describe("l'export des contacts", () => {
-  it("porte les sociétés du contact, triées, en DERNIÈRE colonne", async () => {
+  // 21/12/2026 : « Code postal » et « Département » viennent APRÈS, sans
+  // décaler les colonnes d'avant — « Sociétés » reste la dixième.
+  it("porte les sociétés du contact, triées, en dixième colonne (rien ne se décale)", async () => {
     const d = await decor();
     const duo = await contactAvec(d.compteMistral.id, d.founder.id, ["mistral", "consulting"]);
     const tableau = attendreReussite(
       await exporterContacts({ recherche: duo.nom, societe: TOUTES_LES_SOCIETES }, d.ctxFounder),
     );
-    expect(tableau.colonnes.at(-1)?.libelle).toBe("Sociétés");
+    const rang = tableau.colonnes.findIndex((colonne) => colonne.libelle === "Sociétés");
+    expect(rang).toBe(9);
     expect(tableau.lignes).toHaveLength(1);
-    expect(tableau.lignes[0].at(-1)).toBe("consulting, mistral");
+    expect(tableau.lignes[0][rang]).toBe("consulting, mistral");
   });
 });
 
