@@ -143,10 +143,44 @@ export default async function FicheContact({
           titre={nom}
           sousTitre={[resume.intitulePoste, resume.compte?.nom].filter(Boolean).join(" · ") || undefined}
         />
-        <div className="max-w-2xl space-y-3 px-8 py-6" data-resume-ailleurs>
-          <p className="text-sm text-texte-doux">
+        <div className="max-w-2xl space-y-4 px-8 py-6" data-resume-ailleurs>
+          {/* 21/12/2026 (règle 97) : la fiche d'un collègue se LIT — qui il
+              est, qui le suit, ce qui se passe chez son client. Ses
+              coordonnées n'arrivent pas jusqu'ici : le service ne les lit pas. */}
+          <p className="text-sm text-texte-doux" data-coordonnees-masquees="">
             Suivi par {resume.suiviPar ?? "personne"}. Ses coordonnées et ses échanges restent à qui le suit.
           </p>
+          <Carte>
+            <EnTeteCarte titre="Qui est-ce" />
+            <div className="space-y-1 px-5 pb-4">
+              <LigneInfo libelle="Poste">{resume.intitulePoste ?? <Vide />}</LigneInfo>
+              <LigneInfo libelle="Métier">{resume.metier ?? <Vide />}</LigneInfo>
+              <LigneInfo libelle="Séniorité">{resume.seniorite ? lireReferentiel(SENIORITES, resume.seniorite).libelle : <Vide />}</LigneInfo>
+              <LigneInfo libelle="Entreprise">
+                {resume.compte ? (
+                  <Link href={`/comptes/${resume.compte.id}`} className="text-marque-texte hover:text-marque-texte-fort">
+                    {resume.compte.nom}
+                  </Link>
+                ) : (
+                  <Vide />
+                )}
+              </LigneInfo>
+              <LigneInfo libelle="Département">{resume.departementGeo ?? <Vide />}</LigneInfo>
+              <LigneInfo libelle="Suivi par">{resume.suiviPar ?? <Vide />}</LigneInfo>
+            </div>
+          </Carte>
+          {resume.missions.length > 0 ? (
+            <Carte data-missions-du-compte="">
+              <EnTeteCarte titre="Missions en cours chez ce client" />
+              <ul className="space-y-1 px-5 pb-4 text-sm">
+                {resume.missions.map((mission) => (
+                  <li key={`${mission.consultant}-${mission.intitule}`}>
+                    {mission.consultant} · {mission.intitule} <span className="text-texte-doux">({mission.societe})</span>
+                  </li>
+                ))}
+              </ul>
+            </Carte>
+          ) : null}
           {resume.compte ? (
             <DemanderAcces compteId={resume.compte.id} phrase={`${nom} est suivi par ${resume.suiviPar ?? "un collègue"}, chez ${resume.compte.nom}.`} />
           ) : null}

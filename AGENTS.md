@@ -4737,6 +4737,32 @@ décision, pas paraphraser le *quoi* du code.
     `tests/territoires.test.ts`, `tests/services/reservations-territoire.test.ts` ;
     `npm run test:ecrans` (contrôle 127).
 
+97. **Un BM voit les contacts de sa société ; il ne voit les COORDONNÉES
+    que des siens et des libres** (lot « Territoires », partie C,
+    21/12/2026). Dans Comptes & contacts, un contact suivi par un collègue
+    se LISTE (nom, poste, entreprise, « Suivi par », règle 17) et sa fiche
+    montre un résumé — poste, métier, séniorité, entreprise, département,
+    qui le suit, et les missions EN COURS de son compte en résumé (société,
+    consultant, intitulé ; ni chiffre ni date, comme `lireMissionsDuGroupe`) —
+    avec « Demander l'accès ». La frontière des sociétés ne bouge pas (règles
+    32, 81). Email, fixe, mobile (et LinkedIn, notes, colonne générée de
+    recherche, qui recopie l'email) ne partent que si
+    `coordonneesVisiblesPour` (`services/coordonnees-contacts.ts`, jugement
+    pur `voitLesCoordonnees`) le dit : sa fiche (`contactVisible`, accès
+    partagé compris), ou un LIBRE (`CLAUSE_CONTACT_LIBRE`) que personne hors
+    de sa ligne n'a rencontré (liste « Déjà rencontré » d'un autre BM, règle
+    79) ; un client qui n'est pas à lui ne l'est jamais. UNE décision, lue par
+    `listerContacts` (donc l'écran, l'export et l'API `chercher_contacts`),
+    `lireFicheContact` (`coordonneesMasquees`, API `lire_contact`),
+    `lireResumeContactAilleurs` (qui ne SÉLECTIONNE aucune coordonnée), la
+    carte (`lireProspect`) et la liste (`decrireLignesAppel`) du Mode appel,
+    et l'export de la sélection (`detaillerProspects`) — vidées par
+    `masquerCoordonnees` (`services/masque-coordonnees.ts`), comme un salaire
+    (règle 19), jamais par l'écran. L'ÉCRITURE reste cloisonnée
+    (`exigerDroitSurFiche`). Une nouvelle lecture qui rend les coordonnées
+    d'un contact passe par cette décision. `tests/services/coordonnees-contacts.test.ts` ;
+    `npm run test:ecrans` (contrôle 128).
+
 ## Avant de livrer
 
 ```bash

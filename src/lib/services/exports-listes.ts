@@ -25,6 +25,7 @@ import type { Contexte, ResultatService } from "@/lib/services/contexte";
 import { reussite } from "@/lib/services/contexte";
 import { listerComptes, type FiltresComptes } from "@/lib/services/comptes";
 import { listerContacts, type FiltresContacts } from "@/lib/services/contacts";
+import { perimetreDe } from "@/lib/services/perimetre";
 import { autoriserExport, refusExport } from "@/lib/services/exports";
 import { detaillerProspects, selectionnerProspects } from "@/lib/services/prospection";
 import { lireIndicateursMgt, type FiltresIndicateursMgt } from "@/lib/services/indicateurs-mgt";
@@ -66,7 +67,10 @@ export async function exporterProspection(
   const selection = await selectionnerProspects(filtres, contexte, { maintenant });
 
   if (selection.stats.contacts > LIGNES_EXPORT_MAX) return trop();
-  const details = await detaillerProspects(selection.comptes.flatMap((compte) => compte.prospects.map((p) => p.id)));
+  const details = await detaillerProspects(
+    selection.comptes.flatMap((compte) => compte.prospects.map((p) => p.id)),
+    await perimetreDe(contexte),
+  );
 
   const lignes = selection.comptes.flatMap((compte) =>
     compte.prospects.flatMap((retenu) => {

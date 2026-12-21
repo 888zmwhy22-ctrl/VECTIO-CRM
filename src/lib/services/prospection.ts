@@ -69,6 +69,8 @@ import {
 import { contientTexte, SANS_ACCENTS, nomComplet, rechercheMultiMots } from "@/lib/utils";
 import { reussite, type Contexte } from "@/lib/services/contexte";
 import { perimetreDe } from "@/lib/services/perimetre";
+import { coordonneesVisiblesPour } from "@/lib/services/coordonnees-contacts";
+import { masquerCoordonnees } from "@/lib/services/masque-coordonnees";
 import { aLaPermission } from "@/lib/services/droits";
 import { decrireCompteAilleurs } from "@/lib/services/societes";
 import { blocagesDeDemarchage, type Blocage } from "@/lib/services/reservations";
@@ -777,9 +779,21 @@ const CHAMPS_PROSPECT = {
  * affiche (lot 12, export) : des identifiants DÉJÀ retenus par
  * `selectionnerProspects`, donc déjà dans le périmètre de qui demande.
  */
-export async function detaillerProspects(ids: readonly string[]) {
-  const details = await db.contact.findMany({ where: { id: { in: [...ids] } }, select: CHAMPS_PROSPECT });
+export async function detaillerProspects(ids: readonly string[], perimetre: Perimetre) {
+  const details = await masquerSelonPerimetre(
+    await db.contact.findMany({ where: { id: { in: [...ids] } }, select: CHAMPS_PROSPECT }),
+    perimetre,
+  );
   return new Map(details.map((contact) => [contact.id, contact]));
+}
+
+/** Règle 97 : les coordonnées vidées pour les fiches dont le lecteur ne les voit pas. */
+async function masquerSelonPerimetre<T extends { id: string; proprietaireId: string | null; compteId: string | null; societes: { societeCode: string }[] }>(
+  contacts: T[],
+  perimetre: Perimetre,
+): Promise<T[]> {
+  const voit = await coordonneesVisiblesPour(contacts, perimetre);
+  return contacts.map((contact) => (voit.has(contact.id) ? contact : masquerCoordonnees(contact)));
 }
 
 export type ProspectAffiche = Prisma.ContactGetPayload<{ select: typeof CHAMPS_PROSPECT }> & {
@@ -810,7 +824,9 @@ export async function lireBaseProspection(
   const perimetre = await perimetreDe(contexte);
 
   const [details, demarchables] = await Promise.all([
-    db.contact.findMany({ where: { id: { in: ids } }, select: CHAMPS_PROSPECT }),
+    db.contact
+      .findMany({ where: { id: { in: ids } }, select: CHAMPS_PROSPECT })
+      .then((contacts) => masquerSelonPerimetre(contacts, perimetre)),
     // « N restants sur M » : M compte les prospects VISIBLES et démarchables
     // du compte, tous statuts confondus — la taille du compte pour soi.
     db.contact.groupBy({
@@ -900,6 +916,9 @@ export async function lireProspect(contactId: string, contexte: Contexte, mainte
     },
   });
   if (!contact || contact.optOut) return null;
+  // Règle 97 : la carte d'un contact dont on ne voit pas les coordonnées les
+  // reçoit vides — la même décision que la fiche et la liste.
+  if (!(await coordonneesVisiblesPour([contact], perimetre)).has(contact.id)) Object.assign(contact, masquerCoordonnees(contact));
 
   const compte = contact.compte;
   const client = compte
@@ -1139,7 +1158,7 @@ export async function lireSessionAppel(
   const [courant, liste] = await Promise.all([
     courantId ? lireProspect(courantId, contexte, maintenant) : Promise.resolve(null),
     // La liste « comme un tableau Excel », dans le même ordre (09/12/2026).
-    decrireLignesAppel(restants, traites, maintenant),
+    perimetreDe(contexte).then((perimetre) => decrireLignesAppel(restants, traites, maintenant, perimetre)),
   ]);
 
   const issues = [...traites.values()];

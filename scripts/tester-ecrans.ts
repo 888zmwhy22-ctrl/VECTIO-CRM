@@ -384,6 +384,60 @@ async function laReservationTerritoriale(utilisateurs: Personne[]) {
   }
 }
 
+async function lesCoordonneesDesContactsDUnCollegue(utilisateurs: Personne[]) {
+  titre("128. Visibilité : le contact d'un collègue se voit, ses coordonnées jamais");
+  const autre = await unBusinessManagerSansEquipe(utilisateurs);
+  const porteur = utilisateurs.find((u) => u.habilitation === "MANAGER" && u.id !== autre?.id);
+  if (!autre || !porteur) return verifier("deux Business Managers existent", false);
+  for (const personne of [autre, porteur]) {
+    await db.utilisateurSociete.upsert({
+      where: { utilisateurId_societeCode: { utilisateurId: personne.id, societeCode: "mistral" } },
+      create: { utilisateurId: personne.id, societeCode: "mistral" },
+      update: {},
+    });
+  }
+  const marque = `Coord${Date.now().toString(36).replace(/\d/g, (c) => "abcdefghij"[Number(c)])}`;
+  const email = `${marque.toLowerCase()}@controle.fr`;
+  const compte = await db.compte.create({ data: { nom: `Compte ${marque}`, entite: "mistral", proprietaireId: porteur.id } });
+  const contact = await db.contact.create({
+    data: {
+      prenom: "Suivi",
+      nom: marque,
+      intitulePoste: "DSI",
+      email,
+      compteId: compte.id,
+      proprietaireId: porteur.id,
+      entite: "mistral",
+      telephone: numeroDeControle(),
+      societes: { create: [{ societeCode: "mistral" }] },
+    },
+  });
+  try {
+    const adresse = `/comptes?onglet=contacts&q=${marque}&societe=toutes`;
+    const pourAutre = await ouvrir(adresse, autre);
+    verifier(
+      "Comptes & contacts d'un autre BM : le contact est listé, sans son email",
+      pourAutre.statut === 200 && pourAutre.html.includes(marque) && !pourAutre.html.includes(email),
+      `Statut ${pourAutre.statut}.`,
+    );
+    const pourPorteur = await ouvrir(adresse, porteur);
+    verifier(
+      "son porteur voit l'email (l'autre sens)",
+      pourPorteur.statut === 200 && pourPorteur.html.includes(email),
+      `Statut ${pourPorteur.statut}.`,
+    );
+    const fiche = await ouvrir(`/contacts/${contact.id}`, autre);
+    verifier(
+      "sa fiche, pour l'autre BM : qui c'est et qui le suit, aucune coordonnée",
+      fiche.statut === 200 && fiche.html.includes("data-coordonnees-masquees") && fiche.texte.includes(porteur.prenom) && !fiche.html.includes(email),
+      `Statut ${fiche.statut}.`,
+    );
+  } finally {
+    await db.contact.update({ where: { id: contact.id }, data: { archiveLe: new Date() } });
+    await db.compte.update({ where: { id: compte.id }, data: { archiveLe: new Date() } });
+  }
+}
+
 /**
  * Un numéro de téléphone propre à un contrôle (lot E : sans numéro, un contact
  * n'entre pas dans le mode appel). Jamais deux fois le même : la réservation
@@ -5314,6 +5368,7 @@ async function main() {
     await lExclusiviteDesCampagnesEtLesDejaRencontres(utilisateurs);
     await leDepartementDuContact(utilisateurs);
     await laReservationTerritoriale(utilisateurs);
+    await lesCoordonneesDesContactsDUnCollegue(utilisateurs);
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
       console.log("  ✅ LES ÉCRANS DISENT LA VÉRITÉ");

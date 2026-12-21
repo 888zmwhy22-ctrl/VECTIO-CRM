@@ -15,6 +15,9 @@
  * =============================================================================
  */
 
+import { departementDuContact, libelleDepartement } from "@/lib/regions";
+import { masquerCoordonnees } from "@/lib/services/masque-coordonnees";
+import { coordonneesVisiblesPour } from "@/lib/services/coordonnees-contacts";
 import { blocagesDeDemarchage } from "@/lib/services/reservations";
 import { db } from "@/lib/db";
 import { manque } from "@/lib/manques";
@@ -207,9 +210,16 @@ export async function listerContacts(filtres: FiltresContacts, contexte: Context
     (ids) => db.contact.findMany({ where: { AND: [{ id: { in: ids } }, filtreContacts(perimetre)] }, select: { id: true } }),
     perimetre,
   );
+  // LES COORDONNÉES (21/12/2026, règle 97) : une seule décision,
+  // `coordonneesVisiblesPour` — ses fiches et les libres, jamais un contact
+  // suivi par un autre, chez un client qui n'est pas à lui ou déjà rencontré
+  // par un autre. Vidées ICI, pour l'écran, l'export et l'API à la fois.
+  // `grise` dit seulement « pas à vous » (ni case ni édition sur place).
+  const voit = await coordonneesVisiblesPour(contactsLus, perimetre);
   const contacts = contactsLus.map((contact) => {
     const suiviPar = contact.proprietaire ? nomComplet(contact.proprietaire.prenom, contact.proprietaire.nom) : null;
-    return ouverts.has(contact.id) ? { ...contact, grise: false, suiviPar } : { ...masquerCoordonnees(contact), grise: true, suiviPar };
+    const lu = voit.has(contact.id) ? contact : masquerCoordonnees(contact);
+    return { ...lu, grise: !ouverts.has(contact.id), suiviPar };
   });
 
   return { ...liste(contacts, total, bornes), compteFiltre };
@@ -217,25 +227,9 @@ export async function listerContacts(filtres: FiltresContacts, contexte: Context
 
 export type ContactListe = Awaited<ReturnType<typeof listerContacts>>["lignes"][number];
 
-/**
- * Les COORDONNÉES d'un contact qu'on montre sans l'ouvrir (18/12/2026) : vidées
- * dans le service, pour que ni l'écran, ni l'API, ni un export ne les portent.
- * Le nom, le poste et l'entreprise restent : c'est ce qui dit « déjà suivi ».
- */
-export function masquerCoordonnees<T extends object>(contact: T): T {
-  return {
-    ...contact,
-    ...("email" in contact ? { email: null } : {}),
-    ...("emailPerso" in contact ? { emailPerso: null } : {}),
-    ...("telephone" in contact ? { telephone: null } : {}),
-    ...("mobile" in contact ? { mobile: null } : {}),
-    ...("mobilePerso" in contact ? { mobilePerso: null } : {}),
-    ...("linkedinUrl" in contact ? { linkedinUrl: null } : {}),
-    ...("notes" in contact ? { notes: null } : {}),
-    ...("cleTelephone" in contact ? { cleTelephone: null } : {}),
-    ...("cleLinkedin" in contact ? { cleLinkedin: null } : {}),
-  };
-}
+// 21/12/2026 : `masquerCoordonnees` vit dans `masque-coordonnees.ts` ; la
+// DÉCISION de l'appliquer, dans `coordonnees-contacts.ts` (règle 97).
+export { masquerCoordonnees } from "@/lib/services/masque-coordonnees";
 
 /**
  * TOUS les identifiants que la liste montre, avec ses filtres et son
@@ -304,27 +298,52 @@ export async function lireResumeContactAilleurs(id: string, contexte: Contexte) 
   if (perimetre.total || !estConnecte(perimetre)) return null;
   const contact = await db.contact.findFirst({
     where: { AND: [{ id, ...ACTIF, supprimeLe: null, optOut: false }, filtreContactsDeSesSocietes(perimetre)] },
+    // AUCUNE COORDONNÉE N'EST LUE (règle 97) : ce qui n'est pas sélectionné ne
+    // peut fuir ni vers l'écran, ni vers l'API.
     select: {
       id: true,
       prenom: true,
       nom: true,
       intitulePoste: true,
+      departement: true,
+      seniorite: true,
+      codePostal: true,
       proprietaireId: true,
       compteId: true,
-      compte: { select: { id: true, nom: true } },
+      compte: { select: { id: true, nom: true, codePostal: true, ville: true } },
       proprietaire: { select: { prenom: true, nom: true } },
       ...SOCIETES_DU_CONTACT,
     },
   });
   if (!contact) return null;
   if (contactVisible(perimetre, contact) || (await estContactLibre(contact))) return null;
+  // LE CONTEXTE DU COMPTE (21/12/2026, règle 97) : ses missions EN COURS, en
+  // résumé — société, consultant, intitulé —, comme « missions du groupe »
+  // (règle 17). Ni TJM, ni coût, ni date, ni lien.
+  const missions = contact.compteId
+    ? await db.mission.findMany({
+        where: { ...ACTIF, supprimeLe: null, compteId: contact.compteId, statut: "EN_COURS", candidat: { is: { anonymiseLe: null } } },
+        orderBy: { id: "asc" },
+        take: 10,
+        select: { entite: true, candidat: { select: { prenom: true, nom: true } }, besoin: { select: { titre: true } } },
+      })
+    : [];
+  const departement = departementDuContact(contact, contact.compte);
   return {
     id: contact.id,
     prenom: contact.prenom,
     nom: contact.nom,
     intitulePoste: contact.intitulePoste,
-    compte: contact.compte,
+    metier: contact.departement,
+    seniorite: contact.seniorite,
+    departementGeo: departement ? libelleDepartement(departement) : null,
+    compte: contact.compte ? { id: contact.compte.id, nom: contact.compte.nom } : null,
     suiviPar: contact.proprietaire ? nomComplet(contact.proprietaire.prenom, contact.proprietaire.nom) : null,
+    missions: missions.map((mission) => ({
+      societe: mission.entite,
+      consultant: nomComplet(mission.candidat.prenom, mission.candidat.nom),
+      intitule: mission.besoin.titre,
+    })),
   };
 }
 
@@ -384,8 +403,13 @@ export async function lireFicheContact(
   // Pyramide ET société, ou un accès partagé à son compte (règle 32).
   if (!contactVisible(perimetre, contact) && !(estConnecte(perimetre) && (await estContactLibre(contact)))) return refusContact();
 
+  // LES COORDONNÉES (21/12/2026, règle 97) : la même décision que la liste.
+  // Un contact libre déjà rencontré par un autre s'ouvre, sans ses coordonnées.
+  const voit = (await coordonneesVisiblesPour([contact], perimetre)).has(contact.id);
+
   return reussite({
-    ...contact,
+    ...(voit ? contact : masquerCoordonnees(contact)),
+    coordonneesMasquees: !voit,
     activites: contact.activites.map((activite) => ({
       ...activite,
       besoin: etiquetteBesoin(perimetre, activite.besoin),
