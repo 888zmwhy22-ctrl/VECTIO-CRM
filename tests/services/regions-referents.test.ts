@@ -63,11 +63,11 @@ describe("les référents de région", () => {
     const founder = await creerUtilisateur("COSMIC_FOUNDER", { prenom: "Louis" });
     const victor = await creerUtilisateur("MANAGER", { prenom: "Victor" });
     attendreReussite(await fixerReferentsRegion({ region: "BFC", utilisateurIds: [victor.id, founder.id] }, contexteDUn(founder)));
-    const etiquette = etiquetteRegion({ codePostal: "25000" }, await lireReferentsRegions());
+    const etiquette = etiquetteRegion(null, { codePostal: "25000" }, await lireReferentsRegions());
     expect(etiquette?.libelle).toBe("Bourgogne-Franche-Comté");
     expect(etiquette?.referents.join(" ")).toContain("Victor");
     expect(etiquette?.referents.join(" ")).toContain("Louis");
-    expect(etiquetteRegion({ codePostal: null, ville: null }, await lireReferentsRegions())).toBeNull();
+    expect(etiquetteRegion(null, { codePostal: null, ville: null }, await lireReferentsRegions())).toBeNull();
 
     const trace = await db.journalModification.findFirst({ where: { objet: "REFERENT_REGION", objetId: "BFC" }, orderBy: { creeLe: "desc" } });
     expect(trace?.nouvelleValeur).toContain("Victor");

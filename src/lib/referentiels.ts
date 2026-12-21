@@ -1860,6 +1860,8 @@ export const OBJETS_JOURNALISES = [
   { valeur: "VUE_CONTACTS", libelle: "Vue partagée des contacts", ton: "info" },
   // 19/12/2026 : qui est référent d'une région (une information, pas un accès).
   { valeur: "REFERENT_REGION", libelle: "Référents d'une région", ton: "neutre" },
+  // 21/12/2026 (lot « Territoires ») : les départements réservés à un BM.
+  { valeur: "RESERVATION_TERRITOIRE", libelle: "Territoire réservé", ton: "neutre" },
   { valeur: "SOURCE_CANDIDAT", libelle: "Source des candidats", ton: "neutre" },
   // 09/12/2026 : les passages de PTF et d'ordre de mission rédigés depuis un besoin.
   { valeur: "REDACTION_DOCUMENTS", libelle: "Rédaction de PTF et d'ordre de mission", ton: "neutre" },

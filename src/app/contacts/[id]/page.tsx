@@ -34,6 +34,8 @@ import {
   ActionEtatVide,
 } from "@/components/ui/primitives";
 import { Badge } from "@/components/ui/badge";
+import { lireTerritoireDuContact } from "@/lib/services/reservations-territoire";
+import { libelleTerritoire } from "@/lib/territoires";
 import { IconeLinkedin } from "@/components/ui/icone-linkedin";
 import { SelecteurStatut } from "@/app/contacts/[id]/selecteur-statut";
 import { GestionListes } from "@/app/contacts/[id]/gestion-listes";
@@ -141,10 +143,44 @@ export default async function FicheContact({
           titre={nom}
           sousTitre={[resume.intitulePoste, resume.compte?.nom].filter(Boolean).join(" · ") || undefined}
         />
-        <div className="max-w-2xl space-y-3 px-8 py-6" data-resume-ailleurs>
-          <p className="text-sm text-texte-doux">
+        <div className="max-w-2xl space-y-4 px-8 py-6" data-resume-ailleurs>
+          {/* 21/12/2026 (règle 97) : la fiche d'un collègue se LIT — qui il
+              est, qui le suit, ce qui se passe chez son client. Ses
+              coordonnées n'arrivent pas jusqu'ici : le service ne les lit pas. */}
+          <p className="text-sm text-texte-doux" data-coordonnees-masquees="">
             Suivi par {resume.suiviPar ?? "personne"}. Ses coordonnées et ses échanges restent à qui le suit.
           </p>
+          <Carte>
+            <EnTeteCarte titre="Qui est-ce" />
+            <div className="space-y-1 px-5 pb-4">
+              <LigneInfo libelle="Poste">{resume.intitulePoste ?? <Vide />}</LigneInfo>
+              <LigneInfo libelle="Métier">{resume.metier ?? <Vide />}</LigneInfo>
+              <LigneInfo libelle="Séniorité">{resume.seniorite ? lireReferentiel(SENIORITES, resume.seniorite).libelle : <Vide />}</LigneInfo>
+              <LigneInfo libelle="Entreprise">
+                {resume.compte ? (
+                  <Link href={`/comptes/${resume.compte.id}`} className="text-marque-texte hover:text-marque-texte-fort">
+                    {resume.compte.nom}
+                  </Link>
+                ) : (
+                  <Vide />
+                )}
+              </LigneInfo>
+              <LigneInfo libelle="Département">{resume.departementGeo ?? <Vide />}</LigneInfo>
+              <LigneInfo libelle="Suivi par">{resume.suiviPar ?? <Vide />}</LigneInfo>
+            </div>
+          </Carte>
+          {resume.missions.length > 0 ? (
+            <Carte data-missions-du-compte="">
+              <EnTeteCarte titre="Missions en cours chez ce client" />
+              <ul className="space-y-1 px-5 pb-4 text-sm">
+                {resume.missions.map((mission) => (
+                  <li key={`${mission.consultant}-${mission.intitule}`}>
+                    {mission.consultant} · {mission.intitule} <span className="text-texte-doux">({mission.societe})</span>
+                  </li>
+                ))}
+              </ul>
+            </Carte>
+          ) : null}
           {resume.compte ? (
             <DemanderAcces compteId={resume.compte.id} phrase={`${nom} est suivi par ${resume.suiviPar ?? "un collègue"}, chez ${resume.compte.nom}.`} />
           ) : null}
@@ -165,7 +201,8 @@ export default async function FicheContact({
   const champSurPlace = (cle: string) => modifierChampContactSurPlace.bind(null, contact.id, cle);
   const nomContact = nomComplet(contact.prenom, contact.nom);
   const source = lireReferentiel(SOURCES_CONTACT, contact.source);
-  const regionDuContact = contact.compte ? etiquetteRegion(contact.compte, await lireReferentsRegions()) : null;
+  const regionDuContact = etiquetteRegion(contact, contact.compte, await lireReferentsRegions());
+  const territoires = await lireTerritoireDuContact(contact.id);
 
   return (
     <>
@@ -214,10 +251,20 @@ export default async function FicheContact({
                 >
                   {contact.compte.nom}
                 </Link>
-                {/* 19/12/2026 : la région du compte et ses référents (information). */}
-                {regionDuContact ? <EtiquetteRegionProspect etiquette={regionDuContact} /> : null}
               </>
             ) : null}
+            {/* 19/12/2026 : la région et ses référents (information) ; depuis
+                le 21/12/2026, celle du CONTACT (son code postal, sinon le siège). */}
+            {regionDuContact ? <EtiquetteRegionProspect etiquette={regionDuContact} /> : null}
+            {/* 21/12/2026 (règle 96) : la zone réservée à un BM — un badge,
+                jamais un masquage. */}
+            {territoires.map((territoire) => (
+              <span key={`${territoire.parNom}-${territoire.zone}`} data-territoire-reserve="">
+                <Badge ton="attention" petit>
+                  {libelleTerritoire(territoire.parNom, territoire.zone)}
+                </Badge>
+              </span>
+            ))}
           </span>
         }
         actions={
@@ -580,6 +627,18 @@ export default async function FicheContact({
                     />
                   ) : (
                     contact.departement ?? <Vide />
+                  )}
+                </LigneInfo>
+                <LigneInfo libelle="Code postal">
+                  {surPlace ? (
+                    <CelluleSurPlace
+                      valeur={contact.codePostal}
+                      libelle={`Code postal de ${nomContact}`}
+                      modifiable
+                      enregistrer={champSurPlace("codePostal")}
+                    />
+                  ) : (
+                    contact.codePostal ?? <Vide />
                   )}
                 </LigneInfo>
                 <LigneInfo libelle="Score ICP">

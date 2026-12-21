@@ -28,6 +28,8 @@ import { libelleResultatFlunter } from "@/lib/flunter/issues";
 import { natureDeLEchange } from "@/lib/reservation-contact";
 import { lireLibellesFlunter } from "@/lib/services/flunter-referentiels";
 import { reservationsDesContacts } from "@/lib/services/reservations";
+import { SOCIETES_DU_CONTACT, type Perimetre } from "@/lib/perimetre";
+import { selonLeLecteur } from "@/lib/services/coordonnees-contacts";
 
 /** La source d'un appel importé de Flunter (`SOURCE_FLUNTER`, `services/flunter.ts`). */
 const SOURCE_APPEL_FLUNTER = "FLUNTER_APPEL";
@@ -66,6 +68,10 @@ export async function decrireLignesAppel(
   restants: readonly string[],
   traites: ReadonlyMap<string, string>,
   maintenant = new Date(),
+  // Règle 97 : le numéro d'une fiche dont le lecteur ne voit pas les
+  // coordonnées ne part pas. Le Mode appel le passe toujours ; sans lui
+  // (tests de la liste seule), rien n'est masqué.
+  perimetre?: Perimetre,
 ): Promise<{ lignes: LigneAppel[]; tronquee: boolean }> {
   // Les restants d'abord (le contact en cours est en tête), puis les appelés
   // du jour, grisés : ce qu'on a fait reste sous les yeux sans gêner.
@@ -83,6 +89,9 @@ export async function decrireLignesAppel(
         intitulePoste: true,
         mobile: true,
         telephone: true,
+        proprietaireId: true,
+        compteId: true,
+        ...SOCIETES_DU_CONTACT,
         compte: { select: { nom: true } },
       },
     }),
@@ -126,7 +135,8 @@ export async function decrireLignesAppel(
 
   const libellesFlunter =
     dernierFlunterDe.size > 0 ? (await lireLibellesFlunter({ issues: [...dernierFlunterDe.values()] })).issues : new Map<number, string>();
-  const parId = new Map(contacts.map((contact) => [contact.id, contact]));
+  const rendus = perimetre ? (await selonLeLecteur(contacts, perimetre)).contacts : contacts;
+  const parId = new Map(rendus.map((contact) => [contact.id, contact]));
   const lignes = ids.flatMap((id): LigneAppel[] => {
     const contact = parId.get(id);
     if (!contact) return [];

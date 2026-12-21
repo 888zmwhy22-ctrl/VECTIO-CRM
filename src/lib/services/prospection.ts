@@ -29,7 +29,7 @@
  */
 
 import { etiquetteRegion, lireReferentsRegions } from "@/lib/services/referents-regions";
-import { clauseRegions } from "@/lib/regions";
+import { clauseDepartementsContact, clauseRegionsContact } from "@/lib/regions";
 import { addDays, endOfDay, startOfDay } from "date-fns";
 import { db } from "@/lib/db";
 import { decrireLignesAppel } from "@/lib/services/liste-appel";
@@ -69,6 +69,7 @@ import {
 import { contientTexte, SANS_ACCENTS, nomComplet, rechercheMultiMots } from "@/lib/utils";
 import { reussite, type Contexte } from "@/lib/services/contexte";
 import { perimetreDe } from "@/lib/services/perimetre";
+import { clauseRechercheEmailSelonLecteur, selonLeLecteur } from "@/lib/services/coordonnees-contacts";
 import { aLaPermission } from "@/lib/services/droits";
 import { decrireCompteAilleurs } from "@/lib/services/societes";
 import { blocagesDeDemarchage, type Blocage } from "@/lib/services/reservations";
@@ -196,9 +197,12 @@ function clauseCriteres(
   );
   if (filtres.secteurs.length > 0) et.push({ compte: { is: { secteur: { in: filtres.secteurs } } } });
   if (filtres.compteId) et.push({ compteId: filtres.compteId });
-  // 19/12/2026 : la région du COMPTE (code postal, sinon ville) ; un contact
-  // sans compte, ou un compte sans adresse, n'a pas de région.
-  if (filtres.regions.length > 0) et.push({ compte: { is: clauseRegions(filtres.regions) } });
+  // 19/12/2026 : la région ; depuis le 21/12/2026 celle du CONTACT — son code
+  // postal, sinon le siège de son compte (code postal, puis ville). Le
+  // département suit la même règle (`departementDuContact`). Sans rien de
+  // lisible, ni région ni département.
+  if (filtres.regions.length > 0) et.push(clauseRegionsContact(filtres.regions));
+  if (filtres.departements.length > 0) et.push(clauseDepartementsContact(filtres.departements));
   if (filtres.localisation) {
     // La personne d'abord (un décideur basé à Lyon d'un siège parisien), et
     // la ville du compte quand la personne n'en dit rien.
@@ -348,6 +352,8 @@ export type ExclusDeLaSelection = {
   dejaRencontres: number;
   /** Réservés à un collègue par un échange récent, par nom de collègue. */
   reserves: { nom: string; nombre: number }[];
+  /** Dans la zone réservée à un autre BM (règle 96), par « BM — zone ». */
+  territoires: { nom: string; nombre: number }[];
   /** Attribués à un collègue hors de son périmètre (compte ou contact). */
   collegues: number;
 };
@@ -466,8 +472,10 @@ export async function selectionnerProspects(
     ? { OR: [filtreContacts(perimetre), { compte: { is: { ...ACTIF, ...filtreComptes(perimetre) } } }] }
     : filtreContacts(perimetre);
 
+  // RÈGLE 97 : la recherche par email suit le masque des coordonnées.
+  const emailSelonLecteur = await clauseRechercheEmailSelonLecteur(filtres.recherche, { AND: [...et, portee] }, perimetre);
   const lignes = await db.contact.findMany({
-    where: { AND: [...et, portee] },
+    where: { AND: [...et, portee, emailSelonLecteur] },
     select: {
       ...CHAMPS_LEGERS,
       taches: {
@@ -530,17 +538,24 @@ export async function selectionnerProspects(
   const blocages = new Map<string, Blocage>();
   for (const [id, blocage] of tousLesBlocages) {
     if (blocage.type === "RESERVE" && voitLesReserves) reservesPar[id] = blocage.parNom ?? "un collègue";
+    // Une ZONE d'un autre BM (règle 96) : badge, jamais masquage, pour qui
+    // voit les réservés — « Réservé · Alexis — Occitanie ».
+    else if (blocage.type === "TERRITOIRE" && voitLesReserves) reservesPar[id] = `${blocage.parNom ?? "un collègue"} — ${blocage.zone ?? ""}`;
     else blocages.set(id, blocage);
   }
   const appelables = visibles.filter((ligne) => !blocages.has(ligne.id));
 
   const parReservant = new Map<string, number>();
+  const parTerritoire = new Map<string, number>();
   let clientsExclus = 0;
   let dejaRencontres = 0;
   for (const blocage of blocages.values()) {
     if (blocage.type === "CLIENT") clientsExclus += 1;
     else if (blocage.type === "DEJA_RENCONTRE") dejaRencontres += 1;
-    else {
+    else if (blocage.type === "TERRITOIRE") {
+      const nom = `${blocage.parNom ?? "un collègue"} — ${blocage.zone ?? ""}`;
+      parTerritoire.set(nom, (parTerritoire.get(nom) ?? 0) + 1);
+    } else {
       const nom = blocage.parNom ?? "un collègue";
       parReservant.set(nom, (parReservant.get(nom) ?? 0) + 1);
     }
@@ -565,6 +580,8 @@ export async function selectionnerProspects(
       clients: clientsExclus,
       dejaRencontres,
       reserves: [...parReservant].map(([nom, nombre]) => ({ nom, nombre })).sort((a, b) => b.nombre - a.nombre || a.nom.localeCompare(b.nom, "fr")),
+      // 21/12/2026 (règle 96) : les zones réservées à un autre BM, par zone.
+      territoires: [...parTerritoire].map(([nom, nombre]) => ({ nom, nombre })).sort((a, b) => b.nombre - a.nombre || a.nom.localeCompare(b.nom, "fr")),
       // « Toute la base » compte ses contacts cachés à part (`horsPerimetre`) ;
       // dans le périmètre, ils ne sont pas même lus — sauf ceux d'un compte
       // attribué à un collègue, écartés ici.
@@ -750,6 +767,7 @@ const CHAMPS_PROSPECT = {
   mobile: true,
   linkedinUrl: true,
   localisation: true,
+  codePostal: true,
   notes: true,
   dernierContactLe: true,
   proprietaireId: true,
@@ -762,9 +780,16 @@ const CHAMPS_PROSPECT = {
  * affiche (lot 12, export) : des identifiants DÉJÀ retenus par
  * `selectionnerProspects`, donc déjà dans le périmètre de qui demande.
  */
-export async function detaillerProspects(ids: readonly string[]) {
-  const details = await db.contact.findMany({ where: { id: { in: [...ids] } }, select: CHAMPS_PROSPECT });
+export async function detaillerProspects(ids: readonly string[], perimetre: Perimetre) {
+  const details = await selonLeLecteurSeul(
+    await db.contact.findMany({ where: { id: { in: [...ids] } }, select: CHAMPS_PROSPECT }),
+    perimetre,
+  );
   return new Map(details.map((contact) => [contact.id, contact]));
+}
+
+async function selonLeLecteurSeul<T extends Parameters<typeof selonLeLecteur>[0][number]>(contacts: T[], perimetre: Perimetre): Promise<T[]> {
+  return (await selonLeLecteur(contacts, perimetre)).contacts;
 }
 
 export type ProspectAffiche = Prisma.ContactGetPayload<{ select: typeof CHAMPS_PROSPECT }> & {
@@ -795,7 +820,9 @@ export async function lireBaseProspection(
   const perimetre = await perimetreDe(contexte);
 
   const [details, demarchables] = await Promise.all([
-    db.contact.findMany({ where: { id: { in: ids } }, select: CHAMPS_PROSPECT }),
+    db.contact
+      .findMany({ where: { id: { in: ids } }, select: CHAMPS_PROSPECT })
+      .then((contacts) => selonLeLecteurSeul(contacts, perimetre)),
     // « N restants sur M » : M compte les prospects VISIBLES et démarchables
     // du compte, tous statuts confondus — la taille du compte pour soi.
     db.contact.groupBy({
@@ -885,6 +912,10 @@ export async function lireProspect(contactId: string, contexte: Contexte, mainte
     },
   });
   if (!contact || contact.optOut) return null;
+  // Règle 97 : la carte d'un contact dont on ne voit pas les coordonnées les
+  // reçoit vides — la même décision que la fiche et la liste.
+  const [lu] = (await selonLeLecteur([contact], perimetre)).contacts;
+  if (lu && lu !== contact) Object.assign(contact, lu);
 
   const compte = contact.compte;
   const client = compte
@@ -954,9 +985,10 @@ export async function lireProspect(contactId: string, contexte: Contexte, mainte
   return {
     ...contact,
     client,
-    // 19/12/2026 (retours de Sophie) : la région du compte et ses référents —
-    // une information, jamais un accès. Sans code postal, pas de région.
-    region: etiquetteRegion(compte, await lireReferentsRegions()),
+    // 19/12/2026 (retours de Sophie) : la région et ses référents — une
+    // information, jamais un accès. Depuis le 21/12/2026, celle du CONTACT
+    // (son code postal, sinon le siège du compte). Sans code postal, pas de région.
+    region: etiquetteRegion(contact, compte, await lireReferentsRegions()),
     metiers: metiers.map((m) => libelle(METIERS_PROSPECT, m)),
     dernierEchange: contact.activites[0] ?? null,
     relance: contact.taches[0] ?? null,
@@ -1123,7 +1155,7 @@ export async function lireSessionAppel(
   const [courant, liste] = await Promise.all([
     courantId ? lireProspect(courantId, contexte, maintenant) : Promise.resolve(null),
     // La liste « comme un tableau Excel », dans le même ordre (09/12/2026).
-    decrireLignesAppel(restants, traites, maintenant),
+    perimetreDe(contexte).then((perimetre) => decrireLignesAppel(restants, traites, maintenant, perimetre)),
   ]);
 
   const issues = [...traites.values()];
@@ -1154,6 +1186,7 @@ export async function lireSessionAppel(
       clients: elargie.exclus.clients,
       dejaRencontres: elargie.exclus.dejaRencontres,
       reserves: elargie.exclus.reserves,
+      territoires: elargie.exclus.territoires,
       collegues: elargie.exclus.collegues,
       opposes: fixes.opposes,
       esn: fixes.esn,
@@ -1175,7 +1208,7 @@ export async function lireSessionAppel(
 export type SessionAppel = Awaited<ReturnType<typeof lireSessionAppel>>;
 
 /** Une raison de ne pas afficher des contacts : « 19 sans téléphone ». */
-export type MotifNonAffiche = { code: "SANS_TELEPHONE" | "HORS_STATUT" | "CLIENTS" | "DEJA_RENCONTRES" | "RESERVES" | "COLLEGUES" | "OPPOSES" | "ESN"; nombre: number; libelle: string };
+export type MotifNonAffiche = { code: "SANS_TELEPHONE" | "HORS_STATUT" | "CLIENTS" | "DEJA_RENCONTRES" | "RESERVES" | "TERRITOIRES" | "COLLEGUES" | "OPPOSES" | "ESN"; nombre: number; libelle: string };
 
 /**
  * « 21 contacts non affichés : 19 sans téléphone, 1 client, 1 réservé par
@@ -1189,6 +1222,8 @@ export function decrireNonAffiches(comptes: {
   /** Absent d'un appel ancien : zéro. */
   dejaRencontres?: number;
   reserves: readonly { nom: string; nombre: number }[];
+  /** Absent d'un appel ancien : aucun. « Alexis Martin — Occitanie ». */
+  territoires?: readonly { nom: string; nombre: number }[];
   collegues: number;
   opposes: number;
   esn: number;
@@ -1207,6 +1242,11 @@ export function decrireNonAffiches(comptes: {
       code: "RESERVES" as const,
       nombre: r.nombre,
       libelle: `${r.nombre} réservé${s(r.nombre)} par ${r.nom}`,
+    })),
+    ...(comptes.territoires ?? []).map((t) => ({
+      code: "TERRITOIRES" as const,
+      nombre: t.nombre,
+      libelle: `${t.nombre} dans la zone réservée à ${t.nom}`,
     })),
     { code: "COLLEGUES" as const, nombre: comptes.collegues, libelle: `${comptes.collegues} suivi${s(comptes.collegues)} par un collègue` },
     { code: "OPPOSES" as const, nombre: comptes.opposes, libelle: `${comptes.opposes} opposé${s(comptes.opposes)} au démarchage` },

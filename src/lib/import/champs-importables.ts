@@ -159,6 +159,18 @@ export const CHAMPS_IMPORTABLES: ChampImportable[] = [
     alias: ["localisation", "location", "city", "ville", "region", "contact location", "geo", "pays du contact"],
   },
   {
+    // 21/12/2026 (lot « Territoires ») : le code postal de la PERSONNE. Ses
+    // alias disent tous « contact » : un « Code postal » seul reste celui du
+    // siège (`compte.codePostal`), sur lequel le département du contact se
+    // replie de toute façon. Sans cette colonne, l'import le lit dans la
+    // localisation de la personne quand elle en porte un sans ambiguïté.
+    cle: "codePostal",
+    libelle: "Code postal du contact",
+    groupe: "Contact",
+    aide: "Celui de la PERSONNE. Vide : son département se lit sur le siège de son entreprise.",
+    alias: ["code postal du contact", "code postal contact", "contact postal code", "contact zip code", "contact zip", "cp du contact", "cp contact"],
+  },
+  {
     cle: "notes",
     libelle: "Notes / informations",
     groupe: "Contact",

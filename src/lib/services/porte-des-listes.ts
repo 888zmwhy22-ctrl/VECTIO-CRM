@@ -26,6 +26,8 @@ import { reserveAUnAutre } from "@/lib/reservation-contact";
 import { ROLE_DEJA_RENCONTRE } from "@/lib/referentiels";
 import { contactsChezUnClient, contactsDejaRencontres, reservationsDesContacts } from "@/lib/services/reservations";
 import { campagnesFlunterAilleurs } from "@/lib/services/campagnes-exclusives";
+import { faitsTerritoireDesContacts } from "@/lib/services/reservations-territoire";
+import { libelleTerritoire, territoireReserveAUnAutre, type FaitsTerritoire } from "@/lib/territoires";
 
 /** PostgreSQL plafonne les paramètres d'une requête : les faits se lisent par paquets. */
 const TAILLE_PAQUET_FAITS = 2_000;
@@ -67,7 +69,7 @@ export async function refusDeComposition(
       select: { id: true, optOut: true, archiveLe: true },
     });
     const vivants = contacts.filter((c) => !c.optOut && !c.archiveLe).map((c) => c.id);
-    const [clients, rendezVous, appels, reservations, dejaRencontres, campagnes] = await Promise.all([
+    const [clients, rendezVous, appels, reservations, dejaRencontres, campagnes, territoires] = await Promise.all([
       filtres.exclureClients ? contactsChezUnClient(vivants) : new Map<string, string | null>(),
       filtres.exclureRdvAVenir
         ? db.activite.findMany({
@@ -87,6 +89,9 @@ export async function refusDeComposition(
       // Le même signal que la porte du démarchage (`blocagesDeDemarchage`).
       versDejaRencontre ? new Map<string, string>() : contactsDejaRencontres(vivants),
       filtres.exclureDansAutreCampagne ? campagnesFlunterAilleurs(vivants, { saufListeIds: [listeId, sortantDe], vivantesSeulement: true }) : new Map(),
+      // La zone d'un autre BM (règle 96), du point de vue du BM de la liste ;
+      // une liste « Déjà rencontré » est une relance tiède : elle ne juge pas.
+      filtres.exclureTerritoiresAutres && !versDejaRencontre ? faitsTerritoireDesContacts(vivants, bmId) : new Map<string, FaitsTerritoire>(),
     ]);
     // Le PREMIER lu est le plus proche (rendez-vous) ou le plus récent (appel).
     const premier = (lignes: { contactId: string | null; dateActivite: Date }[]) => {
@@ -109,6 +114,10 @@ export async function refusDeComposition(
           reserve: reservation && reserveAUnAutre(reservation, bmId) ? { parNom: reservation.parNom, jusquAu: reservation.jusquAu } : null,
           dejaRencontrePar: dejaRencontres.get(contact.id) ?? null,
           campagneAilleurs: campagnes.get(contact.id) ?? null,
+          territoire: (() => {
+            const zone = territoireReserveAUnAutre(territoires.get(contact.id), bmId);
+            return zone ? libelleTerritoire(zone.nom, zone.zone) : null;
+          })(),
         },
         filtres,
       );

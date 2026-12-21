@@ -15,6 +15,8 @@
  * =============================================================================
  */
 
+import { departementDuContact, libelleDepartement } from "@/lib/regions";
+import { clauseRechercheEmailSelonLecteur, selonLeLecteur } from "@/lib/services/coordonnees-contacts";
 import { blocagesDeDemarchage } from "@/lib/services/reservations";
 import { db } from "@/lib/db";
 import { manque } from "@/lib/manques";
@@ -72,7 +74,7 @@ import { exigerDroitSurFiche, perimetreDe } from "@/lib/services/perimetre";
 import { exigerAccesAuCompte, societesDuNouveauContact, verifierSocietesDuContact } from "@/lib/services/societes";
 import { verifierOpposition } from "@/lib/services/oppositions";
 import type { Contact, Prisma } from "@/generated/prisma/client";
-import { clauseRegions, type CodeRegion } from "@/lib/regions";
+import { clauseDepartementsContact, clauseRegionsContact, type CodeRegion } from "@/lib/regions";
 
 // -----------------------------------------------------------------------------
 //  Lectures
@@ -99,8 +101,10 @@ export type FiltresContacts = {
   sansTelephone?: boolean;
   /** 11/12/2026 : un code, « toutes », ou absent (la société active, `societeDuFiltre`). */
   societe?: string | null;
-  /** 21/12/2026 : la région du COMPTE (`clauseRegions`, la règle du Mode appel). */
+  /** 21/12/2026 : la région du CONTACT (`clauseRegionsContact`, la règle du Mode appel). */
   region?: CodeRegion | null;
+  /** 21/12/2026 (lot « Territoires ») : les départements du CONTACT (`clauseDepartementsContact`). */
+  departements?: readonly string[] | null;
   page?: number | null;
   parPage?: number | null;
 };
@@ -129,7 +133,8 @@ function clauseContacts(filtres: FiltresContacts, societeActive: string): Prisma
   if (filtres.source) clause.source = filtres.source;
   if (filtres.compteId) clause.compteId = filtres.compteId;
   if (filtres.optOutSeulement) clause.optOut = true;
-  if (filtres.region) et.push({ compte: { is: clauseRegions([filtres.region]) } });
+  if (filtres.region) et.push(clauseRegionsContact([filtres.region]));
+  if (filtres.departements && filtres.departements.length > 0) et.push(clauseDepartementsContact(filtres.departements));
   if (filtres.sansTelephone) {
     et.push(
       { optOut: false },
@@ -173,8 +178,13 @@ export async function listerContacts(filtres: FiltresContacts, contexte: Context
   // (`filtreContactsDeSesSocietes`, règle 81) : ceux d'un collègue hors de son
   // équipe reviennent GRISÉS, COORDONNÉES VIDÉES ICI, dans le service — jamais
   // par l'écran —, avec qui les suit. Un opposé d'un collègue n'apparaît pas.
-  const clause: Prisma.ContactWhereInput = {
+  const base: Prisma.ContactWhereInput = {
     AND: [clauseContacts(filtres, contexte.entite), filtreContactsDeSesSocietes(perimetre)],
+  };
+  // RÈGLE 97 : un email tapé ne confirme pas celui d'un contact dont on ne
+  // voit pas les coordonnées (`clauseRechercheEmailSelonLecteur`).
+  const clause: Prisma.ContactWhereInput = {
+    AND: [base, await clauseRechercheEmailSelonLecteur(filtres.recherche, base, perimetre)],
   };
 
   const [total, contactsLus, compteFiltre] = await Promise.all([
@@ -187,7 +197,9 @@ export async function listerContacts(filtres: FiltresContacts, contexte: Context
       skip: bornes.skip,
       take: bornes.take,
       include: {
-        compte: { select: { id: true, nom: true } },
+        // Le code postal et la ville du siège : le département du contact s'y
+        // replie quand il n'a pas de code postal à lui (`departementDuContact`).
+        compte: { select: { id: true, nom: true, codePostal: true, ville: true } },
         proprietaire: { select: { prenom: true, nom: true } },
         ...SOCIETES_DU_CONTACT,
       },
@@ -202,9 +214,14 @@ export async function listerContacts(filtres: FiltresContacts, contexte: Context
     (ids) => db.contact.findMany({ where: { AND: [{ id: { in: ids } }, filtreContacts(perimetre)] }, select: { id: true } }),
     perimetre,
   );
-  const contacts = contactsLus.map((contact) => {
+  // LES COORDONNÉES (21/12/2026, règle 97) : une seule décision,
+  // `coordonneesVisiblesPour` — ses fiches et les libres, jamais un contact
+  // suivi par un autre, chez un client qui n'est pas à lui ou déjà rencontré
+  // par un autre. Vidées ICI, pour l'écran, l'export et l'API à la fois.
+  // `grise` dit seulement « pas à vous » (ni case ni édition sur place).
+  const contacts = (await selonLeLecteur(contactsLus, perimetre)).contacts.map((contact) => {
     const suiviPar = contact.proprietaire ? nomComplet(contact.proprietaire.prenom, contact.proprietaire.nom) : null;
-    return ouverts.has(contact.id) ? { ...contact, grise: false, suiviPar } : { ...masquerCoordonnees(contact), grise: true, suiviPar };
+    return { ...contact, grise: !ouverts.has(contact.id), suiviPar };
   });
 
   return { ...liste(contacts, total, bornes), compteFiltre };
@@ -212,25 +229,8 @@ export async function listerContacts(filtres: FiltresContacts, contexte: Context
 
 export type ContactListe = Awaited<ReturnType<typeof listerContacts>>["lignes"][number];
 
-/**
- * Les COORDONNÉES d'un contact qu'on montre sans l'ouvrir (18/12/2026) : vidées
- * dans le service, pour que ni l'écran, ni l'API, ni un export ne les portent.
- * Le nom, le poste et l'entreprise restent : c'est ce qui dit « déjà suivi ».
- */
-export function masquerCoordonnees<T extends object>(contact: T): T {
-  return {
-    ...contact,
-    ...("email" in contact ? { email: null } : {}),
-    ...("emailPerso" in contact ? { emailPerso: null } : {}),
-    ...("telephone" in contact ? { telephone: null } : {}),
-    ...("mobile" in contact ? { mobile: null } : {}),
-    ...("mobilePerso" in contact ? { mobilePerso: null } : {}),
-    ...("linkedinUrl" in contact ? { linkedinUrl: null } : {}),
-    ...("notes" in contact ? { notes: null } : {}),
-    ...("cleTelephone" in contact ? { cleTelephone: null } : {}),
-    ...("cleLinkedin" in contact ? { cleLinkedin: null } : {}),
-  };
-}
+// 21/12/2026 : `masquerCoordonnees` vit dans `masque-coordonnees.ts` ; la
+// DÉCISION de l'appliquer, dans `coordonnees-contacts.ts` (règle 97).
 
 /**
  * TOUS les identifiants que la liste montre, avec ses filtres et son
@@ -299,27 +299,52 @@ export async function lireResumeContactAilleurs(id: string, contexte: Contexte) 
   if (perimetre.total || !estConnecte(perimetre)) return null;
   const contact = await db.contact.findFirst({
     where: { AND: [{ id, ...ACTIF, supprimeLe: null, optOut: false }, filtreContactsDeSesSocietes(perimetre)] },
+    // AUCUNE COORDONNÉE N'EST LUE (règle 97) : ce qui n'est pas sélectionné ne
+    // peut fuir ni vers l'écran, ni vers l'API.
     select: {
       id: true,
       prenom: true,
       nom: true,
       intitulePoste: true,
+      departement: true,
+      seniorite: true,
+      codePostal: true,
       proprietaireId: true,
       compteId: true,
-      compte: { select: { id: true, nom: true } },
+      compte: { select: { id: true, nom: true, codePostal: true, ville: true } },
       proprietaire: { select: { prenom: true, nom: true } },
       ...SOCIETES_DU_CONTACT,
     },
   });
   if (!contact) return null;
   if (contactVisible(perimetre, contact) || (await estContactLibre(contact))) return null;
+  // LE CONTEXTE DU COMPTE (21/12/2026, règle 97) : ses missions EN COURS, en
+  // résumé — société, consultant, intitulé —, comme « missions du groupe »
+  // (règle 17). Ni TJM, ni coût, ni date, ni lien.
+  const missions = contact.compteId
+    ? await db.mission.findMany({
+        where: { ...ACTIF, supprimeLe: null, compteId: contact.compteId, statut: "EN_COURS", candidat: { is: { anonymiseLe: null } } },
+        orderBy: { id: "asc" },
+        take: 10,
+        select: { entite: true, candidat: { select: { prenom: true, nom: true } }, besoin: { select: { titre: true } } },
+      })
+    : [];
+  const departement = departementDuContact(contact, contact.compte);
   return {
     id: contact.id,
     prenom: contact.prenom,
     nom: contact.nom,
     intitulePoste: contact.intitulePoste,
-    compte: contact.compte,
+    metier: contact.departement,
+    seniorite: contact.seniorite,
+    departementGeo: departement ? libelleDepartement(departement) : null,
+    compte: contact.compte ? { id: contact.compte.id, nom: contact.compte.nom } : null,
     suiviPar: contact.proprietaire ? nomComplet(contact.proprietaire.prenom, contact.proprietaire.nom) : null,
+    missions: missions.map((mission) => ({
+      societe: mission.entite,
+      consultant: nomComplet(mission.candidat.prenom, mission.candidat.nom),
+      intitule: mission.besoin.titre,
+    })),
   };
 }
 
@@ -379,8 +404,14 @@ export async function lireFicheContact(
   // Pyramide ET société, ou un accès partagé à son compte (règle 32).
   if (!contactVisible(perimetre, contact) && !(estConnecte(perimetre) && (await estContactLibre(contact)))) return refusContact();
 
+  // LES COORDONNÉES (21/12/2026, règle 97) : la même décision que la liste.
+  // Un contact libre déjà rencontré par un autre s'ouvre, sans ses coordonnées.
+  const lecture = await selonLeLecteur([contact], perimetre);
+  const rendu = lecture.contacts[0] ?? contact;
+
   return reussite({
-    ...contact,
+    ...rendu,
+    coordonneesMasquees: lecture.masques.has(contact.id),
     activites: contact.activites.map((activite) => ({
       ...activite,
       besoin: etiquetteBesoin(perimetre, activite.besoin),

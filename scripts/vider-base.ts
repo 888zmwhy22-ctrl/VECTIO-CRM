@@ -115,6 +115,7 @@ async function main() {
   await db.appelFlunterSansAuteur.deleteMany();
   await db.correspondanceFlunter.deleteMany();
   await db.referentRegion.deleteMany();
+  await db.reservationTerritoire.deleteMany();
   await db.issueFlunter.deleteMany();
   await db.rapprochementFinancier.deleteMany();
   await db.paiement.deleteMany();

@@ -15,6 +15,7 @@
  * =============================================================================
  */
 
+import { departementDuContact, libelleDepartement } from "@/lib/regions";
 import { type FiltresBase } from "@/lib/filtres-prospection";
 import { STATUTS_COMPTE, STATUTS_CONTACT, TYPES_COMPTE, libelle } from "@/lib/referentiels";
 import { PAR_PAGE_MAX } from "@/lib/services/liste";
@@ -24,6 +25,7 @@ import type { Contexte, ResultatService } from "@/lib/services/contexte";
 import { reussite } from "@/lib/services/contexte";
 import { listerComptes, type FiltresComptes } from "@/lib/services/comptes";
 import { listerContacts, type FiltresContacts } from "@/lib/services/contacts";
+import { perimetreDe } from "@/lib/services/perimetre";
 import { autoriserExport, refusExport } from "@/lib/services/exports";
 import { detaillerProspects, selectionnerProspects } from "@/lib/services/prospection";
 import { lireIndicateursMgt, type FiltresIndicateursMgt } from "@/lib/services/indicateurs-mgt";
@@ -65,7 +67,10 @@ export async function exporterProspection(
   const selection = await selectionnerProspects(filtres, contexte, { maintenant });
 
   if (selection.stats.contacts > LIGNES_EXPORT_MAX) return trop();
-  const details = await detaillerProspects(selection.comptes.flatMap((compte) => compte.prospects.map((p) => p.id)));
+  const details = await detaillerProspects(
+    selection.comptes.flatMap((compte) => compte.prospects.map((p) => p.id)),
+    await perimetreDe(contexte),
+  );
 
   const lignes = selection.comptes.flatMap((compte) =>
     compte.prospects.flatMap((retenu) => {
@@ -203,6 +208,10 @@ export async function exporterContacts(
       // 11/12/2026 : une ou plusieurs sociétés du groupe, codes triés. En
       // DERNIER, pour ne décaler aucune colonne qu'un fichier existant lit.
       { libelle: "Sociétés", largeur: 18 },
+      // 21/12/2026 (lot « Territoires ») : le code postal de la personne, et
+      // son département (le sien, sinon celui du siège de son compte).
+      { libelle: "Code postal", largeur: 10 },
+      { libelle: "Département", largeur: 22 },
     ],
     lignes: contacts.map((contact) => [
       contact.optOut ? "OUI" : "non",
@@ -218,8 +227,14 @@ export async function exporterContacts(
         .map((societe) => societe.societeCode)
         .sort()
         .join(", "),
+      contact.codePostal,
+      departementAffiche(departementDuContact(contact, contact.compte)),
     ]),
   });
+}
+
+function departementAffiche(departement: string | null): string | null {
+  return departement ? libelleDepartement(departement) : null;
 }
 
 /**

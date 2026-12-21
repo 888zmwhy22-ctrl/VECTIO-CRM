@@ -23,7 +23,7 @@
  * =============================================================================
  */
 
-import { REGIONS, type CodeRegion } from "@/lib/regions";
+import { DEPARTEMENTS, REGIONS, type CodeRegion } from "@/lib/regions";
 import { TOUTES_LES_SOCIETES } from "@/lib/filtres-contacts";
 import { useActionState, useEffect, useState, useTransition } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -287,8 +287,9 @@ export function FiltresProspection({
             surValidation={(localisation) => appliquer({ localisation: localisation || null })}
           />
         </Champ>
-        {/* 19/12/2026 (retours de Sophie) : la région du compte, déduite de
-            son code postal — une information, jamais un accès. */}
+        {/* 19/12/2026 (retours de Sophie) : la région, déduite d'un code
+            postal — une information, jamais un accès. Depuis le 21/12/2026,
+            celle du CONTACT (son code postal, sinon le siège du compte). */}
         <Champ libelle="Région" actif={filtres.regions.length > 0}>
           <ListeChoix
             multiple
@@ -297,6 +298,19 @@ export function FiltresProspection({
             valeur={filtres.regions}
             placeholder="Toutes"
             surChangement={(regions) => appliquer({ regions: regions as CodeRegion[] })}
+            className="w-[14rem]"
+          />
+        </Champ>
+        {/* 21/12/2026 (lot « Territoires ») : le département du CONTACT, même
+            règle que la région ; les deux s'ajoutent. */}
+        <Champ libelle="Département" actif={filtres.departements.length > 0}>
+          <ListeChoix
+            multiple
+            aria-label="Département"
+            options={DEPARTEMENTS}
+            valeur={filtres.departements}
+            placeholder="Tous"
+            surChangement={(departements) => appliquer({ departements })}
             className="w-[14rem]"
           />
         </Champ>

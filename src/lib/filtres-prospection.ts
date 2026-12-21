@@ -14,7 +14,7 @@
  * =============================================================================
  */
 
-import { REGIONS, type CodeRegion } from "@/lib/regions";
+import { DEPARTEMENTS, REGIONS, type CodeRegion } from "@/lib/regions";
 import {
   METIERS_PROSPECT,
   ORDRES_COMPTES_PROSPECTION,
@@ -56,6 +56,13 @@ export type FiltresBase = {
    */
   regions: CodeRegion[];
   /**
+   * 21/12/2026 (lot « Territoires ») : un ou plusieurs DÉPARTEMENTS, ceux du
+   * CONTACT — son code postal, sinon le siège de son compte
+   * (`departementDuContact`). Région et département coexistent : les deux
+   * s'ajoutent.
+   */
+  departements: string[];
+  /**
    * 21/12/2026 (règle 94) : une session de RELANCE TIÈDE — « À recontacter »
    * de Ma journée et son « Appeler ». Les contacts déjà rencontrés y restent ;
    * partout ailleurs (prospection froide), ils sont écartés.
@@ -81,6 +88,7 @@ export const FILTRES_PAR_DEFAUT: FiltresBase = {
   porteurId: null,
   societe: null,
   regions: [],
+  departements: [],
   relance: false,
 };
 
@@ -99,6 +107,7 @@ export const PARAMETRES_FILTRES = {
   porteurId: "porteur",
   societe: "societe",
   regions: "region",
+  departements: "dep",
   relance: "relance",
 } as const satisfies Record<keyof FiltresBase, string>;
 
@@ -164,6 +173,7 @@ export function lireFiltresBase(brut: Brut): FiltresBase {
     porteurId: une(brut, p.porteurId),
     societe: une(brut, p.societe),
     regions: connues(toutes(brut, p.regions), REGIONS),
+    departements: connues(toutes(brut, p.departements), DEPARTEMENTS),
     relance: une(brut, p.relance) === "1",
   };
 }
@@ -190,6 +200,7 @@ export function versParametres(filtres: FiltresBase): URLSearchParams {
   if (filtres.porteurId) sortie.set(p.porteurId, filtres.porteurId);
   if (filtres.societe) sortie.set(p.societe, filtres.societe);
   for (const v of filtres.regions) sortie.append(p.regions, v);
+  for (const v of filtres.departements) sortie.append(p.departements, v);
   if (filtres.relance) sortie.set(p.relance, "1");
   return sortie;
 }
@@ -217,6 +228,7 @@ export function filtresCachesActifs(filtres: FiltresBase): number {
     !!filtres.porteurId,
     !!filtres.societe,
     filtres.regions.length > 0,
+    filtres.departements.length > 0,
   ].filter(Boolean).length;
 }
 

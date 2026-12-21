@@ -129,7 +129,7 @@ type OptionsEnvoi = Options & {
  * `CAMPAGNE_AILLEURS` et `DEJA_RENCONTRE` sont les deux garanties de Louis :
  * jamais deux campagnes à la fois, jamais un déjà rencontré en appel froid.
  */
-export type CodeEcarteFlunter = "OPPOSE" | "NUMERO" | "DEJA_RENCONTRE" | "CAMPAGNE_AILLEURS" | "REFUS_FLUNTER";
+export type CodeEcarteFlunter = "OPPOSE" | "NUMERO" | "DEJA_RENCONTRE" | "TERRITOIRE" | "CAMPAGNE_AILLEURS" | "REFUS_FLUNTER";
 
 export type BilanEnvoiFlunter = {
   campagneCreee: boolean;
@@ -340,7 +340,9 @@ export async function envoyerListeAFlunter(
     contacts.filter((contact) => !contact.optOut).map((contact) => contact.id),
     contexte,
     maintenant,
-    { clientsAppelables: true, reservationsIgnorees: true, destination: { tiede: liste.role === ROLE_DEJA_RENCONTRE } },
+    // 21/12/2026 (règle 96) : la zone se juge pour le BM de la LISTE — c'est
+    // lui qui appellera —, pas pour qui clique « Envoyer ».
+    { clientsAppelables: true, reservationsIgnorees: true, destination: { tiede: liste.role === ROLE_DEJA_RENCONTRE }, appelantId: proprietaireId },
   );
 
   type Partant = (typeof contacts)[number] & { numero: string; repere: string };
@@ -362,6 +364,10 @@ export async function envoyerListeAFlunter(
           code: "DEJA_RENCONTRE",
         });
       }
+      continue;
+    }
+    if (blocage?.type === "TERRITOIRE") {
+      if (premierLot) bilan.ecartes.push({ repere, motif: `${blocage.libelle} : hors de la campagne d'un autre BM (règle 96).`, code: "TERRITOIRE" });
       continue;
     }
     // Seul un numéro FRANÇAIS part ; un numéro étranger ou illisible reste sur

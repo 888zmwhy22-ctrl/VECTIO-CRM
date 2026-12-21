@@ -108,6 +108,7 @@ export type ContactModifiable = {
   intitulePoste: string | null;
   departement: string | null;
   localisation: string | null;
+  codePostal: string | null;
   seniorite: string | null;
   compteId: string | null;
   managerId: string | null;
@@ -363,6 +364,22 @@ export function FormulaireContact({
               name="localisation"
               defaultValue={v("localisation", contact?.localisation)}
               placeholder="Paris et périphérie, France"
+            />
+          </ChampFormulaire>
+
+          <ChampFormulaire
+            id="codePostal"
+            libelle="Code postal"
+            aide="Celui de la personne. Vide : le département se lit sur le siège de son entreprise."
+            erreurs={erreurs?.codePostal}
+          >
+            <Champ
+              id="codePostal"
+              name="codePostal"
+              inputMode="numeric"
+              maxLength={6}
+              defaultValue={v("codePostal", contact?.codePostal)}
+              placeholder="31000"
             />
           </ChampFormulaire>
 

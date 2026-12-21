@@ -4686,6 +4686,93 @@ décision, pas paraphraser le *quoi* du code.
     - `tests/services/flunter-exclusivite-deja-rencontre.test.ts` ;
       `npm run test:ecrans` (contrôle 125).
 
+95. **Le département d'un contact : son code postal, sinon le siège de son
+    compte** (lot « Territoires », partie A, 21/12/2026). `Contact.codePostal`
+    (cinq chiffres ou vide, Zod `codePostalOptionnel`, migration additive
+    `code_postal_contact`) — ni `localisation` (texte libre) ni
+    `departement` (le MÉTIER). Rien de dérivé n'est stocké :
+    `departementDuContact` et `regionDuContact` (`src/lib/regions.ts`, purs)
+    lisent le code propre, sinon le siège (un code propre hors métropole ne
+    retombe PAS sur le compte) ; leurs jumeaux SQL `clauseDepartementsContact`
+    et `clauseRegionsContact` sont confrontés par un test. Les filtres Région
+    et Département (`?dep=`, `ListeChoix` multiple) du Mode appel et de
+    l'onglet Contacts, l'étiquette de région, l'export (colonnes « Code
+    postal », « Département » après « Sociétés ») et la réservation
+    territoriale (règle 96) les lisent. Saisi au formulaire et sur place
+    (`CHAMPS_CONTACT_SUR_PLACE`), journalisé, vidé à l'anonymisation, rendu
+    par l'export RGPD. L'import lit la colonne « Code postal du contact »
+    (un « Code postal » seul reste celui du siège), sinon un code UNIQUE dans
+    la localisation (`codePostalDansUnTexte`) ; vide plutôt qu'inventé, et
+    jamais un code saisi remplacé (règle 5).
+    `tests/services/departement-contact.test.ts` ; `npm run test:ecrans`
+    (contrôle 126).
+
+96. **Une zone réservée est une PRIORITÉ, pas une prison** (lot
+    « Territoires », partie B, 21/12/2026). Dans une société, un département
+    se réserve à UN Business Manager (`reservations_territoire`, index unique
+    PARTIEL sur (société, département) actifs, migration additive) — réglé
+    dans Administration › Territoires par `REPARTIR_SES_COMPTES`, à une
+    personne active de son équipe et de la société (`fixerTerritoireDuBm`,
+    `services/reservations-territoire.ts`), journalisé (objet
+    `RESERVATION_TERRITOIRE`), retiré (`retireLe`), jamais supprimé ; un
+    département déjà à un autre BM est REFUSÉ et nommé. Stocké au
+    département, montré en ZONES (`zonesDe`, `src/lib/territoires.ts` :
+    région entière, ancienne région entière, sinon le département).
+    Le contact se situe par `departementDuContact` (règle 95). La porte
+    UNIQUE `blocagesDeDemarchage` (règle 54) l'écarte — type `TERRITOIRE`,
+    motif « Réservé à Alexis Martin — Occitanie » — de la prospection FROIDE
+    seulement (une `destination` non tiède : Mode appel, envoi Flunter jugé
+    pour le BM de la LISTE, `appelantId`) ; à la composition d'une liste,
+    c'est une CASE cochée par défaut (« Exclure les zones réservées à un
+    autre Business Manager », règle 80). Jugement pur
+    `territoireReserveAUnAutre` : rien pour le réservataire, rien si le
+    contact ou son compte est attribué à l'appelant (règle 29), rien pour un
+    département libre ou illisible ; seules comptent les réservations des
+    sociétés du contact que l'appelant porte. Calculé à la lecture (règle
+    20). Un BADGE, jamais un masquage : la fiche le dit
+    (`lireTerritoireDuContact`), le Mode appel compte « N dans la zone
+    réservée à … » parmi les non affichés, et qui voit les réservés
+    (`VOIR_CONTACTS_RESERVES`) appelle avec le badge. Une fiche, un doublon,
+    une relance tiède ne sont jamais arrêtés.
+    `tests/territoires.test.ts`, `tests/services/reservations-territoire.test.ts` ;
+    `npm run test:ecrans` (contrôle 127).
+
+97. **Un BM voit les contacts de sa société ; il ne voit les COORDONNÉES
+    que des siens et des libres** (lot « Territoires », partie C,
+    21/12/2026). Dans Comptes & contacts, un contact suivi par un collègue
+    se LISTE (nom, poste, entreprise, « Suivi par », règle 17) et sa fiche
+    montre un résumé — poste, métier, séniorité, entreprise, département,
+    qui le suit, et les missions EN COURS de son compte en résumé (société,
+    consultant, intitulé ; ni chiffre ni date, comme `lireMissionsDuGroupe`) —
+    avec « Demander l'accès ». La frontière des sociétés ne bouge pas (règles
+    32, 81). Email, fixe, mobile (et LinkedIn, notes, colonne générée de
+    recherche, qui recopie l'email) ne partent que si
+    `coordonneesVisiblesPour` (`services/coordonnees-contacts.ts`, jugement
+    pur `voitLesCoordonnees`) le dit : sa fiche (`contactVisible`, accès
+    partagé compris), ou un LIBRE (`CLAUSE_CONTACT_LIBRE`) que personne hors
+    de sa ligne n'a rencontré (liste « Déjà rencontré » d'un autre BM, règle
+    79) ; un client qui n'est pas à lui ne l'est jamais. UNE décision, lue par
+    `listerContacts` (donc l'écran, l'export et l'API `chercher_contacts`),
+    `lireFicheContact` (`coordonneesMasquees`, API `lire_contact`),
+    `lireResumeContactAilleurs` (qui ne SÉLECTIONNE aucune coordonnée), la
+    carte (`lireProspect`) et la liste (`decrireLignesAppel`) du Mode appel,
+    et l'export de la sélection (`detaillerProspects`) — par UNE application,
+    `selonLeLecteur`, comme un salaire (règle 19), jamais par l'écran. Le
+    masque (`masquerCoordonnees`, `services/masque-coordonnees.ts`, importé
+    par ce seul fichier — un test le vérifie) vide les champs connus PUIS
+    BALAIE : tout autre champ texte qui contient l'email, le profil LinkedIn
+    ou un numéro du contact est vidé aussi — un champ dérivé de demain ne fuit
+    pas. Un test cherche « @ » et tout numéro dans la ligne d'API et d'export
+    d'un contact masqué. LA RECHERCHE SUIT LE MASQUE : un mot à « @ » ne fait
+    pas remonter un contact dont on ne voit pas les coordonnées
+    (`clauseRechercheEmailSelonLecteur`, même décision ; au-delà de 5 000
+    candidats, repli sur ses fiches) — Comptes & contacts, ⌘K, API, Mode
+    appel. Son nom le trouve toujours ; le dédoublonnage (`verifierEmailLibre`)
+    dit toujours « déjà pris, suivi par X ». L'ÉCRITURE reste cloisonnée
+    (`exigerDroitSurFiche`). Une nouvelle lecture qui rend les coordonnées
+    d'un contact passe par cette décision. `tests/services/coordonnees-contacts.test.ts` ;
+    `npm run test:ecrans` (contrôle 128).
+
 ## Avant de livrer
 
 ```bash

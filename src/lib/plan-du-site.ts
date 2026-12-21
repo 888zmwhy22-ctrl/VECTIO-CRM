@@ -461,7 +461,7 @@ export const TUILES_ADMINISTRATION: readonly Tuile[] = [
     section: "commercial",
     avancee: true,
     libelle: "Territoires",
-    description: "Le référent de chaque région, affiché sur les prospects pour information : il ne réserve ni ne ferme rien.",
+    description: "Les départements réservés à un Business Manager (ses prospects sortent de la prospection froide des autres), et le référent de chaque région.",
     href: "/administration/territoires",
     condition: permission("GERER_MODELES_ACCROCHE"),
     ouvreLAdministration: true,

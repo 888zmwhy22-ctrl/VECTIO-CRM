@@ -62,7 +62,7 @@ import { Information } from "@/app/listes/[id]/information";
 import { modifierChampContactSurPlace } from "@/app/contacts/actions";
 import { ListeDepuisSelection } from "@/app/prospection/liste-depuis-selection";
 import { AjoutDepuisLaBase } from "@/app/prospection/ajout-depuis-la-base";
-import { REGIONS } from "@/lib/regions";
+import { DEPARTEMENTS, REGIONS } from "@/lib/regions";
 
 const PAR_PAGE = 25;
 
@@ -207,6 +207,14 @@ export async function ListeContacts({
             { parametre: "seniorite", libelle: "Séniorité", options: SENIORITES },
             { parametre: "source", libelle: "Source", options: SOURCES_CONTACT },
             { parametre: "region", libelle: "Région", options: REGIONS.map((region) => ({ ...region, ton: "neutre" as const })) },
+            // 21/12/2026 (lot « Territoires ») : le département du CONTACT —
+            // son code postal, sinon le siège de son compte. S'ajoute à la région.
+            {
+              parametre: "dep",
+              libelle: "Département",
+              multiple: true,
+              options: DEPARTEMENTS.map((departement) => ({ ...departement, ton: "neutre" as const })),
+            },
           ]}
         />
         <VuesContacts

@@ -302,6 +302,16 @@ export type DonneesCompte = z.infer<typeof schemaCompte>;
 //  Contact
 // -----------------------------------------------------------------------------
 
+/**
+ * Le code postal d'un CONTACT (21/12/2026, lot « Territoires ») : cinq
+ * chiffres, les espaces retirés (« 31 000 » → « 31000 »), ou vide. Rien
+ * d'autre n'est accepté : un code mal formé ne deviendrait pas un
+ * département, il le cacherait.
+ */
+const codePostalOptionnel = texteOptionnel
+  .transform((valeur) => (valeur === null ? null : valeur.replace(/\s/g, "")))
+  .refine((valeur) => valeur === null || /^\d{5}$/.test(valeur), "Le code postal s'écrit en cinq chiffres (31000).");
+
 export const schemaContact = z.object({
   prenom: z.string().trim().min(1, "Le prénom est obligatoire.").max(100),
   nom: z.string().trim().min(1, "Le nom est obligatoire.").max(100),
@@ -315,6 +325,7 @@ export const schemaContact = z.object({
   intitulePoste: texteOptionnel,
   departement: texteOptionnel,
   localisation: texteOptionnel,
+  codePostal: codePostalOptionnel,
   seniorite: enumOptionnel(valeursAutorisees(SENIORITES)),
 
   compteId: texteOptionnel,
@@ -369,6 +380,8 @@ export const CHAMPS_CONTACT_SUR_PLACE = [
   "linkedinUrl",
   "departement",
   "seniorite",
+  // 21/12/2026 (lot « Territoires ») : le code postal de la personne.
+  "codePostal",
 ] as const;
 export type ChampContactSurPlace = (typeof CHAMPS_CONTACT_SUR_PLACE)[number];
 

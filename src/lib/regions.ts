@@ -144,3 +144,150 @@ export function clauseRegions(regions: readonly CodeRegion[]) {
     ]),
   };
 }
+
+// =============================================================================
+//  LE DÉPARTEMENT D'UN CONTACT (21/12/2026, lot « Territoires », partie A)
+// =============================================================================
+//  UNE SEULE NOTION GÉOGRAPHIQUE DU CONTACT : son code postal PROPRE s'il en a
+//  un, sinon celui du siège de son compte. Le filtre département, le filtre
+//  région (même repli), l'étiquette, l'export et la réservation territoriale
+//  (partie B) la lisent. Elle s'écrit deux fois — en mémoire et en SQL — et un
+//  test les confronte (`tests/services/departement-contact.test.ts`).
+//  Rien n'est stocké : ni département, ni région (règle 21).
+// =============================================================================
+
+/** Les noms des départements de métropole, par leurs deux premiers chiffres. Corse : « 20 ». */
+const NOMS_DEPARTEMENTS: Record<string, string> = {
+  "01": "Ain", "02": "Aisne", "03": "Allier", "04": "Alpes-de-Haute-Provence", "05": "Hautes-Alpes",
+  "06": "Alpes-Maritimes", "07": "Ardèche", "08": "Ardennes", "09": "Ariège", "10": "Aube",
+  "11": "Aude", "12": "Aveyron", "13": "Bouches-du-Rhône", "14": "Calvados", "15": "Cantal",
+  "16": "Charente", "17": "Charente-Maritime", "18": "Cher", "19": "Corrèze", "20": "Corse",
+  "21": "Côte-d'Or", "22": "Côtes-d'Armor", "23": "Creuse", "24": "Dordogne", "25": "Doubs",
+  "26": "Drôme", "27": "Eure", "28": "Eure-et-Loir", "29": "Finistère", "30": "Gard",
+  "31": "Haute-Garonne", "32": "Gers", "33": "Gironde", "34": "Hérault", "35": "Ille-et-Vilaine",
+  "36": "Indre", "37": "Indre-et-Loire", "38": "Isère", "39": "Jura", "40": "Landes",
+  "41": "Loir-et-Cher", "42": "Loire", "43": "Haute-Loire", "44": "Loire-Atlantique", "45": "Loiret",
+  "46": "Lot", "47": "Lot-et-Garonne", "48": "Lozère", "49": "Maine-et-Loire", "50": "Manche",
+  "51": "Marne", "52": "Haute-Marne", "53": "Mayenne", "54": "Meurthe-et-Moselle", "55": "Meuse",
+  "56": "Morbihan", "57": "Moselle", "58": "Nièvre", "59": "Nord", "60": "Oise",
+  "61": "Orne", "62": "Pas-de-Calais", "63": "Puy-de-Dôme", "64": "Pyrénées-Atlantiques", "65": "Hautes-Pyrénées",
+  "66": "Pyrénées-Orientales", "67": "Bas-Rhin", "68": "Haut-Rhin", "69": "Rhône", "70": "Haute-Saône",
+  "71": "Saône-et-Loire", "72": "Sarthe", "73": "Savoie", "74": "Haute-Savoie", "75": "Paris",
+  "76": "Seine-Maritime", "77": "Seine-et-Marne", "78": "Yvelines", "79": "Deux-Sèvres", "80": "Somme",
+  "81": "Tarn", "82": "Tarn-et-Garonne", "83": "Var", "84": "Vaucluse", "85": "Vendée",
+  "86": "Vienne", "87": "Haute-Vienne", "88": "Vosges", "89": "Yonne", "90": "Territoire de Belfort",
+  "91": "Essonne", "92": "Hauts-de-Seine", "93": "Seine-Saint-Denis", "94": "Val-de-Marne", "95": "Val-d'Oise",
+};
+
+/** Les départements, dans l'ordre de leur numéro — les choix du filtre. Le code ne change jamais (règle 14). */
+export const DEPARTEMENTS = Object.keys(NOMS_DEPARTEMENTS)
+  .sort()
+  .map((code) => ({ valeur: code, libelle: `${code} — ${NOMS_DEPARTEMENTS[code]}` }));
+
+export function estUnDepartement(code: string | null | undefined): code is string {
+  return !!code && code in NOMS_DEPARTEMENTS;
+}
+
+export function libelleDepartement(code: string): string {
+  return DEPARTEMENTS.find((departement) => departement.valeur === code)?.libelle ?? code;
+}
+
+/** La région d'un département ; `null` hors métropole. */
+export function regionDuDepartement(departement: string | null | undefined): CodeRegion | null {
+  return REGION_DU_DEPARTEMENT.get(departement ?? "") ?? null;
+}
+
+/** Le département d'un code postal ; `null` s'il n'est pas lisible ou hors métropole. */
+export function departementDuCodePostal(codePostal: string | null | undefined): string | null {
+  const chiffres = (codePostal ?? "").replace(/\s/g, "");
+  if (!/^\d{5}$/.test(chiffres)) return null;
+  const departement = chiffres.slice(0, 2);
+  return estUnDepartement(departement) ? departement : null;
+}
+
+/**
+ * Un code postal lisible dans un texte libre (« 31000 Toulouse », « Toulouse
+ * (31000) ») : UN seul nombre de cinq chiffres d'un département de métropole,
+ * sinon `null` — vide plutôt qu'inventé (règle 3). Sert à l'import.
+ */
+export function codePostalDansUnTexte(texte: string | null | undefined): string | null {
+  const trouves = [...new Set((texte ?? "").match(/(?<!\d)\d{2}\s?\d{3}(?!\d)/g) ?? [])].map((cp) => cp.replace(/\s/g, ""));
+  if (trouves.length !== 1) return null;
+  return departementDuCodePostal(trouves[0]) ? trouves[0] : null;
+}
+
+/**
+ * Le code postal d'une colonne DÉDIÉE d'un fichier : cinq chiffres (espaces
+ * retirés), ou quatre quand Excel a lu la cellule comme un nombre et perdu le
+ * zéro de tête (« 1000 » pour 01000, Ain). Rien d'autre : vide plutôt
+ * qu'inventé (règle 3).
+ */
+export function codePostalImporte(valeur: string | null | undefined): string | null {
+  const chiffres = (valeur ?? "").replace(/\s/g, "").replace(/\.0+$/, "");
+  if (/^\d{5}$/.test(chiffres)) return chiffres;
+  if (/^\d{4}$/.test(chiffres)) return `0${chiffres}`;
+  return null;
+}
+
+type ContactGeo = { codePostal?: string | null } | null | undefined;
+type CompteGeo = { codePostal?: string | null; ville?: string | null } | null | undefined;
+
+/** Le contact a-t-il un code postal à lui ? Vide ou blanc = non (le repli s'applique). */
+function aSonCodePostal(contact: ContactGeo): boolean {
+  return !!contact?.codePostal?.trim();
+}
+
+/**
+ * LE DÉPARTEMENT DU CONTACT : son code postal propre s'il en a un, sinon celui
+ * du siège de son compte. Un code postal propre illisible ou hors métropole
+ * donne `null` — il ne retombe PAS sur le compte : la personne a dit où elle
+ * est. Le jumeau SQL est `clauseDepartementsContact`.
+ */
+export function departementDuContact(contact: ContactGeo, compte: CompteGeo): string | null {
+  if (aSonCodePostal(contact)) return departementDuCodePostal(contact?.codePostal);
+  return departementDuCodePostal(compte?.codePostal);
+}
+
+/**
+ * LA RÉGION DU CONTACT, même repli : la région de son code postal propre s'il
+ * en a un, sinon celle de son compte (`regionDuCompte` : code postal, puis
+ * ville sans doute). Le jumeau SQL est `clauseRegionsContact`.
+ */
+export function regionDuContact(contact: ContactGeo, compte: CompteGeo): CodeRegion | null {
+  if (aSonCodePostal(contact)) return regionDuCodePostal(contact?.codePostal);
+  return regionDuCompte(compte);
+}
+
+/** « Sans code postal à lui » en SQL : vide ou absent. */
+const SANS_CODE_POSTAL_PROPRE = { OR: [{ codePostal: null }, { codePostal: "" }] };
+
+/**
+ * LE FILTRE « DÉPARTEMENT » EN SQL, sur le CONTACT : la même règle que
+ * `departementDuContact`. Un ensemble à INCLURE (règle 17), jamais une négation.
+ */
+export function clauseDepartementsContact(departements: readonly string[]) {
+  const connus = departements.filter(estUnDepartement);
+  return {
+    OR: [
+      ...connus.map((departement) => ({ codePostal: { startsWith: departement } })),
+      {
+        AND: [
+          SANS_CODE_POSTAL_PROPRE,
+          { compte: { is: { OR: connus.map((departement) => ({ codePostal: { startsWith: departement } })) } } },
+        ],
+      },
+    ],
+  };
+}
+
+/** LE FILTRE « RÉGION » EN SQL, sur le CONTACT : la même règle que `regionDuContact`. */
+export function clauseRegionsContact(regions: readonly CodeRegion[]) {
+  return {
+    OR: [
+      ...regions.flatMap((region) =>
+        DEPARTEMENTS_PAR_REGION[region].map((departement) => ({ codePostal: { startsWith: departement } })),
+      ),
+      { AND: [SANS_CODE_POSTAL_PROPRE, { compte: { is: clauseRegions(regions) } }] },
+    ],
+  };
+}

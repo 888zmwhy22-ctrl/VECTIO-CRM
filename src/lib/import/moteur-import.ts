@@ -23,6 +23,7 @@
  * =============================================================================
  */
 
+import { codePostalDansUnTexte, codePostalImporte } from "@/lib/regions";
 import { db } from "@/lib/db";
 import { bmDeLaListe } from "@/lib/services/listes-actives";
 import { refusDeComposition } from "@/lib/services/porte-des-listes";
@@ -726,6 +727,13 @@ export async function executerImport({
         intitulePoste: valeurChamp(ligne, correspondance, "intitulePoste"),
         departement: valeurChamp(ligne, correspondance, "departement"),
         localisation: valeurChamp(ligne, correspondance, "localisation"),
+        // 21/12/2026 (lot « Territoires ») : la colonne dédiée, sinon un code
+        // postal lu SANS AMBIGUÏTÉ dans la localisation (« 31000 Toulouse »).
+        // Vide plutôt qu'inventé (règle 3) ; une fiche qui en a un le garde
+        // (règle 5, `champsACompleter`).
+        codePostal:
+          codePostalImporte(valeurChamp(ligne, correspondance, "codePostal")) ??
+          codePostalDansUnTexte(valeurChamp(ligne, correspondance, "localisation")),
         notes: notes || null,
         seniorite:
           devinerSeniorite(valeurChamp(ligne, correspondance, "seniorite")) ??

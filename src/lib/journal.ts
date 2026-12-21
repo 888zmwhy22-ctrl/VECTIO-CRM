@@ -211,6 +211,7 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     departement: texte("Département"),
     seniorite: referentiel("Séniorité", SENIORITES),
     localisation: texte("Localisation"),
+    codePostal: texte("Code postal"),
     compteId: lien("Entreprise", "compte"),
     managerId: lien("Manager", "contact"),
     statut: referentiel("Statut", STATUTS_CONTACT),
@@ -707,6 +708,10 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
   // 19/12/2026 (retours de Sophie) : les référents d'une région — information.
   REFERENT_REGION: {
     referents: texte("Référents"),
+  },
+  // 21/12/2026 (lot « Territoires ») : les départements réservés à un BM.
+  RESERVATION_TERRITOIRE: {
+    departements: texte("Départements réservés"),
   },
   STATUT_FLUNTER: {
     libelleFlunter: texte("Statut Flunter"),
