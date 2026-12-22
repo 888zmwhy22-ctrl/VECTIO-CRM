@@ -39,6 +39,8 @@ import { AjoutExperience, ExperiencesCandidat } from "@/app/candidats/[id]/exper
 import { listerExperiences } from "@/lib/services/experiences";
 import { listerReferencesDuCandidat } from "@/lib/services/references-candidat";
 import { CarteReferences } from "@/components/recrutement/references-candidat";
+import { listerDiplomesDuCandidat } from "@/lib/services/diplomes-candidat";
+import { CarteDiplomes } from "@/components/recrutement/diplomes-candidat";
 import { etatConservation, finDeConservation } from "@/lib/conservation";
 import { etatInformationRgpd } from "@/lib/information-rgpd";
 import { InformationRgpd } from "@/app/candidats/information-rgpd";
@@ -133,6 +135,8 @@ export default async function FicheCandidat({
   const experiences = await listerExperiences(id, contexte);
   // 21/12/2026 : les références qu'il a données, lues comme sa fiche.
   const references = await listerReferencesDuCandidat(id, contexte);
+  // 22/12/2026 : ses diplômes, lus comme sa fiche — jamais par le dossier RH.
+  const diplomes = await listerDiplomesDuCandidat(id, contexte);
   // Lot 11b : les contrats du candidat (Propal, RH+, puis le consultant),
   // derrière leur interrupteur (règle 40).
   const contrats = await lireContrats({ source: "CANDIDAT", id }, contexte);
@@ -466,6 +470,16 @@ export default async function FicheCandidat({
 
           {experiences?.succes ? (
             <ExperiencesCandidat candidatId={candidat.id} experiences={experiences.donnees} lectureSeule={lectureSeule} />
+          ) : null}
+
+          {/* 22/12/2026 : le diplôme, l'école, l'année — une information de
+              sourcing, lue comme la fiche, à part du dossier RH. */}
+          {diplomes.succes ? (
+            <CarteDiplomes
+              candidatId={candidat.id}
+              diplomes={diplomes.donnees}
+              modifiable={surPlace && !contexte.observateur && !lectureSeule}
+            />
           ) : null}
 
           {references.succes ? (

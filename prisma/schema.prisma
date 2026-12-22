@@ -5082,10 +5082,20 @@ model Formation {
   candidatId    String?
   candidat      Candidat?    @relation(fields: [candidatId], references: [id], onDelete: Restrict)
 
+  /// 22/12/2026 : DEUX USAGES SÉPARÉS d'une même table (`NATURES_FORMATION`).
+  /// « FORMATION » : une formation du dossier RH (Q3b), lue comme ce dossier
+  /// (`peutVoirLeRh`, règle 42). « DIPLOME » : le diplôme d'un candidat, saisi
+  /// au sourcing, lu comme sa fiche (règle du vivier, règle 17) par
+  /// `services/diplomes-candidat.ts` — jamais par le dossier RH, et
+  /// réciproquement. Les anciennes lignes sont toutes des formations RH.
+  nature      String    @default("FORMATION")
   intitule    String
   organisme   String?
   debutLe     DateTime
   finLe       DateTime?
+  /// L'année d'un DIPLÔME (vide pour une formation RH). `debutLe` en est le
+  /// 1er janvier, ou le jour de la saisie quand l'année est inconnue.
+  annee       Int?
   dureeHeures Int?
   obligatoire Boolean   @default(false)
 
@@ -5101,6 +5111,7 @@ model Formation {
 
   @@index([utilisateurId])
   @@index([candidatId])
+  @@index([candidatId, nature])
   @@index([debutLe])
   @@map("formations")
 }

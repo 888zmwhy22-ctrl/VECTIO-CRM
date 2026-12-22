@@ -781,6 +781,19 @@ export const LEVIERS = [
 
 export type Levier = (typeof LEVIERS)[number]["valeur"];
 
+/**
+ * Les deux usages de la table `formations` (22/12/2026). Une FORMATION fait
+ * partie du dossier RH (Q3b, règle 42) ; un DIPLÔME est une information de
+ * sourcing, lue comme la fiche du candidat (règle 17). Ils ne se mélangent
+ * jamais : chaque lecture filtre sa nature.
+ */
+export const NATURES_FORMATION = [
+  { valeur: "FORMATION", libelle: "Formation (dossier RH)", ton: "neutre" },
+  { valeur: "DIPLOME", libelle: "Diplôme", ton: "info" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
+export type NatureFormation = (typeof NATURES_FORMATION)[number]["valeur"];
+
 export const MOBILITES = [
   { valeur: "VILLE", libelle: "Sa ville uniquement", ton: "neutre" },
   { valeur: "RAYON", libelle: "Dans un rayon", ton: "info", aide: "Préciser le rayon." },
@@ -1912,6 +1925,8 @@ export const OBJETS_JOURNALISES = [
   { valeur: "REPONSE_BILAN", libelle: "Rubrique d'un bilan", ton: "premium" },
   { valeur: "ENTRETIEN_PARCOURS", libelle: "Entretien de parcours professionnel", ton: "info" },
   { valeur: "FORMATION", libelle: "Formation", ton: "info" },
+  // 22/12/2026 : le diplôme d'un candidat, lu comme sa fiche (règle 17).
+  { valeur: "DIPLOME", libelle: "Diplôme d'un candidat", ton: "info" },
   { valeur: "MODELE_BILAN", libelle: "Modèle de bilan", ton: "neutre" },
   // Q5 : les pièces hors CRM du dossier, et l'export du dossier lui-même.
   { valeur: "PIECE_DOSSIER_ISO", libelle: "Pièce du dossier ISO 9001", ton: "neutre" },

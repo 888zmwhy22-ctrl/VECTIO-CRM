@@ -2362,6 +2362,18 @@ décision, pas paraphraser le *quoi* du code.
       FUTURE s'enregistre (écran et `definirDateEntree`) ; les autres dates
       RH gardent leur borne. `tests/services/rh-date-entree.test.ts` ;
       `npm run test:ecrans` (contrôle 108).
+      **UN DIPLÔME DE CANDIDAT N'EST PAS UNE FORMATION RH** (22/12/2026) :
+      la table `formations` porte une `nature` (`NATURES_FORMATION`) —
+      « FORMATION » pour le dossier RH, « DIPLOME » pour le diplôme saisi au
+      sourcing (intitulé, école, `annee` facultative). Toute lecture RH
+      (dossier, archivage, indicateurs GRH, dossier ISO, journal) filtre
+      « FORMATION » ; `services/diplomes-candidat.ts`, seul lecteur et
+      écrivain des diplômes, filtre « DIPLOME », lit comme la FICHE (règle du
+      vivier, règle 17), écrit avec le droit de la modifier, journalise sous
+      l'objet `DIPLOME`. Une nouvelle lecture de `formations` dit sa nature.
+      Anonymisé : école et année vidées, intitulé gardé ; rendu par l'export
+      RGPD (« Diplômes »). `tests/services/diplomes-candidat.test.ts` ;
+      `npm run test:ecrans` (contrôle 132).
     - **UN INDICATEUR QUALITÉ, UN ENDROIT** (Q4) : `mesurerQualite`
       (`services/indicateurs-qualite.ts`), définitions dans `docs/VISION.md`
       § 4 bis. Les objectifs qualité sont des NIVEAUX : ils ne se

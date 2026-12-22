@@ -573,6 +573,42 @@ async function presenterAUnClientDepuisLaFiche(utilisateurs: Personne[]) {
   }
 }
 
+async function leDiplomeDUnCandidatHorsDuDossierRh(utilisateurs: Personne[]) {
+  titre("132. Le diplôme d'un candidat s'affiche sur sa fiche, jamais dans le dossier RH (et réciproquement)");
+  const founder = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  if (!founder) return verifier("un COSMIC FOUNDER existe", false);
+  const consultant = await db.candidat.findFirst({
+    where: { ...ACTIF, anonymiseLe: null, statut: "CONSULTANT" },
+    orderBy: ORDRE_FIXE,
+    select: { id: true },
+  });
+  if (!consultant) return verifier("un consultant actif existe", false);
+  const marque = Date.now().toString(36);
+  const intituleDiplome = `Diplome controle ${marque}`;
+  const intituleFormation = `Formation RH controle ${marque}`;
+  const crees: string[] = [];
+  try {
+    crees.push(
+      (await db.formation.create({ data: { candidatId: consultant.id, nature: "DIPLOME", intitule: intituleDiplome, annee: 2019, debutLe: new Date(2019, 0, 1, 12) }, select: { id: true } })).id,
+      (await db.formation.create({ data: { candidatId: consultant.id, nature: "FORMATION", intitule: intituleFormation, debutLe: new Date(2026, 2, 2, 12) }, select: { id: true } })).id,
+    );
+    const fiche = await ouvrir(`/candidats/${consultant.id}`, founder);
+    verifier(
+      "la carte « Diplômes » de la fiche montre le diplôme, pas la formation RH",
+      fiche.statut === 200 && fiche.html.includes(intituleDiplome) && !fiche.html.includes(intituleFormation),
+      `Statut ${fiche.statut}.`,
+    );
+    const dossier = await ouvrir(`/rh/consultants/${consultant.id}`, founder);
+    verifier(
+      "le dossier RH montre la formation, pas le diplôme",
+      dossier.statut === 200 && dossier.html.includes(intituleFormation) && !dossier.html.includes(intituleDiplome),
+      `Statut ${dossier.statut}.`,
+    );
+  } finally {
+    await db.formation.deleteMany({ where: { id: { in: crees } } });
+  }
+}
+
 async function lesCoordonneesDesContactsDUnCollegue(utilisateurs: Personne[]) {
   titre("128. Visibilité : le contact d'un collègue se voit, ses coordonnées jamais");
   const autre = await unBusinessManagerSansEquipe(utilisateurs);
@@ -5568,6 +5604,7 @@ async function main() {
     await leCompteRenduDUnRdvConfirme(utilisateurs);
     await intereseNeSePosePlus(utilisateurs);
     await presenterAUnClientDepuisLaFiche(utilisateurs);
+    await leDiplomeDUnCandidatHorsDuDossierRh(utilisateurs);
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
       console.log("  ✅ LES ÉCRANS DISENT LA VÉRITÉ");

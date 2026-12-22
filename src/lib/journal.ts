@@ -1213,6 +1213,10 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
   FORMATION: {
     utilisateurId: lien("Collaborateur", "utilisateur"),
     candidatId: lien("Consultant", "candidat"),
+    // 22/12/2026 : formation RH ou diplôme (`NATURES_FORMATION`), et l'année
+    // d'un diplôme. Posés à la création, jamais changés ensuite.
+    nature: texte("Nature"),
+    annee: texte("Année"),
     intitule: texte("Intitulé"),
     organisme: texte("Organisme"),
     debutLe: { libelle: "Début", genre: "date" },
@@ -1220,6 +1224,16 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     dureeHeures: nombre("Durée (heures)"),
     obligatoire: { libelle: "Obligatoire", genre: "booleen" },
     saisieParId: lien("Saisie par", "utilisateur"),
+  },
+  // 22/12/2026 : le diplôme d'un candidat — une ligne de `formations` de
+  // nature « DIPLOME », journalisée sous son propre objet pour être lue comme
+  // la fiche du candidat, jamais comme le dossier RH.
+  DIPLOME: {
+    candidatId: lien("Candidat", "candidat"),
+    intitule: texte("Diplôme"),
+    organisme: texte("École"),
+    annee: texte("Année"),
+    saisieParId: lien("Saisi par", "utilisateur"),
   },
   MODELE_BILAN: {
     version: nombre("Version"),

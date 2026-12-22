@@ -28,9 +28,47 @@ Six états, et un seul fichier pour les quatre du milieu.
 
 
 
+## Candidats : recherche sans accent, vocabulaire du business, mobilité, diplôme (22/12/2026)
+
+Branche `lot/candidats-recherche-vocabulaire`, pas encore fusionnée. Deux
+migrations additives (`recherche_sans_accents_candidats`,
+`diplome_candidat`), aucun interrupteur. Catégorie 6, à voir à l'écran.
+
+- **A · Recherche sans accent** : `candidats.rechercheSansAccents`, colonne
+  GÉNÉRÉE (prénom, nom, email, titre, compétences, nationalité), le
+  mécanisme exact des contacts. La liste Candidats et les colonnes du
+  pipeline la lisent. Non fait : la liste Consultants cherche encore ses
+  compétences avec les accents (hors du périmètre demandé).
+- **B · Les mots du business** : chaque présentation de la fiche candidat
+  se lit « CV envoyé le … · RT le … · R+ le … · D+ le … », libellés lus dans
+  `ETAPES_POSITIONNEMENT` et `STATUTS_BESOIN` (`src/lib/presentation-candidat.ts`).
+  Le business écrit « CV envoyé » (l'étape `SHOOTE`, « Shooté » ne parlant
+  qu'aux initiés depuis le lot I) : c'est ce mot qui est repris, pas
+  « shooté ». « Présenter à un client » (`#presenter`) choisit un besoin actif
+  du périmètre (`listerBesoinsOuPresenter`) et passe par `positionnerCandidat`.
+  **Point de design** : c'est l'ACTION PRINCIPALE seulement quand il n'y a
+  ni D+ à faire ni étape de recrutement à franchir (règle 64 : une seule par
+  écran) ; sinon un bouton secondaire, toujours visible. Il remplace
+  « Trouver un besoin » après le RH+. EC1 / EC2 gardent leur nom ; l'aide
+  dit « Entretien Candidat 1 / 2 ».
+- **C · Filtre « Mobilité »** : une valeur exacte de `MOBILITES`, une clause
+  de plus sous le vivier, dans la liste et l'API. « Toute la France » ne
+  s'étend pas aux autres valeurs : un candidat « Toute la France » ne sort pas
+  sur « Certaines régions ».
+- **D · Le diplôme, séparé du dossier RH** (point de design à valider) : la
+  table `formations` reçoit une `nature` — « FORMATION » (dossier RH, Q3b,
+  toutes les lignes existantes) ou « DIPLOME » — et une `annee`. Le dossier
+  RH, l'archivage RH, les indicateurs GRH, le dossier ISO et la visibilité du
+  journal RH ne lisent QUE « FORMATION » ; `services/diplomes-candidat.ts` ne
+  lit QUE « DIPLOME », comme la fiche du candidat (règle du vivier), écrit
+  avec le droit de modifier la fiche (jamais en « voir comme »), journalisé
+  sous son propre objet `DIPLOME`. L'année est facultative. Anonymisation :
+  l'intitulé reste (statistique), l'école et l'année partent ; l'export RGPD
+  les rend dans « Diplômes », à part des « Formations ».
+
 ## Tableau de bord : le détail d'une case suit la portée « groupe » (22/12/2026)
 
-Branche `claude/correctif-detail-portee-groupe-78390c`, pas encore fusionnée.
+Branche `claude/correctif-detail-portee-groupe-78390c`, fusionnée dans `main` le 22/12/2026.
 Aucune migration, aucun interrupteur. Catégorie 6, à voir à l'écran.
 
 - **Le défaut (prod)** : un Founder en portée « groupe » voyait Gaëtan
@@ -48,7 +86,7 @@ Aucune migration, aucun interrupteur. Catégorie 6, à voir à l'écran.
 
 ## Import de panel : RDV consigné en P+, « Intéressé » retiré des sélecteurs (22/12/2026)
 
-Branche `lot/import-panel-codes-suivi`, pas encore fusionnée. Aucune
+Branche `lot/import-panel-codes-suivi`, fusionnée dans `main` le 22/12/2026. Aucune
 migration, aucun interrupteur.
 
 - **RDV → un P+ CRÉÉ, pas un ajout direct à la liste** (point de design à
