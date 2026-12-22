@@ -69,13 +69,17 @@ import type { Activite } from "@/generated/prisma/client";
 
 /**
  * La fenêtre relue. En arrière, deux semaines : un rendez-vous passé à
- * confirmer. Devant, TROIS MOIS (21/12/2026, 30 jours avant) : un rendez-vous
- * client se cale souvent à six ou dix semaines, et un RDV de février pris en
- * décembre doit pouvoir se consigner dès qu'il est pris. Seul cet écran lit
- * cette fenêtre ; la remontée des échanges a la sienne.
+ * confirmer. Devant, UN AN (22/12/2026 ; trois mois le 21/12, 30 jours avant) :
+ * un rendez-vous pris en décembre pour avril n'entrait pas, et un RDV qu'on ne
+ * voit pas ne se consigne jamais. La lecture va du plus proche au plus
+ * lointain, sous `PAGES_MAX_AGENDA` (`graph/outlook.ts`) : un agenda chargé
+ * fait attendre le lointain, jamais le proche. Seule cette fonction de fenêtre
+ * existe — les gestes sur les RDV inconnus (`rdv-outlook-inconnus.ts`)
+ * relisent par `candidatsDe`, donc la même ; la remontée des échanges (« Mes
+ * échanges ») a la sienne.
  */
 export const JOURS_AVANT = 14;
-export const JOURS_APRES = 90;
+export const JOURS_APRES = 365;
 // La détection partagée avec Flunter (19/12/2026) vit dans `rdv-deja-bookes.ts`.
 export { doublonAConfirmer, FENETRE_DEJA_CONSIGNE_MS, rdvBookesDesContacts, rdvProche, type RdvBooke };
 /** Au-delà, l'écran dit combien il en reste : jamais tronqué en silence. */

@@ -4404,8 +4404,9 @@ décision, pas paraphraser le *quoi* du code.
 89. **Un rendez-vous de l'agenda Outlook se confirme en P+, il ne s'écrit
     jamais tout seul** (18/12/2026, coupe-circuit `AGENDA_OUTLOOK`, allumé
     en recette et en production le 18/12/2026 ; `services/rdv-outlook.ts`). Le jumeau du RDV Flunter (règle 25) :
-    les rendez-vous de SON agenda (14 jours en arrière, 90 devant depuis le
-    21/12/2026 — `JOURS_AVANT`, `JOURS_APRES`) avec un
+    les rendez-vous de SON agenda (14 jours en arrière, UN AN devant depuis le
+    22/12/2026 — `JOURS_AVANT`, `JOURS_APRES` ; les gestes sur les RDV
+    inconnus relisent la même fenêtre par `candidatsDe`) avec un
     contact du CRM apparaissent dans SA Ma journée (« Rendez-vous Outlook à
     confirmer », lus APRÈS l'affichage par `lireMesRdvOutlook`, jamais en
     « voir comme »). **LA FENÊTRE EST TENUE PAR LE CRM** (correctif du

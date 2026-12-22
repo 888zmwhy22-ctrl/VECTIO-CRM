@@ -22,6 +22,7 @@ import { db } from "@/lib/db";
 import { chiffrer } from "@/lib/graph/chiffrement";
 import { oublierTousLesJetons } from "@/lib/graph/jeton-graph";
 import { JOURS_APRES, JOURS_AVANT, lireRdvOutlookAConfirmer, type LectureRdvOutlook } from "@/lib/services/rdv-outlook";
+import { ecarterRdvOutlook } from "@/lib/services/rdv-outlook-inconnus";
 import { contexteDUn, creerCompte, creerContact, creerUtilisateur } from "../outils";
 
 beforeAll(() => {
@@ -118,9 +119,9 @@ function ok(lecture: LectureRdvOutlook) {
 }
 
 describe("RDV Outlook : la fenêtre de dates", () => {
-  it("la fenêtre va de 14 jours avant à 90 jours après", () => {
+  it("la fenêtre va de 14 jours avant à un an après", () => {
     expect(JOURS_AVANT).toBe(14);
-    expect(JOURS_APRES).toBe(90);
+    expect(JOURS_APRES).toBe(365);
   });
 
   it("la requête calendarView partante porte les dates de la fenêtre, encodées", async () => {
@@ -152,7 +153,7 @@ describe("RDV Outlook : la fenêtre de dates", () => {
       { id: `j5-${unique()}`, debut: dansNJours(5), adresses: [contact.email!] },
       { id: `j45-${unique()}`, debut: dansNJours(45), adresses: [contact.email!] },
       { id: `j75-${unique()}`, debut: dansNJours(75), adresses: [contact.email!] },
-      { id: `j200-${unique()}`, debut: dansNJours(200), adresses: [contact.email!] },
+      { id: `j400-${unique()}`, debut: dansNJours(400), adresses: [contact.email!] },
       { id: `jm30-${unique()}`, debut: dansNJours(-30), adresses: [contact.email!] },
     ]);
 
@@ -184,5 +185,56 @@ describe("RDV Outlook : la fenêtre de dates", () => {
     expect(vus).toEqual(["ext1", "ext3", "extm2"]);
     // Et la lecture part bien du DÉBUT de la fenêtre.
     expect(new URL(faux.urlsAgenda[0]).searchParams.get("$orderby")).toBe("start/dateTime asc");
+  });
+});
+
+/** Dans N mois CIVILS, à 10 h : la fenêtre se compte en jours civils. */
+function dansNMois(n: number) {
+  const date = new Date(MAINTENANT);
+  date.setMonth(date.getMonth() + n);
+  return date;
+}
+
+describe("RDV Outlook : l'horizon d'un an (22/12/2026)", () => {
+  it("un RDV à +4 mois et un à +11 mois remontent d'eux-mêmes ; un à +13 mois non", async () => {
+    const moi = await connecte();
+    const contact = await contactConnu(moi.id);
+    const faux = fauxMicrosoft([
+      { id: `m4-${unique()}`, debut: dansNMois(4), adresses: [contact.email!] },
+      { id: `m11-${unique()}`, debut: dansNMois(11), adresses: [contact.email!] },
+      { id: `m13-${unique()}`, debut: dansNMois(13), adresses: [contact.email!] },
+    ]);
+
+    // Aucun geste : la simple lecture de Ma journée les rend (règle 20).
+    const lecture = ok(await lireRdvOutlookAConfirmer(contexteDUn(moi), { appeler: faux.appeler, maintenant: MAINTENANT }));
+    const vus = lecture.lignes.map((ligne) => ligne.sourceId.split("-")[0]).sort();
+    expect(vus).toEqual(["m11", "m4"]);
+    expect(lecture.total).toBe(2);
+    // Un seul appel à l'agenda, qui demande bien l'année entière.
+    expect(faux.urlsAgenda).toHaveLength(1);
+    const fin = new Date(new URL(faux.urlsAgenda[0]).searchParams.get("endDateTime")!);
+    expect(fin.getTime()).toBeGreaterThan(dansNMois(11).getTime());
+    expect(fin.getTime()).toBeLessThan(dansNMois(13).getTime());
+  });
+
+  it("les RDV à interlocuteur inconnu suivent le même horizon, à la lecture comme au geste", async () => {
+    const moi = await connecte();
+    const m11 = `inc11-${unique()}`;
+    const m13 = `inc13-${unique()}`;
+    const faux = fauxMicrosoft([
+      { id: m11, debut: dansNMois(11), adresses: [`prospect-${unique()}@inconnu-entreprise.test`] },
+      { id: m13, debut: dansNMois(13), adresses: [`prospect-${unique()}@inconnu-entreprise.test`] },
+    ]);
+    const options = { appeler: faux.appeler, maintenant: MAINTENANT };
+
+    const lecture = ok(await lireRdvOutlookAConfirmer(contexteDUn(moi), options));
+    expect(lecture.inconnus.map((rdv) => rdv.sourceId)).toEqual([m11]);
+
+    // Le geste RELIT l'agenda par la même fenêtre : +11 mois s'écarte, +13 mois n'existe pas.
+    const ecarte = await ecarterRdvOutlook({ sourceId: m11, issue: "IGNORE" }, contexteDUn(moi), options);
+    expect(ecarte.succes).toBe(true);
+    const hors = await ecarterRdvOutlook({ sourceId: m13, issue: "IGNORE" }, contexteDUn(moi), options);
+    expect(hors.succes).toBe(false);
+    expect(await db.rdvOutlookTraite.count({ where: { sourceExterneId: m13 } })).toBe(0);
   });
 });
