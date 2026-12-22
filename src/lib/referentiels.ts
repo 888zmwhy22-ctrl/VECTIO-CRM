@@ -554,9 +554,9 @@ export const ETAPES_RECRUTEMENT = [
     ton: "neutre",
     aide: "CV identifié ou candidat appelé, pas encore vu en entretien.",
   },
-  { valeur: "EC1", libelle: "EC1", ton: "info", aide: "Premier entretien interne." },
-  { valeur: "EC2", libelle: "EC2", ton: "accent", aide: "Deuxième entretien interne." },
-  { valeur: "EC3", libelle: "EC3", ton: "accent", aide: "Troisième entretien interne." },
+  { valeur: "EC1", libelle: "EC1", ton: "info", aide: "EC1 — Entretien Candidat 1 : premier entretien interne." },
+  { valeur: "EC2", libelle: "EC2", ton: "accent", aide: "EC2 — Entretien Candidat 2 : deuxième entretien interne." },
+  { valeur: "EC3", libelle: "EC3", ton: "accent", aide: "EC3 — Entretien Candidat 3 : troisième entretien interne." },
   { valeur: "PROPAL", libelle: "Propal", ton: "premium", aide: "Proposition faite au candidat." },
   { valeur: "RH_PLUS", libelle: "RH+", ton: "succes", aide: "Contrat signé." },
 ] as const satisfies readonly EntreeReferentiel<string>[];

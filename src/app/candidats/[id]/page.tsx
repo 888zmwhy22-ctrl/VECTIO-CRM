@@ -6,6 +6,9 @@
 
 import { fichesModifiables } from "@/lib/services/perimetre";
 import { peutPlacerEnMission } from "@/lib/services/placement-eclair";
+import { listerBesoinsOuPresenter } from "@/lib/services/positionnements";
+import { avancementPresentation } from "@/lib/presentation-candidat";
+import { PresenterAUnClient } from "./presenter-a-un-client";
 import { CelluleSurPlace } from "@/components/ui/cellule-sur-place";
 import { ChampSurPlace } from "@/components/ui/champ-sur-place";
 import { listerSocietes } from "@/lib/services/societes";
@@ -175,13 +178,22 @@ export default async function FicheCandidat({
   // sinon le passage d'étape d'un candidat en process, sinon — recrutement
   // abouti — chercher le besoin où le présenter.
   const etapeVisee = passage.succes ? passage.donnees.etapeSuivante : null;
+  // « PRÉSENTER À UN CLIENT » (22/12/2026) : positionner sur un besoin, depuis
+  // la fiche, par le service ordinaire. Ouvert à qui peut positionner, jamais
+  // en « voir comme », ni sur une fiche archivée, anonymisée ou opposée.
+  const presentable =
+    !lectureSeule && !contexte.observateur && !candidat.optOut && peut(contexte, "creer", "POSITIONNEMENT");
+  const besoinsAPresenter = presentable ? await listerBesoinsOuPresenter(candidat.id, contexte) : [];
+  const actionPresenter = { href: "#presenter", libelle: "Présenter à un client" };
+  // Une seule action principale (règle 64) : le D+, sinon la prochaine étape
+  // du recrutement, sinon présenter le candidat à un client.
   const actionPrincipale =
     candidat.missionsADemarrer.length > 0
       ? { href: "#processus", libelle: "Démarrer (D+)" }
       : candidat.statut === "EN_PROCESS" && etapeVisee
         ? { href: "#processus", libelle: etapeVisee === "PROPAL" ? "Faire la Propal" : `Passer en ${libelleEtapeRecrutement(etapeVisee, candidat.propositionContrat ?? candidat.typeContrat)}` }
-        : candidat.etape === "RH_PLUS"
-          ? { href: "/besoins", libelle: "Trouver un besoin" }
+        : presentable
+          ? actionPresenter
           : null;
 
   return (
@@ -242,6 +254,13 @@ export default async function FicheCandidat({
                   principale est la PROCHAINE ÉTAPE, pas « Modifier ». Elle
                   mène au panneau du processus, qui fait le passage par son
                   service et dit ce qui manque. */}
+              {/* Présenter reste à portée quand l'action principale est
+                  une autre étape : les actions d'une fiche se voient. */}
+              {presentable && actionPrincipale !== actionPresenter ? (
+                <BoutonLien href={actionPresenter.href} data-presenter-lien="">
+                  {actionPresenter.libelle}
+                </BoutonLien>
+              ) : null}
               {actionPrincipale ? <ActionPrincipale href={actionPrincipale.href}>{actionPrincipale.libelle}</ActionPrincipale> : null}
             </div>
           )
@@ -458,11 +477,17 @@ export default async function FicheCandidat({
             />
           ) : null}
 
-          <Carte>
+          <Carte id="presenter" className="scroll-mt-24">
             <EnTeteCarte
-              titre="Présentations aux clients (RT)"
+              titre="Présentations aux clients"
               sousTitre={candidat.positionnements.length > 0 ? `${candidat.positionnements.length} besoin(s)` : undefined}
             />
+            {presentable ? (
+              <div className="border-b border-bordure">
+                <p className="px-5 pt-4 text-sm font-semibold text-texte">Présenter à un client</p>
+                <PresenterAUnClient candidatId={candidat.id} besoins={besoinsAPresenter} />
+              </div>
+            ) : null}
             {candidat.positionnements.length === 0 ? (
               <p className="p-5 text-sm text-texte-faible">
                 {candidat.positionnementsHorsPerimetre > 0
@@ -477,8 +502,11 @@ export default async function FicheCandidat({
                     <li key={positionnement.id} className="flex items-center justify-between gap-3 px-5 py-3">
                       <Link href={`/besoins/${positionnement.besoin.id}`} className="min-w-0 transition-colors hover:text-marque-texte">
                         <p className="truncate text-sm text-texte">{positionnement.besoin.titre}</p>
-                        <p className="truncate text-xs text-texte-doux">
-                          {positionnement.besoin.compte.nom} · présenté le {formaterDate(positionnement.creeLe)}
+                        <p className="truncate text-xs text-texte-doux">{positionnement.besoin.compte.nom}</p>
+                        {/* Les mots du business (22/12/2026) : « CV envoyé
+                            le … · RT le … · R+ le … · D+ le … ». */}
+                        <p className="text-xs text-texte-doux" data-avancement-presentation="">
+                          {avancementPresentation(positionnement).join(" · ")}
                         </p>
                       </Link>
                       <Badge ton={etape.ton} petit title={etape.aide}>

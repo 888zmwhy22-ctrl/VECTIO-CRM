@@ -495,6 +495,9 @@ export async function lireFicheCandidat(
       orderBy: { creeLe: "desc" },
       include: {
         besoin: { select: { id: true, titre: true, compte: { select: { nom: true } } } },
+        // 22/12/2026 : le D+ de la présentation (« CV envoyé le … · RT le … ·
+        // R+ le … · D+ le … »). Une date, jamais un chiffre de la mission.
+        mission: { select: { demarrageReelLe: true, statut: true } },
       },
     }),
     db.positionnement.count({ where: { candidatId: id, ...ACTIF } }),

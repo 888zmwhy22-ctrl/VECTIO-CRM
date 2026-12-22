@@ -46,6 +46,7 @@ import { nomComplet, nomCourt } from "../src/lib/utils";
 import { pdfAvecTexte, pdfSansTexte } from "../tests/cv/fabriquer-cv";
 import { estPermission } from "../src/lib/permissions";
 import { TYPES_DOCUMENT_DEPOSABLES, estIndicateurQualite } from "../src/lib/referentiels";
+import { LIBELLES_PRESENTATION } from "../src/lib/presentation-candidat";
 import {
   administrationVisible,
   ENTREE_ADMINISTRATION,
@@ -532,6 +533,43 @@ async function intereseNeSePosePlus(utilisateurs: Personne[]) {
   } finally {
     await db.contact.update({ where: { id: contact.id }, data: { statut: contact.statut } });
     await db.journalModification.deleteMany({ where: { objet: "CONTACT", objetId: contact.id, champ: "statut", creeLe: { gte: marqueJournal } } });
+  }
+}
+
+async function presenterAUnClientDepuisLaFiche(utilisateurs: Personne[]) {
+  titre("131. Fiche candidat : « Présenter à un client » ouvre le positionnement, dans les mots du business");
+  const founder = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  if (!founder) return verifier("un COSMIC FOUNDER existe", false);
+  // Un candidat déjà présenté (pour lire son avancement), présentable encore.
+  const positionnement = await db.positionnement.findFirst({
+    where: { ...ACTIF, candidat: { ...ACTIF, anonymiseLe: null, optOut: false } },
+    orderBy: ORDRE_FIXE,
+    select: { candidatId: true },
+  });
+  if (!positionnement) return verifier("un candidat présenté sur un besoin existe", false);
+  const fiche = await ouvrir(`/candidats/${positionnement.candidatId}`, founder);
+  verifier("la fiche candidat s'ouvre", fiche.statut === 200, `Statut ${fiche.statut}.`);
+  verifier(
+    "« Présenter à un client » est sur la fiche et mène au bloc de positionnement",
+    /href="#presenter"[^>]*>\s*Présenter à un client/.test(fiche.html) &&
+      fiche.html.includes('id="presenter"') &&
+      fiche.html.includes(`data-presenter-candidat="${positionnement.candidatId}"`),
+  );
+  const avancements = [...fiche.html.matchAll(/data-avancement-presentation="">([^<]*)</g)].map((m) => m[1]);
+  verifier(
+    "l'avancement d'une présentation commence par le libellé du business",
+    avancements.length > 0 && avancements.every((a) => a.startsWith(`${LIBELLES_PRESENTATION.cvEnvoye} le `)),
+    `Lu : ${avancements.slice(0, 3).join(" | ") || "rien"}.`,
+  );
+  // Les besoins proposés sont ceux du service, et l'écran les donne à choisir.
+  const besoin = await db.besoin.findFirst({
+    where: { ...ACTIF, statut: { in: ["OUVERT", "SHOOTE", "RT", "R_PLUS"] }, positionnements: { none: { candidatId: positionnement.candidatId, ...ACTIF } } },
+    // L'ordre du service : le premier qu'il propose (périmètre total).
+    orderBy: [{ priorite: "desc" }, { creeLe: "desc" }, { id: "asc" }],
+    select: { id: true },
+  });
+  if (besoin) {
+    verifier("un besoin actif où il n'est pas encore se propose dans le bloc", fiche.html.includes(besoin.id));
   }
 }
 
@@ -5529,6 +5567,7 @@ async function main() {
     await lesCoordonneesDesContactsDUnCollegue(utilisateurs);
     await leCompteRenduDUnRdvConfirme(utilisateurs);
     await intereseNeSePosePlus(utilisateurs);
+    await presenterAUnClientDepuisLaFiche(utilisateurs);
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
       console.log("  ✅ LES ÉCRANS DISENT LA VÉRITÉ");

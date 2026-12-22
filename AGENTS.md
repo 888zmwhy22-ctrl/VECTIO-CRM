@@ -3476,7 +3476,8 @@ décision, pas paraphraser le *quoi* du code.
     posée la DERNIÈRE dans les `actions` de `EnTetePage`. Le libellé commence
     par un verbe et dit le geste ATTENDU, jamais « Modifier », qui reste un
     bouton secondaire : prochaine étape d'un candidat (`#processus`, ou
-    « Trouver un besoin » après le RH+), « Nouveau besoin » chez un client et
+    « Présenter à un client » — `#presenter`, 22/12/2026 — quand il n'y a pas
+    d'étape à franchir), « Nouveau besoin » chez un client et
     « Noter un appel » chez un prospect, « Positionner un candidat » sur un
     besoin actif (`#profils`), « Appeler » sur un contact (son numéro ; ni
     opposé, ni sans numéro). Les actions d'une fiche se voient, jamais dans un
