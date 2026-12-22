@@ -22,7 +22,7 @@ import { refusFonctionEteinte } from "@/lib/interrupteurs";
 import { secretDeLEnvironnement } from "@/lib/finance/source";
 import type { LecteurFlunter } from "@/lib/flunter/appels";
 import { lirePreferencesFlunter } from "@/lib/flunter/preferences";
-import { libelleStatutFlunter, statutParDefaut, STATUTS_DEDUCTIBLES } from "@/lib/flunter/statuts";
+import { libelleStatutFlunter, ramenerInteresse, statutParDefaut, STATUTS_DEDUCTIBLES } from "@/lib/flunter/statuts";
 import { journaliserCreation, journaliserModification } from "@/lib/services/journal";
 import { echecDroit, echecValidation, reussite, type Contexte, type ResultatService } from "@/lib/services/contexte";
 import { aLaPermission, exigerPermission } from "@/lib/services/droits";
@@ -73,7 +73,7 @@ export async function lireReglageStatutsFlunter(
       cle: cleStatut,
       libelle: libelleStatutFlunter(cleStatut, libelle),
       active,
-      statut: reglee ? (regleesParCle.get(cleStatut) ?? null) : statutParDefaut(cleStatut, libelle),
+      statut: reglee ? ramenerInteresse(regleesParCle.get(cleStatut)) : statutParDefaut(cleStatut, libelle),
       parDefaut: !reglee,
     };
   });

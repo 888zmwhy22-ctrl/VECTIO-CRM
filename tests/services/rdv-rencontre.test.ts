@@ -69,7 +69,7 @@ describe("un RDV pris laisse le contact « Contacté »", () => {
     expect(await statutDe(contact.id)).toBe("CONTACTE");
   });
 
-  it("Flunter « RDV pris », « meeting booked » : CONTACTE ; « gagné », « qualifié » font « Intéressé », jamais « Rencontré »", () => {
+  it("Flunter « RDV pris », « meeting booked » : CONTACTE ; « gagné », « qualifié » font « Contacté » (22/12/2026), jamais « Rencontré »", () => {
     for (const [cle, libelleLead] of [
       ["custom_3", "RDV pris"],
       ["meeting_booked", null],
@@ -77,8 +77,8 @@ describe("un RDV pris laisse le contact « Contacté »", () => {
     ] as const) {
       expect(statutParDefaut(cle, libelleLead), `${cle} ${libelleLead}`).toBe("CONTACTE");
     }
-    expect(statutParDefaut("won")).toBe("INTERESSE");
-    expect(statutParDefaut("custom_5", "Qualifié")).toBe("INTERESSE");
+    expect(statutParDefaut("won")).toBe("CONTACTE");
+    expect(statutParDefaut("custom_5", "Qualifié")).toBe("CONTACTE");
   });
 });
 

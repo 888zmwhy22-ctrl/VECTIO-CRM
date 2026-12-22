@@ -157,7 +157,8 @@ describe("à l'écran : la carte Flunter et la liste du Mode appel", () => {
     const cas = [
       { label: "outcome.not_interested", attendu: "PAS_INTERESSE" },
       { label: "Numéro invalide", attendu: "INJOIGNABLE" },
-      { label: "Intéressé", attendu: "INTERESSE" },
+      // 22/12/2026 : « Intéressé » ne se pose plus ; le résultat fait « Contacté ».
+      { label: "Intéressé", attendu: "CONTACTE" },
     ];
     for (const { label, attendu } of cas) {
       const telephone = unNumero();
@@ -203,7 +204,9 @@ describe("à l'écran : la carte Flunter et la liste du Mode appel", () => {
       [lead]: { uuid: lead, contactStatus: "rdv_a_caler" },
     });
     attendreReussite(await importerAppelsFlunter({ jours: 1 }, contexteDUn(moi), { lire: flunter.lire, pause: 0, maintenant: MAINTENANT }));
-    expect((await db.contact.findUniqueOrThrow({ where: { id: contact.id } })).statut).toBe("INTERESSE");
+    // 22/12/2026 : un ancien réglage « Intéressé » se lit « Contacté », et
+    // garde la main sur « Pas de réponse » (sinon on lirait « Ne répond pas »).
+    expect((await db.contact.findUniqueOrThrow({ where: { id: contact.id } })).statut).toBe("CONTACTE");
     const vue = await lireFlunterDuContact(contact.id, contexteDUn(moi), { lire: flunter.lire, cle: "cle-de-test", maintenant: MAINTENANT });
     expect(vue).toMatchObject({ statut: "RDV à caler", dernierResultat: "Pas de réponse" });
   });

@@ -51,10 +51,20 @@ migration, aucun interrupteur.
 - **Auteur** : le BM de la ligne, sinon le porteur de la fiche, sinon qui
   importe (compté au bilan) — il faut quelqu'un dans la liste « Déjà
   rencontré » de qui ranger le contact.
+- **RDV daté dans le futur** (ajustement du 22/12/2026) : P+ PRIS, à venir —
+  pas un RDV réalisé, pas « Rencontré » ; il se conclura comme tout P+ (Ma
+  journée le propose à son auteur une fois l'heure passée). Il entre quand
+  même dans « Déjà rencontré » et sort du froid.
 - **« Intéressé »** : retiré des sélecteurs et refusé par les services qui
-  posent un statut à la main, gardé partout où l'on lit (filtres, Flunter). La
-  déduction Flunter (« warm / hot lead » → Intéressé, règle 25) n'est PAS
-  touchée : à trancher si Louis veut aussi la ramener à « Contacté ».
+  posent un statut à la main, gardé là où l'on lit (filtres, API).
+- **Flunter aligné** (même jour, décision de Louis) : « warm / hot lead »,
+  « gagné », « qualifié », un résultat « Intéressé » font « Contacté ».
+  « Intéressé » quitte les choix du réglage ; un réglage ancien qui le visait
+  se lit « Contacté » sans réécrire la table. **Point d'attention** : ces
+  leads gardent leur PRIORITÉ sur l'issue du dernier appel
+  (`leadDitDeLInteret`) — sinon, ramenés à « Contacté », ils seraient traités
+  comme un simple « on a appelé » et un « Pas de réponse » en ferait « Ne
+  répond pas ».
 
 ## Agenda Outlook à un an ; compte rendu d'un échange remonté (22/12/2026)
 

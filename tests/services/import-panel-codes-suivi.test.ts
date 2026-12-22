@@ -23,6 +23,8 @@ import {
   statutsContactSaisissables,
 } from "@/lib/referentiels";
 import { selectionnerProspects } from "@/lib/services/prospection";
+import { clausesIndicateurs } from "@/lib/services/indicateurs";
+import { PERIMETRE_TOTAL } from "@/lib/perimetre";
 import { changerStatutContact, creerContact as creerContactService, modifierContact } from "@/lib/services/contacts";
 import { ROLE_DEJA_RENCONTRE } from "@/lib/referentiels";
 import { attendreEchec, attendreReussite, contexteDUn, creerUtilisateur, unique } from "../outils";
@@ -104,6 +106,47 @@ describe("une ligne RDV consigne un rendez-vous", () => {
     const second = await importer([ligne("RDV", `rdv${suffixe}@nova.test`, commentaire)], bm);
     expect(await db.activite.count({ where: { contactId: rdv.id } })).toBe(1);
     expect(second.rapport).toContainEqual({ libelle: "Rendez-vous déjà consignés (rien de refait)", nombre: 1 });
+  });
+
+  it("une date FUTURE fait un RDV pris : ni réalisé, ni « Rencontré », mais déjà rencontré et hors du froid", async () => {
+    const bm = await creerUtilisateur("COSMIC_FOUNDER");
+    const suffixe = unique();
+    const avenir = new Date(2027, 1, 2, 9);
+    const passe = new Date(2026, 2, 12, 9);
+    await importer(
+      [
+        ligne("RDV", `futur${suffixe}@nova.test`, `RDV le 02/02/2027 ${suffixe}`),
+        ligne("RDV", `passe${suffixe}@nova.test`, `RDV le 12/03/2026 ${suffixe}`, "Autre Cie"),
+      ],
+      bm,
+    );
+    const futur = await db.contact.findUniqueOrThrow({ where: { email: `futur${suffixe}@nova.test` } });
+    const passeC = await db.contact.findUniqueOrThrow({ where: { email: `passe${suffixe}@nova.test` } });
+    const pplusFutur = await db.activite.findFirstOrThrow({ where: { contactId: futur.id } });
+    const pplusPasse = await db.activite.findFirstOrThrow({ where: { contactId: passeC.id } });
+
+    expect(pplusFutur).toMatchObject({ etapeBusiness: "P_PLUS", etatRendezVous: "PRIS", dateActivite: avenir, auteurId: bm.id });
+    expect(pplusPasse).toMatchObject({ etatRendezVous: "REALISE", dateActivite: passe });
+    // « Rencontré » attend que le RDV ait lieu ; le pris fait seulement « Contacté ».
+    expect(futur.statut).toBe("CONTACTE");
+    expect(passeC.statut).toBe("RENCONTRE");
+
+    // L'indicateur « RDV » (réalisés) ne compte que le passé, même sur toute la période.
+    const clauses = clausesIndicateurs(PERIMETRE_TOTAL, {});
+    const toutLeTemps = { gte: new Date(2000, 0, 1), lte: new Date(2030, 0, 1) };
+    const realises = await db.activite.findMany({
+      where: { AND: [clauses.RDV(toutLeTemps), { contactId: { in: [futur.id, passeC.id] } }] },
+      orderBy: { id: "asc" },
+      select: { contactId: true },
+    });
+    expect(realises.map((r) => r.contactId)).toEqual([passeC.id]);
+
+    // Les deux sont déjà rencontrés et sortent du Mode appel.
+    for (const id of [futur.id, passeC.id]) {
+      expect(await db.contactDansListe.count({ where: { contactId: id, liste: { is: { role: ROLE_DEJA_RENCONTRE } } } })).toBe(1);
+    }
+    const filtres: FiltresBase = { ...FILTRES_PAR_DEFAUT, statut: "TOUS", recherche: suffixe };
+    expect((await selectionnerProspects(filtres, contexteDUn(bm), { maintenant: MAINTENANT })).ordre).toEqual([]);
   });
 
   it("sans date dans le commentaire, la date de l'import ; sans porteur, au nom de qui importe", async () => {

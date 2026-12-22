@@ -119,7 +119,9 @@ décision, pas paraphraser le *quoi* du code.
    compte rendu = le commentaire, SANS relance par défaut
    (`sansRelanceParDefaut`) : le service range le contact dans « Déjà
    rencontré » (règle 79, donc hors du froid, règle 94) et fait « Rencontré »
-   s'il a eu lieu (règle 85, sans jamais remplacer un refus). Un contact qui a
+   s'il a eu lieu (règle 85, sans jamais remplacer un refus). Daté dans le
+   FUTUR, il est PRIS (`etatInitialRendezVous`) : ni compté en RDV réalisé, ni
+   « Rencontré » tant qu'il n'est pas conclu — mais déjà hors du froid. Un contact qui a
    déjà un P+ non annulé n'en reçoit pas d'autre ; un opposé ou un archivé,
    aucun. ECHANGE et CHAOTIQUE font « Contacté » ; aucun code ne pose plus
    « Intéressé ». `tests/services/import-panel-codes-suivi.test.ts`. Les étiquettes posées par l'import se journalisent comme
@@ -426,8 +428,9 @@ décision, pas paraphraser le *quoi* du code.
     lisent `statutsContactSaisissables(actuel)` — sans lui, sauf pour GARDER la
     valeur d'un contact qui la porte —, et `creerContact`, `modifierContact`,
     `changerStatutContact` refusent de la POSER. Elle reste dans
-    `STATUTS_CONTACT_PROPOSES` (filtres, réglages et déduction Flunter, API en
-    lecture) et au référentiel : une fiche historique l'affiche. `npm run
+    `STATUTS_CONTACT_PROPOSES` (filtres, API en lecture) et au référentiel :
+    une fiche historique l'affiche. Flunter ne le pose plus non plus (règle
+    25). `npm run
     test:ecrans` (contrôle 130). `EN_DISCUSSION` est RETIRÉ
     (`retiree`, relu « À relancer (ancien statut) ») : `STATUTS_CONTACT_PROPOSES`
     est la seule liste proposée et acceptée (formulaires, filtres, import, API,
@@ -1342,11 +1345,15 @@ décision, pas paraphraser le *quoi* du code.
       « Ne répond pas » (décision du 10/12/2026) ; un résultat qui n'est pas
       une issue du Mode appel (« Numéro invalide », « Intéressé ») range par
       son libellé, sauf s'il est réglé. Jamais sur un opposé.
-      **UN LEAD CHAUD EST « INTÉRESSÉ »** (18/12/2026, qui remplace « À
-      relancer » du 14/12, `statutParDefaut`) : sans réglage, « Warm lead »,
-      « Hot lead », « Intéressé » et un succès (gagné, qualifié) rangent en
-      `INTERESSE` (« Intéressé ») ; un rappel, une relance, une discussion, et
-      depuis le 16/12/2026 un rendez-vous PRIS (RDV, meeting), en `CONTACTE`.
+      **UN LEAD CHAUD EST « CONTACTÉ »** (22/12/2026, décision de Louis, qui
+      remplace « Intéressé » du 18/12, `statutParDefaut`) : sans réglage,
+      « Warm lead », « Hot lead », « Intéressé » et un succès (gagné, qualifié)
+      rangent en `CONTACTE`, comme un rappel, une relance, une discussion et un
+      rendez-vous PRIS (RDV, meeting). « Intéressé » n'est plus réglable
+      (`STATUTS_DEDUCTIBLES`) ; un réglage ancien qui le visait se LIT
+      « Contacté » (`ramenerInteresse`). Un tel lead reste PARLANT
+      (`leadDitDeLInteret`) : il prime sur l'issue du dernier appel, comme
+      quand il faisait « Intéressé » — un « Pas de réponse » ne l'écrase pas.
       Flunter ne pose JAMAIS « Rencontré » (`RENCONTRE`, hors des statuts
       réglables) et ne fait jamais redescendre un contact (`statutApresIssue`) :
       « Rencontré » attend le RDV effectué dans le CRM (règle 85).
