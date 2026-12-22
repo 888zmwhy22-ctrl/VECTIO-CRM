@@ -13,7 +13,7 @@ import { useTransition, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { ListeChoix } from "@/components/ui/liste-choix";
-import { STATUTS_CONTACT_PROPOSES } from "@/lib/referentiels";
+import { statutsContactSaisissables } from "@/lib/referentiels";
 import { changerStatutContact } from "@/app/contacts/actions";
 
 export function SelecteurStatut({
@@ -46,12 +46,16 @@ export function SelecteurStatut({
     });
   }
 
+  // 22/12/2026 : « Intéressé » n'est plus proposé, sauf pour garder la valeur
+  // d'un contact qui la porte. Les choix sont écrits sur la page pour que
+  // `npm run test:ecrans` (contrôle 130) les lise sans ouvrir la liste.
+  const options = statutsContactSaisissables(statutInitial);
   return (
-    <div className="flex flex-col items-end gap-1">
+    <div className="flex flex-col items-end gap-1" data-statuts-proposes={options.map((o) => o.valeur).join(" ")}>
       <div className="relative">
         <ListeChoix
           aria-label="Statut du contact"
-          options={STATUTS_CONTACT_PROPOSES}
+          options={options}
           valeur={statut}
           desactive={enCours}
           surChangement={changer}

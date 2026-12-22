@@ -34,7 +34,7 @@ import {
 } from "@/lib/perimetre";
 import { comptesLibres } from "@/lib/prospection";
 import { societeDuFiltre } from "@/lib/filtres-contacts";
-import type { VueArchives } from "@/lib/referentiels";
+import { MESSAGE_STATUT_NON_SAISISSABLE, statutContactSaisissable, type VueArchives } from "@/lib/referentiels";
 import { clausesRechercheMots, contientTexte, nomComplet, SANS_ACCENTS } from "@/lib/utils";
 import { cleLinkedin, cleTelephone } from "@/lib/dedoublonnage";
 import {
@@ -619,6 +619,8 @@ export async function preparerCreationContact(
   if (refusDroit) return refusDroit;
 
   const { optOut, homonymeMotif, societes: societesDemandees, ...reste } = analyse.data;
+  // 22/12/2026 : « Intéressé » ne se pose plus à la main, pas même à la naissance.
+  if (!statutContactSaisissable(reste.statut, null)) return refusStatutNonSaisissable();
 
   // Lot I6 (règle 4) : une personne opposée au démarchage dont la fiche a été
   // effacée ne se recrée pas — ni à la main, ni depuis une citation, ni par
@@ -742,6 +744,8 @@ export async function modifierContact(
   const reste = { ...lu, proprietaireId: porteurPresent ? (lu.proprietaireId ?? null) : actuel.proprietaireId };
   const refusPorteur = refusChangementDePorteur(contexte, actuel.proprietaireId, reste.proprietaireId);
   if (refusPorteur) return refusPorteur;
+  // 22/12/2026 : on GARDE « Intéressé » s'il est déjà là, on ne le POSE plus.
+  if (!statutContactSaisissable(reste.statut, actuel.statut)) return refusStatutNonSaisissable();
 
   const conflit = await verifierEmailLibre(reste.email, contexte, id);
   if (conflit) return conflit;
@@ -917,6 +921,7 @@ export async function changerStatutContact(
 
   const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "CONTACT", actuel);
   if (refusDroit) return refusDroit;
+  if (!statutContactSaisissable(analyse.data.statut, actuel.statut)) return refusStatutNonSaisissable();
 
   const contact = await db.$transaction(async (transaction) => {
     const modifie = await transaction.contact.update({
@@ -1083,4 +1088,9 @@ export async function creerInterlocuteur(
     },
     contexte,
   );
+}
+
+/** Le refus commun des trois portes qui écrivent un statut à la main. */
+function refusStatutNonSaisissable() {
+  return echec(MESSAGE_STATUT_NON_SAISISSABLE, { statut: [MESSAGE_STATUT_NON_SAISISSABLE] });
 }

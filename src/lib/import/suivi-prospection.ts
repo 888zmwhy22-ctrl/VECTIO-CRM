@@ -42,6 +42,13 @@ export type EffetSuivi = {
   opposition: boolean;
   etiquetteContact: string | null;
   etiquetteCompte: string | null;
+  /**
+   * 22/12/2026 (décision de Louis) : la ligne atteste un rendez-vous. Le moteur
+   * le CONSIGNE en P+ par le service ordinaire (`creerActivite`), qui range le
+   * contact dans « Déjà rencontré » (règle 79) — donc hors de toute
+   * prospection à froid (règle 94).
+   */
+  rendezVous: boolean;
   libelle: string;
 };
 
@@ -50,11 +57,14 @@ export type EffetSuivi = {
  * Louis le 25/11/2026 ; `libelle` reprend la légende des panels.
  */
 export const EFFETS_SUIVI: Record<CodeSuivi, EffetSuivi> = {
-  RDV: { statut: "INTERESSE", opposition: false, etiquetteContact: null, etiquetteCompte: null, libelle: "Rendez-vous obtenu ou réalisé" },
-  // 18/12/2026 : « À relancer » retiré ; un échange intéressant fait « Intéressé ».
-  ECHANGE: { statut: "INTERESSE", opposition: false, etiquetteContact: null, etiquetteCompte: null, libelle: "Échange intéressant, à rappeler" },
-  CHAOTIQUE: { statut: "CONTACTE", opposition: false, etiquetteContact: null, etiquetteCompte: null, libelle: "Échange chaotique, à rappeler quand même" },
-  X: { statut: "PAS_INTERESSE", opposition: false, etiquetteContact: null, etiquetteCompte: null, libelle: "Plus rien à en tirer" },
+  // 22/12/2026 (décision de Louis) : un RDV n'est plus un statut posé, c'est
+  // un FAIT consigné — un P+ au nom du BM de la ligne, que le service traduit
+  // lui-même en statut (« Rencontré » s'il a eu lieu, règle 85). « Intéressé »
+  // n'est plus posé par l'import : il faisait doublon avec « Contacté ».
+  RDV: { statut: null, opposition: false, etiquetteContact: null, etiquetteCompte: null, rendezVous: true, libelle: "Rendez-vous obtenu ou réalisé" },
+  ECHANGE: { statut: "CONTACTE", opposition: false, etiquetteContact: null, etiquetteCompte: null, rendezVous: false, libelle: "Échange intéressant, à rappeler" },
+  CHAOTIQUE: { statut: "CONTACTE", opposition: false, etiquetteContact: null, etiquetteCompte: null, rendezVous: false, libelle: "Échange chaotique, à rappeler quand même" },
+  X: { statut: "PAS_INTERESSE", opposition: false, etiquetteContact: null, etiquetteCompte: null, rendezVous: false, libelle: "Plus rien à en tirer" },
   // Un prestataire n'est pas un décideur : son statut ne bouge pas, mais sa
   // présence dit que le compte achète de la prestation.
   EXTERNE: {
@@ -62,11 +72,12 @@ export const EFFETS_SUIVI: Record<CodeSuivi, EffetSuivi> = {
     opposition: false,
     etiquetteContact: ETIQUETTE_EXTERNE,
     etiquetteCompte: ETIQUETTE_PRESTATION_CONSTATEE,
+    rendezVous: false,
     libelle: "Externe (prestataire chez le client)",
   },
-  HS: { statut: "PAS_INTERESSE", opposition: false, etiquetteContact: ETIQUETTE_HORS_CIBLE, etiquetteCompte: null, libelle: "Hors cible (mauvais poste ou métier)" },
+  HS: { statut: "PAS_INTERESSE", opposition: false, etiquetteContact: ETIQUETTE_HORS_CIBLE, etiquetteCompte: null, rendezVous: false, libelle: "Hors cible (mauvais poste ou métier)" },
   // La personne a demandé à ne plus être contactée : règle 4.
-  DANGER: { statut: null, opposition: true, etiquetteContact: null, etiquetteCompte: null, libelle: "Signalement : ne pas appeler" },
+  DANGER: { statut: null, opposition: true, etiquetteContact: null, etiquetteCompte: null, rendezVous: false, libelle: "Signalement : ne pas appeler" },
 };
 
 /**
@@ -104,6 +115,38 @@ export function classerLigne(codeColonne: string | null, couleurFond: string | n
   if (code) return { code, parCouleur: false };
   const parCouleur = couleurFond ? COULEURS_SUIVI[couleurFond.toUpperCase()] : undefined;
   return parCouleur ? { code: parCouleur, parCouleur: true } : null;
+}
+
+// -----------------------------------------------------------------------------
+//  La date d'un rendez-vous, lue dans le commentaire de la ligne
+// -----------------------------------------------------------------------------
+
+/**
+ * La date d'un RDV écrite dans le commentaire (« RDV le 12/03/2026 », « vu le
+ * 5-2-25 »), sinon `null` — l'import prend alors sa propre date.
+ *
+ * VIDE PLUTÔT QU'INVENTÉE (règle 3) : seule une date COMPLÈTE (jour, mois,
+ * année) et réelle compte ; « 12/03 » sans année est ambigu et ne vaut rien.
+ * Plusieurs dates DIFFÉRENTES dans le texte : aucune n'est sûre, rien n'est
+ * retenu. Une date avant 2000 ou à plus d'un an d'ici est une faute de frappe.
+ * Le rendez-vous est posé à 9 h, heure locale (on ne sait pas l'heure).
+ */
+export function dateDuCommentaire(texte: string | null, maintenant: Date): Date | null {
+  if (!texte) return null;
+  const trouvees = new Map<string, Date>();
+  for (const [, j, m, a] of texte.matchAll(/(?<!\d)(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})(?!\d)/g)) {
+    const jour = Number(j);
+    const mois = Number(m);
+    const annee = a.length === 2 ? 2000 + Number(a) : Number(a);
+    const date = new Date(annee, mois - 1, jour, 9, 0, 0, 0);
+    // Le 31/02 se ramènerait au 3 mars : on refuse ce que le calendrier refuse.
+    if (date.getFullYear() !== annee || date.getMonth() !== mois - 1 || date.getDate() !== jour) continue;
+    const dansUnAn = new Date(maintenant);
+    dansUnAn.setFullYear(dansUnAn.getFullYear() + 1);
+    if (annee < 2000 || date > dansUnAn) continue;
+    trouvees.set(`${annee}-${mois}-${jour}`, date);
+  }
+  return trouvees.size === 1 ? [...trouvees.values()][0] : null;
 }
 
 // -----------------------------------------------------------------------------

@@ -60,8 +60,9 @@ describe("les libellés changent, les valeurs restent (règle 14)", () => {
     expect(STATUTS_CONTACT_PROPOSES.some((s) => (s.valeur as string) === "EN_DISCUSSION")).toBe(false);
   });
 
-  it("le panel d'import suit : RDV et ECHANGE → Intéressé, CHAOTIQUE → Contacté, X → Pas intéressé", () => {
-    const attendus: Record<string, string> = { RDV: "Intéressé", ECHANGE: "Intéressé", CHAOTIQUE: "Contacté", X: "Pas intéressé" };
+  it("le panel d'import suit (22/12/2026) : ECHANGE et CHAOTIQUE → Contacté, X → Pas intéressé ; RDV est un P+, pas un statut", () => {
+    expect(EFFETS_SUIVI.RDV).toMatchObject({ statut: null, rendezVous: true });
+    const attendus: Record<string, string> = { ECHANGE: "Contacté", CHAOTIQUE: "Contacté", X: "Pas intéressé" };
     for (const [code, libelleAttendu] of Object.entries(attendus)) {
       const lu = lireCodeSuivi(code);
       expect(lu, code).toBe(code);

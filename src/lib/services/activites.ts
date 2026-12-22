@@ -258,6 +258,16 @@ export type Provenance = {
   resumeTranscription?: string | null;
 };
 
+/**
+ * Options posées par le CODE qui appelle, jamais par le schéma (comme la
+ * provenance). `sansRelanceParDefaut` (22/12/2026) : un rendez-vous RÉALISÉ
+ * reçoit d'office « Relancer » à J+7 ouvrés (règle 63) — juste quand une
+ * personne vient de le conclure, faux quand un import de panel CONSIGNE des
+ * rendez-vous passés en masse : il poserait des dizaines de relances que
+ * personne n'a décidées. Une prochaine action SAISIE reste créée.
+ */
+export type OptionsCreationActivite = { sansRelanceParDefaut?: boolean };
+
 export async function creerActivite(
   entree: unknown,
   contexte: Contexte,
@@ -275,8 +285,9 @@ export async function creerActivite(
    * transmet). Absente, celle de `preparerCreationActivite`.
    */
   maintenant?: Date,
+  options: OptionsCreationActivite = {},
 ): Promise<ResultatService<Activite>> {
-  const preparation = await preparerCreationActivite(entree, contexte, provenance, maintenant);
+  const preparation = await preparerCreationActivite(entree, contexte, provenance, maintenant, options);
   if (!preparation.succes) return preparation;
   const activite = await db.$transaction(preparation.donnees);
   signalerActivite();
@@ -316,6 +327,7 @@ export async function preparerCreationActivite(
    * rendez-vous à venir avec SA propre heure, et les deux doivent concorder.
    */
   maintenant = new Date(),
+  options: OptionsCreationActivite = {},
 ): Promise<ResultatService<(transaction: ClientTransaction) => Promise<Activite>>> {
   const analyse = schemaActivite.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
@@ -358,7 +370,7 @@ export async function preparerCreationActivite(
     ? etatInitialRendezVous(champs.dateActivite, etatDemande, maintenant)
     : null;
 
-  if (exigeCompteRenduEtAction(etatRendezVous)) {
+  if (exigeCompteRenduEtAction(etatRendezVous) && !options.sansRelanceParDefaut) {
     // Lot S3 : un RDV réalisé passe en un clic — la relance par défaut part
     // quand même, le compte rendu revient dans « À compléter ».
     const defaut = actionParDefaut(prochaineActionTitre, prochaineActionEcheanceLe, maintenant);
