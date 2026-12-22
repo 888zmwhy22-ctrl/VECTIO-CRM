@@ -124,6 +124,8 @@ export type FiltresCandidats = {
   nationalite?: string | null;
   /** 19/12/2026 : l'autorisation de travail en France (`AUTORISATIONS_TRAVAIL`), ou `VIDE`. */
   autorisationTravail?: string | null;
+  /** 22/12/2026 : la mobilité déclarée (`MOBILITES`), une valeur exacte. */
+  mobilite?: string | null;
   /** Une page de la vue « Suivi », déjà triée : seulement ces fiches. */
   ids?: string[] | null;
   /** Le tableau de bord : les candidats SUIVIS par les personnes qu'il montre. */
@@ -161,6 +163,9 @@ function clauseCandidats(
   // 11/12/2026 : la société, FACULTATIVE — le vivier reste ouvert (règle 17).
   if (filtres.societe) conditions.push({ entite: filtres.societe });
   if (filtres.nationalite) conditions.push({ nationalite: contientTexte(filtres.nationalite) });
+  // 22/12/2026 : une clause DE PLUS, sous le vivier (règle 17) — jamais un
+  // élargissement.
+  if (filtres.mobilite) conditions.push({ mobilite: filtres.mobilite });
   if (filtres.autorisationTravail === AUTORISATION_NON_RENSEIGNEE) conditions.push({ autorisationTravail: null });
   else if (filtres.autorisationTravail) conditions.push({ autorisationTravail: filtres.autorisationTravail });
   if (filtres.ids) conditions.push({ id: { in: filtres.ids } });
