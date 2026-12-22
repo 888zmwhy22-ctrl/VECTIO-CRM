@@ -41,7 +41,7 @@ import {
   type CorrespondanceCandidat,
   type MotifRapprochement,
 } from "@/lib/dedoublonnage";
-import { contientTexte, nomComplet, rechercheMultiMots, sansAccents } from "@/lib/utils";
+import { contientTexte, nomComplet, rechercheMultiMots, SANS_ACCENTS, sansAccents } from "@/lib/utils";
 import { ETAPES_RECRUTEMENT, LEVIERS, libelle, type VueArchives } from "@/lib/referentiels";
 import {
   schemaCandidat,
@@ -143,15 +143,12 @@ function clauseCandidats(
 
   // PAR MOTS (21/12/2026) : « Prénom Nom » comme « Nom Prénom » trouvent la
   // fiche — chaque mot dans au moins un champ (`rechercheMultiMots`).
+  // SANS ACCENTS (22/12/2026) : prénom, nom, email, titre, compétences et
+  // nationalité (19/12/2026 : « marocaine ») sont rangés par PostgreSQL dans
+  // `rechercheSansAccents` — « metrologie » trouve « Métrologie ».
   conditions.push(
     rechercheMultiMots(filtres.recherche, (mot): Prisma.CandidatWhereInput[] => [
-      { prenom: contientTexte(mot) },
-      { nom: contientTexte(mot) },
-      { email: contientTexte(mot) },
-      { titre: contientTexte(mot) },
-      { competences: contientTexte(mot) },
-      // 19/12/2026 : « marocaine », « italien » trouvent la nationalité saisie.
-      { nationalite: contientTexte(mot) },
+      { rechercheSansAccents: contientTexte(mot, SANS_ACCENTS) },
     ]),
   );
   if (filtres.etape) conditions.push({ etape: filtres.etape });
@@ -595,11 +592,9 @@ export async function listerPipelineCandidats(
       // Lot 10h : les colonnes suivent les filtres de la page Candidats.
       ...(filtres.agenceId ? { proprietaire: { is: { agenceId: filtres.agenceId } } } : {}),
       ...(filtres.societe ? { entite: filtres.societe } : {}),
+      // Sans accents (22/12/2026), la même colonne que la liste.
       ...rechercheMultiMots(filtres.recherche, (mot): Prisma.CandidatWhereInput[] => [
-        { prenom: contientTexte(mot) },
-        { nom: contientTexte(mot) },
-        { titre: contientTexte(mot) },
-        { competences: contientTexte(mot) },
+        { rechercheSansAccents: contientTexte(mot, SANS_ACCENTS) },
       ]),
     },
     orderBy: { modifieLe: "asc" },

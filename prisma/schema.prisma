@@ -1430,6 +1430,13 @@ model Candidat {
   cleLinkedin  String?
   cleNom       String
 
+  /// RECHERCHE SANS ACCENTS (22/12/2026) : colonne GÉNÉRÉE par PostgreSQL
+  /// (prénom, nom, email, titre, compétences, nationalité), en minuscules et
+  /// sans accents — « metrologie » trouve « Métrologie ». La recherche la lit
+  /// (`contientTexte(mot, SANS_ACCENTS)`), comme `Contact.rechercheSansAccents`.
+  /// Le code ne l'écrit JAMAIS.
+  rechercheSansAccents String?
+
   importBatchId String?
   importBatch   ImportBatch? @relation(fields: [importBatchId], references: [id], onDelete: SetNull)
 

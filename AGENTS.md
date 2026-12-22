@@ -69,7 +69,11 @@ décision, pas paraphraser le *quoi* du code.
    `contientTexte(mot, SANS_ACCENTS)`, qui passe la saisie par `sansAccents` —
    la même table de correspondance, confrontée lettre par lettre à la base
    (`tests/services/recherche-sans-accents.test.ts`). Comptes & contacts, ⌘K
-   et le Mode appel les lisent. Le code n'écrit JAMAIS ces colonnes ; elles
+   et le Mode appel les lisent. **LES CANDIDATS AUSSI** (22/12/2026) :
+   `candidats.rechercheSansAccents` (prénom, nom, email, titre, compétences,
+   nationalité ; migration `recherche_sans_accents_candidats`), lue par la
+   liste Candidats et les colonnes du pipeline — « metrologie » trouve
+   « Métrologie » (`tests/services/candidats-recherche-sans-accents.test.ts`). Le code n'écrit JAMAIS ces colonnes ; elles
    sont hors de `CHAMPS_SUIVIS` (calculées depuis des champs journalisés).
 
 3. **Toute donnée entrante est revalidée côté serveur** via Zod
