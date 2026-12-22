@@ -3849,7 +3849,13 @@ décision, pas paraphraser le *quoi* du code.
       résolution que le tableau (`resoudreVue` : mêmes personnes, même
       période, même portée), puis relit `lireDetailIndicateur` (Business) ou
       `lireEvenementsRecrutement` (Recrutement). Une personne hors du
-      tableau est refusée. Un candidat que l'on ne voit pas (`filtreVivier`)
+      tableau est refusée. **La case de la grille « Détail par semaine »
+      (`lireCaseTableauDeBord`) juge QUI s'ouvre par la même règle**
+      (`quiJePeuxRegarder`, correctif du 22/12/2026) : ma cascade, et tout
+      le monde actif en portée « groupe » — un Founder ouvre la case d'une
+      personne d'un autre arbre qu'il voit ; un désactivé et, sans portée
+      groupe, une personne hors de la cascade restent refusés
+      (`tests/services/detail-portee-groupe.test.ts`). Un candidat que l'on ne voit pas (`filtreVivier`)
       est compté SANS nom ni lien ; un besoin que l'on ne voit pas
       (`filtreBesoins`) n'est pas nommé. 200 lignes au plus, le total dit le
       reste. Le bouton « Ouvrir le point hebdo » vise la personne et la
