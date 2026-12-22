@@ -137,15 +137,18 @@ describe("qui apparaît dans le tableau de bord", () => {
     expect(avecEquipe.racine.id).toBe(alternant.id);
   });
 
+  // Sans portée « groupe » : un Directeur (portée groupe) ouvre, lui, la case
+  // de tout le monde, comme son tableau (correctif du 22/12/2026,
+  // tests/services/detail-portee-groupe.test.ts).
   it("le détail d'une case hors de son équipe est refusé, même demandé à la main", async () => {
-    const { directeur, collegue } = await pyramide();
+    const { manager, collegue } = await pyramide();
     const compte = await creerCompte();
     await coldCalls(collegue.id, 3, new Date(2026, 10, 10, 10), compte.id);
 
     const refus = attendreEchec(
       await tableauDeBord.lireCaseTableauDeBord(
         { personneId: collegue.id, indicateur: "COLD_CALL", semaine: SEMAINE },
-        contexteDUn(directeur),
+        contexteDUn(manager),
         MAINTENANT,
       ),
     );

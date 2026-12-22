@@ -234,6 +234,8 @@ export async function lirePyramide() {
   return { parId, n1Directs, cascade, horsPilotage };
 }
 
+type Pyramide = Awaited<ReturnType<typeof lirePyramide>>;
+
 // -----------------------------------------------------------------------------
 //  Les filtres
 // -----------------------------------------------------------------------------
@@ -346,6 +348,27 @@ export type CaseGrille = {
 };
 
 /**
+ * QUI JE PEUX REGARDER : ma cascade — et TOUT LE MONDE avec une portée
+ * « groupe » (COSMIC FOUNDER et Founder, décision de Louis du 09/12/2026).
+ * Règle 32 : la portée groupe ouvre toute la pyramide, et les sociétés
+ * bornent les chiffres (le périmètre reste croisé partout). Jamais au-dessus
+ * ni à côté pour les autres.
+ *
+ * Écrite UNE fois (correctif du 22/12/2026) : le tableau (`resoudreVue`) et
+ * le détail d'une case de la grille (`lireCaseTableauDeBord`) la lisent. Le
+ * second vérifiait la seule cascade : un Founder voyait Gaëtan dans « Mon
+ * équipe » et dans la grille, mais sa case répondait « pas dans votre
+ * équipe » (règles 63 et 73).
+ */
+function quiJePeuxRegarder(pyramide: Pyramide, moi: string, contexte: Contexte) {
+  const sousMoi = new Set(pyramide.cascade(moi).map((ligne) => ligne.id));
+  const voitToutLeMonde = aPorteeGroupe(contexte);
+  const regardable = (id: string) =>
+    sousMoi.has(id) || (voitToutLeMonde && pyramide.parId.get(id)?.actif === true);
+  return { voitToutLeMonde, regardable };
+}
+
+/**
  * QUI ET QUELLE PÉRIODE regarde le tableau : écrit une fois, pour le tableau
  * et pour le DÉTAIL d'une case (09/12/2026) — sans quoi le détail pourrait
  * lister d'autres personnes que celles que la carte compte.
@@ -375,15 +398,7 @@ async function resoudreVue(
 
   const [pyramide, perimetreChiffres] = await Promise.all([lirePyramide(), perimetreDe(contexte, { partages: false })]);
   const maCascade = pyramide.cascade(moi);
-  const sousMoi = new Set(maCascade.map((ligne) => ligne.id));
-  // QUI JE PEUX REGARDER : ma cascade — et TOUT LE MONDE avec une portée
-  // « groupe » (COSMIC FOUNDER et Founder, décision de Louis du 09/12/2026).
-  // Règle 32 : la portée groupe ouvre toute la pyramide, et les sociétés
-  // bornent les chiffres (`perimetreChiffres` reste croisé partout). Jamais
-  // au-dessus ni à côté pour les autres.
-  const voitToutLeMonde = aPorteeGroupe(contexte);
-  const regardable = (id: string) =>
-    sousMoi.has(id) || (voitToutLeMonde && pyramide.parId.get(id)?.actif === true);
+  const { voitToutLeMonde, regardable } = quiJePeuxRegarder(pyramide, moi, contexte);
 
   // LE FILTRE « ÉQUIPE » : moi seul, moi et toute ma cascade, une personne et
   // sa cascade, ou une personne SEULE (`seul-<id>`, depuis « Mon équipe »).
@@ -1486,10 +1501,11 @@ export async function lireCasesDesSemaines(p: {
 
 /**
  * Ce qu'il y a derrière une case : date, compte, contact, et le lien vers la
- * fiche. LA PERSONNE DOIT ÊTRE DANS MA CASCADE — sinon, demander la case d'un
- * autre Directeur suffirait à lire son activité. Les faits sont relus avec
- * les clauses du décompte (`lireDetailIndicateur`) : la case et son détail
- * comptent la même chose.
+ * fiche. LA PERSONNE DOIT ÊTRE DE CELLES QUE LE TABLEAU PEUT MONTRER
+ * (`quiJePeuxRegarder` : ma cascade, tout le monde en portée « groupe ») —
+ * sinon, demander la case d'un autre Directeur suffirait à lire son
+ * activité. Les faits sont relus avec les clauses du décompte
+ * (`lireDetailIndicateur`) : la case et son détail comptent la même chose.
  */
 export async function lireCaseTableauDeBord(
   entree: unknown,
@@ -1511,7 +1527,7 @@ export async function lireCaseTableauDeBord(
   if (!moi) return echecDroit("Personne n'est connecté.");
 
   const pyramide = await lirePyramide();
-  if (!pyramide.cascade(moi).some((ligne) => ligne.id === personneId)) {
+  if (!quiJePeuxRegarder(pyramide, moi, contexte).regardable(personneId)) {
     return echecDroit("Cette personne n'est pas dans votre équipe.");
   }
   if (!estDebutDePeriode(semaine, "SEMAINE")) {

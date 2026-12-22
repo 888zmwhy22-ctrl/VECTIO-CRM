@@ -28,6 +28,24 @@ Six états, et un seul fichier pour les quatre du milieu.
 
 
 
+## Tableau de bord : le détail d'une case suit la portée « groupe » (22/12/2026)
+
+Branche `claude/correctif-detail-portee-groupe-78390c`, pas encore fusionnée.
+Aucune migration, aucun interrupteur. Catégorie 6, à voir à l'écran.
+
+- **Le défaut (prod)** : un Founder en portée « groupe » voyait Gaëtan
+  (rattaché à Sophie) dans « Mon équipe » et dans la grille, mais la case de
+  la grille « Détail par semaine » répondait « Cette personne n'est pas dans
+  votre équipe ». `lireCaseTableauDeBord` ne lisait que la cascade directe,
+  là où `resoudreVue` ouvre tout le monde en portée groupe.
+- **Le choix** : une seule fonction, `quiJePeuxRegarder`, lue par les deux
+  (règle 73). Rien d'autre ne bouge : le périmètre et les sociétés bornent
+  toujours les chiffres (règle 32), aucun masque touché (règle 19).
+- **Conséquence voulue** : toute habilitation en portée « groupe » ouvre la
+  case de quiconque est actif, comme elle ouvre déjà son tableau. Un ancien
+  test attendait l'inverse pour un Directeur (portée groupe) : il porte
+  désormais sur un Manager.
+
 ## Import de panel : RDV consigné en P+, « Intéressé » retiré des sélecteurs (22/12/2026)
 
 Branche `lot/import-panel-codes-suivi`, pas encore fusionnée. Aucune
