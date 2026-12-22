@@ -37,7 +37,7 @@ import { issueDeLAppel, libelleResultatFlunter } from "@/lib/flunter/issues";
 import { enregistrerReferentielsFlunter, lireLibellesFlunter } from "@/lib/services/flunter-referentiels";
 import type { LecteurFlunter as Lecteur } from "@/lib/flunter/appels";
 import { lirePreferencesFlunter } from "@/lib/flunter/preferences";
-import { libelleStatutFlunter, statutDuLead, statutParDefaut } from "@/lib/flunter/statuts";
+import { leadDitDeLInteret, libelleStatutFlunter, statutDuLead, statutParDefaut } from "@/lib/flunter/statuts";
 import { refusFonctionEteinte } from "@/lib/interrupteurs";
 import { contactVisible, estConnecte, SOCIETES_DU_CONTACT } from "@/lib/perimetre";
 import { estContactLibre } from "@/lib/services/contacts";
@@ -131,7 +131,13 @@ export async function refleterEtatFlunter(
     // (« Warm lead », « Perdu ») prime ; un statut qui ne dit qu'« on a
     // appelé » (« En cours » → Contacté) cède au résultat du dernier appel —
     // « Pas de réponse » fait « Ne répond pas ».
-    const voulu = parLeLead && parLeLead !== "CONTACTE" ? parLeLead : (parLIssue ?? parLeLead);
+    // 22/12/2026 : un lead qui dit de l'intérêt (« Warm lead »…) fait
+    // désormais « Contacté », mais reste PARLANT : il garde la priorité.
+    const leadParlant =
+      parLeLead !== null &&
+      (parLeLead !== "CONTACTE" ||
+        leadDitDeLInteret(statutFlunter, reglesStatuts, statutFlunter && !reglesStatuts.has(statutFlunter) ? await libelles() : new Map()));
+    const voulu = leadParlant ? parLeLead : (parLIssue ?? parLeLead);
     if (!voulu) continue;
 
     const actuel = await db.contact.findUnique({ where: { id: contactId }, include: SOCIETES_DU_CONTACT });

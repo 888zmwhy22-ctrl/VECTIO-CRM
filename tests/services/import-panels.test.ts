@@ -104,15 +104,17 @@ describe("les numéros FullEnrich", () => {
 
 describe("le suivi du panel dans les fiches", () => {
   it("pose le statut d'un contact créé, par la colonne comme par la couleur", async () => {
+    const qui = await creerUtilisateur("MANAGER");
     const bilan = await importer(
       [ligne("ECHANGE", { email: "lea@nova.test" }), ligne("", { prenom: "Hugo", email: "hugo@nova.test" })],
-      { fonds: [[], [null, BLEU]] },
+      { fonds: [[], [null, BLEU]], utilisateurId: qui.id },
     );
     const lea = await db.contact.findUniqueOrThrow({ where: { email: "lea@nova.test" } });
     const hugo = await db.contact.findUniqueOrThrow({ where: { email: "hugo@nova.test" } });
-    // 18/12/2026 : « À relancer » retiré ; un échange intéressant fait « Intéressé ».
-    expect(lea.statut).toBe("INTERESSE");
-    expect(hugo.statut).toBe("INTERESSE");
+    // 22/12/2026 : ECHANGE fait « Contacté » ; un RDV (ici par sa couleur) est
+    // consigné en P+, qui fait « Rencontré » (règle 85).
+    expect(lea.statut).toBe("CONTACTE");
+    expect(hugo.statut).toBe("RENCONTRE");
     expect(bilan.rapport).toContainEqual({ libelle: "Dont lignes classées par leur seule couleur", nombre: 1 });
   });
 

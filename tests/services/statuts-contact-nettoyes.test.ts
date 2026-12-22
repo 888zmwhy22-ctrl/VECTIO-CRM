@@ -60,8 +60,9 @@ describe("les libellés changent, les valeurs restent (règle 14)", () => {
     expect(STATUTS_CONTACT_PROPOSES.some((s) => (s.valeur as string) === "EN_DISCUSSION")).toBe(false);
   });
 
-  it("le panel d'import suit : RDV et ECHANGE → Intéressé, CHAOTIQUE → Contacté, X → Pas intéressé", () => {
-    const attendus: Record<string, string> = { RDV: "Intéressé", ECHANGE: "Intéressé", CHAOTIQUE: "Contacté", X: "Pas intéressé" };
+  it("le panel d'import suit (22/12/2026) : ECHANGE et CHAOTIQUE → Contacté, X → Pas intéressé ; RDV est un P+, pas un statut", () => {
+    expect(EFFETS_SUIVI.RDV).toMatchObject({ statut: null, rendezVous: true });
+    const attendus: Record<string, string> = { ECHANGE: "Contacté", CHAOTIQUE: "Contacté", X: "Pas intéressé" };
     for (const [code, libelleAttendu] of Object.entries(attendus)) {
       const lu = lireCodeSuivi(code);
       expect(lu, code).toBe(code);
@@ -160,8 +161,8 @@ describe("le besoin se crée toujours sur le compte, et se compte", () => {
   });
 });
 
-describe("Flunter : un lead chaud est « Intéressé », un rendez-vous pris « Contacté » (défaut du code, 18/12/2026)", () => {
-  it("Warm lead, Hot lead, Intéressé → INTERESSE ; RDV, meeting, rappel → CONTACTE ; gagné → INTERESSE ; jamais RENCONTRE", () => {
+describe("Flunter : un lead chaud et un rendez-vous pris font « Contacté » (défaut du code, 22/12/2026)", () => {
+  it("Warm lead, Hot lead, Intéressé → CONTACTE ; RDV, meeting, rappel → CONTACTE ; gagné → CONTACTE ; jamais INTERESSE ni RENCONTRE", () => {
     for (const [cle, libelleLead] of [
       ["warm_lead", "Warm lead"],
       ["hot_lead", "Hot lead"],
@@ -169,7 +170,7 @@ describe("Flunter : un lead chaud est « Intéressé », un rendez-vous pris « 
       ["outcome.interested", null],
       ["custom_2", "Lead chaud"],
     ] as const) {
-      expect(statutParDefaut(cle, libelleLead), `${cle} ${libelleLead}`).toBe("INTERESSE");
+      expect(statutParDefaut(cle, libelleLead), `${cle} ${libelleLead}`).toBe("CONTACTE");
     }
     for (const [cle, libelleLead] of [
       ["custom_3", "RDV pris"],
@@ -179,11 +180,11 @@ describe("Flunter : un lead chaud est « Intéressé », un rendez-vous pris « 
       // 16/12/2026 : un rendez-vous PRIS n'est pas une rencontre.
       expect(statutParDefaut(cle, libelleLead), `${cle} ${libelleLead}`).toBe("CONTACTE");
     }
-    expect(statutParDefaut("won")).toBe("INTERESSE");
+    expect(statutParDefaut("won")).toBe("CONTACTE");
     // « Pas intéressé » reste un refus, jamais « À relancer ».
     expect(statutParDefaut("not_interested")).toBe("PAS_INTERESSE");
     expect(statutParDefaut("custom_5", "Pas intéressé")).toBe("PAS_INTERESSE");
-    expect(libelle(STATUTS_CONTACT, statutParDefaut("warm_lead", "Warm lead")!)).toBe("Intéressé");
+    expect(libelle(STATUTS_CONTACT, statutParDefaut("warm_lead", "Warm lead")!)).toBe("Contacté");
     expect(statutParDefaut("custom_6", "À rappeler")).toBe("CONTACTE");
     expect(statutParDefaut("follow_up")).toBe("CONTACTE");
   });

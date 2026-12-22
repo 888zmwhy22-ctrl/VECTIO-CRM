@@ -43,6 +43,7 @@ import {
 import {
   SENIORITES,
   STATUTS_CONTACT_PROPOSES,
+  statutsContactSaisissables,
   TRIS_PROSPECTION,
   TRI_PROSPECTION_PAR_DEFAUT,
 } from "@/lib/referentiels";
@@ -464,7 +465,7 @@ export default async function DetailListe({
                         <div className="flex w-full flex-col items-end gap-1">
                           <SelecteurRapide
                             valeurInitiale={contact.statut}
-                            options={STATUTS_CONTACT_PROPOSES}
+                            options={statutsContactSaisissables(contact.statut)}
                             libelle={`Statut de ${nom}`}
                             desactive={!peutEcrire}
                             largeur="w-full"

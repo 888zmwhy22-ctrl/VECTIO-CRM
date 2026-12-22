@@ -28,9 +28,47 @@ Six états, et un seul fichier pour les quatre du milieu.
 
 
 
+## Import de panel : RDV consigné en P+, « Intéressé » retiré des sélecteurs (22/12/2026)
+
+Branche `lot/import-panel-codes-suivi`, pas encore fusionnée. Aucune
+migration, aucun interrupteur.
+
+- **RDV → un P+ CRÉÉ, pas un ajout direct à la liste** (point de design à
+  valider par Louis). Le P+ passe par `creerActivite` : droits, journal,
+  « Déjà rencontré » (règle 79) et « Rencontré » (règle 85) viennent du
+  service, sans second chemin ; le rendez-vous existe aussi dans « Mes RDV »,
+  l'entonnoir et l'historique. Un ajout direct à la liste aurait sorti le
+  contact du froid sans rendez-vous nulle part — un fait sans trace.
+- **Conséquence voulue, à confirmer** : le P+ COMPTE dans les indicateurs de
+  son auteur (P+ et RDV), à sa date. Daté par le commentaire, il tombe dans le
+  mois du rendez-vous ; sinon, le jour de l'import gonfle le mois courant.
+- **Le statut suit le service** : un P+ réalisé fait « Rencontré » même sur un
+  contact déjà « Contacté » (le statut ne fait que monter, un refus reste) —
+  une exception assumée à « un statut ne se pose que sur un À contacter ».
+- **Pas de relance par défaut** (`sansRelanceParDefaut`) : la règle 63 en pose
+  une après chaque RDV réalisé ; sur un panel, ce serait des dizaines de
+  « Relancer » que personne n'a décidées.
+- **Auteur** : le BM de la ligne, sinon le porteur de la fiche, sinon qui
+  importe (compté au bilan) — il faut quelqu'un dans la liste « Déjà
+  rencontré » de qui ranger le contact.
+- **RDV daté dans le futur** (ajustement du 22/12/2026) : P+ PRIS, à venir —
+  pas un RDV réalisé, pas « Rencontré » ; il se conclura comme tout P+ (Ma
+  journée le propose à son auteur une fois l'heure passée). Il entre quand
+  même dans « Déjà rencontré » et sort du froid.
+- **« Intéressé »** : retiré des sélecteurs et refusé par les services qui
+  posent un statut à la main, gardé là où l'on lit (filtres, API).
+- **Flunter aligné** (même jour, décision de Louis) : « warm / hot lead »,
+  « gagné », « qualifié », un résultat « Intéressé » font « Contacté ».
+  « Intéressé » quitte les choix du réglage ; un réglage ancien qui le visait
+  se lit « Contacté » sans réécrire la table. **Point d'attention** : ces
+  leads gardent leur PRIORITÉ sur l'issue du dernier appel
+  (`leadDitDeLInteret`) — sinon, ramenés à « Contacté », ils seraient traités
+  comme un simple « on a appelé » et un « Pas de réponse » en ferait « Ne
+  répond pas ».
+
 ## Agenda Outlook à un an ; compte rendu d'un échange remonté (22/12/2026)
 
-Branche `lot/outlook-horizon-compte-rendu`, pas encore fusionnée. Aucune
+Branche `lot/outlook-horizon-compte-rendu`, fusionnée dans `main` le 22/12/2026. Aucune
 migration, aucun interrupteur (`AGENDA_OUTLOOK` inchangé).
 
 - **Un an devant** (`JOURS_APRES` 90 → 365) : un RDV d'avril pris en

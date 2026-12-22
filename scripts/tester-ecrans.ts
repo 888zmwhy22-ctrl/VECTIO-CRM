@@ -487,6 +487,54 @@ async function leCompteRenduDUnRdvConfirme(utilisateurs: Personne[]) {
   }
 }
 
+async function intereseNeSePosePlus(utilisateurs: Personne[]) {
+  titre("130. « Intéressé » ne se pose plus à la main ; une fiche qui le porte l'affiche toujours");
+  const bm = utilisateurs.find((u) => u.habilitation === "MANAGER");
+  if (!bm) return verifier("un Business Manager existe", false);
+  const contact = await db.contact.findFirst({
+    where: { ...ACTIF, optOut: false, proprietaireId: bm.id },
+    orderBy: ORDRE_FIXE,
+    select: { id: true, statut: true },
+  });
+  if (!contact) return verifier("un contact actif suivi par un Business Manager existe", false);
+  const proposes = (html: string) => (html.match(/data-statuts-proposes="([^"]*)"/)?.[1] ?? "").split(" ");
+  const marqueJournal = new Date();
+  try {
+    await db.contact.update({ where: { id: contact.id }, data: { statut: "CONTACTE" } });
+    const contacte = await ouvrir(`/contacts/${contact.id}`, bm);
+    const choix = proposes(contacte.html);
+    verifier(
+      "le sélecteur de statut d'un contact « Contacté » ne propose plus « Intéressé »",
+      contacte.statut === 200 && choix.includes("CONTACTE") && !choix.includes("INTERESSE"),
+      `Statut ${contacte.statut}, choix : ${choix.join(", ")}.`,
+    );
+
+    // L'action serveur du sélecteur : `changerStatutContact(id, statut)`.
+    const idAction = idActionServeur("src/app/contacts/actions.ts", "changerStatutContact");
+    if (!idAction) return verifier("l'action « changerStatutContact » est au manifeste de Next", false);
+    const enTetes = enTetesDe(bm, "mistral");
+    await fetch(`${BASE}/contacts/${contact.id}`, {
+      method: "POST",
+      headers: { ...enTetes, "next-action": idAction, accept: "text/x-component", "content-type": "text/plain;charset=UTF-8" },
+      body: JSON.stringify([contact.id, "INTERESSE"]),
+      redirect: "manual",
+    });
+    const relu = await db.contact.findUniqueOrThrow({ where: { id: contact.id }, select: { statut: true } });
+    verifier("le service refuse de poser « Intéressé » par l'écran", relu.statut === "CONTACTE", `Statut lu : ${relu.statut}.`);
+
+    await db.contact.update({ where: { id: contact.id }, data: { statut: "INTERESSE" } });
+    const historique = await ouvrir(`/contacts/${contact.id}`, bm);
+    verifier(
+      "une fiche historique « Intéressé » l'affiche et le garde dans son sélecteur",
+      historique.statut === 200 && proposes(historique.html).includes("INTERESSE") && historique.html.includes("Intéressé"),
+      `Statut ${historique.statut}.`,
+    );
+  } finally {
+    await db.contact.update({ where: { id: contact.id }, data: { statut: contact.statut } });
+    await db.journalModification.deleteMany({ where: { objet: "CONTACT", objetId: contact.id, champ: "statut", creeLe: { gte: marqueJournal } } });
+  }
+}
+
 async function lesCoordonneesDesContactsDUnCollegue(utilisateurs: Personne[]) {
   titre("128. Visibilité : le contact d'un collègue se voit, ses coordonnées jamais");
   const autre = await unBusinessManagerSansEquipe(utilisateurs);
@@ -5480,6 +5528,7 @@ async function main() {
     await laReservationTerritoriale(utilisateurs);
     await lesCoordonneesDesContactsDUnCollegue(utilisateurs);
     await leCompteRenduDUnRdvConfirme(utilisateurs);
+    await intereseNeSePosePlus(utilisateurs);
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
       console.log("  ✅ LES ÉCRANS DISENT LA VÉRITÉ");

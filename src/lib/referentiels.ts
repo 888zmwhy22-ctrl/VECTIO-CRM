@@ -230,6 +230,29 @@ export const STATUTS_CONTACT_PROPOSES = STATUTS_CONTACT.filter(
 export type StatutContactPropose = (typeof STATUTS_CONTACT_PROPOSES)[number]["valeur"];
 export const STATUT_CONTACT_PAR_DEFAUT = "A_CONTACTER" satisfies StatutContact;
 
+/**
+ * LES STATUTS QU'ON NE POSE PLUS À LA MAIN (décision de Louis du 22/12/2026) :
+ * « Intéressé » faisait doublon avec « Contacté ». Il reste PROPOSÉ là où l'on
+ * LIT (filtres, réglages Flunter, journal) et ACCEPTÉ tant qu'un contact le
+ * porte déjà — enregistrer sa fiche sans y toucher ne doit pas échouer —,
+ * mais aucun sélecteur ne l'offre et aucun service ne le POSE sur un contact
+ * qui ne l'a pas (règle 15). La valeur ne quitte pas le référentiel (règle 14).
+ */
+export const STATUTS_CONTACT_NON_SAISISSABLES: readonly StatutContact[] = ["INTERESSE"];
+
+/** Peut-on poser `nouveau` à la main sur un contact qui porte `actuel` ? */
+export function statutContactSaisissable(nouveau: string, actuel: string | null | undefined): boolean {
+  return nouveau === actuel || !(STATUTS_CONTACT_NON_SAISISSABLES as readonly string[]).includes(nouveau);
+}
+
+/** Les choix d'un sélecteur de statut : ceux qu'on pose, plus l'actuel s'il n'en est plus. */
+export function statutsContactSaisissables(actuel?: string | null) {
+  return STATUTS_CONTACT_PROPOSES.filter((statut) => statutContactSaisissable(statut.valeur, actuel));
+}
+
+export const MESSAGE_STATUT_NON_SAISISSABLE =
+  "« Intéressé » ne se pose plus à la main depuis le 22/12/2026 : choisissez « Contacté ».";
+
 
 export const SENIORITES = [
   { valeur: "C_LEVEL", libelle: "C-Level", ton: "premium", aide: "CEO, CTO, CDO, DSI…" },

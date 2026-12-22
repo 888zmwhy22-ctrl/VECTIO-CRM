@@ -50,6 +50,7 @@ import {
   CODES_SUIVI,
   EFFETS_SUIVI,
   classerLigne,
+  dateDuCommentaire,
   lireNumeros,
   type CodeSuivi,
 } from "@/lib/import/suivi-prospection";
@@ -61,6 +62,7 @@ import {
   MESSAGE_PERSONNE_OPPOSEE,
 } from "@/lib/services/oppositions";
 import { aLaPermission } from "@/lib/services/droits";
+import { creerActivite } from "@/lib/services/activites";
 import {
   journaliserArchivage,
   journaliserCreation,
@@ -155,6 +157,11 @@ export async function executerImport({
   const classement = new Map<CodeSuivi, number>();
   let classeesParCouleurSeule = 0;
   let statutsPoses = 0;
+  /** Lignes RDV : P+ consignés, déjà connus, et ceux consignés au nom de qui importe. */
+  let rendezVousConsignes = 0;
+  let rendezVousDejaConnus = 0;
+  let rendezVousAuNomDeQuiImporte = 0;
+  let rendezVousDateDuCommentaire = 0;
   let oppositionsPosees = 0;
   let numerosSepares = 0;
   let numerosEnNotes = 0;
@@ -188,6 +195,66 @@ export async function executerImport({
     });
     etiquettes.set(nomEtiquette, tag.id);
     return tag.id;
+  }
+
+  /**
+   * Le rendez-vous d'une ligne « RDV ». Son AUTEUR est le BM de la ligne (le
+   * porteur de la fiche après l'import) ; une fiche sans porteur le reçoit au
+   * nom de qui importe — il faut quelqu'un dans la liste « Déjà rencontré »
+   * duquel ranger le contact —, et le bilan le compte. Sa DATE est celle du
+   * commentaire si elle s'y lit sans ambiguïté, sinon celle de l'import ; son
+   * compte rendu, le commentaire. Aucune relance par défaut : on consigne un
+   * fait passé, on ne décide pas d'une action à la place du BM.
+   */
+  async function consignerRendezVousDuPanel(
+    contactId: string,
+    compteId: string | null,
+    porteur: string | null,
+    commentaire: string | null,
+    numeroLigne: number,
+  ): Promise<void> {
+    const fiche = await db.contact.findUnique({
+      where: { id: contactId },
+      select: { optOut: true, archiveLe: true },
+    });
+    // Un opposé n'a pas de rendez-vous à consigner (règle 4) ; un archivé non plus.
+    if (!fiche || fiche.optOut || fiche.archiveLe) return;
+    const dejaUn = await db.activite.findFirst({
+      where: { contactId, etapeBusiness: "P_PLUS", archiveLe: null, NOT: { etatRendezVous: "ANNULE" } },
+      select: { id: true },
+    });
+    if (dejaUn) {
+      rendezVousDejaConnus++;
+      return;
+    }
+    const auteur = porteur ?? contexte.utilisateurId;
+    if (!auteur) {
+      resultat.avertissements.push(`Ligne ${numeroLigne} : rendez-vous non consigné — aucun Business Manager à qui l'attribuer.`);
+      return;
+    }
+    const lue = dateDuCommentaire(commentaire, maintenant);
+    const entree = (avecCompte: boolean) => ({
+      type: "RDV",
+      sujet: "Rendez-vous (import du panel)",
+      compteRendu: commentaire ?? undefined,
+      dateActivite: (lue ?? maintenant).toISOString(),
+      contactId,
+      ...(avecCompte && compteId ? { compteId } : {}),
+      auteurId: auteur,
+    });
+    let cree = await creerActivite(entree(true), contexte, undefined, maintenant, { sansRelanceParDefaut: true });
+    // Le compte d'une autre société sans accès en écriture (règle 32) : le
+    // rendez-vous reste celui du CONTACT, l'affichage retrouve son compte.
+    if (!cree.succes && compteId) {
+      cree = await creerActivite(entree(false), contexte, undefined, maintenant, { sansRelanceParDefaut: true });
+    }
+    if (!cree.succes) {
+      resultat.avertissements.push(`Ligne ${numeroLigne} : rendez-vous non consigné — ${cree.message}`);
+      return;
+    }
+    rendezVousConsignes++;
+    if (!porteur) rendezVousAuNomDeQuiImporte++;
+    if (lue) rendezVousDateDuCommentaire++;
   }
 
   /**
@@ -756,6 +823,8 @@ export async function executerImport({
       // décroissante : l'email d'abord, le couple nom/entreprise ensuite.
       const champsExistant = { id: true, optOut: true, archiveLe: true } as const;
       let contactEcrit: string;
+      /** Le porteur de la fiche après cette ligne : l'auteur de repli d'un RDV. */
+      let porteurDeLaFiche: string | null = null;
       let existant = email
         ? await db.contact.findUnique({ where: { email }, select: champsExistant })
         : null;
@@ -880,6 +949,7 @@ export async function executerImport({
         resultat.contactsMaj++;
 
         contactEcrit = existant.id;
+        porteurDeLaFiche = actuel.proprietaireId ?? (aCompleter.proprietaireId ? porteurDesigne : null);
 
         // Rattachement à la liste : retenu ici, jugé en fin d'import par la
         // porte commune (l'opposition que CE fichier vient de poser comprise).
@@ -911,6 +981,7 @@ export async function executerImport({
         });
         resultat.contactsCrees++;
         contactEcrit = cree.id;
+        porteurDeLaFiche = proprietaireLigne;
         if (!proprietaireLigne) fichesSansPorteur++;
         if (effet?.statut) statutsPoses++;
         if (effet?.opposition) oppositionsPosees++;
@@ -931,6 +1002,23 @@ export async function executerImport({
       // prestataire y a été croisé.
       if (effet?.etiquetteContact) await etiqueterContact(contactEcrit, effet.etiquetteContact);
       if (effet?.etiquetteCompte && compteId) await etiqueterCompte(compteId, effet.etiquetteCompte);
+
+      // UNE LIGNE « RDV » EST UN RENDEZ-VOUS, PAS UN STATUT (22/12/2026,
+      // décision de Louis). On le CONSIGNE en P+ par le service ordinaire —
+      // droits, journal, « Déjà rencontré » de son auteur (règle 79), donc hors
+      // de toute prospection à froid (règle 94), et le statut qui suit (règle
+      // 85 : « Rencontré » s'il a eu lieu, et jamais un refus remplacé). JAMAIS
+      // DEUX FOIS (règle 5) : un contact qui a déjà un rendez-vous non annulé
+      // n'en reçoit pas un de plus — réimporter le panel ne refait rien.
+      if (effet?.rendezVous) {
+        await consignerRendezVousDuPanel(
+          contactEcrit,
+          compteId ?? null,
+          porteurDeLaFiche,
+          valeurChamp(ligne, correspondance, "notes"),
+          numeroLigne,
+        );
+      }
     } catch (erreur) {
       // Une ligne fautive ne doit jamais interrompre l'import des 499 autres :
       // on la consigne et on continue.
@@ -1023,6 +1111,10 @@ export async function executerImport({
   rapport.push(
     { libelle: "Statuts posés (contacts encore « À contacter »)", nombre: statutsPoses },
     { libelle: "Oppositions au démarchage posées", nombre: oppositionsPosees },
+    { libelle: "Rendez-vous consignés (P+, contact déjà rencontré)", nombre: rendezVousConsignes },
+    { libelle: "dont datés par le commentaire", nombre: rendezVousDateDuCommentaire },
+    { libelle: "dont au nom de qui importe (fiche sans porteur)", nombre: rendezVousAuNomDeQuiImporte },
+    { libelle: "Rendez-vous déjà consignés (rien de refait)", nombre: rendezVousDejaConnus },
     // Lot I6 : personnes opposées dont la fiche a été effacée — elles ne
     // reviennent pas par un fichier.
     { libelle: "Lignes écartées : personnes opposées au démarchage, fiches effacées", nombre: lignesOpposees },
