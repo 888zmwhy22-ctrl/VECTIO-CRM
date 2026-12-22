@@ -1973,6 +1973,27 @@ export const schemaEntretien = champsEntretien.refine(noGoMotive.verifier, noGoM
  * EC2 : il s'archive et un autre s'enregistre.
  */
 /**
+ * Le diplôme d'un candidat (22/12/2026) : intitulé, école, année. L'année
+ * est facultative — le sourcing ne la connaît pas toujours —, entière, entre
+ * 1950 et l'an prochain (un diplôme en cours s'obtient cette année ou la
+ * suivante).
+ */
+export const schemaDiplome = z.object({
+  intitule: z.string().trim().min(1, "L'intitulé du diplôme est obligatoire.").max(200, "200 signes au plus."),
+  organisme: z.preprocess(normaliserVide, z.string().trim().max(200, "200 signes au plus.").transform((v) => (v === "" ? null : v))),
+  annee: z.preprocess(
+    (valeur) => (normaliserVide(valeur) === "" ? null : valeur),
+    z.coerce
+      .number({ message: "Une année en chiffres, par exemple 2019." })
+      .int("Une année en chiffres, par exemple 2019.")
+      .min(1950, "Une année à partir de 1950.")
+      .nullable()
+      // Lu à chaque validation, jamais figé au chargement du module.
+      .refine((annee) => annee === null || annee <= new Date().getFullYear() + 1, "Une année passée, ou l'an prochain au plus."),
+  ),
+});
+
+/**
  * Une référence donnée par un candidat (21/12/2026) : une fiche légère. Le
  * nom suffit ; un numéro ou une adresse se complètent ensuite. Le STATUT ne
  * se pose pas ici : `changerStatutReference` le décide, accord et

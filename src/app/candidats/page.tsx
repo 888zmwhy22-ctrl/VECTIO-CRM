@@ -35,6 +35,7 @@ import {
   AUTORISATIONS_TRAVAIL,
   ETAPES_RECRUTEMENT,
   ETAPES_RECRUTEMENT_EN_USAGE,
+  MOBILITES,
   SENIORITES,
   STATUTS_CANDIDAT,
   TYPES_CONTRAT,
@@ -86,6 +87,7 @@ type ParametresRecherche = {
   conservation?: string;
   archives?: string;
   autorisation?: string;
+  mobilite?: string;
   page?: string;
 };
 
@@ -210,6 +212,8 @@ export default async function PageCandidats({
                 { parametre: "seniorite", libelle: "Séniorité", options: SENIORITES },
                 { parametre: "typeContrat", libelle: "Contrat", options: TYPES_CONTRAT },
                 { parametre: "dispo", libelle: "Disponibilité", options: DISPONIBILITES },
+                // 22/12/2026 : la mobilité déclarée sur la fiche.
+                { parametre: "mobilite", libelle: "Mobilité", options: MOBILITES },
                 { parametre: "source", libelle: "Source", options: optionsSources },
                 { parametre: "sourcePar", libelle: "Sourcé par", options: optionsSourcePar },
                 { parametre: "conservation", libelle: "RGPD", options: CONSERVATION },
@@ -250,6 +254,7 @@ export default async function PageCandidats({
     sourceParId: parametres.sourcePar,
     societe: societeFiltree,
     autorisationTravail: parametres.autorisation,
+    mobilite: parametres.mobilite,
     disponibleSousJours: parametres.dispo === "30" || parametres.dispo === "90" ? Number(parametres.dispo) : null,
     conservation:
       parametres.conservation === "echue" || parametres.conservation === "bientot"
@@ -271,6 +276,7 @@ export default async function PageCandidats({
       sourceParId: parametres.sourcePar,
       societe: societeFiltree,
       autorisationTravail: parametres.autorisation,
+      mobilite: parametres.mobilite,
       disponibleSousJours:
         parametres.dispo === "30" || parametres.dispo === "90" ? Number(parametres.dispo) : null,
       conservation:

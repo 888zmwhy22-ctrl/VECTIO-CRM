@@ -69,7 +69,11 @@ décision, pas paraphraser le *quoi* du code.
    `contientTexte(mot, SANS_ACCENTS)`, qui passe la saisie par `sansAccents` —
    la même table de correspondance, confrontée lettre par lettre à la base
    (`tests/services/recherche-sans-accents.test.ts`). Comptes & contacts, ⌘K
-   et le Mode appel les lisent. Le code n'écrit JAMAIS ces colonnes ; elles
+   et le Mode appel les lisent. **LES CANDIDATS AUSSI** (22/12/2026) :
+   `candidats.rechercheSansAccents` (prénom, nom, email, titre, compétences,
+   nationalité ; migration `recherche_sans_accents_candidats`), lue par la
+   liste Candidats et les colonnes du pipeline — « metrologie » trouve
+   « Métrologie » (`tests/services/candidats-recherche-sans-accents.test.ts`). Le code n'écrit JAMAIS ces colonnes ; elles
    sont hors de `CHAMPS_SUIVIS` (calculées depuis des champs journalisés).
 
 3. **Toute donnée entrante est revalidée côté serveur** via Zod
@@ -2358,6 +2362,18 @@ décision, pas paraphraser le *quoi* du code.
       FUTURE s'enregistre (écran et `definirDateEntree`) ; les autres dates
       RH gardent leur borne. `tests/services/rh-date-entree.test.ts` ;
       `npm run test:ecrans` (contrôle 108).
+      **UN DIPLÔME DE CANDIDAT N'EST PAS UNE FORMATION RH** (22/12/2026) :
+      la table `formations` porte une `nature` (`NATURES_FORMATION`) —
+      « FORMATION » pour le dossier RH, « DIPLOME » pour le diplôme saisi au
+      sourcing (intitulé, école, `annee` facultative). Toute lecture RH
+      (dossier, archivage, indicateurs GRH, dossier ISO, journal) filtre
+      « FORMATION » ; `services/diplomes-candidat.ts`, seul lecteur et
+      écrivain des diplômes, filtre « DIPLOME », lit comme la FICHE (règle du
+      vivier, règle 17), écrit avec le droit de la modifier, journalise sous
+      l'objet `DIPLOME`. Une nouvelle lecture de `formations` dit sa nature.
+      Anonymisé : école et année vidées, intitulé gardé ; rendu par l'export
+      RGPD (« Diplômes »). `tests/services/diplomes-candidat.test.ts` ;
+      `npm run test:ecrans` (contrôle 132).
     - **UN INDICATEUR QUALITÉ, UN ENDROIT** (Q4) : `mesurerQualite`
       (`services/indicateurs-qualite.ts`), définitions dans `docs/VISION.md`
       § 4 bis. Les objectifs qualité sont des NIVEAUX : ils ne se
@@ -3472,7 +3488,8 @@ décision, pas paraphraser le *quoi* du code.
     posée la DERNIÈRE dans les `actions` de `EnTetePage`. Le libellé commence
     par un verbe et dit le geste ATTENDU, jamais « Modifier », qui reste un
     bouton secondaire : prochaine étape d'un candidat (`#processus`, ou
-    « Trouver un besoin » après le RH+), « Nouveau besoin » chez un client et
+    « Présenter à un client » — `#presenter`, 22/12/2026 — quand il n'y a pas
+    d'étape à franchir), « Nouveau besoin » chez un client et
     « Noter un appel » chez un prospect, « Positionner un candidat » sur un
     besoin actif (`#profils`), « Appeler » sur un contact (son numéro ; ni
     opposé, ni sans numéro). Les actions d'une fiche se voient, jamais dans un

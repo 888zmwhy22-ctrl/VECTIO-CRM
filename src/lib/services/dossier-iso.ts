@@ -408,7 +408,7 @@ async function sectionCompetences(du: Date, au: Date, contexte: Contexte): Promi
       select: { utilisateurId: true, candidatId: true, annee: true, statut: true, valideResponsableLe: true, soumisLe: true },
     }),
     db.entretienParcours.findMany({ where: { ...ACTIF, tenuLe: { gte: du, lte: au } }, select: { utilisateurId: true, candidatId: true, type: true, tenuLe: true } }),
-    db.formation.findMany({ where: { ...ACTIF, debutLe: { gte: du, lte: au } }, select: { utilisateurId: true, candidatId: true, debutLe: true, obligatoire: true, dureeHeures: true } }),
+    db.formation.findMany({ where: { ...ACTIF, nature: "FORMATION", debutLe: { gte: du, lte: au } }, select: { utilisateurId: true, candidatId: true, debutLe: true, obligatoire: true, dureeHeures: true } }),
   ]);
   return {
     ...base,

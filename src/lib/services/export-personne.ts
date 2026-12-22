@@ -385,6 +385,7 @@ async function exporterCandidat(id: string, contexte: Contexte): Promise<Resulta
       { objet: "EVALUATION_PRESTATAIRE", ids: evaluations.map((l) => l.id) },
       { objet: "EXPERIENCE", ids: experiences.map((l) => l.id) },
       { objet: "REFERENCE_CANDIDAT", ids: references.map((l) => l.id) },
+      { objet: "DIPLOME", ids: formations.filter((f) => f.nature === "DIPLOME").map((l) => l.id) },
     ],
     salaireVisible,
   );
@@ -496,7 +497,17 @@ async function exporterCandidat(id: string, contexte: Contexte): Promise<Resulta
       {
         cle: "formations",
         titre: "Formations",
-        lignes: formations.map((f) => ({ Intitulé: f.intitule, Organisme: f.organisme, Début: date(f.debutLe), Fin: date(f.finLe), Heures: f.dureeHeures })),
+        lignes: formations
+          .filter((f) => f.nature !== "DIPLOME")
+          .map((f) => ({ Intitulé: f.intitule, Organisme: f.organisme, Début: date(f.debutLe), Fin: date(f.finLe), Heures: f.dureeHeures })),
+      },
+      {
+        // 22/12/2026 : les diplômes saisis au sourcing, à part des formations RH.
+        cle: "diplomes",
+        titre: "Diplômes",
+        lignes: formations
+          .filter((f) => f.nature === "DIPLOME")
+          .map((f) => ({ Diplôme: f.intitule, École: f.organisme, Année: f.annee, Retiré: f.archiveLe ? "oui" : "non" })),
       },
       {
         cle: "visites-medicales",

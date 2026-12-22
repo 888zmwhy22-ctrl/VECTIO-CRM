@@ -866,6 +866,17 @@ async function ficheDuJournalVisible(
     if (!reference) return OUVERTE;
     return { visible: refusSurPersonne(contexte, await perimetreDe(contexte), reference.candidat) === null, chiffresMasques: false };
   }
+  // 22/12/2026 : un diplôme se lit comme son candidat (règle du vivier),
+  // jamais comme le dossier RH — ce sont deux natures de la même table.
+  if (objet === "DIPLOME") {
+    if (!contexte) return { visible: false, chiffresMasques: true };
+    const diplome = await db.formation.findUnique({
+      where: { id: objetId },
+      select: { candidat: { select: { statut: true, proprietaireId: true, missions: MISSIONS_QUI_OCCUPENT } } },
+    });
+    if (!diplome?.candidat) return OUVERTE;
+    return { visible: refusSurPersonne(contexte, await perimetreDe(contexte), diplome.candidat) === null, chiffresMasques: false };
+  }
   if (objet === "EXPERIENCE") {
     if (!contexte) return { visible: false, chiffresMasques: true };
     const experience = await db.experienceCandidat.findUnique({
@@ -928,7 +939,7 @@ async function personneDuDossierRh(
         ? (await db.reponseBilan.findUnique({ where: { id: objetId }, select: { bilan: PERSONNE } }))?.bilan
         : objet === "ENTRETIEN_PARCOURS"
           ? await db.entretienParcours.findUnique({ where: { id: objetId }, ...PERSONNE })
-          : await db.formation.findUnique({ where: { id: objetId }, ...PERSONNE });
+          : await db.formation.findFirst({ where: { id: objetId, nature: "FORMATION" }, ...PERSONNE });
   if (!ligne) return null;
   return ligne.utilisateurId ? { genre: "UTILISATEUR", id: ligne.utilisateurId } : { genre: "CANDIDAT", id: ligne.candidatId! };
 }

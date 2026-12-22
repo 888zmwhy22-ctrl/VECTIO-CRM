@@ -26,6 +26,7 @@ import { ENTITES, PORTEE_GROUPE } from "@/lib/entite";
 import {
   ETAPES_POSITIONNEMENT,
   FILTRES_NATURE,
+  MOBILITES,
   PERIODICITES_OBJECTIF,
   ETAPES_RECRUTEMENT,
   PRIORITES,
@@ -174,6 +175,8 @@ export const schemaFiltresCandidats = z.object({
   // 09/12/2026 : les sources vivent en base ; un code inconnu ne trouve rien.
   source: texte,
   sourceParId: texte,
+  // 22/12/2026 : la mobilité déclarée (`MOBILITES`).
+  mobilite: parmi(valeursAutorisees(MOBILITES)),
   disponibleSousJours: entier,
   conservation: parmi(["echue", "bientot"]),
   ...pagination,

@@ -41,6 +41,7 @@ import { exigerAccesAuCompte } from "@/lib/services/societes";
 import { ACTIF } from "@/lib/archivage";
 import { filtreBesoinsParPortee, type Portee } from "@/lib/entite";
 import {
+  filtreBesoins,
   filtrePerimetrePositionnement,
   societeVisible,
   type Perimetre,
@@ -235,6 +236,33 @@ export async function listerPositionnementsDuCompte(compteId: string, contexte: 
     },
   });
   return lignes.map((ligne) => masquerTjm(ligne, perimetre, contexte));
+}
+
+/**
+ * « PRÉSENTER À UN CLIENT » (22/12/2026) : les besoins sur lesquels la fiche
+ * candidat propose de présenter ce candidat — les besoins ACTIFS du
+ * périmètre, comme l'orientation du dossier de compétences, moins ceux où il
+ * est déjà positionné. Une LECTURE pour l'écran, rien de plus : envoyer le CV
+ * passe par `positionnerCandidat`, qui revérifie tout (règle 15).
+ */
+const BESOINS_A_PRESENTER_MAX = 200;
+export async function listerBesoinsOuPresenter(
+  candidatId: string,
+  contexte: Contexte,
+): Promise<{ id: string; titre: string; compte: string }[]> {
+  const perimetre = await perimetreDe(contexte);
+  const besoins = await db.besoin.findMany({
+    where: {
+      ...ACTIF,
+      statut: { in: STATUTS_BESOIN_ACTIFS },
+      ...filtreBesoins(perimetre),
+      positionnements: { none: { candidatId, ...ACTIF } },
+    },
+    orderBy: [{ priorite: "desc" }, { creeLe: "desc" }, { id: "asc" }],
+    take: BESOINS_A_PRESENTER_MAX,
+    select: { id: true, titre: true, compte: { select: { nom: true } } },
+  });
+  return besoins.map((besoin) => ({ id: besoin.id, titre: besoin.titre, compte: besoin.compte.nom }));
 }
 
 // -----------------------------------------------------------------------------

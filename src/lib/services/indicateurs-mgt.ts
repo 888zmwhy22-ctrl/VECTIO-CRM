@@ -379,6 +379,8 @@ const MESURES: Record<string, Mesureur> = {
     const formations = await db.formation.findMany({
       where: {
         ...ACTIF,
+        // Les formations RH seulement : un diplôme de candidat n'en est pas une.
+        nature: "FORMATION",
         debutLe: periode(cadre, "GRH_FORMATION"),
         OR: [
           { utilisateurId: { in: suivis.filter((s) => !s.consultant).map((s) => s.personne.id) } },

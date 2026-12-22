@@ -46,6 +46,7 @@ import { nomComplet, nomCourt } from "../src/lib/utils";
 import { pdfAvecTexte, pdfSansTexte } from "../tests/cv/fabriquer-cv";
 import { estPermission } from "../src/lib/permissions";
 import { TYPES_DOCUMENT_DEPOSABLES, estIndicateurQualite } from "../src/lib/referentiels";
+import { LIBELLES_PRESENTATION } from "../src/lib/presentation-candidat";
 import {
   administrationVisible,
   ENTREE_ADMINISTRATION,
@@ -532,6 +533,79 @@ async function intereseNeSePosePlus(utilisateurs: Personne[]) {
   } finally {
     await db.contact.update({ where: { id: contact.id }, data: { statut: contact.statut } });
     await db.journalModification.deleteMany({ where: { objet: "CONTACT", objetId: contact.id, champ: "statut", creeLe: { gte: marqueJournal } } });
+  }
+}
+
+async function presenterAUnClientDepuisLaFiche(utilisateurs: Personne[]) {
+  titre("131. Fiche candidat : « Présenter à un client » ouvre le positionnement, dans les mots du business");
+  const founder = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  if (!founder) return verifier("un COSMIC FOUNDER existe", false);
+  // Un candidat déjà présenté (pour lire son avancement), présentable encore.
+  const positionnement = await db.positionnement.findFirst({
+    where: { ...ACTIF, candidat: { ...ACTIF, anonymiseLe: null, optOut: false } },
+    orderBy: ORDRE_FIXE,
+    select: { candidatId: true },
+  });
+  if (!positionnement) return verifier("un candidat présenté sur un besoin existe", false);
+  const fiche = await ouvrir(`/candidats/${positionnement.candidatId}`, founder);
+  verifier("la fiche candidat s'ouvre", fiche.statut === 200, `Statut ${fiche.statut}.`);
+  verifier(
+    "« Présenter à un client » est sur la fiche et mène au bloc de positionnement",
+    /href="#presenter"[^>]*>\s*Présenter à un client/.test(fiche.html) &&
+      fiche.html.includes('id="presenter"') &&
+      fiche.html.includes(`data-presenter-candidat="${positionnement.candidatId}"`),
+  );
+  const avancements = [...fiche.html.matchAll(/data-avancement-presentation="">([^<]*)</g)].map((m) => m[1]);
+  verifier(
+    "l'avancement d'une présentation commence par le libellé du business",
+    avancements.length > 0 && avancements.every((a) => a.startsWith(`${LIBELLES_PRESENTATION.cvEnvoye} le `)),
+    `Lu : ${avancements.slice(0, 3).join(" | ") || "rien"}.`,
+  );
+  // Les besoins proposés sont ceux du service, et l'écran les donne à choisir.
+  const besoin = await db.besoin.findFirst({
+    where: { ...ACTIF, statut: { in: ["OUVERT", "SHOOTE", "RT", "R_PLUS"] }, positionnements: { none: { candidatId: positionnement.candidatId, ...ACTIF } } },
+    // L'ordre du service : le premier qu'il propose (périmètre total).
+    orderBy: [{ priorite: "desc" }, { creeLe: "desc" }, { id: "asc" }],
+    select: { id: true },
+  });
+  if (besoin) {
+    verifier("un besoin actif où il n'est pas encore se propose dans le bloc", fiche.html.includes(besoin.id));
+  }
+}
+
+async function leDiplomeDUnCandidatHorsDuDossierRh(utilisateurs: Personne[]) {
+  titre("132. Le diplôme d'un candidat s'affiche sur sa fiche, jamais dans le dossier RH (et réciproquement)");
+  const founder = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  if (!founder) return verifier("un COSMIC FOUNDER existe", false);
+  const consultant = await db.candidat.findFirst({
+    where: { ...ACTIF, anonymiseLe: null, statut: "CONSULTANT" },
+    orderBy: ORDRE_FIXE,
+    select: { id: true },
+  });
+  if (!consultant) return verifier("un consultant actif existe", false);
+  const marque = Date.now().toString(36);
+  const intituleDiplome = `Diplome controle ${marque}`;
+  const intituleFormation = `Formation RH controle ${marque}`;
+  const crees: string[] = [];
+  try {
+    crees.push(
+      (await db.formation.create({ data: { candidatId: consultant.id, nature: "DIPLOME", intitule: intituleDiplome, annee: 2019, debutLe: new Date(2019, 0, 1, 12) }, select: { id: true } })).id,
+      (await db.formation.create({ data: { candidatId: consultant.id, nature: "FORMATION", intitule: intituleFormation, debutLe: new Date(2026, 2, 2, 12) }, select: { id: true } })).id,
+    );
+    const fiche = await ouvrir(`/candidats/${consultant.id}`, founder);
+    verifier(
+      "la carte « Diplômes » de la fiche montre le diplôme, pas la formation RH",
+      fiche.statut === 200 && fiche.html.includes(intituleDiplome) && !fiche.html.includes(intituleFormation),
+      `Statut ${fiche.statut}.`,
+    );
+    const dossier = await ouvrir(`/rh/consultants/${consultant.id}`, founder);
+    verifier(
+      "le dossier RH montre la formation, pas le diplôme",
+      dossier.statut === 200 && dossier.html.includes(intituleFormation) && !dossier.html.includes(intituleDiplome),
+      `Statut ${dossier.statut}.`,
+    );
+  } finally {
+    await db.formation.deleteMany({ where: { id: { in: crees } } });
   }
 }
 
@@ -5529,6 +5603,8 @@ async function main() {
     await lesCoordonneesDesContactsDUnCollegue(utilisateurs);
     await leCompteRenduDUnRdvConfirme(utilisateurs);
     await intereseNeSePosePlus(utilisateurs);
+    await presenterAUnClientDepuisLaFiche(utilisateurs);
+    await leDiplomeDUnCandidatHorsDuDossierRh(utilisateurs);
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
       console.log("  ✅ LES ÉCRANS DISENT LA VÉRITÉ");

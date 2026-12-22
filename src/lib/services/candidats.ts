@@ -41,7 +41,7 @@ import {
   type CorrespondanceCandidat,
   type MotifRapprochement,
 } from "@/lib/dedoublonnage";
-import { contientTexte, nomComplet, rechercheMultiMots, sansAccents } from "@/lib/utils";
+import { contientTexte, nomComplet, rechercheMultiMots, SANS_ACCENTS, sansAccents } from "@/lib/utils";
 import { ETAPES_RECRUTEMENT, LEVIERS, libelle, type VueArchives } from "@/lib/referentiels";
 import {
   schemaCandidat,
@@ -124,6 +124,8 @@ export type FiltresCandidats = {
   nationalite?: string | null;
   /** 19/12/2026 : l'autorisation de travail en France (`AUTORISATIONS_TRAVAIL`), ou `VIDE`. */
   autorisationTravail?: string | null;
+  /** 22/12/2026 : la mobilité déclarée (`MOBILITES`), une valeur exacte. */
+  mobilite?: string | null;
   /** Une page de la vue « Suivi », déjà triée : seulement ces fiches. */
   ids?: string[] | null;
   /** Le tableau de bord : les candidats SUIVIS par les personnes qu'il montre. */
@@ -143,15 +145,12 @@ function clauseCandidats(
 
   // PAR MOTS (21/12/2026) : « Prénom Nom » comme « Nom Prénom » trouvent la
   // fiche — chaque mot dans au moins un champ (`rechercheMultiMots`).
+  // SANS ACCENTS (22/12/2026) : prénom, nom, email, titre, compétences et
+  // nationalité (19/12/2026 : « marocaine ») sont rangés par PostgreSQL dans
+  // `rechercheSansAccents` — « metrologie » trouve « Métrologie ».
   conditions.push(
     rechercheMultiMots(filtres.recherche, (mot): Prisma.CandidatWhereInput[] => [
-      { prenom: contientTexte(mot) },
-      { nom: contientTexte(mot) },
-      { email: contientTexte(mot) },
-      { titre: contientTexte(mot) },
-      { competences: contientTexte(mot) },
-      // 19/12/2026 : « marocaine », « italien » trouvent la nationalité saisie.
-      { nationalite: contientTexte(mot) },
+      { rechercheSansAccents: contientTexte(mot, SANS_ACCENTS) },
     ]),
   );
   if (filtres.etape) conditions.push({ etape: filtres.etape });
@@ -164,6 +163,9 @@ function clauseCandidats(
   // 11/12/2026 : la société, FACULTATIVE — le vivier reste ouvert (règle 17).
   if (filtres.societe) conditions.push({ entite: filtres.societe });
   if (filtres.nationalite) conditions.push({ nationalite: contientTexte(filtres.nationalite) });
+  // 22/12/2026 : une clause DE PLUS, sous le vivier (règle 17) — jamais un
+  // élargissement.
+  if (filtres.mobilite) conditions.push({ mobilite: filtres.mobilite });
   if (filtres.autorisationTravail === AUTORISATION_NON_RENSEIGNEE) conditions.push({ autorisationTravail: null });
   else if (filtres.autorisationTravail) conditions.push({ autorisationTravail: filtres.autorisationTravail });
   if (filtres.ids) conditions.push({ id: { in: filtres.ids } });
@@ -498,6 +500,9 @@ export async function lireFicheCandidat(
       orderBy: { creeLe: "desc" },
       include: {
         besoin: { select: { id: true, titre: true, compte: { select: { nom: true } } } },
+        // 22/12/2026 : le D+ de la présentation (« CV envoyé le … · RT le … ·
+        // R+ le … · D+ le … »). Une date, jamais un chiffre de la mission.
+        mission: { select: { demarrageReelLe: true, statut: true } },
       },
     }),
     db.positionnement.count({ where: { candidatId: id, ...ACTIF } }),
@@ -595,11 +600,9 @@ export async function listerPipelineCandidats(
       // Lot 10h : les colonnes suivent les filtres de la page Candidats.
       ...(filtres.agenceId ? { proprietaire: { is: { agenceId: filtres.agenceId } } } : {}),
       ...(filtres.societe ? { entite: filtres.societe } : {}),
+      // Sans accents (22/12/2026), la même colonne que la liste.
       ...rechercheMultiMots(filtres.recherche, (mot): Prisma.CandidatWhereInput[] => [
-        { prenom: contientTexte(mot) },
-        { nom: contientTexte(mot) },
-        { titre: contientTexte(mot) },
-        { competences: contientTexte(mot) },
+        { rechercheSansAccents: contientTexte(mot, SANS_ACCENTS) },
       ]),
     },
     orderBy: { modifieLe: "asc" },

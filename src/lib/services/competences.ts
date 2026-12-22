@@ -775,7 +775,7 @@ export async function ajouterFormation(personne: PersonneRh, entree: unknown, co
   }
   const cree = await db.$transaction(async (transaction) => {
     const formation = await transaction.formation.create({
-      data: { ...cle(personne), ...analyse.data, saisieParId: contexte.utilisateurId },
+      data: { ...cle(personne), ...analyse.data, nature: "FORMATION", saisieParId: contexte.utilisateurId },
       select: { id: true },
     });
     await journaliserCreation(transaction, "FORMATION", formation.id, contexte);
@@ -842,7 +842,8 @@ export async function enregistrerVisiteMedicale(personne: PersonneRh, entree: un
 export async function archiverElementRh(objet: "ENTRETIEN_PARCOURS" | "FORMATION", id: string, contexte: Contexte, maintenant = new Date()) {
   const ligne =
     objet === "FORMATION"
-      ? await db.formation.findUnique({ where: { id }, select: { utilisateurId: true, candidatId: true, archiveLe: true } })
+      ? // Un diplôme de candidat ne s'archive pas par le dossier RH (22/12/2026).
+        await db.formation.findFirst({ where: { id, nature: "FORMATION" }, select: { utilisateurId: true, candidatId: true, archiveLe: true } })
       : await db.entretienParcours.findUnique({ where: { id }, select: { utilisateurId: true, candidatId: true, archiveLe: true } });
   if (!ligne) return echecIntrouvable("Introuvable.");
   const personne: PersonneRh = ligne.utilisateurId ? { genre: "UTILISATEUR", id: ligne.utilisateurId } : { genre: "CANDIDAT", id: ligne.candidatId! };
@@ -884,7 +885,9 @@ async function construireDossier(personne: PersonneRh, fiche: FichePersonne, pyr
       orderBy: { tenuLe: "desc" },
       include: { menePar: { select: { prenom: true, nom: true } } },
     }),
-    db.formation.findMany({ where: { ...cle(personne), ...ACTIF }, orderBy: { debutLe: "desc" } }),
+    // 22/12/2026 : les formations RH seulement — un diplôme de candidat n'est
+    // pas une pièce du dossier RH (`NATURES_FORMATION`).
+    db.formation.findMany({ where: { ...cle(personne), ...ACTIF, nature: "FORMATION" }, orderBy: { debutLe: "desc" } }),
     lireDelaisEntretien(),
     lireModeleEnVigueur(maintenant),
     db.utilisateur.findMany({ where: { actif: true }, orderBy: [{ prenom: "asc" }, { nom: "asc" }], select: { id: true, prenom: true, nom: true } }),
@@ -1098,7 +1101,7 @@ function lireDossierDeLaPersonne(personne: PersonneRh) {
     if (!fiche || !fiche.concernee) return null;
     const [entretiens, formations, bilans] = await Promise.all([
       db.entretienParcours.findMany({ where: { ...cle(personne), ...ACTIF }, select: { type: true, tenuLe: true } }),
-      db.formation.findMany({ where: { ...cle(personne), ...ACTIF }, select: { debutLe: true, obligatoire: true } }),
+      db.formation.findMany({ where: { ...cle(personne), ...ACTIF, nature: "FORMATION" }, select: { debutLe: true, obligatoire: true } }),
       db.bilanAnnuel.findMany({ where: cle(personne), select: { annee: true, statut: true } }),
     ]);
     return { fiche, entretiens, formations, bilans };
