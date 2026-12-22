@@ -4177,9 +4177,16 @@ décision, pas paraphraser le *quoi* du code.
     conclut par `conclureRendezVous` : ici, jamais son état ni sa date de
     prise ; réalisé, sa date ne passe pas dans le futur. Ni auteur, ni
     rattachements. Un champ ABSENT garde sa valeur (`schemaCorrectionActivite`).
-    - **REMONTÉ = LECTURE SEULE** : `sourceExterne` renseigné (Flunter,
-      Outlook, Teams) — refus « corrigez-le dans l'outil d'origine » (règles
-      25 et 26 : la copie suit l'outil).
+    - **REMONTÉ = LECTURE SEULE, SAUF SON COMPTE RENDU** : `sourceExterne`
+      renseigné (Flunter, Outlook, Teams) — refus « le reste se corrige dans
+      l'outil d'origine » (règles 25 et 26 : la copie suit l'outil) pour tout
+      champ AUTRE que le compte rendu (22/12/2026, décision de Louis). Le
+      compte rendu, lui, n'est jamais écrit par un outil — vide à l'import, ou
+      la note tapée dans le CRM à la confirmation d'un RDV Outlook — et aucune
+      relecture ne le réécrit : il se corrige, journalisé
+      (`champsHorsCompteRendu`). À l'écran, « Compte rendu » sur la ligne
+      (`FormulaireCompteRendu`, même action `corrigerActivite`), jamais
+      « Modifier ». `npm run test:ecrans` (contrôle 129).
     - Fiche complète relue, `exigerDroitSurFiche(modifier, ACTIVITE)` (donc
       rien en « voir comme »), jamais sur une fiche archivée, journal dans la
       transaction ; rien de changé, rien d'écrit. `signalerActivite()` après ;
@@ -4187,8 +4194,8 @@ décision, pas paraphraser le *quoi* du code.
       statut du CONTACT ne bouge pas.
     - **À L'ÉCRAN** : « Modifier » sur chaque échange de l'historique
       (`JournalActivite` : fiches contact, candidat, besoin, compte) que
-      `echangesCorrigeables` retient — saisi à la main, actif, accepté par
-      `fichesModifiables`. API : `PATCH /api/v1/activites/{id}`
+      `echangesCorrigeables` retient — actif, accepté par
+      `fichesModifiables` ; un échange remonté n'y offre que « Compte rendu ». API : `PATCH /api/v1/activites/{id}`
       (`corriger_activite`).
     - `tests/services/correction-echange.test.ts` ; `npm run test:ecrans`
       (contrôle 79).

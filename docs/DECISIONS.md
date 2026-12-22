@@ -28,6 +28,25 @@ Six états, et un seul fichier pour les quatre du milieu.
 
 
 
+## Agenda Outlook à un an ; compte rendu d'un échange remonté (22/12/2026)
+
+Branche `lot/outlook-horizon-compte-rendu`, pas encore fusionnée. Aucune
+migration, aucun interrupteur (`AGENDA_OUTLOOK` inchangé).
+
+- **Un an devant** (`JOURS_APRES` 90 → 365) : un RDV d'avril pris en
+  décembre n'entrait pas. Une seule fenêtre ; les gestes sur les RDV inconnus
+  la relisent. Le tri ascendant et `PAGES_MAX_AGENDA` (2 000 occurrences)
+  restent : sur un agenda très chargé, c'est le LOINTAIN qui attend, jamais
+  le proche. « Mes échanges » garde sa fenêtre.
+- **Le compte rendu d'un échange remonté se corrige** (règle 82 assouplie) :
+  un RDV confirmé depuis Outlook est un échange « remonté », donc il était
+  entièrement figé, alors que son compte rendu est la note tapée dans le CRM.
+  Aucun import n'écrit ce champ et aucune relecture ne le réécrit : on peut
+  le corriger sans contredire l'outil. Date, objet, nature, résultat restent
+  figés.
+- **À surveiller (6)** : vérifier en recette, sur un agenda réel chargé, que
+  les RDV des 15 prochains jours remontent toujours (plafond d'occurrences).
+
 ## Territoires & visibilité : département, zones réservées, coordonnées (21/12/2026)
 
 Fusionné dans `main` le 21/12/2026 (branche `lot/territoires-visibilite`). Deux migrations

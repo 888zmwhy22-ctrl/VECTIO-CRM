@@ -253,6 +253,9 @@ function LigneActivite({
   const [enCorrection, setEnCorrection] = useState(false);
   // Un échange remonté ne se corrige jamais ici, même si la liste le disait.
   const corrigeable = modifiable && !activite.sourceExterne && activite.archiveLe === null;
+  // Un échange REMONTÉ (22/12/2026) : seul son compte rendu, note tapée dans
+  // le CRM, se corrige — le service refuse tout autre champ.
+  const compteRenduSeul = modifiable && Boolean(activite.sourceExterne) && activite.archiveLe === null;
 
   const type = lireReferentiel(TYPES_ACTIVITE, activite.type);
   const Icone =
@@ -339,7 +342,7 @@ function LigneActivite({
             </Badge>
           ) : null}
           {activite.sourceExterne ? (
-            <Badge ton="neutre" petit title="Remonté d'un outil : il se corrige dans l'outil d'origine.">
+            <Badge ton="neutre" petit title="Remonté d'un outil : il se corrige dans l'outil d'origine, sauf son compte rendu.">
               {lireReferentiel(SOURCES_ECHANGE, activite.sourceExterne).libelle}
             </Badge>
           ) : null}
@@ -439,12 +442,15 @@ function LigneActivite({
           ) : null}
         </p>
 
-        {enCorrection ? (
+        {enCorrection && corrigeable ? (
           <FormulaireCorrection
             activite={activite}
             surUnCandidat={surUnCandidat}
             onTermine={() => setEnCorrection(false)}
           />
+        ) : null}
+        {enCorrection && compteRenduSeul ? (
+          <FormulaireCompteRendu activite={activite} onTermine={() => setEnCorrection(false)} />
         ) : null}
 
         {issueAttendue ? (
@@ -466,6 +472,19 @@ function LigneActivite({
         >
           <Pencil className="size-3.5" />
           Modifier
+        </Bouton>
+      ) : null}
+      {compteRenduSeul && !enCorrection ? (
+        <Bouton
+          type="button"
+          variante="fantome"
+          taille="sm"
+          onClick={() => setEnCorrection(true)}
+          data-corriger-compte-rendu={activite.id}
+          className="mt-0.5 shrink-0"
+        >
+          <Pencil className="size-3.5" />
+          Compte rendu
         </Bouton>
       ) : null}
 
@@ -608,6 +627,46 @@ function FormulaireCorrection({
 }
 
 type ResultatCorrection = Awaited<ReturnType<typeof corrigerActivite>> | null;
+
+/**
+ * Le compte rendu SEUL d'un échange remonté (RDV Outlook confirmé, appel
+ * Flunter…). Même action que la correction complète (`corrigerActivite` →
+ * `modifierActivite`) : aucun second chemin d'écriture.
+ */
+function FormulaireCompteRendu({ activite, onTermine }: { activite: ActiviteAffichee; onTermine: () => void }) {
+  const router = useRouter();
+  const [etat, envoyer] = useActionState(corrigerActivite.bind(null, activite.id), null);
+  const [enAttente, demarrerTransition] = useTransition();
+  const erreurs = etat?.succes === false ? etat.erreurs : undefined;
+  const traite = useRef<ResultatCorrection>(null);
+
+  useEffect(() => {
+    if (!etat?.succes || traite.current === etat) return;
+    traite.current = etat;
+    demarrerTransition(() => {
+      router.refresh();
+      onTermine();
+    });
+  }, [etat, router, onTermine]);
+
+  return (
+    <form action={envoyer} className="mt-3 rounded-lg border border-bordure bg-surface-basse" data-correction-compte-rendu={activite.id}>
+      {etat?.succes === false ? <AlerteFormulaire message={etat.message} erreurs={etat.erreurs} /> : null}
+      <div className="p-4">
+        <ChampFormulaire id={`compteRenduSeul-${activite.id}`} libelle="Compte rendu" erreurs={erreurs?.compteRendu}>
+          <ZoneTexte id={`compteRenduSeul-${activite.id}`} name="compteRendu" rows={3} defaultValue={activite.compteRendu ?? ""} />
+        </ChampFormulaire>
+        <p className="mt-2 text-xs text-texte-doux">Le reste de cet échange vient de l&apos;outil d&apos;origine et s&apos;y corrige.</p>
+      </div>
+      <div className="flex items-center justify-end gap-2.5 border-t border-bordure px-4 py-3">
+        <Bouton type="button" variante="fantome" taille="sm" onClick={onTermine}>
+          Annuler
+        </Bouton>
+        <BoutonEnvoi enAttenteRafraichissement={enAttente} />
+      </div>
+    </form>
+  );
+}
 
 // -----------------------------------------------------------------------------
 //  Formulaire de saisie

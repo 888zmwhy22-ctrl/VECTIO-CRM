@@ -599,8 +599,10 @@ export async function echangesCorrigeables(
   contexte: Contexte,
   activites: readonly Activite[],
 ): Promise<string[]> {
-  const saisies = activites.filter((a) => !a.sourceExterne && !a.archiveLe && !a.supprimeLe);
-  return [...(await fichesModifiables(contexte, "ACTIVITE", saisies))];
+  // Les échanges REMONTÉS y sont aussi (22/12/2026) : l'écran ne leur offre
+  // que leur compte rendu, le seul champ que `modifierActivite` leur accepte.
+  const actives = activites.filter((a) => !a.archiveLe && !a.supprimeLe);
+  return [...(await fichesModifiables(contexte, "ACTIVITE", actives))];
 }
 
 /**
@@ -610,6 +612,29 @@ export async function echangesCorrigeables(
  * les défaire ici laisserait ce rendez-vous ou ce besoin sans son appel, et
  * en poser une ferait croire à un rendez-vous qui n'existe pas.
  */
+/**
+ * Un champ AUTRE que le compte rendu que la demande changerait. Un écran
+ * renvoie souvent la valeur actuelle : seule une valeur DIFFÉRENTE compte (la
+ * date à la minute près, comme plus bas).
+ */
+function champsHorsCompteRendu(
+  demande: Omit<ReturnType<typeof schemaCorrectionActivite.parse>, "compteRendu">,
+  actuelle: Activite,
+): string | null {
+  if (demande.type !== undefined && demande.type !== actuelle.type) return "type";
+  if (demande.sens !== undefined && demande.sens !== actuelle.sens) return "sens";
+  if (demande.issueAppel !== undefined && demande.issueAppel !== actuelle.issueAppel) return "issueAppel";
+  if (demande.sujet !== undefined && demande.sujet !== actuelle.sujet) return "sujet";
+  if (demande.lieu !== undefined && demande.lieu !== actuelle.lieu) return "lieu";
+  if (
+    demande.dateActivite !== undefined &&
+    Math.floor(demande.dateActivite.getTime() / 60_000) !== Math.floor(actuelle.dateActivite.getTime() / 60_000)
+  ) {
+    return "dateActivite";
+  }
+  return null;
+}
+
 const ISSUES_CORRIGEABLES: readonly string[] = ["REPONDEUR", "NRP", "PAS_INTERESSE", "RAPPELER"];
 
 /**
@@ -651,14 +676,30 @@ export async function modifierActivite(
   if (refusDroit) return refusDroit;
 
   if (actuelle.archiveLe) return echecEtat("Cet échange est archivé : il est en lecture seule.");
+  const demande = analyse.data;
+  // UN ÉCHANGE REMONTÉ : SEUL SON COMPTE RENDU SE CORRIGE (22/12/2026). Aucun
+  // outil ne l'écrit — l'import Flunter, la remontée des emails et le RDV
+  // Outlook confirmé le laissent vide ou y mettent la note tapée DANS le CRM
+  // —, et aucune relecture ne le réécrit. Le reste (date, objet, nature,
+  // résultat) est la copie de l'outil, qui fait foi.
   if (actuelle.sourceExterne) {
-    return echecEtat(
-      `Cet échange est remonté (${libelle(SOURCES_ECHANGE, actuelle.sourceExterne)}) : il reste en lecture seule. ` +
-        "Corrigez-le dans l'outil d'origine.",
-    );
+    const autreChamp = champsHorsCompteRendu(demande, actuelle);
+    if (autreChamp) {
+      return echecEtat(
+        `Cet échange est remonté (${libelle(SOURCES_ECHANGE, actuelle.sourceExterne)}) : seul son compte rendu se corrige ici. ` +
+          "Le reste se corrige dans l'outil d'origine.",
+      );
+    }
+    const compteRendu = demande.compteRendu === undefined ? actuelle.compteRendu : demande.compteRendu;
+    if (compteRendu === actuelle.compteRendu) return reussite(actuelle);
+    const activite = await db.$transaction(async (transaction) => {
+      const modifiee = await transaction.activite.update({ where: { id }, data: { compteRendu } });
+      await journaliserModification(transaction, "ACTIVITE", id, actuelle, modifiee, contexte);
+      return modifiee;
+    });
+    return reussite(activite);
   }
 
-  const demande = analyse.data;
   const type = demande.type ?? actuelle.type;
   const sens = demande.sens === undefined ? actuelle.sens : demande.sens;
   const issueAppel = demande.issueAppel === undefined ? actuelle.issueAppel : demande.issueAppel;

@@ -384,6 +384,109 @@ async function laReservationTerritoriale(utilisateurs: Personne[]) {
   }
 }
 
+/**
+ * 129. LE COMPTE RENDU D'UN RDV CONFIRMÉ (22/12/2026, `modifierActivite`).
+ * Un P+ confirmé depuis l'agenda Outlook (échange remonté) porte « Compte
+ * rendu » sur la fiche du contact ; l'action serveur de l'écran
+ * (`corrigerActivite`) l'écrit et le journalise au nom de qui corrige. En
+ * « voir comme », ni bouton ni écriture ; archivé, ni bouton ni écriture.
+ */
+async function leCompteRenduDUnRdvConfirme(utilisateurs: Personne[]) {
+  titre("129. Compte rendu d'un RDV confirmé : modifiable à l'écran, journalisé, jamais en « voir comme » ni archivé");
+  const cosmic = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  const bm = utilisateurs.find((u) => u.habilitation === "MANAGER");
+  if (!cosmic || !bm) return verifier("un COSMIC FOUNDER et un Business Manager existent", false);
+  const contact = await db.contact.findFirst({
+    where: { ...ACTIF, optOut: false, proprietaireId: bm.id },
+    orderBy: ORDRE_FIXE,
+    select: { id: true, compteId: true },
+  });
+  if (!contact) return verifier("un contact actif suivi par un Business Manager existe", false);
+
+  const marque = `ecrans129-${Date.now()}`;
+  const base = {
+    type: "RDV",
+    sens: "SORTANT",
+    etapeBusiness: "P_PLUS",
+    etatRendezVous: "PRIS",
+    dateActivite: new Date(Date.now() + 7 * 86_400_000),
+    contactId: contact.id,
+    compteId: contact.compteId,
+    auteurId: bm.id,
+    sourceExterne: "OUTLOOK_RDV",
+  };
+  const rdv = await db.activite.create({
+    data: { ...base, sujet: `RDV Outlook (${marque})`, compteRendu: "Premier jet", sourceExterneId: `${marque}-a` },
+  });
+  const archive = await db.activite.create({
+    data: { ...base, sujet: `RDV archivé (${marque})`, compteRendu: "Figé", sourceExterneId: `${marque}-b`, archiveLe: new Date() },
+  });
+  const bouton = (html: string, id: string) => html.includes(`data-corriger-compte-rendu="${id}"`);
+  const journal = (id: string) =>
+    db.journalModification.count({ where: { objet: "ACTIVITE", objetId: id, champ: "compteRendu", action: "MODIFICATION" } });
+  try {
+    const page = await ouvrir(`/contacts/${contact.id}`, bm);
+    verifier(
+      "la fiche du contact offre « Compte rendu » sur le RDV Outlook confirmé, pas sur l'archivé",
+      page.statut === 200 && bouton(page.html, rdv.id) && !bouton(page.html, archive.id),
+      `Statut ${page.statut}.`,
+    );
+
+    const enTetes = enTetesDe(cosmic, "mistral");
+    const vu = await fetch(`${BASE}/contacts/${contact.id}`, {
+      headers: { ...enTetes, cookie: `${enTetes.cookie}; vectio-voir-comme=${bm.id}.${Date.now()}` },
+      redirect: "manual",
+    });
+    const htmlVu = await vu.text();
+    verifier(
+      "en « voir comme » : aucun « Compte rendu » sur la fiche",
+      vu.status === 200 && htmlVu.includes(marque) && !htmlVu.includes("data-corriger-compte-rendu="),
+      `Statut ${vu.status}.`,
+    );
+
+    // L'action serveur de l'écran, celle du formulaire « Compte rendu » :
+    // `corrigerActivite(id, état, donnees)`, FormData préfixé « _1_ » puis
+    // les arguments sous « 0 » (pièges connus).
+    const idAction = idActionServeur("src/app/activites/actions.ts", "corrigerActivite");
+    if (!idAction) return verifier("l'action « corrigerActivite » est au manifeste de Next", false);
+    const ecrire = (id: string, texte: string, personne: Personne, cookieEnPlus = "") => {
+      const corps = new FormData();
+      corps.append("_1_compteRendu", texte);
+      corps.append("0", JSON.stringify([id, null, "$K1"]));
+      const enTetes = enTetesDe(personne, "mistral");
+      return fetch(`${BASE}/contacts/${contact.id}`, {
+        method: "POST",
+        headers: { ...enTetes, cookie: `${enTetes.cookie}${cookieEnPlus}`, "next-action": idAction, accept: "text/x-component" },
+        body: corps,
+        redirect: "manual",
+      });
+    };
+    await ecrire(rdv.id, "Besoin Java confirmé", bm);
+    const relu = await db.activite.findUniqueOrThrow({ where: { id: rdv.id }, select: { compteRendu: true, sujet: true } });
+    const lignes = await db.journalModification.count({
+      where: { objet: "ACTIVITE", objetId: rdv.id, champ: "compteRendu", auteurId: bm.id },
+    });
+    verifier(
+      "le compte rendu s'enregistre par l'écran, au journal au nom du Business Manager, le reste intact",
+      relu.compteRendu === "Besoin Java confirmé" && relu.sujet === `RDV Outlook (${marque})` && lignes === 1,
+      `Compte rendu « ${relu.compteRendu} », lignes de journal : ${lignes}.`,
+    );
+
+    await ecrire(rdv.id, "Réécrit en voir comme", cosmic, `; vectio-voir-comme=${bm.id}.${Date.now()}`);
+    await ecrire(archive.id, "Réécrit", bm);
+    const apres = await db.activite.findMany({ where: { id: { in: [rdv.id, archive.id] } }, orderBy: ORDRE_FIXE, select: { id: true, compteRendu: true } });
+    const texte = (id: string) => apres.find((a) => a.id === id)?.compteRendu;
+    verifier(
+      "« voir comme » et un RDV archivé n'écrivent rien",
+      texte(rdv.id) === "Besoin Java confirmé" && texte(archive.id) === "Figé" && (await journal(rdv.id)) === 1 && (await journal(archive.id)) === 0,
+      `Compte rendus « ${texte(rdv.id)} » / « ${texte(archive.id)} ».`,
+    );
+  } finally {
+    await db.journalModification.deleteMany({ where: { objet: "ACTIVITE", objetId: { in: [rdv.id, archive.id] } } });
+    await db.activite.deleteMany({ where: { id: { in: [rdv.id, archive.id] } } });
+  }
+}
+
 async function lesCoordonneesDesContactsDUnCollegue(utilisateurs: Personne[]) {
   titre("128. Visibilité : le contact d'un collègue se voit, ses coordonnées jamais");
   const autre = await unBusinessManagerSansEquipe(utilisateurs);
@@ -5376,6 +5479,7 @@ async function main() {
     await leDepartementDuContact(utilisateurs);
     await laReservationTerritoriale(utilisateurs);
     await lesCoordonneesDesContactsDUnCollegue(utilisateurs);
+    await leCompteRenduDUnRdvConfirme(utilisateurs);
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
       console.log("  ✅ LES ÉCRANS DISENT LA VÉRITÉ");
@@ -6635,9 +6739,10 @@ async function lesSocietesDuContact(utilisateurs: Personne[]) {
 /**
  * 79. CORRIGER UN ÉCHANGE (14/12/2026, `modifierActivite`). Sur la fiche d'un
  * contact, un échange SAISI À LA MAIN porte « Modifier », un échange REMONTÉ
- * (Flunter) non ; en « voir comme », aucun. Par l'API, la même correction
- * s'écrit et se journalise ; celle d'un échange remonté est refusée (409) et
- * ne change rien. Éprouvé dans les deux sens.
+ * (Flunter) seulement « Compte rendu » (22/12/2026) ; en « voir comme »,
+ * aucun. Par l'API, la même correction s'écrit et se journalise ; toute
+ * correction d'un échange remonté AUTRE que son compte rendu est refusée
+ * (409) et ne change rien. Éprouvé dans les deux sens.
  */
 async function laCorrectionDUnEchange(utilisateurs: Personne[]) {
   titre("79. Corriger un échange : le manuel se corrige et se journalise, le remonté refuse, rien en « voir comme »");
@@ -6665,7 +6770,10 @@ async function laCorrectionDUnEchange(utilisateurs: Personne[]) {
       page.statut === 200 && bouton(page.html, manuel.id),
       `Statut ${page.statut}.`,
     );
-    verifier("aucun « Modifier » sur l'échange remonté de Flunter", page.statut === 200 && page.html.includes(marque) && !bouton(page.html, remonte.id));
+    verifier(
+      "l'échange remonté de Flunter n'a pas « Modifier », seulement « Compte rendu »",
+      page.statut === 200 && page.html.includes(marque) && !bouton(page.html, remonte.id) && page.html.includes(`data-corriger-compte-rendu="${remonte.id}"`),
+    );
 
     const enTetes = enTetesDe(cosmic, "mistral");
     const vu = await fetch(`${BASE}/contacts/${contact.id}`, {
@@ -6679,11 +6787,11 @@ async function laCorrectionDUnEchange(utilisateurs: Personne[]) {
       `Statut ${vu.status}.`,
     );
 
-    const corriger = (id: string) =>
+    const corriger = (id: string, corps: Record<string, unknown> = { compteRendu: "Faute de frappe" }) =>
       fetch(`${BASE}/api/v1/activites/${id}`, {
         method: "PATCH",
         headers: { ...enTetesDe(bm, "mistral"), "content-type": "application/json" },
-        body: JSON.stringify({ compteRendu: "Faute de frappe" }),
+        body: JSON.stringify(corps),
         redirect: "manual",
       });
     const ok = await corriger(manuel.id);
@@ -6694,12 +6802,12 @@ async function laCorrectionDUnEchange(utilisateurs: Personne[]) {
       ok.status === 200 && relu.compteRendu === "Faute de frappe" && journal === 1,
       `Statut ${ok.status}, compte rendu « ${relu.compteRendu} », lignes de journal : ${journal}.`,
     );
-    const refus = await corriger(remonte.id);
-    const reluRemonte = await db.activite.findUniqueOrThrow({ where: { id: remonte.id }, select: { compteRendu: true } });
+    const refus = await corriger(remonte.id, { sujet: "Autre objet" });
+    const reluRemonte = await db.activite.findUniqueOrThrow({ where: { id: remonte.id }, select: { compteRendu: true, sujet: true } });
     verifier(
-      "l'échange remonté refuse la correction (409) et ne change pas",
-      refus.status === 409 && reluRemonte.compteRendu === "Copie Flunter",
-      `Statut ${refus.status}, compte rendu « ${reluRemonte.compteRendu} ».`,
+      "l'échange remonté refuse toute correction autre que son compte rendu (409) et ne change pas",
+      refus.status === 409 && reluRemonte.sujet === `Appel Flunter (${marque})`,
+      `Statut ${refus.status}, objet « ${reluRemonte.sujet} ».`,
     );
   } finally {
     await db.journalModification.deleteMany({ where: { objet: "ACTIVITE", objetId: { in: [manuel.id, remonte.id] } } });

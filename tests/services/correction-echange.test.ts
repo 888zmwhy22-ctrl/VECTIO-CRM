@@ -1,7 +1,8 @@
 /**
  * CORRIGER UN ÉCHANGE SAISI À LA MAIN (décision de Louis du 14/12/2026,
  * `modifierActivite`). Un échange manuel se corrige et se journalise ; un
- * échange remonté (Flunter, Outlook) refuse ; rien en « voir comme » ; un
+ * échange remonté (Flunter, Outlook) ne se corrige que dans son compte rendu
+ * (22/12/2026) ; rien en « voir comme » ; un
  * appel ne devient pas un rendez-vous et un cold call reste un cold call.
  */
 import { describe, expect, it } from "vitest";
@@ -83,7 +84,7 @@ describe("corriger un échange (modifierActivite)", () => {
     expect((await journalDe(appel.id)).map((ligne) => ligne.champ)).toEqual(["compteRendu"]);
   });
 
-  it("refuse un échange remonté (Flunter, Outlook) : il se corrige dans l'outil d'origine", async () => {
+  it("un échange remonté (Flunter, Outlook) : son compte rendu se corrige et se journalise, rien d'autre", async () => {
     const { utilisateur, contexte } = await unAuteur();
     const contact = await creerContact({ proprietaireId: utilisateur.id });
     for (const source of ["FLUNTER_APPEL", "OUTLOOK_EMAIL"]) {
@@ -91,11 +92,77 @@ describe("corriger un échange (modifierActivite)", () => {
         sourceExterne: source,
         sourceExterneId: `${source}:${Math.random()}`,
       });
-      const refus = attendreEchec(await activites.modifierActivite(remonte.id, { compteRendu: "Autre chose" }, contexte));
+      // Tout autre champ reste la copie de l'outil.
+      const refus = attendreEchec(
+        await activites.modifierActivite(remonte.id, { compteRendu: "Autre chose", sujet: "Réécrit" }, contexte),
+      );
       expect(refus.message).toMatch(/outil d'origine/);
-      expect((await db.activite.findUniqueOrThrow({ where: { id: remonte.id } })).compteRendu).toBe("Il rapelle lundi");
       expect(await journalDe(remonte.id)).toHaveLength(0);
+
+      // Le compte rendu seul passe — l'écran renvoie la même date et le même objet.
+      const corrige = attendreReussite(
+        await activites.modifierActivite(
+          remonte.id,
+          { compteRendu: "Il rappelle lundi", sujet: "Premier appel", dateActivite: "2026-10-14T10:30" },
+          contexte,
+        ),
+      );
+      expect(corrige.compteRendu).toBe("Il rappelle lundi");
+      expect(corrige.sujet).toBe("Premier appel");
+      expect((await journalDe(remonte.id)).map((ligne) => ligne.champ)).toEqual(["compteRendu"]);
     }
+  });
+
+  it("le compte rendu d'un RDV confirmé (Outlook, ou saisi et réalisé) se modifie et se journalise", async () => {
+    const { utilisateur, contexte } = await unAuteur();
+    const contact = await creerContact({ proprietaireId: utilisateur.id });
+    const rdv = {
+      type: "RDV",
+      sens: "SORTANT",
+      sujet: "Point d'avancement",
+      dateActivite: new Date(2026, 9, 14, 14, 0),
+      etapeBusiness: "P_PLUS",
+      contactId: contact.id,
+      auteurId: utilisateur.id,
+    };
+    const outlook = await db.activite.create({
+      data: { ...rdv, etatRendezVous: "PRIS", sourceExterne: "OUTLOOK_RDV", sourceExterneId: `outlook:${Math.random()}` },
+    });
+    const realise = await db.activite.create({ data: { ...rdv, etatRendezVous: "REALISE", compteRendu: "Brouillon" } });
+
+    for (const id of [outlook.id, realise.id]) {
+      const corrige = attendreReussite(await activites.modifierActivite(id, { compteRendu: "Besoin Java à venir" }, contexte));
+      expect(corrige.compteRendu).toBe("Besoin Java à venir");
+      expect(corrige.etatRendezVous).toBe(id === outlook.id ? "PRIS" : "REALISE");
+      const journal = await journalDe(id);
+      expect(journal.map((ligne) => ligne.champ)).toEqual(["compteRendu"]);
+      expect(journal[0].auteurId).toBe(utilisateur.id);
+    }
+    // L'écran le propose sur les deux.
+    expect((await activites.echangesCorrigeables(contexte, [outlook, realise])).sort()).toEqual([outlook.id, realise.id].sort());
+  });
+
+  it("un RDV remonté archivé refuse, et n'est pas proposé", async () => {
+    const { utilisateur, contexte } = await unAuteur();
+    const contact = await creerContact({ proprietaireId: utilisateur.id });
+    const archive = await unAppel(contact.id, utilisateur.id, {
+      sourceExterne: "OUTLOOK_RDV",
+      sourceExterneId: `outlook:${Math.random()}`,
+      archiveLe: new Date(),
+    });
+    attendreEchec(await activites.modifierActivite(archive.id, { compteRendu: "Réécrit" }, contexte));
+    expect((await db.activite.findUniqueOrThrow({ where: { id: archive.id } })).compteRendu).toBe("Il rapelle lundi");
+    expect(await activites.echangesCorrigeables(contexte, [archive])).toEqual([]);
+  });
+
+  it("le compte rendu d'un RDV remonté ne s'écrit pas en « voir comme »", async () => {
+    const { utilisateur, contexte } = await unAuteur();
+    const contact = await creerContact({ proprietaireId: utilisateur.id });
+    const outlook = await unAppel(contact.id, utilisateur.id, { sourceExterne: "OUTLOOK_RDV", sourceExterneId: `outlook:${Math.random()}` });
+    const observe = { ...contexte, observateur: { utilisateurId: "quelqu-un", prenom: "A", nom: "B", depuisLe: new Date() } };
+    attendreEchec(await activites.modifierActivite(outlook.id, { compteRendu: "Réécrit" }, observe));
+    expect(await journalDe(outlook.id)).toHaveLength(0);
+    expect(await activites.echangesCorrigeables(observe, [outlook])).toEqual([]);
   });
 
   it("n'écrit rien en « voir comme »", async () => {
