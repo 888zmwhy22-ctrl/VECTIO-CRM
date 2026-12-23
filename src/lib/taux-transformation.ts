@@ -48,3 +48,28 @@ export function tauxEntreMarches(marches: readonly Marche[]): MarcheAvecTaux[] {
     return { ...marche, taux };
   });
 }
+
+/** Le ton du petit badge de conversion d'une jauge (23/12/2026). */
+export type TonConversion = "ENTREE" | "BON" | "FAIBLE" | "NEUTRE";
+
+/**
+ * Bon ou faible, et par rapport à quoi : le taux que les OBJECTIFS supposent
+ * entre les deux marches (cible de celle-ci ÷ cible de la précédente). Rien
+ * n'est recompté : les deux cibles sont celles des cartes. La première marche
+ * est l'« entrée » ; sans les deux cibles, ou sans taux, le badge reste neutre
+ * — on ne juge pas sans référence.
+ */
+export function tonDeLaConversion(entree: {
+  premiere: boolean;
+  taux: number | null;
+  cible: number | null;
+  ciblePrecedente: number | null;
+}): { ton: TonConversion; tauxCible: number | null } {
+  if (entree.premiere) return { ton: "ENTREE", tauxCible: null };
+  const tauxCible =
+    entree.cible !== null && entree.ciblePrecedente !== null && entree.cible > 0 && entree.ciblePrecedente > 0
+      ? Math.round((entree.cible / entree.ciblePrecedente) * 100)
+      : null;
+  if (entree.taux === null || tauxCible === null) return { ton: "NEUTRE", tauxCible };
+  return { ton: entree.taux >= tauxCible ? "BON" : "FAIBLE", tauxCible };
+}

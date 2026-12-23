@@ -154,6 +154,15 @@
   --color-billet-fonce: #3f6b4a;
   --color-billet-texte: #17321f;
 
+  /* --- L'or des jauges du Cockpit (23/12/2026) ---------------------------- */
+  /* Un objectif DÉPASSÉ (halo, badge « +X ») et la part « clients » de la
+     barre prospect / client. `dore` remplit (anneau, barre, halo) ; `dore-texte`
+     porte du texte et passe l'AA sur les cartes, dans les deux thèmes et les
+     deux sociétés (`COUPLES`). `dore-doux` est le fond plein du badge. */
+  --color-dore: light-dark(#d29a17, #f5c84c);
+  --color-dore-texte: light-dark(#7a5200, #f5c84c);
+  --color-dore-doux: light-dark(#fdf3d6, #2a2212);
+
   --color-succes: light-dark(#15783c, #38bdf8);
   --color-succes-doux: light-dark(#e6f4ea, #10283f);
   --color-attention: light-dark(#b45309, #f5a524);
@@ -887,6 +896,15 @@ body {
  * troisième, très large et très diffuse, rattrape la coupure nette que
  * laisseraient deux dégradés radiaux isolés.
  */
+/*
+ * Le halo d'une jauge dont l'objectif est DÉPASSÉ (23/12/2026) : une lueur
+ * dorée FIXE autour de l'anneau — elle ne grossit pas avec l'ampleur du
+ * dépassement, le badge « +X » dit le chiffre.
+ */
+@utility halo-dore {
+  filter: drop-shadow(0 0 4px var(--color-dore)) drop-shadow(0 0 1px var(--color-dore));
+}
+
 @utility halo-vectio {
   background-image:
     radial-gradient(

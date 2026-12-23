@@ -573,6 +573,108 @@ async function presenterAUnClientDepuisLaFiche(utilisateurs: Personne[]) {
   }
 }
 
+/**
+ * 133. LES JAUGES DU COCKPIT (23/12/2026). Pour chaque lecteur, chaque carte
+ * du bloc Business dit son état par son habillage, jamais l'inverse :
+ * - sans objectif, AUCUN anneau rempli et « pas d'objectif » ;
+ * - réalisé au-delà de la cible ⇔ halo doré ET badge « +X » (X = l'écart) ;
+ * - jamais de barre prospects / clients sur un objectif « prospects
+ *   seulement » ni sur les ETP.
+ * Vérifié dans les deux sens : halo retiré, anneau rempli sans objectif, ou
+ * barre posée partout, le contrôle devient rouge.
+ */
+async function lesJaugesDuCockpit(utilisateurs: Personne[]) {
+  titre("133. Jauges du Cockpit : sans objectif, dépassement, barre prospects / clients");
+  let sansObjectif = 0;
+  let depassees = 0;
+  let barres = 0;
+  for (const lecteur of utilisateurs.slice(0, 6)) {
+    const page = await ouvrir("/tableau-de-bord?onglet=activite", lecteur);
+    if (page.statut !== 200) continue;
+    const bloc = page.html.split('data-bloc-tableau="business"')[1]?.split("data-bloc-tableau=")[0] ?? "";
+    const cartes = bloc.split('data-indicateur="').slice(1);
+    for (const carte of cartes) {
+      const indicateur = carte.slice(0, carte.indexOf('"'));
+      const realise = /data-realise="([^"]*)"/.exec(carte)?.[1] ?? "";
+      const cible = /data-cible="([^"]*)"/.exec(carte)?.[1] ?? "";
+      const etat = /data-jauge-etat="([^"]+)"/.exec(carte)?.[1] ?? "";
+      const libelle = /data-export-chiffre="([^"]*)"/.exec(carte)?.[1] ?? indicateur;
+      const nom = `${lecteur.prenom} · ${libelle}`;
+      if (etat === "sans-objectif") {
+        sansObjectif++;
+        verifier(
+          `${nom} : sans objectif, aucun anneau rempli et « pas d'objectif »`,
+          !carte.includes("data-anneau-rempli") && carte.includes("data-anneau-vide") && carte.includes("pas d&#x27;objectif"),
+        );
+      }
+      const depasse = realise !== "" && cible !== "" && Number(cible) > 0 && Number(realise) > Number(cible);
+      if (depasse) depassees++;
+      verifier(
+        `${nom} : halo doré et badge « +X » ⇔ réalisé au-delà de la cible (${realise} / ${cible || "—"})`,
+        carte.includes("data-halo") === depasse && /data-depassement="\+[^"]+"/.test(carte) === depasse && (etat === "depassee") === depasse,
+      );
+      if (carte.includes("data-barre-prospects")) barres++;
+      if (indicateur === "ETP" || libelle.includes("· prospects")) {
+        verifier(`${nom} : pas de barre prospects / clients`, !carte.includes("data-barre-prospects"));
+      }
+    }
+  }
+  verifier(`au moins une jauge sans objectif a été contrôlée (${sansObjectif})`, sansObjectif > 0);
+  console.log(`   (jauges dépassées vues : ${depassees} · barres prospects / clients : ${barres})`);
+
+  // Un dépassement PROVOQUÉ, pour que le contrôle sache devenir rouge même si
+  // la démo n'en a aucun : un objectif de 1 sur une carte qui en a fait au
+  // moins 2, posé au nom du lecteur pour le mois en cours, puis retiré.
+  const founder = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  if (!founder) return verifier("un COSMIC FOUNDER existe", false);
+  const avant = await ouvrir("/tableau-de-bord?onglet=activite", founder);
+  const blocAvant = avant.html.split('data-bloc-tableau="business"')[1]?.split("data-bloc-tableau=")[0] ?? "";
+  const choisie = blocAvant
+    .split('data-indicateur="')
+    .slice(1)
+    .map((carte) => ({
+      indicateur: carte.slice(0, carte.indexOf('"')),
+      realise: Number(/data-realise="([^"]*)"/.exec(carte)?.[1] || "0"),
+      sansObjectif: carte.includes('data-jauge-etat="sans-objectif"'),
+    }))
+    .find((c) => c.sansObjectif && c.realise >= 2 && ["RDV", "BESOIN", "CV_ENVOYE", "RT", "R_PLUS", "P_PLUS"].includes(c.indicateur));
+  if (!choisie) return verifier("une carte sans objectif avec au moins 2 faits existe pour provoquer un dépassement", false);
+  const maintenant = new Date();
+  const annee = maintenant.getFullYear();
+  const mois = maintenant.getMonth() + 1;
+  const annuelExistant = await db.objectifAnnuel.findUnique({
+    where: { utilisateurId_annee_indicateur: { utilisateurId: founder.id, annee, indicateur: choisie.indicateur } },
+    select: { id: true },
+  });
+  const annuelId =
+    annuelExistant?.id ??
+    (await db.objectifAnnuel.create({ data: { utilisateurId: founder.id, annee, indicateur: choisie.indicateur }, select: { id: true } })).id;
+  const mensuelExistant = await db.objectifMensuel.findFirst({ where: { objectifId: annuelId, mois }, orderBy: ORDRE_FIXE });
+  try {
+    if (mensuelExistant) await db.objectifMensuel.update({ where: { id: mensuelExistant.id }, data: { valeur: BigInt(1), prospectsSeulement: false } });
+    else await db.objectifMensuel.create({ data: { objectifId: annuelId, mois, valeur: BigInt(1) } });
+    const apres = await ouvrir("/tableau-de-bord?onglet=activite", founder);
+    const carte =
+      (apres.html.split('data-bloc-tableau="business"')[1] ?? "").split(`data-indicateur="${choisie.indicateur}"`)[1]?.split("data-indicateur=")[0] ?? "";
+    const realise = Number(/data-realise="([^"]*)"/.exec(carte)?.[1] || "0");
+    verifier(
+      `${choisie.indicateur} à ${realise} pour un objectif de 1 : jauge « dépassée », halo doré et badge « +${realise - 1} »`,
+      carte.includes('data-jauge-etat="depassee"') && carte.includes("data-halo") && carte.includes(`data-depassement="+${realise - 1}"`),
+      `Carte lue : ${carte.slice(0, 160)}`,
+    );
+  } finally {
+    if (mensuelExistant) {
+      await db.objectifMensuel.update({
+        where: { id: mensuelExistant.id },
+        data: { valeur: mensuelExistant.valeur, prospectsSeulement: mensuelExistant.prospectsSeulement },
+      });
+    } else {
+      await db.objectifMensuel.deleteMany({ where: { objectifId: annuelId, mois } });
+      if (!annuelExistant) await db.objectifAnnuel.deleteMany({ where: { id: annuelId } });
+    }
+  }
+}
+
 async function leDiplomeDUnCandidatHorsDuDossierRh(utilisateurs: Personne[]) {
   titre("132. Le diplôme d'un candidat s'affiche sur sa fiche, jamais dans le dossier RH (et réciproquement)");
   const founder = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
@@ -5605,6 +5707,7 @@ async function main() {
     await intereseNeSePosePlus(utilisateurs);
     await presenterAUnClientDepuisLaFiche(utilisateurs);
     await leDiplomeDUnCandidatHorsDuDossierRh(utilisateurs);
+    await lesJaugesDuCockpit(utilisateurs);
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
       console.log("  ✅ LES ÉCRANS DISENT LA VÉRITÉ");

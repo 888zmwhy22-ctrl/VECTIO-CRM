@@ -46,6 +46,33 @@ const nombre = (n: number) => n.toLocaleString("fr-FR");
 const enPourcentage = (pourMille: number) =>
   (pourMille / 10).toLocaleString("fr-FR", { maximumFractionDigits: 1 });
 
+/**
+ * Le taux MESURÉ sous le taux cible (23/12/2026) : lu dans les taux de la
+ * société (`services/taux-entonnoir.ts`, six derniers mois clos), jamais
+ * recompté. Vert s'il tient la cible, rouge sinon ; « — » quand il n'y a pas
+ * assez de faits pour une mesure — jamais un zéro trompeur.
+ */
+function TauxReel({ cible, reel, transition }: { cible: number; reel: number | null; transition: string }) {
+  if (reel === null) {
+    return (
+      <span className="text-texte-faible tabular-nums" data-taux-reel={transition} data-ton-reel="aucun" title="Pas assez de faits sur les six derniers mois clos">
+        réel —
+      </span>
+    );
+  }
+  const tenu = reel >= cible;
+  return (
+    <span
+      className={cn("font-semibold tabular-nums", tenu ? "text-equilibre" : "text-danger")}
+      data-taux-reel={transition}
+      data-ton-reel={tenu ? "tenu" : "sous"}
+      title="Taux réel des six derniers mois clos"
+    >
+      réel {enPourcentage(reel)} %
+    </span>
+  );
+}
+
 const FOND_TON = {
   succes: "bg-succes",
   alerte: "bg-attention",
@@ -255,7 +282,7 @@ export function BandeauSociete({
             <li key={etape.colonne} className="flex min-w-36 flex-1 items-stretch gap-1.5">
               {taux ? (
                 <span
-                  className="flex w-12 shrink-0 flex-col items-center justify-center gap-0.5 text-xs whitespace-nowrap text-texte-doux"
+                  className="flex w-16 shrink-0 flex-col items-center justify-center gap-0.5 text-xs whitespace-nowrap text-texte-doux"
                   title={`${taux.libelle} · ${libelleSource[taux.source]}`}
                 >
                   <ArrowRight className="size-3.5 text-texte-faible" aria-hidden />
@@ -273,6 +300,7 @@ export function BandeauSociete({
                       {enPourcentage(taux.pourMille)} %
                     </span>
                   )}
+                  <TauxReel cible={taux.pourMille} reel={taux.reelPourMille} transition={taux.transition} />
                 </span>
               ) : null}
               <div className={cn(CADRE_CARTE_CHIFFRE, "flex min-w-0 flex-1 flex-col gap-2 p-4")} data-etape={etape.colonne}>

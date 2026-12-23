@@ -1948,6 +1948,11 @@ décision, pas paraphraser le *quoi* du code.
       « prospects seulement » se relit comme un total. L'écran
       (`lireCascade`, `cascade-objectifs.tsx`) n'affiche plus le D+ (gardé
       en base) ; ETP et qualité restent dans « Autres objectifs ».
+      **LE RÉEL SOUS LA CIBLE** (23/12/2026) : sous chaque taux de la
+      flèche, le taux MESURÉ (`reelPourMille`, rendu par `retenirTaux` avec
+      les mêmes comptages) — vert s'il tient la cible, rouge sinon, « — »
+      sous `MINIMUM_POUR_UN_TAUX_REEL` faits à l'entrée, jamais un zéro
+      inventé. Calculé à la lecture (règle 20). `tests/jauges-cockpit.test.ts`.
     - **LES ETP EN MISSION** (`lireEtpEnMission`) comptent des PERSONNES
       (lot 16) : une personne en mission = 1, temps partiel compris, au
       dernier jour de la période — AUJOURD'HUI pour la période en cours —,
@@ -3464,6 +3469,16 @@ décision, pas paraphraser le *quoi* du code.
       ramène au tableau. `tests/services/tableau-de-bord-par-personne.test.ts` ;
       `npm run test:ecrans` (contrôle 54 : blocs selon la permission, « Mon
       équipe » limitée à la cascade, total = somme des lignes).
+      **L'HABILLAGE DES JAUGES** (23/12/2026, `jauge-ronde.tsx`, purement
+      visuel) : sans objectif, un anneau en pointillés et « pas d'objectif »,
+      jamais un trait rempli ; au-delà de la cible, anneau vert, halo doré
+      FIXE (`halo-dore`) et badge « +X » ; un badge de conversion « Y % »,
+      ▲ / ▼ contre le taux que supposent les deux cibles
+      (`tonDeLaConversion`, pur), neutre sans elles ; une barre prospects /
+      clients pour P+ et RDV, jamais sur un objectif « prospects seulement »
+      ni un stock. Les jetons `dore`, `dore-texte`, `dore-doux` (règle 1).
+      Le bloc Recrutement garde sa phrase « Y % des … ». `npm run
+      test:ecrans` (contrôle 133).
     - **LE POINT HEBDO PART TOUT SEUL** (lot S5, décision de Louis du
       07/12/2026) : `envoyerMonPoint`
       n'exige plus de texte, et Ma journée dit « prêt · à envoyer » avec
