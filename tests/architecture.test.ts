@@ -1653,6 +1653,13 @@ describe("lot 11a — aucune couleur hors de globals.css, et l'AA dans les quatr
       ["texte-doux", f],
       ["marque-texte", f],
     ]),
+    // Les jauges du Cockpit (23/12/2026) : badges posés sur la carte
+    // (`surface-basse`), badge « +X » sur son fond doré, légende « clients »,
+    // et le taux réel sous la flèche de l'onglet Objectifs (sur `fond`).
+    ...["dore-texte", "equilibre", "danger", "marque-texte"].map((t): [string, string] => [t, "surface-basse"]),
+    ["dore-texte", "dore-doux"],
+    ["equilibre", "fond"],
+    ["danger", "fond"],
     // Les cases de la grille d'activité et du point hebdo.
     ["texte", "case-atteint"],
     ["texte", "case-en-voie"],

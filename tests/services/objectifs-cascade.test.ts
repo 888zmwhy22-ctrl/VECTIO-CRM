@@ -89,8 +89,9 @@ describe("le calcul pur de la cascade", () => {
 
   it("un taux réel demande assez de faits, sinon le défaut", () => {
     const reels = retenirTaux({}, { RT: 20, R_PLUS: 5, COLD_CALL: 2, RDV: 1 });
-    expect(reels.RT_R_PLUS).toEqual({ pourMille: 250, source: "REEL" });
-    expect(reels.CALL_RDV).toEqual({ pourMille: TAUX_PAR_DEFAUT.CALL_RDV, source: "DEFAUT" });
+    expect(reels.RT_R_PLUS).toEqual({ pourMille: 250, source: "REEL", reelPourMille: 250 });
+    // Deux calls ne font pas une mesure : le défaut, et aucun réel (23/12/2026).
+    expect(reels.CALL_RDV).toEqual({ pourMille: TAUX_PAR_DEFAUT.CALL_RDV, source: "DEFAUT", reelPourMille: null });
     expect(retenirTaux({ RT_R_PLUS: 400 }, { RT: 20, R_PLUS: 5 }).RT_R_PLUS.source).toBe("SAISI");
   });
 

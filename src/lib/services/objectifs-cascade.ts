@@ -489,6 +489,8 @@ export async function lireCascade(entree: unknown, contexte: Contexte, maintenan
           vers: t.vers,
           pourMille: taux[t.valeur].pourMille,
           source: taux[t.valeur].source,
+          // Le taux mesuré, sous la cible (23/12/2026) : lu, jamais recompté.
+          reelPourMille: taux[t.valeur].reelPourMille ?? null,
         })),
         // En vue Semaine, « Cette semaine » redirait les chiffres du bandeau
         // (décision de Louis du 10/12/2026) : il ne s'affiche qu'aux autres vues.

@@ -28,7 +28,7 @@ import type { ReactNode } from "react";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { BandeauChallenge } from "@/components/challenges/bandeau-challenge";
 import { BoutonLien, Carte, EtatVide, ActionEtatVide } from "@/components/ui/primitives";
-import { JaugeRonde } from "@/components/pilotage/jauge-ronde";
+import { JaugeRonde, type ConversionJauge } from "@/components/pilotage/jauge-ronde";
 import { RafraichissementEnDirect } from "@/components/pilotage/rafraichissement-en-direct";
 import { FiltresTableauDeBord } from "@/app/tableau-de-bord/filtres";
 import { GrilleActivite } from "@/app/tableau-de-bord/grille-activite";
@@ -49,7 +49,7 @@ import { lireEtatsDesPoints } from "@/lib/services/points-hebdo";
 import { aLaPermission } from "@/lib/services/droits";
 import { semaineEcoulee } from "@/lib/point-hebdo";
 import { contexteLecture } from "@/lib/utilisateur-courant";
-import { MARCHES_BUSINESS, tauxEntreMarches } from "@/lib/taux-transformation";
+import { MARCHES_BUSINESS, tauxEntreMarches, tonDeLaConversion } from "@/lib/taux-transformation";
 import { Indicateur } from "@/components/ui/indicateur";
 import { lireChiffres } from "@/lib/services/pilotage";
 import { formaterNombre } from "@/lib/utils";
@@ -63,7 +63,8 @@ function premier(valeur: string | string[] | undefined): string | undefined {
 function detailsDe(jauge: Jauge) {
   const lignes: string[] = [];
   const lire = (valeur: number) => formaterValeurIndicateur(jauge.unite, valeur);
-  if (jauge.dontProspects !== null) lignes.push(`dont ${jauge.dontProspects} prospect${jauge.dontProspects > 1 ? "s" : ""}`);
+  // « dont N prospects » est devenu la barre prospects / clients de la jauge
+  // (23/12/2026) : il ne s'écrit plus en phrase.
   if (jauge.reparti !== null && jauge.part !== null) {
     // Objectifs en cascade (09/12/2026) : plus de « réparti · ta part »,
     // que personne ne comprenait. Ma part perso, et ce que j'en ai fait.
@@ -161,10 +162,21 @@ export async function OngletActivite({
   // Les taux de transformation : les volumes des cartes, rien n'est
   // recompté ici, le calcul du taux est pur (`tauxEntreMarches`).
   const realiseDe = (indicateur: string) => tableau.jauges.find((jauge) => jauge.indicateur === indicateur)?.realise ?? null;
-  const tauxBusiness = new Map(
+  // Le badge de conversion (23/12/2026) : le taux des cartes, et son ton jugé
+  // contre le taux que supposent les deux cibles (`tonDeLaConversion`, pur).
+  const cibleDe = (indicateur: string) => tableau.jauges.find((jauge) => jauge.indicateur === indicateur)?.cible ?? null;
+  const conversionsBusiness = new Map<string, ConversionJauge>(
     tauxEntreMarches(
       MARCHES_BUSINESS.map((marche) => ({ valeur: marche.valeur, libelle: marche.libelle, nombre: realiseDe(marche.valeur) })),
-    ).map((marche, index) => [marche.valeur, { taux: marche.taux, depuis: index > 0 ? MARCHES_BUSINESS[index - 1].libelle : null }]),
+    ).map((marche, index) => {
+      const { ton, tauxCible } = tonDeLaConversion({
+        premiere: index === 0,
+        taux: marche.taux,
+        cible: cibleDe(marche.valeur),
+        ciblePrecedente: index > 0 ? cibleDe(MARCHES_BUSINESS[index - 1].valeur) : null,
+      });
+      return [marche.valeur, { taux: marche.taux, ton, tauxCible, depuis: index > 0 ? MARCHES_BUSINESS[index - 1].libelle : null }];
+    }),
   );
   const tauxRecrutement = new Map(
     tauxEntreMarches(
@@ -286,7 +298,8 @@ export async function OngletActivite({
               <CarteJauge
                 key={jauge.indicateur + jauge.libelle}
                 jauge={jauge}
-                taux={tauxBusiness.get(jauge.indicateur) ?? null}
+                taux={null}
+                conversion={conversionsBusiness.get(jauge.indicateur) ?? null}
                 details={detailsDe(jauge)}
                 demande={
                   INDICATEURS_AVEC_DETAIL.includes(jauge.indicateur)
@@ -439,19 +452,35 @@ function CarteJauge({
   taux,
   details,
   demande,
+  conversion = null,
 }: {
   jauge: Jauge;
+  /** Le bloc Recrutement garde sa phrase « Y % des … ». */
   taux: { taux: number | null; depuis: string | null } | null;
   details?: ReactNode;
+  /** Le bloc Business : le badge de conversion de la jauge (23/12/2026). */
+  conversion?: ConversionJauge | null;
   /** 09/12/2026 : un clic ouvre le détail dans le tiroir. */
   demande?: DemandeDetail | null;
 }) {
+  const lire = (valeur: number) => formaterValeurIndicateur(jauge.unite, valeur, true);
+  const depasse = jauge.realise !== null && jauge.cible !== null && jauge.cible > 0 && jauge.realise > jauge.cible;
   const carte = (
       <JaugeRonde
+        conversion={conversion}
+        depassement={depasse ? `+${lire(jauge.realise! - jauge.cible!)}` : null}
+        // Prospects / clients : seulement quand le service a compté les
+        // prospects (P+, RDV), jamais pour un objectif « prospects seulement »
+        // ni pour un stock (ETP).
+        repartition={
+          jauge.dontProspects !== null && !jauge.prospectsSeulement && jauge.indicateur !== "ETP" && jauge.realise !== null
+            ? { prospects: jauge.dontProspects, total: jauge.realise }
+            : null
+        }
         libelle={jauge.libelle}
         // Une marge réelle incalculable n'affiche PAS de chiffre.
         valeur={jauge.realise !== null ? formaterValeurIndicateur(jauge.unite, jauge.realise, true) : "—"}
-        sur={jauge.cible !== null ? `sur ${formaterValeurIndicateur(jauge.unite, jauge.cible, true)}` : null}
+        sur={jauge.cible !== null ? `/ ${lire(jauge.cible)}` : null}
         ratio={
           jauge.realise === null
             ? null

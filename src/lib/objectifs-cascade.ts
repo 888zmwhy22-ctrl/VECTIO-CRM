@@ -87,7 +87,17 @@ export const TAUX_PAR_DEFAUT: Record<TransitionEntonnoir, number> = {
 export const MINIMUM_POUR_UN_TAUX_REEL = 5;
 
 export type SourceTaux = "SAISI" | "REEL" | "DEFAUT";
-export type TauxSociete = Record<TransitionEntonnoir, { pourMille: number; source: SourceTaux }>;
+/**
+ * `reelPourMille` : le taux MESURÉ sur la fenêtre, quel que soit le taux
+ * retenu — montré sous la cible dans l'onglet Objectifs (23/12/2026). `null`
+ * quand l'entrée a moins de `MINIMUM_POUR_UN_TAUX_REEL` faits : pas de mesure,
+ * jamais un zéro trompeur. Avec assez d'entrées et aucune sortie, il vaut 0 :
+ * c'est alors un vrai résultat.
+ */
+export type TauxSociete = Record<
+  TransitionEntonnoir,
+  { pourMille: number; source: SourceTaux; reelPourMille?: number | null }
+>;
 
 /**
  * Le taux retenu pour chaque transition : saisi, sinon réel (au moins
@@ -100,18 +110,19 @@ export function retenirTaux(
 ): TauxSociete {
   const resultat = {} as TauxSociete;
   for (const transition of TRANSITIONS_ENTONNOIR) {
-    const saisi = saisis[transition.valeur];
-    if (typeof saisi === "number" && saisi > 0) {
-      resultat[transition.valeur] = { pourMille: saisi, source: "SAISI" };
-      continue;
-    }
     const de = comptes?.[transition.de] ?? 0;
     const vers = comptes?.[transition.vers] ?? 0;
-    if (de >= MINIMUM_POUR_UN_TAUX_REEL && vers > 0) {
-      resultat[transition.valeur] = { pourMille: Math.max(1, Math.round((vers * 1000) / de)), source: "REEL" };
+    const reelPourMille = comptes && de >= MINIMUM_POUR_UN_TAUX_REEL ? Math.round((vers * 1000) / de) : null;
+    const saisi = saisis[transition.valeur];
+    if (typeof saisi === "number" && saisi > 0) {
+      resultat[transition.valeur] = { pourMille: saisi, source: "SAISI", reelPourMille };
       continue;
     }
-    resultat[transition.valeur] = { pourMille: TAUX_PAR_DEFAUT[transition.valeur], source: "DEFAUT" };
+    if (de >= MINIMUM_POUR_UN_TAUX_REEL && vers > 0) {
+      resultat[transition.valeur] = { pourMille: Math.max(1, Math.round((vers * 1000) / de)), source: "REEL", reelPourMille };
+      continue;
+    }
+    resultat[transition.valeur] = { pourMille: TAUX_PAR_DEFAUT[transition.valeur], source: "DEFAUT", reelPourMille };
   }
   return resultat;
 }

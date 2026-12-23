@@ -28,9 +28,46 @@ Six états, et un seul fichier pour les quatre du milieu.
 
 
 
+## Jauges du Cockpit et taux réel des Objectifs (23/12/2026)
+
+Branche `lot/jauges-cockpit`, pas encore fusionnée. Aucune migration, aucun
+interrupteur. Purement visuel : aucun calcul ni aucune donnée ne change.
+Catégorie 6, à voir à l'écran en recette.
+
+- **Jauge sans objectif** : un anneau en pointillés, vide, et « pas
+  d'objectif » — plus le trait bleu qui ne voulait rien dire. Une jauge avec
+  objectif mais à zéro ne dessine plus de point non plus : la piste seule.
+- **Dépassement** : anneau vert plein, halo doré FIXE (`halo-dore`,
+  `globals.css`), badge « +X » (réalisé − cible) en haut à droite.
+- **Badge de conversion** : « Y % » en haut à droite, ▲ vert ou ▼ rouge.
+  **Point à valider** : « bon » veut dire « au moins le taux que supposent les
+  deux objectifs » (cible de l'étape ÷ cible de l'étape d'avant,
+  `tonDeLaConversion`, pur). Sans les deux objectifs, le badge reste NEUTRE,
+  sans flèche : on ne juge pas sans référence. P+ porte « entrée ». L'étape
+  d'avant passe en info-bulle et en nom accessible.
+- **Barre prospects / clients** : P+ et RDV seulement (les seuls que le
+  service ventile), jamais sur un objectif « prospects seulement » ni sur les
+  ETP. « dont N prospects » ne s'écrit plus en phrase.
+- **Trois jetons** : `dore` (remplissage), `dore-texte` (badge, légende,
+  contrôlé AA dans les quatre combinaisons), `dore-doux` (fond du badge).
+- **Le bloc Recrutement garde sa phrase « Y % des … »** (demande : ne pas y
+  toucher). Il prend seulement le nouvel anneau sans objectif, la jauge étant
+  un composant commun.
+- **Objectifs, le réel sous la cible** : `retenirTaux` rend aussi
+  `reelPourMille`, le taux MESURÉ sur les six derniers mois clos — les mêmes
+  comptages, rien de recompté. Vert ou rouge SEULEMENT face à une cible
+  SAISIE ; cible rabattue sur le réel ou le défaut : ton neutre, rien à
+  battre (demande de Louis du 23/12/2026) ; « — »
+  sous `MINIMUM_POUR_UN_TAUX_REEL` faits à l'entrée ; 0 % quand il y a assez
+  d'entrées et aucune sortie (un vrai résultat).
+- Contrôle 133 de `npm run test:ecrans`, éprouvé rouge (anneau rempli sans
+  objectif, halo retiré, barre sur les ETP) ; il pose lui-même un objectif de
+  1 pour provoquer un dépassement, puis le retire.
+  `tests/jauges-cockpit.test.ts`.
+
 ## Candidats : recherche sans accent, vocabulaire du business, mobilité, diplôme (22/12/2026)
 
-Branche `lot/candidats-recherche-vocabulaire`, pas encore fusionnée. Deux
+Branche `lot/candidats-recherche-vocabulaire`, fusionnée dans main le 22/12/2026. Deux
 migrations additives (`recherche_sans_accents_candidats`,
 `diplome_candidat`), aucun interrupteur. Catégorie 6, à voir à l'écran.
 
