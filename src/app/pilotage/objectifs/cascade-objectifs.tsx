@@ -49,10 +49,22 @@ const enPourcentage = (pourMille: number) =>
 /**
  * Le taux MESURÉ sous le taux cible (23/12/2026) : lu dans les taux de la
  * société (`services/taux-entonnoir.ts`, six derniers mois clos), jamais
- * recompté. Vert s'il tient la cible, rouge sinon ; « — » quand il n'y a pas
- * assez de faits pour une mesure — jamais un zéro trompeur.
+ * recompté. Vert s'il tient la cible, rouge sinon — MAIS SEULEMENT quand la
+ * cible est SAISIE. Rabattue sur le réel ou sur le défaut, il n'y a pas de
+ * cible à battre : le réel s'affiche en ton neutre, un vert serait trompeur.
+ * « — » quand il n'y a pas assez de faits pour une mesure, jamais un zéro.
  */
-function TauxReel({ cible, reel, transition }: { cible: number; reel: number | null; transition: string }) {
+function TauxReel({
+  cible,
+  reel,
+  source,
+  transition,
+}: {
+  cible: number;
+  reel: number | null;
+  source: "SAISI" | "REEL" | "DEFAUT";
+  transition: string;
+}) {
   if (reel === null) {
     return (
       <span className="text-texte-faible tabular-nums" data-taux-reel={transition} data-ton-reel="aucun" title="Pas assez de faits sur les six derniers mois clos">
@@ -60,13 +72,17 @@ function TauxReel({ cible, reel, transition }: { cible: number; reel: number | n
       </span>
     );
   }
-  const tenu = reel >= cible;
+  const ton = source !== "SAISI" ? "neutre" : reel >= cible ? "tenu" : "sous";
   return (
     <span
-      className={cn("font-semibold tabular-nums", tenu ? "text-equilibre" : "text-danger")}
+      className={cn(
+        "tabular-nums",
+        ton === "neutre" ? "text-texte-doux" : cn("font-semibold", ton === "tenu" ? "text-equilibre" : "text-danger"),
+      )}
       data-taux-reel={transition}
-      data-ton-reel={tenu ? "tenu" : "sous"}
-      title="Taux réel des six derniers mois clos"
+      data-ton-reel={ton}
+      data-source-cible={source}
+      title={ton === "neutre" ? "Taux réel des six derniers mois clos — aucune cible saisie à battre" : "Taux réel des six derniers mois clos"}
     >
       réel {enPourcentage(reel)} %
     </span>
@@ -300,7 +316,7 @@ export function BandeauSociete({
                       {enPourcentage(taux.pourMille)} %
                     </span>
                   )}
-                  <TauxReel cible={taux.pourMille} reel={taux.reelPourMille} transition={taux.transition} />
+                  <TauxReel cible={taux.pourMille} reel={taux.reelPourMille} source={taux.source} transition={taux.transition} />
                 </span>
               ) : null}
               <div className={cn(CADRE_CARTE_CHIFFRE, "flex min-w-0 flex-1 flex-col gap-2 p-4")} data-etape={etape.colonne}>

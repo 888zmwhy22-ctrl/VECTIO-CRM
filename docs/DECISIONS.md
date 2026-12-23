@@ -55,10 +55,11 @@ Catégorie 6, à voir à l'écran en recette.
   un composant commun.
 - **Objectifs, le réel sous la cible** : `retenirTaux` rend aussi
   `reelPourMille`, le taux MESURÉ sur les six derniers mois clos — les mêmes
-  comptages, rien de recompté. Vert s'il tient la cible, rouge sinon ; « — »
+  comptages, rien de recompté. Vert ou rouge SEULEMENT face à une cible
+  SAISIE ; cible rabattue sur le réel ou le défaut : ton neutre, rien à
+  battre (demande de Louis du 23/12/2026) ; « — »
   sous `MINIMUM_POUR_UN_TAUX_REEL` faits à l'entrée ; 0 % quand il y a assez
-  d'entrées et aucune sortie (un vrai résultat). **Limite** : quand le taux
-  retenu EST le taux réel (aucune saisie), réel et cible sont égaux.
+  d'entrées et aucune sortie (un vrai résultat).
 - Contrôle 133 de `npm run test:ecrans`, éprouvé rouge (anneau rempli sans
   objectif, halo retiré, barre sur les ETP) ; il pose lui-même un objectif de
   1 pour provoquer un dépassement, puis le retire.

@@ -584,7 +584,7 @@ async function presenterAUnClientDepuisLaFiche(utilisateurs: Personne[]) {
  * barre posée partout, le contrôle devient rouge.
  */
 async function lesJaugesDuCockpit(utilisateurs: Personne[]) {
-  titre("133. Jauges du Cockpit : sans objectif, dépassement, barre prospects / clients");
+  titre("133. Jauges du Cockpit (sans objectif, dépassement, prospects / clients) et taux réel des Objectifs");
   let sansObjectif = 0;
   let depassees = 0;
   let barres = 0;
@@ -621,6 +621,34 @@ async function lesJaugesDuCockpit(utilisateurs: Personne[]) {
   }
   verifier(`au moins une jauge sans objectif a été contrôlée (${sansObjectif})`, sansObjectif > 0);
   console.log(`   (jauges dépassées vues : ${depassees} · barres prospects / clients : ${barres})`);
+
+  // Le taux réel des Objectifs : vert ou rouge SEULEMENT face à une cible
+  // SAISIE. Une cible rabattue sur le réel ou le défaut n'est pas à battre :
+  // ton neutre, jamais vert (sinon « réel 33 % » sous « 33 % » se lirait en
+  // réussite alors que c'est la même mesure).
+  const lecteurObjectifs = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  if (lecteurObjectifs) {
+    const objectifs = await ouvrir("/pilotage/objectifs", lecteurObjectifs);
+    const reels = [...objectifs.html.replace(/<!-- -->/g, "").matchAll(/<span[^>]*data-taux-reel="([^"]+)"[^>]*>/g)].map((m) => ({
+      transition: m[1],
+      ton: /data-ton-reel="([^"]+)"/.exec(m[0])?.[1] ?? "",
+      source: /data-source-cible="([^"]+)"/.exec(m[0])?.[1] ?? null,
+    }));
+    const sansSaisie = reels.filter((r) => r.ton !== "aucun" && r.source !== "SAISI");
+    verifier(
+      `Objectifs : au moins un taux réel mesuré face à une cible non saisie a été contrôlé (${sansSaisie.length})`,
+      objectifs.statut === 200 && sansSaisie.length > 0,
+    );
+    for (const r of reels.filter((x) => x.ton !== "aucun")) {
+      verifier(
+        `Objectifs · ${r.transition} (cible ${r.source ?? "?"}) : ${r.source === "SAISI" ? "vert ou rouge" : "ton neutre, jamais vert"}`,
+        r.source === "SAISI" ? r.ton === "tenu" || r.ton === "sous" : r.ton === "neutre",
+        `Ton lu : ${r.ton}.`,
+      );
+    }
+  } else {
+    verifier("un COSMIC FOUNDER existe pour lire les Objectifs", false);
+  }
 
   // Un dépassement PROVOQUÉ, pour que le contrôle sache devenir rouge même si
   // la démo n'en a aucun : un objectif de 1 sur une carte qui en a fait au

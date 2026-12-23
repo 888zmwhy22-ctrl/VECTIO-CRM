@@ -1950,7 +1950,9 @@ décision, pas paraphraser le *quoi* du code.
       en base) ; ETP et qualité restent dans « Autres objectifs ».
       **LE RÉEL SOUS LA CIBLE** (23/12/2026) : sous chaque taux de la
       flèche, le taux MESURÉ (`reelPourMille`, rendu par `retenirTaux` avec
-      les mêmes comptages) — vert s'il tient la cible, rouge sinon, « — »
+      les mêmes comptages) — vert s'il tient une cible SAISIE, rouge sinon ; ton
+      NEUTRE quand la cible est rabattue sur le réel ou le défaut (rien à
+      battre, un vert tromperait) ; « — »
       sous `MINIMUM_POUR_UN_TAUX_REEL` faits à l'entrée, jamais un zéro
       inventé. Calculé à la lecture (règle 20). `tests/jauges-cockpit.test.ts`.
     - **LES ETP EN MISSION** (`lireEtpEnMission`) comptent des PERSONNES
