@@ -141,6 +141,22 @@ const AVEC_DETAIL_PROSPECTS: readonly string[] = ["P_PLUS", "RDV_PLANIFIE", "RDV
 /** Ce que la grille sait déjà de l'avenir : les rendez-vous pris, les démarrages prévus. */
 const INDICATEURS_PLANIFIABLES: readonly string[] = ["RDV_PLANIFIE", "D_PLUS"];
 
+/**
+ * L'OBJECTIF DONT UNE LIGNE SE COLORE (23/12/2026). « RDV planifiés » et
+ * « P+ » sont le même rendez-vous, compté à sa date planifiée ou à sa date de
+ * prise : la ligne se juge sur l'objectif de P+. Les autres lignes sur le leur.
+ */
+export const OBJECTIF_DE_LA_LIGNE: Record<IndicateurGrille, string> = {
+  COLD_CALL: "COLD_CALL",
+  P_PLUS: "P_PLUS",
+  RDV_PLANIFIE: "P_PLUS",
+  RDV: "RDV",
+  BESOIN: "BESOIN",
+  RT: "RT",
+  R_PLUS: "R_PLUS",
+  D_PLUS: "D_PLUS",
+};
+
 export const SEMAINES_PASSEES = 4;
 export const SEMAINES_A_VENIR = 8;
 
@@ -775,7 +791,9 @@ async function lireJaugesDeLaPeriode(p: ParametresJauges): Promise<Jauge[]> {
     if (!objectif && indicateur !== "ETP" && !ACTIVITE_DU_MOIS.includes(indicateur)) continue;
 
     const lu = luDe(indicateur);
-    const cible = objectif ? (p.enEquipe ? objectif.cible : objectif.part) : null;
+    // « Moi seul » sans part perso (une équipe, rien de choisi pour soi) : pas
+    // d'objectif personnel, jamais une cible de zéro (23/12/2026).
+    const cible = objectif ? (p.enEquipe ? objectif.cible : objectif.sansPartPerso ? null : objectif.part) : null;
     let realise: number | null;
     let realisePersonnel: number | null = null;
     let serie: number[] | null = null;
@@ -857,7 +875,7 @@ async function lireJaugesDeLaPeriode(p: ParametresJauges): Promise<Jauge[]> {
       realise,
       dontProspects,
       reparti: p.enEquipe && objectif ? objectif.reparti : null,
-      part: p.enEquipe && objectif ? objectif.part : null,
+      part: p.enEquipe && objectif && !objectif.sansPartPerso ? objectif.part : null,
       realisePersonnel,
       explication:
         objectif && lu
@@ -1174,7 +1192,7 @@ async function lireTableauEquipe(p: {
         indicateur === "ETP"
           ? cumulEtp(etp.parPersonne, [personne.id]).etpCentiemes
           : compterPourObjectif(evenements, [personne.id], indicateur, objectif?.prospectsSeulement ?? false);
-      business[indicateur] = { realise, cible: objectif ? objectif.part : null };
+      business[indicateur] = { realise, cible: objectif && !objectif.sansPartPerso ? objectif.part : null };
     }
     const recrutementDeLaLigne = Object.fromEntries(
       INDICATEURS_RECRUTEMENT.map((indicateur) => [
@@ -1267,7 +1285,7 @@ async function lireGrille(p: {
   const futures = semaines.filter((s) => s.aVenir);
   const ids = p.membres.map((m) => m.id);
 
-  const [caseJugee, planifies, fiches] = await Promise.all([
+  const [caseJugee, planifies, fiches, partAVenir] = await Promise.all([
     lireCasesDesSemaines({
       perimetre: p.perimetre,
       semaines: passees,
@@ -1292,6 +1310,10 @@ async function lireGrille(p: {
         responsable: { select: { prenom: true, nom: true } },
       },
     }),
+    // Les semaines À VENIR ont aussi leur objectif (23/12/2026) : posé au
+    // mois, au trimestre ou à l'année, il se lit à la semaine comme pour les
+    // semaines passées — la grille l'ignorait.
+    lirePartsDesSemaines({ semaines: futures, idsObjectifs: p.idsObjectifs, n1Directs: p.n1Directs, calendrier: p.calendrier }),
   ]);
 
   const parId = new Map(fiches.map((fiche) => [fiche.id, fiche]));
@@ -1303,27 +1325,34 @@ async function lireGrille(p: {
     const lignes = INDICATEURS_GRILLE.map((indicateur) => {
       const cases: CaseGrille[] = semaines.map((semaine) => {
         if (semaine.aVenir) {
+          const lue = partAVenir(semaine.cle, id, indicateur);
+          const objectif = lue ? lue.part : null;
           if (!INDICATEURS_PLANIFIABLES.includes(indicateur)) {
+            // Rien n'a encore eu lieu : la case montre son objectif, sans juger.
             return {
               valeur: null,
               dontProspects: null,
               compare: null,
-              objectif: null,
-              objectifDerive: false,
-              prospectsSeulement: false,
+              objectif,
+              objectifDerive: lue?.derive ?? false,
+              prospectsSeulement: lue?.prospectsSeulement ?? false,
               etat: "NEUTRE",
               tauxTransformation: null,
             };
           }
-          const n = (planifiesParCase.get(cleCase(id, indicateur, semaine.cle)) ?? []).length;
+          const dela = planifiesParCase.get(cleCase(id, indicateur, semaine.cle)) ?? [];
+          const n = dela.length;
+          // Ce qui est DÉJÀ planifié face à l'objectif de la semaine entière :
+          // « 2 RDV sur 5 » dit l'agenda à remplir. Sans objectif, « déjà planifié ».
+          const compare = lue?.prospectsSeulement ? dela.filter((e) => e.nature === "PROSPECT").length : n;
           return {
             valeur: n,
             dontProspects: null,
-            compare: n,
-            objectif: null,
-            objectifDerive: false,
-            prospectsSeulement: false,
-            etat: n > 0 ? "PLANIFIE" : "NEUTRE",
+            compare,
+            objectif,
+            objectifDerive: lue?.derive ?? false,
+            prospectsSeulement: lue?.prospectsSeulement ?? false,
+            etat: objectif !== null && objectif > 0 ? etatCase(compare, objectif, 1) : n > 0 ? "PLANIFIE" : "NEUTRE",
             tauxTransformation: null,
           };
         }
@@ -1391,6 +1420,51 @@ function rangerParCase<T extends { personneId: string | null; indicateur: string
   return rangement;
 }
 
+/**
+ * LA PART D'OBJECTIF DE CHACUN, semaine par semaine — passées, en cours ou à
+ * venir : ce que l'on compare à SA production personnelle (correction du
+ * 12/11/2026). Par la même lecture que les jauges et l'écran des objectifs
+ * (`lireObjectifsSurPeriodes`) : celui qui a été saisi pour la semaine, sinon
+ * la PROPOSITION tirée du mois (« dérivé »). Une ligne se juge sur l'objectif
+ * de `OBJECTIF_DE_LA_LIGNE` (« RDV planifiés » sur celui de P+).
+ */
+async function lirePartsDesSemaines(p: {
+  semaines: readonly { cle: string; fin: Date }[];
+  idsObjectifs: readonly string[];
+  n1Directs: Map<string, string[]>;
+  calendrier: Calendrier;
+}): Promise<
+  (semaine: string, personneId: string, indicateur: IndicateurGrille) =>
+    | { part: number; prospectsSeulement: boolean; derive: boolean }
+    | undefined
+> {
+  const parts = new Map<string, { part: number; prospectsSeulement: boolean; derive: boolean }>();
+  if (p.semaines.length > 0) {
+    const objectifsParSemaine = await lireObjectifsSurPeriodes({
+      utilisateurIds: p.idsObjectifs,
+      periodes: p.semaines.map((semaine) => ({ debut: semaine.cle, fin: cleJour(semaine.fin) })),
+      indicateurs: [...new Set(Object.values(OBJECTIF_DE_LA_LIGNE))],
+      calendrier: p.calendrier,
+    });
+    p.semaines.forEach((semaine, i) => {
+      const objectifs = objectifsParSemaine[i];
+      for (const objectif of repartirObjectifs(objectifs, p.n1Directs)) {
+        // Sans part perso, la personne n'a pas d'objectif à elle : sa case reste
+        // neutre, au lieu d'être « atteinte » face à zéro.
+        if (objectif.sansPartPerso) continue;
+        const lu = objectifs.find((o) => o.utilisateurId === objectif.utilisateurId && o.indicateur === objectif.indicateur);
+        parts.set(`${semaine.cle}|${objectif.utilisateurId}|${objectif.indicateur}`, {
+          part: objectif.part,
+          prospectsSeulement: objectif.prospectsSeulement,
+          // « Dérivé » : la cible n'a pas été tapée pour CETTE semaine.
+          derive: lu?.saisie?.echelle !== "SEMAINE",
+        });
+      }
+    });
+  }
+  return (semaine, personneId, indicateur) => parts.get(`${semaine}|${personneId}|${OBJECTIF_DE_LA_LIGNE[indicateur]}`);
+}
+
 /** Une semaine passée (ou en cours) dont on juge les cases. */
 export type SemaineJugee = { cle: string; debut: Date; fin: Date; courante: boolean };
 
@@ -1421,39 +1495,14 @@ export async function lireCasesDesSemaines(p: {
   const passees = [...p.semaines].sort((a, b) => a.cle.localeCompare(b.cle));
   const calendrier = p.calendrier ?? (await lireCalendrier());
 
-  // L'OBJECTIF DE CHAQUE SEMAINE, par la même lecture que les jauges et
-  // l'écran des objectifs. DEPUIS LE LOT C, une semaine en a de nouveau un :
-  // celui qui a été saisi, sinon la PROPOSITION tirée du mois (« dérivé »).
-  // Grille, point hebdo et jauges passent par ce même chemin.
-  const [realises, objectifsParSemaine] = await Promise.all([
+  const [realises, partDe] = await Promise.all([
     lireEvenementsActivite(p.perimetre, {
       debut: passees[0].debut,
       fin: passees[passees.length - 1].fin,
       portee: p.portee,
     }),
-    lireObjectifsSurPeriodes({
-      utilisateurIds: p.idsObjectifs,
-      periodes: passees.map((semaine) => ({ debut: semaine.cle, fin: cleJour(semaine.fin) })),
-      indicateurs: INDICATEURS_GRILLE,
-      calendrier,
-    }),
+    lirePartsDesSemaines({ semaines: passees, idsObjectifs: p.idsObjectifs, n1Directs: p.n1Directs, calendrier }),
   ]);
-
-  // La PART de chacun, semaine par semaine : ce que l'on compare à SA
-  // production personnelle (correction du 12/11/2026).
-  const parts = new Map<string, { part: number; prospectsSeulement: boolean; derive: boolean }>();
-  passees.forEach((semaine, i) => {
-    const objectifs = objectifsParSemaine[i];
-    for (const objectif of repartirObjectifs(objectifs, p.n1Directs)) {
-      const lu = objectifs.find((o) => o.utilisateurId === objectif.utilisateurId && o.indicateur === objectif.indicateur);
-      parts.set(`${semaine.cle}|${objectif.utilisateurId}|${objectif.indicateur}`, {
-        part: objectif.part,
-        prospectsSeulement: objectif.prospectsSeulement,
-        // « Dérivé » : la cible n'a pas été tapée pour CETTE semaine.
-        derive: lu?.saisie?.echelle !== "SEMAINE",
-      });
-    }
-  });
 
   const parCle = new Map(passees.map((semaine) => [semaine.cle, semaine]));
 
@@ -1469,7 +1518,7 @@ export async function lireCasesDesSemaines(p: {
     const semaine = parCle.get(cle);
     if (!semaine) throw new Error(`Semaine non lue : ${cle}`);
     const dela = parCase.get(cleCase(id, indicateur, semaine.cle)) ?? [];
-    const lue = parts.get(`${semaine.cle}|${id}|${indicateur}`);
+    const lue = partDe(semaine.cle, id, indicateur);
     const objectif = lue ? lue.part : null;
     const prospectsSeulement = lue?.prospectsSeulement ?? false;
     const objectifDerive = lue?.derive ?? false;

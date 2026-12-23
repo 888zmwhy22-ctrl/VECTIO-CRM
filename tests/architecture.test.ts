@@ -1676,8 +1676,10 @@ describe("lot 11a — aucune couleur hors de globals.css, et l'AA dans les quatr
     ["danger", "fond"],
     // Les cases de la grille d'activité et du point hebdo.
     ["texte", "case-atteint"],
-    ["texte", "case-en-voie"],
+    ["texte", "case-presque"],
+    ["texte", "case-mi-chemin"],
     ["texte", "case-en-retard"],
+    ["texte", "case-tres-en-retard"],
   ];
 
   for (const [theme, societe] of COMBINAISONS) {

@@ -206,11 +206,12 @@ describe("« Mon équipe » : une ligne par personne, et le total", () => {
     const { founder, manager, bm } = await pyramide();
     await parcoursComplet(bm.id, bm.id);
     await objectifSurPeriode({ utilisateurId: bm.id, fixeParId: manager.id, indicateur: "R_PLUS", cible: 3, periodicite: "MOIS", debutPeriode: MOIS });
-    await objectifSurPeriode({ utilisateurId: manager.id, fixeParId: founder.id, indicateur: "R_PLUS", cible: 5, periodicite: "MOIS", debutPeriode: MOIS });
+    // Le périmètre du manager est la SOMME (23/12/2026) : sa part perso 2 + les 3 du BM.
+    await objectifSurPeriode({ utilisateurId: manager.id, fixeParId: founder.id, indicateur: "R_PLUS", cible: 5, partPerso: 2, periodicite: "MOIS", debutPeriode: MOIS });
 
     const equipe = (await lire(manager)).equipeTableau!;
     expect(equipe.lignes.find((l) => l.id === bm.id)!.business.R_PLUS).toEqual({ realise: 1, cible: 3 });
-    // Le manager, racine : sa part (5 − 3 répartis au BM).
+    // Le manager, racine : sa part perso.
     expect(equipe.lignes[0].business.R_PLUS).toEqual({ realise: 0, cible: 2 });
     // Le BM seul : « 1 sur 3 » dans sa carte R+ aussi.
     const carte = (await lire(bm)).jauges.find((jauge) => jauge.indicateur === "R_PLUS");

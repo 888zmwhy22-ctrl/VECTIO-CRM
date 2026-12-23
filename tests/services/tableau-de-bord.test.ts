@@ -83,6 +83,14 @@ async function objectifEnBase(
   return objectifSurPeriode({ utilisateurId, fixeParId, periodicite, debutPeriode, indicateur, cible });
 }
 
+/**
+ * La PART PERSO d'une personne qui a une équipe : son périmètre sur
+ * l'entonnoir en est la somme avec ses N-1 (23/12/2026), il ne se tape plus.
+ */
+async function partPersoEnBase(utilisateurId: string, fixeParId: string, indicateur: string, part: number) {
+  return objectifSurPeriode({ utilisateurId, fixeParId, periodicite: "MOIS", debutPeriode: MOIS, indicateur, cible: part, partPerso: part });
+}
+
 const lire = async (
   personne: { id: string; code: string },
   entree: Record<string, unknown> = { periodicite: "SEMAINE" },
@@ -241,7 +249,7 @@ describe("les chiffres de la grille", () => {
   it("lot C : la semaine propose le mois ÷ ses semaines, et la case se juge dessus", async () => {
     const { directeur, manager } = await pyramide();
     const compte = await creerCompte();
-    await objectifEnBase(manager.id, directeur.id, "COLD_CALL", 10);
+    await partPersoEnBase(manager.id, directeur.id, "COLD_CALL", 10);
     await coldCalls(manager.id, 4, new Date(2026, 10, 10, 10), compte.id);
 
     const tableau = await lire(directeur);
@@ -272,8 +280,9 @@ describe("les jauges", () => {
   it("une équipe face à l'objectif du responsable, avec « réparti · ta part », au mois", async () => {
     const { founder, directeur, manager, alternant } = await pyramide();
     const compte = await creerCompte();
-    await objectifEnBase(directeur.id, founder.id, "COLD_CALL", 20);
-    await objectifEnBase(manager.id, directeur.id, "COLD_CALL", 12);
+    // Le périmètre du directeur est la somme : sa part 8 + les 12 du manager.
+    await partPersoEnBase(directeur.id, founder.id, "COLD_CALL", 8);
+    await partPersoEnBase(manager.id, directeur.id, "COLD_CALL", 12);
     await coldCalls(manager.id, 5, new Date(2026, 10, 10, 10), compte.id);
     await coldCalls(alternant.id, 3, new Date(2026, 10, 11, 10), compte.id);
     await coldCalls(directeur.id, 1, new Date(2026, 10, 11, 10), compte.id);
@@ -292,7 +301,7 @@ describe("les jauges", () => {
   it("à la semaine, la jauge compare à l'objectif de la semaine et dit le reste à faire du mois", async () => {
     const { founder, directeur } = await pyramide();
     const compte = await creerCompte();
-    await objectifEnBase(directeur.id, founder.id, "COLD_CALL", 20);
+    await partPersoEnBase(directeur.id, founder.id, "COLD_CALL", 20);
     // Une semaine plus tôt dans le mois, puis la semaine en cours.
     await coldCalls(directeur.id, 6, new Date(2026, 10, 3, 10), compte.id);
     await coldCalls(directeur.id, 4, new Date(2026, 10, 10, 10), compte.id);
@@ -364,7 +373,8 @@ describe("Ma journée", () => {
   it("donne ma part des objectifs du mois, et qui les a fixés", async () => {
     const { directeur, manager, alternant } = await pyramide();
     const compte = await creerCompte();
-    await objectifEnBase(manager.id, directeur.id, "COLD_CALL", 60);
+    // 60 = sa part 35 + les 25 de l'alternant.
+    await partPersoEnBase(manager.id, directeur.id, "COLD_CALL", 35);
     await objectifEnBase(alternant.id, manager.id, "COLD_CALL", 25);
     await coldCalls(manager.id, 7, new Date(2026, 10, 10, 10), compte.id);
     await coldCalls(alternant.id, 9, new Date(2026, 10, 10, 10), compte.id);

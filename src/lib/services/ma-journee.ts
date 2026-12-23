@@ -387,7 +387,9 @@ async function lireObjectifsDuMois(moi: string, mois: string, semaine: string) {
   });
   const equipe = new Map([[moi, n1.map((personne) => personne.id)]]);
   const reparts = repartirObjectifs(objectifs, equipe);
-  const miens = reparts.filter((objectif) => objectif.utilisateurId === moi);
+  // Sans part perso (une équipe, rien de choisi pour soi), pas de ligne : son
+  // objectif à soi n'existe pas, il ne vaut pas zéro (23/12/2026).
+  const miens = reparts.filter((objectif) => objectif.utilisateurId === moi && !objectif.sansPartPerso);
   // LOT C : l'objectif de la SEMAINE, saisi ou proposé (mois ÷ semaines).
   const objectifsSemaine = await lireObjectifsSurPeriode({
     utilisateurIds: ids,
@@ -395,7 +397,9 @@ async function lireObjectifsDuMois(moi: string, mois: string, semaine: string) {
     fin: cleJour(bornesPeriode(semaine, "SEMAINE").fin),
     indicateurs: ACTIVITE_DE_LA_SEMAINE,
   });
-  const partsSemaine = repartirObjectifs(objectifsSemaine, equipe).filter((objectif) => objectif.utilisateurId === moi);
+  const partsSemaine = repartirObjectifs(objectifsSemaine, equipe).filter(
+    (objectif) => objectif.utilisateurId === moi && !objectif.sansPartPerso,
+  );
   const ordre = (indicateur: string) => {
     const rang = (INDICATEURS_DE_LA_SEMAINE as readonly string[]).indexOf(indicateur);
     return rang === -1 ? 99 : rang;

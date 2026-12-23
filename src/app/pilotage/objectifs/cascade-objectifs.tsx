@@ -12,11 +12,14 @@
  *  les sociétés (10/12/2026) : on tape, Entrée, et les étapes proposées
  *  suivent ; pour les autres, le bandeau est en lecture seule.
  *
- *  EN DESSOUS, « Mon périmètre » : l'objectif de mon périmètre, ma part perso,
- *  une ligne par N-1 et le total réparti. Le R+ se tape ; les autres colonnes
- *  sont PROPOSÉES (en gris) jusqu'à ce qu'on les tape (en noir). Chaque case
- *  dit « fait / objectif ». Rien ne bloque : le total dit « non répartis » ou
- *  « au-dessus de l'objectif », et l'on enregistre quand même.
+ *  EN DESSOUS, « Mon périmètre » : ma part perso, une ligne par N-1, et le
+ *  « Total du périmètre » — leur SOMME AUTOMATIQUE, en lecture seule
+ *  (décision de Louis du 23/12/2026) : on construit de bas en haut, le total
+ *  remonte seul. Une cible venue d'en haut se pose sur la SOCIÉTÉ (bandeau),
+ *  qui dit « N non répartis » quand ses têtes ne la couvrent pas. Le R+ se
+ *  tape ; les autres colonnes sont PROPOSÉES (en gris) jusqu'à ce qu'on les
+ *  tape (en noir). Chaque case dit « fait / objectif ». Un N-1 qui a lui-même
+ *  une équipe montre sa propre somme : on la change en ouvrant sa ligne.
  *
  *  Ce que l'écran grise, le service le refuserait de toute façon (règle 15).
  * =============================================================================
@@ -286,7 +289,10 @@ export function BandeauSociete({
         </div>
         <div className="flex flex-wrap items-center gap-3 text-sm text-texte-doux">
           {bandeau.repartition?.phrase ? (
-            <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-medium text-texte", classeBadge(bandeau.repartition.etat))}>
+            <span
+              className={cn("rounded-full px-2.5 py-0.5 text-xs font-medium text-texte", classeBadge(bandeau.repartition.etat))}
+              data-repartition-societe={bandeau.repartition.etat.etat}
+            >
               {bandeau.repartition.phrase}
             </span>
           ) : null}
@@ -431,7 +437,7 @@ export function TableauPerimetre({
       className="flex flex-col items-end"
       data-proposee={cellule.proposee ? "oui" : "non"}
       // La valeur EXACTE de la case, pour `npm run test:ecrans` : les mois
-      // affichés retombent sur l'année, le total réparti sur ses lignes.
+      // affichés retombent sur l'année, le total sur la somme de ses lignes.
       data-objectif={cellule.valeur === null ? undefined : cle}
       data-valeur={cellule.valeur === null ? undefined : cellule.valeur}
     >
@@ -547,28 +553,36 @@ export function TableauPerimetre({
                   <tr key={ligne.id} className={cn(ligneDe, "hover:bg-survol/50")} data-ligne={`n1|${ligne.id}`}>
                     <th scope="row" className="px-5 py-3 text-left font-normal">
                       {personne(ligne.nom, ligne.aDesN1 ? lienPersonne(ligne.id) : undefined)}
+                      {ligne.aDesN1 ? (
+                        <span className="ml-9 mt-0.5 block text-xs text-texte-doux" data-somme-equipe>
+                          Somme de son équipe
+                        </span>
+                      ) : null}
                     </th>
                     {colonnes.map((c) =>
                       caseObjectif(ligne.cases[c.colonne], `${c.libelle} — ${ligne.nom}`, enregistrerPerimetre(ligne.id, c.colonne), `${ligne.id}|${c.colonne}`),
                     )}
                   </tr>
                 ))}
-                {/* Le pied : l'objectif du périmètre, et ce que la répartition en laisse. */}
+                {/* Le pied : la SOMME AUTOMATIQUE des lignes au-dessus (23/12/2026),
+                    en lecture seule — calculée par le service, jamais tapée. */}
                 <tr className="bg-surface-basse" data-ligne="total">
                   <th scope="row" className="px-5 py-3 text-left font-semibold text-texte">
                     Total du périmètre
+                    <span className="mt-0.5 block text-xs font-normal text-texte-doux">Somme automatique des lignes</span>
                   </th>
                   {colonnes.map((c) => {
                     const total = tableau.total![c.colonne];
                     return (
                       <td key={c.colonne} className="px-3 py-3 text-right align-middle">
-                        {contenuCase(tableau.perimetre[c.colonne], `${c.libelle} — ${titre}`, enregistrerPerimetre(titulaire.id, c.colonne), `perimetre|${c.colonne}`)}
-                        <span className="mt-1 block" data-total={c.colonne} data-somme={total.valeur} data-etat={total.etat.etat}>
-                          {total.phrase && total.etat.etat !== "TOUT_REPARTI" ? (
-                            <span className={cn("inline-block rounded-full px-2 py-0.5 text-xs text-texte", classeBadge(total.etat))}>
-                              {total.phrase}
-                            </span>
-                          ) : null}
+                        {contenuCase(tableau.perimetre[c.colonne], `${c.libelle} — ${titre}`, null, `perimetre|${c.colonne}`)}
+                        <span
+                          className="sr-only"
+                          data-total={c.colonne}
+                          data-somme={total.somme}
+                          data-lecture-seule="oui"
+                        >
+                          Somme automatique
                         </span>
                       </td>
                     );

@@ -3,14 +3,15 @@
  *  Les objectifs EN CASCADE (décision de Louis du 09/12/2026)
  * =============================================================================
  *  À CHAQUE NIVEAU : objectif du PÉRIMÈTRE = MA PART PERSO + la somme des
- *  objectifs de périmètre confiés à chaque N-1.
+ *  objectifs de périmètre de chaque N-1 — une SOMME AUTOMATIQUE depuis le
+ *  23/12/2026 (décision de Louis) : il ne se tape plus, il remonte.
  *
- *  - Le PÉRIMÈTRE d'un N-1 est fixé par son N+1, et par lui seul.
- *  - La PART PERSO, la personne la choisit (0 permis). Tant qu'elle ne l'a
- *    pas choisie, le CRM PROPOSE ce qui reste à répartir.
+ *  - Le PÉRIMÈTRE d'un N-1 SANS équipe est fixé par son N+1, et par lui seul ;
+ *    celui d'un N-1 qui a une équipe est, lui aussi, sa somme.
+ *  - La PART PERSO, la personne la choisit (0 permis).
  *  - Sans N-1, le périmètre EST la part perso.
- *  - Rien ne bloque : « 3 non répartis » ou « 2 au-dessus » se disent, on
- *    enregistre quand même.
+ *  - Une cible venue d'en haut ne vit plus que dans l'objectif de la SOCIÉTÉ
+ *    (bandeau) : « 3 non répartis » s'y dit, on enregistre quand même.
  *
  *  L'ENTONNOIR SE DÉDUIT DU R+ : on saisit les R+, le CRM PROPOSE les RT, CV
  *  envoyés, besoins, RDV réalisés, P+ et calls par les taux de la société.
@@ -182,56 +183,55 @@ export type CelluleCascade = {
 /** Ce qui est stocké pour une personne et une colonne, sur un mois ou une semaine. */
 export type SaisieCascade = { perimetre: bigint | null; perso: bigint | null };
 
+/** La somme de plusieurs valeurs ; `null` si aucune. Proposée si TOUTES le sont. */
+export function sommeCascade(valeurs: readonly (ValeurCascade | null | undefined)[]): ValeurCascade | null {
+  const presentes = valeurs.filter((v): v is ValeurCascade => v !== null && v !== undefined);
+  if (presentes.length === 0) return null;
+  return {
+    valeur: presentes.reduce((somme, v) => somme + v.valeur, BigInt(0)),
+    proposee: presentes.every((v) => v.proposee),
+  };
+}
+
 /**
  * LA CASCADE D'UNE PERSONNE, pour toutes les colonnes :
  *
- * - le PÉRIMÈTRE : saisi, sinon proposé depuis son R+ (et ce qui est saisi
- *   en dessous) ;
- * - la PART PERSO : sans N-1, c'est le périmètre ; sinon saisie, sinon
- *   proposée — depuis la part perso de R+ par les taux quand elle existe,
- *   sinon ce qui reste à répartir (périmètre − somme des N-1, jamais moins
- *   de zéro), le calcul d'avant le 09/12/2026.
+ * - SANS N-1 : le PÉRIMÈTRE est saisi (par son N+1), sinon proposé depuis son
+ *   R+ (et ce qui est saisi en dessous) ; la part perso EST le périmètre.
+ * - AVEC DES N-1 (décision de Louis du 23/12/2026) : le PÉRIMÈTRE n'est plus
+ *   tapé, c'est la SOMME de la part perso et des périmètres des N-1. La part
+ *   perso est saisie, sinon proposée par l'entonnoir depuis la part perso de
+ *   R+ ; sans l'une ni l'autre, elle est vide (elle compte zéro dans la
+ *   somme). Un périmètre tapé avant cette décision reste en base, sans plus
+ *   être lu : il ne peut plus diverger de la somme.
  *
- * `n1` : le PÉRIMÈTRE déjà calculé de chaque N-1 direct actif.
+ * `n1` : le PÉRIMÈTRE déjà calculé de chaque N-1 direct actif — lui-même une
+ * somme s'il a une équipe.
  */
 export function calculerCascadePersonne(p: {
   saisies: Partial<Record<ColonneCascade, SaisieCascade>>;
-  n1: readonly Partial<Record<ColonneCascade, ValeurCascade>>[];
+  n1: readonly Partial<Record<ColonneCascade, ValeurCascade | null>>[];
   taux: TauxSociete;
 }): Record<ColonneCascade, CelluleCascade> {
-  const perimetres = deduireEntonnoir(
-    Object.fromEntries(COLONNES_CASCADE.map((c) => [c, p.saisies[c]?.perimetre ?? null])),
-    p.taux,
-  );
   const resultat = {} as Record<ColonneCascade, CelluleCascade>;
   if (p.n1.length === 0) {
+    const perimetres = deduireEntonnoir(
+      Object.fromEntries(COLONNES_CASCADE.map((c) => [c, p.saisies[c]?.perimetre ?? null])),
+      p.taux,
+    );
     for (const colonne of COLONNES_CASCADE) {
       const perimetre = perimetres[colonne] ?? null;
       resultat[colonne] = { perimetre, perso: perimetre };
     }
     return resultat;
   }
-  const reste = (colonne: ColonneCascade): ValeurCascade | null => {
-    const perimetre = perimetres[colonne];
-    if (!perimetre) return null;
-    const reparti = p.n1.reduce((somme, n1) => somme + (n1[colonne]?.valeur ?? BigInt(0)), BigInt(0));
-    const ecart = perimetre.valeur - reparti;
-    return { valeur: ecart > BigInt(0) ? ecart : BigInt(0), proposee: true };
-  };
-  const persoSaisies = Object.fromEntries(COLONNES_CASCADE.map((c) => [c, p.saisies[c]?.perso ?? null])) as Partial<
-    Record<ColonneCascade, bigint | null>
-  >;
-  // Sans part perso de R+ choisie, celle qui est proposée (le reste) sert de
-  // base à l'entonnoir perso — comme un périmètre sans N-1.
-  const rPlusPerso = persoSaisies.R_PLUS ?? reste("R_PLUS")?.valeur ?? null;
-  const parEntonnoir = deduireEntonnoir({ ...persoSaisies, R_PLUS: rPlusPerso }, p.taux);
+  const persos = deduireEntonnoir(
+    Object.fromEntries(COLONNES_CASCADE.map((c) => [c, p.saisies[c]?.perso ?? null])),
+    p.taux,
+  );
   for (const colonne of COLONNES_CASCADE) {
-    const saisie = persoSaisies[colonne];
-    let perso: ValeurCascade | null;
-    if (saisie !== null && saisie !== undefined) perso = { valeur: saisie, proposee: false };
-    else if (colonne === "R_PLUS") perso = reste("R_PLUS");
-    else perso = parEntonnoir[colonne] ? { ...parEntonnoir[colonne]!, proposee: true } : reste(colonne);
-    resultat[colonne] = { perimetre: perimetres[colonne] ?? null, perso };
+    const perso = persos[colonne] ?? null;
+    resultat[colonne] = { perimetre: sommeCascade([perso, ...p.n1.map((n1) => n1[colonne])]), perso };
   }
   return resultat;
 }

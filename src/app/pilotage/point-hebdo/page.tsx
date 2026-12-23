@@ -58,8 +58,10 @@ function BadgeEtat({ etat, petit = false }: { etat: EtatPointHebdo; petit?: bool
 
 const BARRES: Record<EtatCase, string> = {
   ATTEINT: "bg-case-atteint",
-  EN_VOIE: "bg-case-en-voie",
+  PRESQUE: "bg-case-presque",
+  A_MI_CHEMIN: "bg-case-mi-chemin",
   EN_RETARD: "bg-case-en-retard",
+  TRES_EN_RETARD: "bg-case-tres-en-retard",
   NEUTRE: "bg-texte-faible",
   PLANIFIE: "bg-marque",
 };
@@ -266,7 +268,13 @@ export default async function PointHebdoPage({
                 const evo = evolution(chiffre);
                 const ratio = chiffre.objectif ? Math.min(1, chiffre.compare / chiffre.objectif) : chiffre.valeur > 0 ? 1 : 0;
                 return (
-                  <div key={chiffre.indicateur} className="flex flex-col gap-1.5 rounded-lg border border-bordure bg-surface-basse p-3">
+                  <div
+                    key={chiffre.indicateur}
+                    className="flex flex-col gap-1.5 rounded-lg border border-bordure bg-surface-basse p-3"
+                    data-chiffre-point={chiffre.indicateur}
+                    data-objectif-point={chiffre.objectif ?? undefined}
+                    data-etat-point={chiffre.etat}
+                  >
                     <span className="text-xs font-semibold text-texte-doux">{chiffre.libelle}</span>
                     <span className="text-chiffre font-extrabold text-texte tabular-nums">
                       {chiffre.valeur}

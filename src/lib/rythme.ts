@@ -98,23 +98,43 @@ export function motDEtat(realise: number, cible: number, prorata: number): MotDE
 //  La couleur d'une case de la grille
 // -----------------------------------------------------------------------------
 
-export type EtatCase = "ATTEINT" | "EN_VOIE" | "EN_RETARD" | "NEUTRE" | "PLANIFIE";
-
-/** En dessous de 60 % de ce qu'on attendait, la case passe « en retard ». */
-export const SEUIL_EN_VOIE = 0.6;
+/**
+ * LE DÉGRADÉ D'UNE CASE (23/12/2026, décision de Louis) : cinq bandes du
+ * rouge au vert selon la part de l'objectif tenue — plus de saut brutal entre
+ * « en voie » et « en retard ». Les bandes, de la plus basse à la plus haute :
+ */
+export const BANDES_CASE = ["TRES_EN_RETARD", "EN_RETARD", "A_MI_CHEMIN", "PRESQUE", "ATTEINT"] as const;
+export type BandeCase = (typeof BANDES_CASE)[number];
+export type EtatCase = BandeCase | "NEUTRE" | "PLANIFIE";
 
 /**
- * Une case PASSÉE ou EN COURS : comparée à l'objectif de la semaine, au
+ * Les seuils, en part de ce qui était attendu : sous 25 % rouge, puis orange
+ * jusqu'à 50 %, ambre jusqu'à 75 %, vert clair jusqu'à 100 %, vert au-delà.
+ */
+export const SEUILS_BANDES: readonly { bande: BandeCase; depuis: number }[] = [
+  { bande: "ATTEINT", depuis: 1 },
+  { bande: "PRESQUE", depuis: 0.75 },
+  { bande: "A_MI_CHEMIN", depuis: 0.5 },
+  { bande: "EN_RETARD", depuis: 0.25 },
+  { bande: "TRES_EN_RETARD", depuis: 0 },
+];
+
+/**
+ * LA COULEUR D'UNE CASE — le seul endroit où elle se décide (règle 21) : la
+ * grille d'activité et le point hebdo l'appellent. Réalisé ÷ objectif, au
  * prorata du temps écoulé pour la semaine en cours. Sans objectif, la case
- * reste neutre — elle montre un nombre, elle ne juge pas.
+ * reste neutre — elle montre un nombre, elle ne juge pas. Le premier jour,
+ * rien n'est encore dû : on n'accable personne à 9 h (vert clair, ou vert
+ * si quelque chose est déjà fait).
  */
 export function etatCase(valeur: number, objectif: number | null, prorata: number): EtatCase {
   if (objectif === null) return "NEUTRE";
   if (objectif <= 0) return valeur > 0 ? "ATTEINT" : "NEUTRE";
   if (valeur >= objectif) return "ATTEINT";
   const attendu = objectif * Math.max(0, Math.min(1, prorata));
-  if (attendu <= 0 || valeur >= attendu * SEUIL_EN_VOIE) return "EN_VOIE";
-  return "EN_RETARD";
+  if (attendu <= 0) return valeur > 0 ? "ATTEINT" : "PRESQUE";
+  const part = valeur / attendu;
+  return SEUILS_BANDES.find((seuil) => part >= seuil.depuis)!.bande;
 }
 
 /**

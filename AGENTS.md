@@ -952,6 +952,15 @@ décision, pas paraphraser le *quoi* du code.
       couleur d'une case, l'état de charge se décident dans `src/lib/rythme.ts`
       (fonctions pures, testées sans base). `ma-journee.ts` et
       `tableau-de-bord.ts` assemblent, ils ne comptent ni ne jugent.
+      **LA COULEUR D'UNE CASE EST UN DÉGRADÉ** (23/12/2026, `etatCase`,
+      `BANDES_CASE`) : réalisé ÷ objectif, au prorata pour la semaine en
+      cours — moins de 25 % rouge, 25–50 % orange, 50–75 % ambre, 75–100 %
+      vert clair, 100 % et plus vert ; sans objectif, neutre. Jetons
+      `case-…` (`globals.css`, `light-dark()`, couples AA). La grille donne
+      leur objectif aux semaines À VENIR (le planifié de « RDV planifiés »
+      et D+ s'y compare ; le reste montre l'objectif, neutre), et « RDV
+      planifiés » lit l'objectif de P+ (`OBJECTIF_DE_LA_LIGNE`,
+      `lirePartsDesSemaines`, `tableau-de-bord.ts`) — le point hebdo aussi.
 
     - **Le recrutement PAR PERSONNE aussi** (09/12/2026) :
       `lireEvenementsRecrutement` (`indicateurs.ts`) compte sourcés
@@ -1919,10 +1928,9 @@ décision, pas paraphraser le *quoi* du code.
       la période remplace ce qu'elle avait divisé ; la vider le retire. Le
       trimestre et l'année restent la SOMME de leurs mois, et toutes les
       lectures (cascade, point hebdo, Ma journée, variable) lisent les mêmes
-      lignes mensuelles qu'avant. **UNE PART PERSO SE RELIT SANS PÉRIMÈTRE**
-      (même correctif) : tapée avant le périmètre, elle était enregistrée mais
-      la lecture sautait la colonne ; l'écran demande `partsSansPerimetre`
-      (`sansPerimetre`, cible nulle, jamais lue comme un objectif ailleurs).
+      lignes mensuelles qu'avant. (La part perso « relue sans périmètre » du
+      même jour, `partsSansPerimetre`, est retirée : depuis la somme
+      automatique ci-dessous, toute part perso EST un objectif, lu partout.)
       **L'ÉCHELLE SE DIT** : « Objectifs mensuels / trimestriels / annuels »
       (`ECHELLES_OBJECTIFS_AFFICHEES`) et « la somme des 12 mois, de janvier à
       décembre » sur le tableau, l'échelle sur chaque bandeau
@@ -1939,18 +1947,38 @@ décision, pas paraphraser le *quoi* du code.
     - **OBJECTIFS EN CASCADE** (décision de Louis du 09/12/2026, qui
       remplace « la part n'est jamais stockée ») : à chaque niveau,
       objectif du PÉRIMÈTRE = MA PART PERSO + somme des périmètres de mes
-      N-1. La valeur stockée (`objectifs_mensuels.valeur`, `…_hebdomadaires`)
-      reste le périmètre, fixé par le N+1 seul (`refusFixation`) ; la PART
-      PERSO (`partPerso`) se CHOISIT par la personne elle-même, si elle a
-      des N-1 (`fixerPartPerso`, 0 permis). Vide, elle est PROPOSÉE : le
-      reste, jamais sous zéro. Sans N-1, la part perso EST le périmètre.
-      Rien ne bloque : « 3 R+ non répartis » (orange) ou « 2 R+ au-dessus
-      de l'objectif » (bleu), `etatRepartition` (`src/lib/objectifs-cascade.ts`,
-      pur). Les Founders fixent l'objectif de chaque SOCIÉTÉ
-      (`objectifs_societes`, `fixerObjectifSociete`, jamais le Groupe),
-      comparé à la somme de ses TÊTES (`tetesDeLaSociete`). Les réalisations
-      se lisent là où elles se calculent (`indicateurs.ts`) : soi contre sa
-      part perso, l'équipe contre le périmètre.
+      N-1. **DEPUIS LE 23/12/2026, POUR UNE COLONNE DE L'ENTONNOIR, CE
+      PÉRIMÈTRE EST UNE SOMME CALCULÉE** (décision de Louis) : « Total du
+      périmètre » = part perso + périmètre de chaque N-1, en lecture seule
+      (`sommeCascade`, `calculerCascadePersonne`, purs ; `preparerCascade`,
+      `services/objectifs.ts`, récursif, au mois comme à la semaine). Une
+      personne qui a une équipe COMMERCIALE (`aUneEquipeCommerciale` : un
+      profil hors pilotage, règle 73, est transparent) ne reçoit plus de
+      périmètre tapé : `fixerObjectif` le REFUSE (ETAT, « il ne se tape
+      plus »), et une valeur ancienne en base est IGNORÉE à la lecture. Sa
+      ligne de N-1 dans le tableau se lit « Somme de son équipe ». Une
+      FEUILLE (sans N-1) garde son périmètre fixé par son N+1 seul
+      (`refusFixation`), qui est aussi sa part perso. La PART PERSO
+      (`partPerso`) se CHOISIT par la personne elle-même (`fixerPartPerso`,
+      0 permis) ou un Founder ; vide, elle n'est plus « le reste » : la
+      personne n'a PAS d'objectif à elle (`sansPartPerso`, `rythmes-objectifs.ts`)
+      — sa case reste neutre dans la grille, son point hebdo et Ma journée,
+      jamais face à zéro. « Reconduire » recopie la part perso d'une
+      personne qui a une équipe. D+, ETP, marge et qualité ne sont pas de
+      l'entonnoir : leur périmètre se tape toujours. L'objectif de chaque
+      SOCIÉTÉ reste FACULTATIF (Founders, `objectifs_societes`,
+      `fixerObjectifSociete`, jamais le Groupe) : posé, il se compare à la
+      somme de ses TÊTES (`tetesDeLaSociete`) et le bandeau dit l'écart,
+      « 3 R+ non répartis » (orange) ou « 2 R+ au-dessus » (bleu),
+      `etatRepartition` ; absent, aucun badge. Le RECENSEMENT des lecteurs
+      (23/12/2026) : grille et point hebdo (`lireCasesDesSemaines`), Ma
+      journée, jauges du Cockpit et « Mon équipe », l'écran Objectifs
+      passent TOUS par `lireObjectifsSurPeriodes` → `preparerCascade` ; le
+      variable ne lit aucune colonne de l'entonnoir (marge, ETP, D+ seuls),
+      les alertes aucun objectif. Les réalisations se lisent là où elles se
+      calculent (`indicateurs.ts`) : soi contre sa part perso, l'équipe
+      contre le périmètre. `tests/services/objectifs-grille-total.test.ts` ;
+      `npm run test:ecrans` (contrôle 136).
     - **L'ENTONNOIR SE DÉDUIT DU R+** (`deduireEntonnoir`) : RT, CV envoyés,
       besoins, RDV, P+ et calls sont PROPOSÉS, arrondis au-dessus, par les
       TAUX de la société (`taux_entonnoir`, `fixerTauxEntonnoir`, Founders,

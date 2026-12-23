@@ -335,6 +335,14 @@ export type ObjectifReparti = {
   nonReparti: number;
   /** N-1 directs dont l'objectif ne se compare pas (« prospects » contre total). */
   nonComparables: number;
+  /**
+   * 23/12/2026 : une colonne de l'entonnoir, une équipe, et AUCUNE part perso
+   * — son périmètre n'est que la somme de ses N-1. Elle n'a pas d'objectif à
+   * elle : `part` vaut 0 pour les calculs, mais un écran qui juge sa
+   * production personnelle la montre SANS objectif, jamais face à zéro (un
+   * zéro ferait « atteint » au moindre appel).
+   */
+  sansPartPerso: boolean;
 };
 
 /**
@@ -362,6 +370,7 @@ export function repartirObjectifs(
         depasse: false,
         nonReparti: 0,
         nonComparables: 0,
+        sansPartPerso: false,
       };
     }
     let reparti = ZERO;
@@ -386,6 +395,8 @@ export function repartirObjectifs(
       depasse: choisie ? comparer(ecart, ZERO) < 0 : comparer(part, ZERO) < 0,
       nonReparti: comparer(ecart, ZERO) > 0 ? enNombre(ecart) : 0,
       nonComparables,
+      // `null` (et non absent) : une colonne de l'entonnoir sans part perso.
+      sansPartPerso: aDesN1 && objectif.partPerso === null,
     };
   });
 }

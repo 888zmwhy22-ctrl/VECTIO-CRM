@@ -113,8 +113,9 @@ describe("hors pilotage commercial : ni ligne, ni total, ni objectif", () => {
       indicateur: "R_PLUS",
       cible: "3",
     });
-    // Avant : le Founder lui en fixe un.
-    expect((await fixerObjectif(objectif(cfo.id), contexteDUn(founder), MAINTENANT)).succes).toBe(true);
+    // Avant : le Founder lui en fixe un (hors de l'entonnoir : sur l'entonnoir,
+    // le périmètre d'une équipe est une somme depuis le 23/12/2026).
+    expect((await fixerObjectif({ ...objectif(cfo.id), indicateur: "D_PLUS" }, contexteDUn(founder), MAINTENANT)).succes).toBe(true);
 
     await horsPilotage(cfo.id, cosmic);
     const refus = await fixerObjectif(objectif(cfo.id), contexteDUn(founder), MAINTENANT);

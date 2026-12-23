@@ -70,14 +70,27 @@ describe("le calcul pur de la cascade", () => {
     expect(seul.R_PLUS).toEqual({ perimetre: { valeur: n(4), proposee: false }, perso: { valeur: n(4), proposee: false } });
   });
 
-  it("avec des N-1, la part perso proposée est le reste, jamais sous zéro", () => {
+  it("avec des N-1, le périmètre est la SOMME de la part perso et des N-1 — un périmètre tapé ne se lit plus (23/12/2026)", () => {
     const n1 = [{ R_PLUS: { valeur: n(3), proposee: false } }, { R_PLUS: { valeur: n(4), proposee: false } }];
-    const reste = calculerCascadePersonne({ saisies: { R_PLUS: { perimetre: n(10), perso: null } }, n1, taux });
-    expect(reste.R_PLUS.perso).toEqual({ valeur: n(3), proposee: true });
-    const trop = calculerCascadePersonne({ saisies: { R_PLUS: { perimetre: n(5), perso: null } }, n1, taux });
-    expect(trop.R_PLUS.perso).toEqual({ valeur: n(0), proposee: true });
-    const choisie = calculerCascadePersonne({ saisies: { R_PLUS: { perimetre: n(10), perso: n(0) } }, n1, taux });
-    expect(choisie.R_PLUS.perso).toEqual({ valeur: n(0), proposee: false });
+    // Un périmètre tapé avant la décision (10) est ignoré : la somme fait foi.
+    const somme = calculerCascadePersonne({ saisies: { R_PLUS: { perimetre: n(10), perso: n(2) } }, n1, taux });
+    expect(somme.R_PLUS).toEqual({ perimetre: { valeur: n(9), proposee: false }, perso: { valeur: n(2), proposee: false } });
+    // Sans part perso : elle est vide, et la somme est celle des N-1.
+    const sansPerso = calculerCascadePersonne({ saisies: { R_PLUS: { perimetre: n(10), perso: null } }, n1, taux });
+    expect(sansPerso.R_PLUS).toEqual({ perimetre: { valeur: n(7), proposee: false }, perso: null });
+    // Une part perso seule, sans rien chez les N-1 : le périmètre la vaut.
+    const persoSeule = calculerCascadePersonne({ saisies: { R_PLUS: { perimetre: null, perso: n(5) } }, n1: [{}], taux });
+    expect(persoSeule.R_PLUS.perimetre).toEqual({ valeur: n(5), proposee: false });
+    // L'entonnoir se déduit ligne par ligne, et la somme suit : RT = RT perso + RT des N-1.
+    const entonnoir = calculerCascadePersonne({
+      saisies: { R_PLUS: { perimetre: null, perso: n(3) } },
+      n1: [deduireEntonnoir({ R_PLUS: n(6) }, taux)],
+      taux,
+    });
+    expect(entonnoir.RT.perimetre!.valeur).toBe(n(10) + n(20));
+    expect(entonnoir.RT.perimetre!.proposee).toBe(true);
+    // Rien nulle part : pas d'objectif, plutôt qu'un zéro.
+    expect(calculerCascadePersonne({ saisies: {}, n1: [{}], taux }).R_PLUS).toEqual({ perimetre: null, perso: null });
   });
 
   it("le badge dit non réparti, au-dessus ou tout réparti", () => {
@@ -138,30 +151,42 @@ const lireEcran = async (ctx: ReturnType<typeof contexteDUn>, personne?: string)
 };
 
 describe("la répartition d'un périmètre", () => {
-  it("périmètre = part perso + N-1 : tout réparti", async () => {
+  it("« Total du périmètre » = part perso + N-1, en lecture seule, et suit chaque ligne", async () => {
     const { founder, chef, ines, nour } = await equipe();
-    attendreReussite(await perimetre(contexteDUn(founder), chef.id, "R_PLUS", "10"));
     attendreReussite(await perimetre(contexteDUn(chef), ines.id, "R_PLUS", "4"));
     attendreReussite(await perimetre(contexteDUn(chef), nour.id, "R_PLUS", "3"));
     attendreReussite(await partPerso(contexteDUn(chef), "R_PLUS", "3"));
 
-    const ecran = await lireEcran(contexteDUn(chef));
+    let ecran = await lireEcran(contexteDUn(chef));
     expect(ecran.tableau!.perimetre.R_PLUS).toMatchObject({ valeur: 10, proposee: false, modifiable: false });
     expect(ecran.tableau!.perso!.R_PLUS).toMatchObject({ valeur: 3, proposee: false, modifiable: true });
-    expect(ecran.tableau!.total!.R_PLUS).toMatchObject({ valeur: 10, etat: { etat: "TOUT_REPARTI" } });
+    expect(ecran.tableau!.total!.R_PLUS).toEqual({ valeur: 10, somme: 10 });
+
+    // Une ligne change, le total suit — sans rien taper sur lui.
+    attendreReussite(await perimetre(contexteDUn(chef), ines.id, "R_PLUS", "9"));
+    ecran = await lireEcran(contexteDUn(chef));
+    expect(ecran.tableau!.total!.R_PLUS).toEqual({ valeur: 15, somme: 15 });
+
+    // Le total ne se tape plus, même par un Founder : il dirait autre chose que la somme.
+    const refus = attendreEchec(await perimetre(contexteDUn(founder), chef.id, "R_PLUS", "20"));
+    expect(refus.code).toBe("ETAT");
+    expect(refus.message).toContain("somme");
+    expect((await lireEcran(contexteDUn(founder), chef.id)).tableau!.perimetre.R_PLUS.modifiable).toBe(false);
   });
 
-  it("dit « non répartis » et « au-dessus », et enregistre quand même", async () => {
-    const { founder, chef, ines } = await equipe();
-    attendreReussite(await perimetre(contexteDUn(founder), chef.id, "R_PLUS", "10"));
-    attendreReussite(await partPerso(contexteDUn(chef), "R_PLUS", "2"));
-    attendreReussite(await perimetre(contexteDUn(chef), ines.id, "R_PLUS", "5"));
-    expect((await lireEcran(contexteDUn(chef))).tableau!.total!.R_PLUS.phrase).toBe("3 R+ non répartis");
-
-    attendreReussite(await perimetre(contexteDUn(chef), ines.id, "R_PLUS", "10"));
-    expect((await lireEcran(contexteDUn(chef))).tableau!.total!.R_PLUS.phrase).toBe("2 R+ au-dessus de l'objectif");
-    // Le périmètre reçu n'a pas bougé : on ne baisse pas son propre total.
-    expect((await lireEcran(contexteDUn(chef))).tableau!.perimetre.R_PLUS.valeur).toBe(10);
+  it("un périmètre tapé AVANT la décision ne diverge plus : la somme le remplace à la lecture", async () => {
+    const { chef, ines } = await equipe();
+    attendreReussite(await perimetre(contexteDUn(chef), ines.id, "R_PLUS", "4"));
+    attendreReussite(await partPerso(contexteDUn(chef), "R_PLUS", "1"));
+    // Une ancienne cible de 20, posée directement en base comme avant le 23/12/2026.
+    const annuel = await db.objectifAnnuel.findFirstOrThrow({
+      where: { utilisateurId: chef.id, indicateur: "R_PLUS", annee: 2026 },
+      orderBy: { id: "asc" },
+    });
+    await db.objectifMensuel.update({ where: { objectifId_mois: { objectifId: annuel.id, mois: 1 } }, data: { valeur: BigInt(20) } });
+    const lus = await objectifs.lireObjectifsSurPeriode({ utilisateurIds: [chef.id], debut: JANVIER, fin: "2026-01-31", indicateurs: ["R_PLUS"] });
+    expect(enNombre(lus[0].cible)).toBe(5);
+    expect((await lireEcran(contexteDUn(chef))).tableau!.total!.R_PLUS.valeur).toBe(5);
   });
 
   it("un BM sans équipe : son périmètre est sa part perso, et il ne la choisit pas", async () => {
@@ -179,20 +204,16 @@ describe("la répartition d'un périmètre", () => {
     expect([reparti.cible, reparti.part]).toEqual([4, 4]);
   });
 
-  it("un N-1 ne change pas l'objectif que son N+1 lui a fixé ; le N+1, si", async () => {
-    const { founder, chef, ines } = await equipe();
-    attendreReussite(await perimetre(contexteDUn(founder), chef.id, "R_PLUS", "10"));
-    attendreEchec(await perimetre(contexteDUn(chef), chef.id, "R_PLUS", "8"));
+  it("un N-1 sans équipe ne change pas l'objectif que son N+1 lui a fixé ; le N+1, si", async () => {
+    const { chef, ines } = await equipe();
+    attendreReussite(await perimetre(contexteDUn(chef), ines.id, "R_PLUS", "10"));
     attendreEchec(await perimetre(contexteDUn(ines), ines.id, "R_PLUS", "8"));
-    attendreReussite(await perimetre(contexteDUn(founder), chef.id, "R_PLUS", "8"));
-    // Choisir sa part perso ne touche pas à son périmètre.
-    attendreReussite(await partPerso(contexteDUn(chef), "R_PLUS", "1"));
-    expect((await lireEcran(contexteDUn(chef))).tableau!.perimetre.R_PLUS.valeur).toBe(8);
+    attendreReussite(await perimetre(contexteDUn(chef), ines.id, "R_PLUS", "8"));
+    expect((await lireEcran(contexteDUn(ines))).tableau!.perimetre.R_PLUS.valeur).toBe(8);
   });
 
   it("le tableau de bord lit la part perso pour « Moi », le périmètre pour « Moi + mon équipe »", async () => {
-    const { founder, chef, ines } = await equipe();
-    attendreReussite(await perimetre(contexteDUn(founder), chef.id, "R_PLUS", "6"));
+    const { chef, ines } = await equipe();
     attendreReussite(await perimetre(contexteDUn(chef), ines.id, "R_PLUS", "4"));
     attendreReussite(await partPerso(contexteDUn(chef), "R_PLUS", "1"));
     const lus = await objectifs.lireObjectifsSurPeriode({
@@ -202,7 +223,8 @@ describe("la répartition d'un périmètre", () => {
       indicateurs: ["R_PLUS"],
     });
     const sien = repartirObjectifs(lus, new Map([[chef.id, [ines.id]]])).find((o) => o.utilisateurId === chef.id)!;
-    expect([sien.cible, sien.part, sien.reparti, sien.nonReparti]).toEqual([6, 1, 4, 1]);
+    // Le périmètre est la somme : 1 + 4, rien de « non réparti ».
+    expect([sien.cible, sien.part, sien.reparti, sien.nonReparti]).toEqual([5, 1, 4, 0]);
   });
 
   it("on n'ouvre la répartition que de son équipe", async () => {
@@ -401,7 +423,6 @@ describe("la saisie directe : les Founders partout, les autres entre leurs N-1",
 
   it("un BM répartit entre sa part et ses N-1, sans toucher à son total ni à la part d'un autre", async () => {
     const { founder, chef, ines } = await equipe();
-    attendreReussite(await perimetre(contexteDUn(founder), chef.id, "R_PLUS", "10"));
     // Sa part et ses N-1 : oui.
     attendreReussite(await partPersoDe(contexteDUn(chef), chef.id, "4"));
     attendreReussite(await perimetre(contexteDUn(chef), ines.id, "R_PLUS", "6"));
@@ -420,7 +441,8 @@ describe("la saisie directe : les Founders partout, les autres entre leurs N-1",
     const { founder, chef, ines } = await equipe();
     // Inès est une N-2 du Founder : il fixe son objectif quand même.
     attendreReussite(await perimetre(contexteDUn(founder), ines.id, "R_PLUS", "5"));
-    attendreReussite(await perimetre(contexteDUn(founder), chef.id, "R_PLUS", "12"));
+    // Le total du chef est une somme (23/12/2026) : il ne se tape plus.
+    attendreEchec(await perimetre(contexteDUn(founder), chef.id, "R_PLUS", "12"));
     attendreReussite(await partPersoDe(contexteDUn(founder), chef.id, "3"));
 
     const objectif = await db.objectifAnnuel.findFirstOrThrow({
@@ -435,10 +457,11 @@ describe("la saisie directe : les Founders partout, les autres entre leurs N-1",
     });
     expect(journal.length).toBeGreaterThan(0);
 
-    // L'écran du Founder ouvert sur le chef : tout se saisit, à tous les niveaux.
+    // L'écran du Founder ouvert sur le chef : part perso et N-1 se saisissent ;
+    // le total, somme des lignes, non.
     const ecran = await lireEcran(contexteDUn(founder), chef.id);
     expect(ecran.tableau!.titulaire.id).toBe(chef.id);
-    expect(ecran.tableau!.perimetre.R_PLUS.modifiable).toBe(true);
+    expect(ecran.tableau!.perimetre.R_PLUS).toMatchObject({ valeur: 8, modifiable: false });
     expect(ecran.tableau!.perso!.R_PLUS).toMatchObject({ valeur: 3, modifiable: true });
     expect(ecran.tableau!.n1.every((ligne) => ligne.cases.R_PLUS.modifiable)).toBe(true);
     // Le BM ouvert sur Inès (sans équipe) : il fixe son total, pas plus.

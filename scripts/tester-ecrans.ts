@@ -39,7 +39,8 @@ import { creerClientPrisma } from "../src/lib/client-prisma";
 import { exigerBaseJetable } from "../src/lib/garde-base-reelle";
 import { fonctionsActives } from "../src/lib/interrupteurs";
 import { encoderPrincipal } from "../src/lib/principal-client";
-import { cleJour } from "../src/lib/periodes";
+import { cleJour, clePeriode } from "../src/lib/periodes";
+import { moisDeLaSemaine, semainesDuMois } from "../src/lib/objectifs-hebdo";
 import { ACTIF } from "../src/lib/archivage";
 import { cleNom } from "../src/lib/dedoublonnage";
 import { nomComplet, nomCourt } from "../src/lib/utils";
@@ -679,22 +680,31 @@ async function lesJaugesDuCockpit(utilisateurs: Personne[]) {
     (await db.objectifAnnuel.create({ data: { utilisateurId: founder.id, annee, indicateur: choisie.indicateur }, select: { id: true } })).id;
   const mensuelExistant = await db.objectifMensuel.findFirst({ where: { objectifId: annuelId, mois }, orderBy: ORDRE_FIXE });
   try {
-    if (mensuelExistant) await db.objectifMensuel.update({ where: { id: mensuelExistant.id }, data: { valeur: BigInt(1), prospectsSeulement: false } });
-    else await db.objectifMensuel.create({ data: { objectifId: annuelId, mois, valeur: BigInt(1) } });
+    // Depuis le 23/12/2026, l'objectif d'une personne qui a une équipe est
+    // sa PART PERSO (le périmètre en est la somme) : on pose les deux à 1.
+    if (mensuelExistant) {
+      await db.objectifMensuel.update({ where: { id: mensuelExistant.id }, data: { valeur: BigInt(1), partPerso: BigInt(1), prospectsSeulement: false } });
+    } else await db.objectifMensuel.create({ data: { objectifId: annuelId, mois, valeur: BigInt(1), partPerso: BigInt(1) } });
     const apres = await ouvrir("/tableau-de-bord?onglet=activite", founder);
     const carte =
       (apres.html.split('data-bloc-tableau="business"')[1] ?? "").split(`data-indicateur="${choisie.indicateur}"`)[1]?.split("data-indicateur=")[0] ?? "";
     const realise = Number(/data-realise="([^"]*)"/.exec(carte)?.[1] || "0");
+    // La cible lue : 1, plus ce que l'équipe a déjà comme objectif (la somme).
+    const cible = Number(/data-cible="([^"]*)"/.exec(carte)?.[1] || "0");
     verifier(
-      `${choisie.indicateur} à ${realise} pour un objectif de 1 : jauge « dépassée », halo doré et badge « +${realise - 1} »`,
-      carte.includes('data-jauge-etat="depassee"') && carte.includes("data-halo") && carte.includes(`data-depassement="+${realise - 1}"`),
+      `${choisie.indicateur} à ${realise} pour un objectif de ${cible} (part perso 1) : jauge « dépassée », halo doré et badge « +${realise - cible} »`,
+      cible >= 1 &&
+        realise > cible &&
+        carte.includes('data-jauge-etat="depassee"') &&
+        carte.includes("data-halo") &&
+        carte.includes(`data-depassement="+${realise - cible}"`),
       `Carte lue : ${carte.slice(0, 160)}`,
     );
   } finally {
     if (mensuelExistant) {
       await db.objectifMensuel.update({
         where: { id: mensuelExistant.id },
-        data: { valeur: mensuelExistant.valeur, prospectsSeulement: mensuelExistant.prospectsSeulement },
+        data: { valeur: mensuelExistant.valeur, partPerso: mensuelExistant.partPerso, prospectsSeulement: mensuelExistant.prospectsSeulement },
       });
     } else {
       await db.objectifMensuel.deleteMany({ where: { objectifId: annuelId, mois } });
@@ -1515,8 +1525,9 @@ async function lesObjectifsEtLaCharge(admin: Personne, sansReglage: Personne) {
   const objectifsAdmin = await ouvrir("/pilotage/objectifs", admin);
   verifier(
     `${admin.habilitation} : le tableau des objectifs propose des cases à saisir`,
-    // Objectifs en cascade (09/12/2026) : la colonne R+ d'un N-1.
-    objectifsAdmin.statut === 200 && objectifsAdmin.html.includes('aria-label="Modifier : R+ — '),
+    // Objectifs en cascade (09/12/2026) : une case R+ — sa part perso, ou la
+    // ligne d'un N-1 sans équipe (celle d'un manager est une somme, 23/12/2026).
+    objectifsAdmin.statut === 200 && /aria-label="Modifier : (Part perso )?R\+/.test(objectifsAdmin.html),
     "Aucune case modifiable pour qui est au sommet de la pyramide.",
   );
 }
@@ -5738,6 +5749,7 @@ async function main() {
     await lesJaugesDuCockpit(utilisateurs);
     await lAuteurDUnEchange(utilisateurs);
     await lesObjectifsDUnFounder();
+    await laGrilleEtLeTotalDesObjectifs();
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
       console.log("  ✅ LES ÉCRANS DISENT LA VÉRITÉ");
@@ -7399,8 +7411,9 @@ async function lesObjectifsDUnFounder() {
       return trouve ? Number(trouve[1]) : null;
     };
 
-    // (a) Chacun des deux Founders, dans chaque période : la part perso
-    // D'ABORD (périmètre encore vide), puis le périmètre.
+    // (a) Chacun des deux Founders, dans chaque période : sa part perso se
+    // relit, et son périmètre — une SOMME depuis le 23/12/2026, son équipe
+    // n'ayant encore rien — la vaut ; le taper ne change rien.
     for (const moi of [cosmic, founder]) {
       for (const [periodicite, perso, perimetre] of [
         ["MOIS", 4, 8],
@@ -7414,11 +7427,11 @@ async function lesObjectifsDUnFounder() {
         const apresPerimetre = await page(moi, periodicite);
         const qui = moi === cosmic ? "COSMIC FOUNDER sans responsable" : "Founder livré avec un responsable";
         verifier(
-          `${qui}, ${periodicite} : sa part perso (${perso}) puis son périmètre (${perimetre}) se relisent après rechargement`,
+          `${qui}, ${periodicite} : sa part perso (${perso}) se relit après rechargement, et son total (la somme) la vaut — taper ${perimetre} n'y change rien`,
           valeur(apresPerso.html, "perso|R_PLUS") === perso &&
             valeur(apresPerimetre.html, "perso|R_PLUS") === perso &&
-            valeur(apresPerimetre.html, "perimetre|R_PLUS") === perimetre,
-          `Part perso ${valeur(apresPerso.html, "perso|R_PLUS")} puis ${valeur(apresPerimetre.html, "perso|R_PLUS")}, périmètre ${valeur(apresPerimetre.html, "perimetre|R_PLUS")}.`,
+            valeur(apresPerimetre.html, "perimetre|R_PLUS") === perso,
+          `Part perso ${valeur(apresPerso.html, "perso|R_PLUS")} puis ${valeur(apresPerimetre.html, "perso|R_PLUS")}, total ${valeur(apresPerimetre.html, "perimetre|R_PLUS")}.`,
         );
       }
     }
@@ -7479,6 +7492,223 @@ async function lesObjectifsDUnFounder() {
     await db.objectifMensuel.deleteMany({ where: { id: { in: mensuels } } });
     await db.rythmeObjectif.deleteMany({ where: { objectifId: { in: annuels } } });
     await db.objectifAnnuel.deleteMany({ where: { id: { in: annuels } } });
+    await db.utilisateurSociete.deleteMany({ where: { utilisateurId: { in: ids } } });
+    await db.utilisateur.updateMany({ where: { id: { in: ids } }, data: { responsableId: null } });
+    await db.utilisateur.deleteMany({ where: { id: { in: ids } } });
+  }
+}
+
+/**
+ * 136. LA GRILLE COLORÉE ET LE TOTAL EN SOMME (23/12/2026). Un COSMIC FOUNDER
+ * temporaire, avec un BM sous lui, pose SES objectifs du mois : la grille
+ * colore la semaine en cours et les semaines à venir (« RDV planifiés » sur
+ * l'objectif de P+), en dégradé du rouge au vert ; le point hebdo lit la même
+ * part. Sur l'écran Objectifs, « Total du périmètre » est la somme exacte des
+ * lignes, en lecture seule, et suit une ligne qui change ; la cible de la
+ * société, absente, ne dit rien, posée, dit l'écart. Tout est retiré à la fin.
+ */
+async function laGrilleEtLeTotalDesObjectifs() {
+  titre("136. Objectifs : la grille se colore en dégradé, « RDV planifiés » suit P+, le total du périmètre est la somme");
+  const maintenant = new Date();
+  const courante = clePeriode(maintenant, "SEMAINE");
+  const lundi = (decalage: number) => {
+    const d = new Date(`${courante}T12:00:00`);
+    d.setDate(d.getDate() + 7 * decalage);
+    return clePeriode(d, "SEMAINE");
+  };
+  const precedente = lundi(-1);
+  const suivante = lundi(1);
+  const marque = `ecrans136-${Date.now().toString(36)}`;
+  const habilitations = await db.habilitation.findMany({
+    where: { code: { in: ["COSMIC_FOUNDER", "MANAGER"] } },
+    orderBy: ORDRE_FIXE,
+    select: { id: true, code: true },
+  });
+  const habilitationDe = (code: string) => habilitations.find((h) => h.code === code)!.id;
+  const annee = new Date().getFullYear() + 1;
+  const janvier = `${annee}-01-01`;
+  const societesAvant = (
+    await db.objectifSociete.findMany({ where: { societeCode: "mistral", annee }, orderBy: ORDRE_FIXE, select: { id: true } })
+  ).map((o) => o.id);
+  if (societesAvant.length > 0) {
+    return verifier(`la société Mistral n'a encore aucun objectif en ${annee} (sinon le contrôle les modifierait)`, false);
+  }
+  const creer = async (code: string, prenom: string, responsableId: string | null): Promise<Personne> => {
+    const fiche = await db.utilisateur.create({
+      data: {
+        email: `${marque}-${prenom.toLowerCase()}@vectio.test`,
+        prenom,
+        nom: "Controle136",
+        habilitationId: habilitationDe(code),
+        responsableId,
+        societes: { create: [{ societeCode: "mistral" }] },
+      },
+      select: { id: true, prenom: true, nom: true, email: true },
+    });
+    return { ...fiche, habilitation: code };
+  };
+  const cosmic = await creer("COSMIC_FOUNDER", "Cosmic", null);
+  const bm = await creer("MANAGER", "Bm", cosmic.id);
+  const ids = [cosmic.id, bm.id];
+  const activites: string[] = [];
+
+  const idPerso = idActionServeur("src/app/pilotage/objectifs/actions.ts", "fixerPartPerso");
+  const idPerimetre = idActionServeur("src/app/pilotage/objectifs/actions.ts", "fixerObjectif");
+  const idSociete = idActionServeur("src/app/pilotage/objectifs/actions.ts", "fixerObjectifSociete");
+  try {
+    if (!idPerso || !idPerimetre || !idSociete) {
+      return verifier("les actions des objectifs sont au manifeste de Next", false);
+    }
+    const agir = (qui: Personne, id: string, entree: unknown) =>
+      fetch(`${BASE}/pilotage/objectifs`, {
+        method: "POST",
+        headers: { ...enTetesDe(qui, "mistral"), "next-action": id, accept: "text/x-component", "content-type": "text/plain;charset=UTF-8" },
+        body: JSON.stringify([entree]),
+        redirect: "manual",
+      }).then((r) => r.text());
+
+    // L'objectif de chaque mois touché, posé pour que CHAQUE semaine vaille
+    // exactement 5 : 5 × le nombre de semaines du mois (une semaine appartient
+    // au mois de son jeudi).
+    const moisTouches = [...new Set([precedente, courante, suivante].map((s) => JSON.stringify(moisDeLaSemaine(s))))].map(
+      (m) => JSON.parse(m) as { annee: number; mois: number },
+    );
+    for (const m of moisTouches) {
+      const debut = `${m.annee}-${String(m.mois).padStart(2, "0")}-01`;
+      const cible = String(5 * semainesDuMois(m).length);
+      for (const indicateur of ["P_PLUS", "COLD_CALL"]) {
+        await agir(cosmic, idPerso, { utilisateurId: cosmic.id, periodicite: "MOIS", debutPeriode: debut, indicateur, cible });
+      }
+    }
+
+    const grille = async () => {
+      const { html } = await ouvrir("/tableau-de-bord?onglet=activite&periodicite=SEMAINE", cosmic);
+      const cases = [...html.matchAll(/<button[^>]*data-etat-case="[^"]*"[^>]*>/g)].map((m) => {
+        const attribut = (nom: string) => m[0].match(new RegExp(`${nom}="([^"]*)"`))?.[1] ?? null;
+        return {
+          etat: attribut("data-etat-case"),
+          indicateur: attribut("data-indicateur-case"),
+          semaine: attribut("data-semaine-case"),
+          personne: attribut("data-personne-case"),
+          objectif: attribut("data-objectif-case"),
+        };
+      });
+      return (indicateur: string, semaine: string) => cases.find((c) => c.personne === cosmic.id && c.indicateur === indicateur && c.semaine === semaine) ?? null;
+    };
+
+    // (1) L'objectif posé colore la semaine en cours et la suivante.
+    let lire = await grille();
+    const pCourante = lire("P_PLUS", courante);
+    verifier(
+      "semaine en cours : la case P+ du Founder porte son objectif (5) et se colore, jamais grise",
+      pCourante?.objectif === "5" && pCourante.etat !== "NEUTRE",
+      JSON.stringify(pCourante),
+    );
+    const rdvCourante = lire("RDV_PLANIFIE", courante);
+    const rdvSuivante = lire("RDV_PLANIFIE", suivante);
+    verifier(
+      "« RDV planifiés » prend l'objectif de P+, semaine en cours ET semaine à venir, et s'y colore",
+      rdvCourante?.objectif === "5" && rdvCourante.etat !== "NEUTRE" && rdvSuivante?.objectif === "5" && rdvSuivante.etat !== "NEUTRE",
+      `${JSON.stringify(rdvCourante)} · ${JSON.stringify(rdvSuivante)}`,
+    );
+    const dPlus = lire("D_PLUS", courante);
+    verifier("D+, hors de l'entonnoir et sans objectif posé, reste neutre", dPlus?.etat === "NEUTRE" && dPlus.objectif === null, JSON.stringify(dPlus));
+
+    // (2) Le dégradé, sur la semaine passée (jugée en entier) : 0, 2, 3, 5 cold calls sur 5.
+    const BANDES = ["TRES_EN_RETARD", "EN_RETARD", "A_MI_CHEMIN", "PRESQUE", "ATTEINT"];
+    const lundiPrecedent = new Date(`${precedente}T10:00:00`);
+    const etats: (string | null)[] = [];
+    let faits = 0;
+    for (const total of [0, 2, 3, 5]) {
+      while (faits < total) {
+        const cree = await db.activite.create({
+          data: { type: "APPEL", sujet: "Cold call", dateActivite: new Date(lundiPrecedent.getTime() + faits * 60_000), etapeBusiness: "COLD_CALL", auteurId: cosmic.id },
+          select: { id: true },
+        });
+        activites.push(cree.id);
+        faits += 1;
+      }
+      lire = await grille();
+      etats.push(lire("COLD_CALL", precedente)?.etat ?? null);
+    }
+    const rangs = etats.map((etat) => BANDES.indexOf(etat ?? ""));
+    verifier(
+      "objectif 5 : 0 rouge, 2 orange, 3 ambre, 5 vert — un dégradé monotone, sans saut",
+      JSON.stringify(etats) === JSON.stringify(["TRES_EN_RETARD", "EN_RETARD", "A_MI_CHEMIN", "ATTEINT"]) &&
+        rangs.every((rang, i) => rang >= 0 && (i === 0 || rang >= rangs[i - 1])),
+      etats.join(" → "),
+    );
+
+    // (3) Le point hebdo lit la même part.
+    const point = await ouvrir(`/pilotage/point-hebdo?personne=${cosmic.id}&semaine=${courante}`, cosmic);
+    const objectifPoint = (indicateur: string) =>
+      point.html.match(new RegExp(`data-chiffre-point="${indicateur}" data-objectif-point="([^"]*)"`))?.[1] ?? null;
+    verifier(
+      "le point hebdo de la semaine juge P+ et « RDV planifiés » sur la même part (5) que la grille",
+      objectifPoint("P_PLUS") === "5" && objectifPoint("RDV_PLANIFIE") === "5",
+      `P+ ${objectifPoint("P_PLUS")}, RDV planifiés ${objectifPoint("RDV_PLANIFIE")}.`,
+    );
+
+    // (4) « Total du périmètre » : la somme, en lecture seule, qui suit ses lignes.
+    const page = () => ouvrir(`/pilotage/objectifs?periodicite=MOIS&debut=${janvier}`, cosmic);
+    const valeur = (html: string, cle: string) => {
+      const trouve = html.match(new RegExp(`data-objectif="${cle.replace("|", "\\|")}" data-valeur="(\\d+)"`));
+      return trouve ? Number(trouve[1]) : null;
+    };
+    const somme = (html: string) => Number(html.match(/data-total="R_PLUS" data-somme="(\d+)"/)?.[1] ?? "NaN");
+    await agir(cosmic, idPerso, { utilisateurId: cosmic.id, periodicite: "MOIS", debutPeriode: janvier, indicateur: "R_PLUS", cible: "2" });
+    await agir(cosmic, idPerimetre, { utilisateurId: bm.id, periodicite: "MOIS", debutPeriode: janvier, indicateur: "R_PLUS", cible: "3", prospectsSeulement: false });
+    let vue = await page();
+    verifier(
+      "Total du périmètre = part perso (2) + BM (3) = 5, exactement la somme des lignes, en lecture seule",
+      valeur(vue.html, "perimetre|R_PLUS") === 5 &&
+        somme(vue.html) === 5 &&
+        valeur(vue.html, "perso|R_PLUS")! + valeur(vue.html, `${bm.id}|R_PLUS`)! === 5 &&
+        vue.html.includes('data-lecture-seule="oui"'),
+      `total ${valeur(vue.html, "perimetre|R_PLUS")}, somme ${somme(vue.html)}.`,
+    );
+    const refus = await agir(cosmic, idPerimetre, { utilisateurId: cosmic.id, periodicite: "MOIS", debutPeriode: janvier, indicateur: "R_PLUS", cible: "20", prospectsSeulement: false });
+    await agir(cosmic, idPerimetre, { utilisateurId: bm.id, periodicite: "MOIS", debutPeriode: janvier, indicateur: "R_PLUS", cible: "4", prospectsSeulement: false });
+    vue = await page();
+    verifier(
+      "taper le total est refusé (« somme »), et une ligne qui change le fait suivre : 2 + 4 = 6",
+      refus.includes("somme") && valeur(vue.html, "perimetre|R_PLUS") === 6 && somme(vue.html) === 6,
+      `total ${valeur(vue.html, "perimetre|R_PLUS")}.`,
+    );
+    const badge = (html: string) => {
+      const debut = html.indexOf('data-bandeau-societe="mistral"');
+      return debut < 0 ? null : (html.slice(debut, debut + 4000).match(/data-repartition-societe="([A-Z_]+)"/)?.[1] ?? null);
+    };
+    verifier("sans cible de société : pas de badge d'écart, le total est la somme pure", badge(vue.html) === null, String(badge(vue.html)));
+    await agir(cosmic, idSociete, { societe: "mistral", periodicite: "MOIS", debutPeriode: janvier, indicateur: "R_PLUS", cible: "10" });
+    vue = await page();
+    verifier(
+      "avec une cible de société (10) : le bandeau dit l'écart, et le total reste la somme (6)",
+      badge(vue.html) === "NON_REPARTI" && valeur(vue.html, "perimetre|R_PLUS") === 6,
+      `badge ${badge(vue.html)}, total ${valeur(vue.html, "perimetre|R_PLUS")}.`,
+    );
+  } finally {
+    await db.activite.deleteMany({ where: { id: { in: activites } } });
+    const annuels = (await db.objectifAnnuel.findMany({ where: { utilisateurId: { in: ids } }, orderBy: ORDRE_FIXE, select: { id: true } })).map((o) => o.id);
+    const mensuels = (await db.objectifMensuel.findMany({ where: { objectifId: { in: annuels } }, orderBy: ORDRE_FIXE, select: { id: true } })).map((o) => o.id);
+    const hebdos = (await db.objectifHebdomadaire.findMany({ where: { objectifId: { in: annuels } }, orderBy: ORDRE_FIXE, select: { id: true } })).map((o) => o.id);
+    const societes = (
+      await db.objectifSociete.findMany({ where: { societeCode: "mistral", annee, id: { notIn: societesAvant } }, orderBy: ORDRE_FIXE, select: { id: true } })
+    ).map((o) => o.id);
+    await db.journalModification.deleteMany({
+      where: { OR: [{ auteurId: { in: ids } }, { objetId: { in: [...ids, ...annuels, ...mensuels, ...hebdos, ...societes, ...activites] } }] },
+    });
+    await db.objectifSociete.deleteMany({ where: { id: { in: societes } } });
+    await db.objectifHebdomadaire.deleteMany({ where: { id: { in: hebdos } } });
+    await db.objectifMensuel.deleteMany({ where: { id: { in: mensuels } } });
+    await db.rythmeObjectif.deleteMany({ where: { objectifId: { in: annuels } } });
+    await db.objectifAnnuel.deleteMany({ where: { id: { in: annuels } } });
+    // Un point échu part de lui-même à la lecture (règle 63) : on retire ceux du contrôle.
+    const points = (await db.pointHebdo.findMany({ where: { utilisateurId: { in: ids } }, orderBy: ORDRE_FIXE, select: { id: true } })).map((p) => p.id);
+    await db.journalModification.deleteMany({ where: { objetId: { in: points } } });
+    await db.pointHebdoChiffre.deleteMany({ where: { pointId: { in: points } } });
+    await db.pointHebdoFait.deleteMany({ where: { pointId: { in: points } } });
+    await db.pointHebdo.deleteMany({ where: { id: { in: points } } });
     await db.utilisateurSociete.deleteMany({ where: { utilisateurId: { in: ids } } });
     await db.utilisateur.updateMany({ where: { id: { in: ids } }, data: { responsableId: null } });
     await db.utilisateur.deleteMany({ where: { id: { in: ids } } });
