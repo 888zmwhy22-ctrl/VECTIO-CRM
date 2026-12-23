@@ -21,10 +21,10 @@ import {
   valeurSurMois,
 } from "@/lib/objectifs-mensuels";
 import { fraction } from "@/lib/rythmes-objectifs";
-import * as arrondi from "@/lib/services/arrondi-objectifs";
+import { existsSync } from "node:fs";
 import * as objectifs from "@/lib/services/objectifs";
 import { lireCalendrier } from "@/lib/services/calendrier";
-import { attendreEchec, attendreReussite, contexteDUn, creerUtilisateur } from "../outils";
+import { creerUtilisateur } from "../outils";
 
 const CAL = calendrier();
 
@@ -58,7 +58,7 @@ describe("le calcul, sans base", () => {
   });
 });
 
-describe("convertir les objectifs en rythme", () => {
+describe("l'ancien rythme, relu sans conversion", () => {
   async function ancienRythme() {
     const [cosmic, founder] = await Promise.all([creerUtilisateur("COSMIC_FOUNDER"), creerUtilisateur("FOUNDER")]);
     const objectif = await db.objectifAnnuel.create({
@@ -78,43 +78,21 @@ describe("convertir les objectifs en rythme", () => {
     return { cosmic, founder, objectif };
   }
 
-  it("montre avant et après, puis pose une ligne arrondie par mois, journalisée, une seule fois", async () => {
-    const { cosmic, founder, objectif } = await ancienRythme();
-
-    attendreEchec(await arrondi.arrondirObjectifs(contexteDUn(founder)));
-    const apercu = attendreReussite(await arrondi.lireApercuArrondi(contexteDUn(cosmic)));
-    const ligne = apercu.lignes.find((l) => l.objectifId === objectif.id)!;
-    expect(ligne.mois).toHaveLength(12);
-    // Mai : 21/4 × ses jours ouvrés, arrondi — un mois qui change se signale.
+  it("sans conversion, l'ancien rythme se relit en silence, arrondi au mois : personne ne perd son objectif (23/12/2026)", async () => {
+    const { founder, objectif } = await ancienRythme();
     const cal = await lireCalendrier();
     const enMai = (21 * cal.joursOuvres("2026-05-01", "2026-05-31")) / 4;
-    expect(ligne.mois[4]).toMatchObject({ mois: "mai", apres: String(Math.round(enMai)), change: !Number.isInteger(enMai) });
-    expect(apercu.changes).toBeGreaterThan(0);
-
-    attendreReussite(await arrondi.arrondirObjectifs(contexteDUn(cosmic)));
-    const lignes = await db.objectifMensuel.findMany({ where: { objectifId: objectif.id }, orderBy: { mois: "asc" } });
-    expect(lignes).toHaveLength(12);
-    expect(lignes.every((l) => l.origine === "ARRONDI")).toBe(true);
-    expect(lignes[4].valeur).toBe(BigInt(Math.round(enMai)));
-    expect(
-      await db.journalModification.count({ where: { objet: "OBJECTIF_MENSUEL", action: "CREATION", objetId: { in: lignes.map((l) => l.id) } } }),
-    ).toBe(12);
-
-    // Rien à refaire : l'aperçu est vide, la seconde conversion n'écrit rien.
-    const apres = attendreReussite(await arrondi.lireApercuArrondi(contexteDUn(cosmic)));
-    expect(apres.lignes.find((l) => l.objectifId === objectif.id)).toBeUndefined();
-    attendreReussite(await arrondi.arrondirObjectifs(contexteDUn(cosmic)));
-    expect(await db.objectifMensuel.count({ where: { objectifId: objectif.id } })).toBe(12);
-
-    // L'année est désormais la somme des douze mois arrondis.
-    const lu = await objectifs.lireObjectifsSurPeriode({
+    const mai = await objectifs.lireObjectifsSurPeriode({
       utilisateurIds: [founder.id],
-      debut: "2026-01-01",
-      fin: "2026-12-31",
+      debut: "2026-05-01",
+      fin: "2026-05-31",
       indicateurs: ["P_PLUS"],
     });
-    const somme = lignes.reduce((total, l) => total + Number(l.valeur), 0);
-    expect(Number(lu[0].cible.n) / Number(lu[0].cible.d)).toBe(somme);
+    expect(Number(mai[0].cible.n) / Number(mai[0].cible.d)).toBe(Math.round(enMai));
+    // Lire n'écrit rien : aucune ligne mensuelle n'est posée.
+    expect(await db.objectifMensuel.count({ where: { objectifId: objectif.id } })).toBe(0);
+    // L'écran d'arrondi est retiré : son service n'existe plus.
+    expect(existsSync("src/lib/services/arrondi-objectifs.ts")).toBe(false);
   });
 });
 

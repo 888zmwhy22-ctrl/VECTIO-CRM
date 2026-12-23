@@ -139,6 +139,33 @@ export function amontNecessaire(aval: bigint, pourMille: number): bigint {
   return (numerateur + d - BigInt(1)) / d;
 }
 
+/**
+ * LES TAUX À DOUBLE SENS (décision de Louis du 23/12/2026) : le seul endroit
+ * qui passe d'une valeur à un taux et retour (règle 21).
+ *
+ * - On tape un TAUX : la valeur de l'étape aval (`de`) se déduit de l'étape
+ *   amont (`vers`) — `amontNecessaire`, arrondi au-dessus, comme toujours.
+ * - On tape une VALEUR : le taux qui y entre se recalcule, `vers ÷ de`, au
+ *   pour mille (arrondi au plus proche, jamais sous 1).
+ *
+ * LE DERNIER TAPÉ FAIT FOI, et rien ne se rebat : une valeur tapée reste
+ * telle quelle même si son taux dérivé, relu, en redonnerait une autre à une
+ * unité près (3 ÷ 13 = 23,1 % ; 3 ÷ 23,1 % = 12,99, arrondi à 13 — mais même
+ * s'il donnait 14, la valeur tapée resterait 13). Aucune boucle : un taux
+ * dérivé n'écrit jamais une valeur, et une valeur ne s'écrit que tapée.
+ */
+export function transitionEntrante(colonne: ColonneCascade): (typeof TRANSITIONS_ENTONNOIR)[number] | null {
+  return TRANSITIONS_ENTONNOIR.find((transition) => transition.de === colonne) ?? null;
+}
+
+/** Le taux `vers ÷ de` en pour mille ; `null` si l'une des deux est nulle (rien à déduire). */
+export function tauxDepuisValeurs(vers: bigint, de: bigint): number | null {
+  if (vers <= BigInt(0) || de <= BigInt(0)) return null;
+  // Arrondi au plus proche, en entiers (règle 27).
+  const pourMille = Number((vers * BigInt(2000) + de) / (de * BigInt(2)));
+  return Math.max(1, pourMille);
+}
+
 export type ValeurCascade = { valeur: bigint; proposee: boolean };
 
 /**

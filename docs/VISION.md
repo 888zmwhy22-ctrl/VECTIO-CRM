@@ -339,12 +339,18 @@ personne ; un CV envoyé s'affiche avec le nombre de besoins distincts
   actuels / cible, croissance nette de la période (D+ moins fins de
   mission), détail salariés / freelances.
 
-### Réglages du pilotage (lot 10a)
+### Réglages généraux (lot 10a, renommés le 23/12/2026)
 
-Seuils de la jauge de charge — nombre de besoins ouverts qui met la
-prospection en pause (10), RDV minimum planifiés sur trois semaines (6),
-appels par jour (15) —, ajustables personne par personne, et jour du point
-hebdo (lundi). Réservés au COSMIC FOUNDER.
+Cinq blocs, réservés à qui porte « régler le pilotage » : le jour du point
+hebdo (lundi), le « pas de double appel » (délais de réservation, règle 54),
+les appels à Claude (plafond et alerte), le calendrier des jours ouvrés
+(lundi de Pentecôte) et le score des comptes — plus la case « annoncer les
+ouvertures au groupe ». **Retirés le 23/12/2026** (décision de Louis) : la
+jauge de charge et ses trois seuils (besoins qui mettent la prospection en
+pause, RDV sur trois semaines, appels par jour) avec leurs exceptions par
+personne, les probabilités d'aboutir d'un besoin (le pipeline pondéré), et
+les écrans de conversion des objectifs (lot 10a et « mois entiers »). Les
+colonnes dorment en base.
 
 ### Ma journée et tableau de bord (lot 10b)
 
@@ -359,7 +365,8 @@ y mène quand c'est l'accueil choisi) :
 > administration » replié. L'état de charge, le conseil d'appels et
 > « Démarrer mes appels », les objectifs du mois et les comptes à travailler
 > ne s'y affichent plus (ils restent calculés : objectifs, Mode appel,
-> intelligence de compte). Ce qui suit décrit l'écran d'origine du lot 10b.
+> intelligence de compte). Ce qui suit décrit l'écran d'origine du lot 10b ;
+> la jauge de charge et ses trois états sont **retirés** le 23/12/2026.
 
 - **Trois états**, recalculés à chaque affichage : **Focus besoins** dès que
   mes besoins non retenus (ouverts, shootés, en RT) atteignent le seuil de
@@ -1183,7 +1190,8 @@ seule étape payante : on la déclenche quand l'outil est prêt.
 | Candidats : recherche, vocabulaire, mobilité, diplôme | « metrologie » trouve « Métrologie » dans les candidats. Sur la fiche, chaque présentation se lit comme dans Besoins & RT (« CV envoyé le … · RT le … · R+ le … · D+ le … ») et « Présenter à un client » positionne le candidat sur un besoin actif. La liste se filtre par mobilité. Le diplôme (intitulé, école, année) se saisit sur la fiche, visible de qui voit le candidat, à part du dossier RH. Règles 2, 14, 17, 42, 64 | Local | **Livré** le 22/12/2026, fusionné dans main. Deux migrations additives, aucun interrupteur |
 | Jauges du Cockpit et taux réel des Objectifs | Les jauges du Cockpit disent leur état d'un coup d'œil : anneau en pointillés sans objectif, halo doré et « +X » au-delà, badge de conversion ▲ / ▼, barre prospects / clients sous P+ et RDV. Dans Objectifs, le taux réel des six derniers mois clos s'affiche sous chaque taux cible, vert ou rouge face à une cible saisie, neutre sinon. Aucun calcul changé. Règles 1, 20, 21, 33 | Local | **Livré** le 23/12/2026, fusionné dans main. Aucune migration, aucun interrupteur |
 | Changer l'auteur d'un échange | Un rendez-vous ou un échange mal attribué (consigné par qui importe un panel au lieu du vrai BM) se recrédite à la bonne personne, depuis la ligne de l'historique : le contact entre dans « Déjà rencontré » du nouvel auteur et, sans porteur, lui est attribué. Réservé aux Founders, journalisé, hors de l'API. Règles 29, 61, 79, 98 | Local | **Livré** le 23/12/2026, fusionné dans main. Une migration additive, aucun interrupteur |
-| Objectifs : grille en dégradé, total en somme | La grille « Détail par semaine » se colore en cinq bandes (rouge → vert), semaines à venir comprises, « RDV planifiés » sur l'objectif de P+ ; « Total du périmètre » = part perso + N-1, en lecture seule, lu partout (grille, point hebdo, Ma journée, Cockpit). Règles 21, 33 | Local | **Livré** le 23/12/2026, branche `lot/objectifs-grille-total`, pas encore fusionnée. Aucune migration, aucun interrupteur |
+| Taux à double sens, Réglages généraux | Bandeau d'une société : taper une valeur recalcule le % qui y entre, taper un % re-déduit la valeur aval de la période ; le dernier tapé fait foi, l'amont ne bouge jamais. « Réglages généraux » réduit à cinq blocs ; jauge de charge, pipeline pondéré et écrans de conversion retirés. Règles 21, 33, 38, 63 | Local | **Livré** le 23/12/2026, branche `lot/taux-double-sens-reglages`, pas encore fusionnée. Aucune migration, aucun interrupteur |
+| Objectifs : grille en dégradé, total en somme | La grille « Détail par semaine » se colore en cinq bandes (rouge → vert), semaines à venir comprises, « RDV planifiés » sur l'objectif de P+ ; « Total du périmètre » = part perso + N-1, en lecture seule, lu partout (grille, point hebdo, Ma journée, Cockpit). Règles 21, 33 | Local | **Livré** le 23/12/2026, branche `lot/objectifs-grille-total`, fusionnée le 23/12/2026. Aucune migration, aucun interrupteur |
 | Objectifs : un Founder fixe les siens, l'échelle se dit | Correctif : la part perso tapée avant le périmètre se relit ; une valeur tapée au trimestre ou à l'année se relit telle quelle (les mois figés sont retirés, le reste réparti exactement dans les mois ouverts) ; « Objectifs mensuels / trimestriels / annuels » et « la somme des 12 mois » sur le tableau et les bandeaux. Règles 33, 38 | Local | **Livré** le 23/12/2026, branche `lot/objectifs-founder-periodes`, fusionnée le 23/12/2026. Aucune migration, aucun interrupteur |
 | Outlook : RDV inconnus actionnables | Dans Ma journée, un rendez-vous Outlook avec un invité inconnu se lie à une fiche existante (l'adresse s'y ajoute si la fiche n'en a pas), crée le contact (entreprise proposée d'après le domaine) ou s'ignore pour toujours. Un rendez-vous reconnu dont le P+ est déjà dans la fiche est pré-marqué « déjà consigné » et se retire d'un clic, sans doublon. Mes connexions ne signale plus « offline_access » à tort. Règle 89 | Local | **Livré** le 18/12/2026, fusionné dans `main`. Migration additive `20261231400000_rdvs_outlook_traites` |
 | Éditer un challenge en cours | « Modifier » sur la page d'un challenge en cours ouvre son formulaire pré-rempli : ajouter ou retirer un Business Manager, changer la période ou le barème. Le classement se recalcule sur toute la période ; un challenge clôturé reste figé. Participants et barème entrent au journal. Règle 88 | Local | **Livré** le 18/12/2026, fusionné dans `main`. Aucune migration |

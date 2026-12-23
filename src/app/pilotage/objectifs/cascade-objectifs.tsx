@@ -270,7 +270,15 @@ export function BandeauSociete({
     return null;
   };
   const enregistrerTaux = (transition: string) => async (texte: string) => {
-    const resultat = await fixerTauxEntonnoir({ societe: bandeau.code, transition, pourcentage: texte.replace("%", "") });
+    // Taux à double sens (23/12/2026) : la période affichée part avec le taux,
+    // pour que la valeur aval tapée de cette période se re-déduise.
+    const resultat = await fixerTauxEntonnoir({
+      societe: bandeau.code,
+      transition,
+      pourcentage: texte.replace("%", ""),
+      periodicite,
+      debutPeriode,
+    });
     if (!resultat.succes) return resultat.message;
     router.refresh();
     return null;
@@ -314,6 +322,9 @@ export function BandeauSociete({
                 <span
                   className="flex w-16 shrink-0 flex-col items-center justify-center gap-0.5 text-xs whitespace-nowrap text-texte-doux"
                   title={`${taux.libelle} · ${libelleSource[taux.source]}`}
+                  data-fleche={taux.transition}
+                  data-pour-mille={taux.pourMille}
+                  data-source-taux={taux.source}
                 >
                   <ArrowRight className="size-3.5 text-texte-faible" aria-hidden />
                   {bandeau.modifiable ? (
@@ -335,7 +346,12 @@ export function BandeauSociete({
               ) : null}
               <div className={cn(CADRE_CARTE_CHIFFRE, "flex min-w-0 flex-1 flex-col gap-2 p-4")} data-etape={etape.colonne}>
                 <span className="label-vectio">{etape.libelle}</span>
-                <span className="text-chiffre leading-none font-extrabold tracking-tight" data-objectif-societe={etape.colonne}>
+                <span
+                  className="text-chiffre leading-none font-extrabold tracking-tight"
+                  data-objectif-societe={etape.colonne}
+                  data-valeur-societe={etape.objectif ?? undefined}
+                  data-proposee-societe={etape.proposee || etape.objectif === null ? "oui" : "non"}
+                >
                   {bandeau.modifiable ? (
                     <ValeurModifiable
                       grand

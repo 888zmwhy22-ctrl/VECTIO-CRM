@@ -39,9 +39,8 @@ import {
   libelle,
 } from "@/lib/referentiels";
 import {
-  probabiliteDuStatut,
   tarifDuBesoin,
-  totalDeColonne,
+  sansTarifDeColonne,
 } from "@/lib/business";
 import { alertesDuBesoin, type AlerteBesoin } from "@/lib/rythme";
 import { contientTexte, nomComplet } from "@/lib/utils";
@@ -49,7 +48,6 @@ import { schemaTableauBesoins } from "@/lib/validations";
 import { echecValidation, reussite, type Contexte } from "@/lib/services/contexte";
 import { piecesDuDPlus, type PiecesDuDPlus } from "@/lib/services/missions";
 import { perimetreDe } from "@/lib/services/perimetre";
-import { lirePonderations } from "@/lib/services/reglages-pilotage";
 import { porteesChoisissables } from "@/lib/services/tableau-de-bord";
 import type { Prisma } from "@/generated/prisma/client";
 
@@ -138,9 +136,7 @@ export type CarteBesoin = {
 export type ColonneDuTableau = {
   colonne: ColonneBesoins;
   libelle: string;
-  probabilite: number;
-  mensuel: number;
-  pondere: number;
+  /** Les besoins de la colonne sans aucun TJM visible (« N sans TJM »). */
   sansTarif: number;
   cartes: CarteBesoin[];
 };
@@ -204,7 +200,7 @@ export async function lireTableauBesoins(entree: unknown, contexte: Contexte, ma
     ],
   };
 
-  const [besoins, anciens, ponderations, archives] = await Promise.all([
+  const [besoins, anciens, archives] = await Promise.all([
     db.besoin.findMany({
       where: toutes ? base : { AND: [base, recents] },
       orderBy: [{ priorite: "desc" }, { creeLe: "desc" }],
@@ -257,7 +253,6 @@ export async function lireTableauBesoins(entree: unknown, contexte: Contexte, ma
     toutes
       ? Promise.resolve(0)
       : db.besoin.count({ where: { AND: [base, { statut: { in: ["D_PLUS", ...STATUTS_BESOIN_CLOS] } }, { NOT: recents }] } }),
-    lirePonderations(),
     // Lot J : « Voir les archivés (n) », avec les mêmes critères (la vue
     // posée par `base` est remplacée, clé pour clé).
     db.besoin.count({ where: { ...base, ...filtreArchives("archives") } }),
@@ -386,7 +381,6 @@ export async function lireTableauBesoins(entree: unknown, contexte: Contexte, ma
 
   const colonnes: ColonneDuTableau[] = COLONNES_BESOINS.map((colonne) => {
     const cartesDeLaColonne = retenues.filter((carte) => carte.colonne === colonne);
-    const probabilite = colonne === "CLOS" ? 0 : probabiliteDuStatut(colonne, ponderations);
     return {
       colonne,
       libelle:
@@ -395,8 +389,7 @@ export async function lireTableauBesoins(entree: unknown, contexte: Contexte, ma
           : colonne === "D_PLUS"
             ? "Démarré (D+)"
             : libelle(STATUTS_BESOIN, colonne),
-      probabilite,
-      ...totalDeColonne(cartesDeLaColonne, probabilite),
+      sansTarif: sansTarifDeColonne(cartesDeLaColonne),
       cartes: cartesDeLaColonne,
     };
   });

@@ -11,8 +11,9 @@
  *  faire ce mois ». Plus de prorata, plus de semaine ISO.
  *
  *  Un mois sans ligne relit l'ANCIEN RYTHME (`objectifs_rythmes`), arrondi à
- *  l'entier (`src/lib/objectifs-mensuels.ts`) — tant que « Convertir »
- *  (Réglages du pilotage, `arrondi-objectifs.ts`) ne l'a pas posé en ligne.
+ *  l'entier (`src/lib/objectifs-mensuels.ts`). C'est un FILET SILENCIEUX
+ *  depuis le 23/12/2026 : l'écran « Objectifs en mois entiers » est retiré,
+ *  et personne ne perd un objectif qu'il voyait.
  *
  *  SAISIR, c'est fixer un mois — ou ce mois et les suivants jusqu'en
  *  décembre. Un mois passé ne change plus. Chaque ligne est journalisée.
@@ -31,8 +32,10 @@
  *  l'on porte `FIXER_OBJECTIFS` ; soi-même seulement au sommet.
  *
  *  RIEN NE S'EFFACE (règle 8) : retirer un objectif garde la ligne du mois,
- *  valeur vide. L'ancienne table `objectifs` n'est plus lue ici : seule la
- *  conversion (`conversion-objectifs.ts`) la lit.
+ *  valeur vide. L'ancienne table `objectifs` (lot 10a) n'est plus lue : sa
+ *  conversion, faite une fois, est retirée le 23/12/2026 ; la table reste en
+ *  base (`scripts/sql/objectifs-a-convertir.sql` vérifie qu'il n'y reste
+ *  rien à convertir).
  * =============================================================================
  */
 
@@ -80,7 +83,6 @@ import {
   calculerCascadePersonne,
   sommeCascade,
   COLONNES_CASCADE,
-  deduireEntonnoir,
   estColonneCascade,
   retenirTaux,
   type CelluleCascade,

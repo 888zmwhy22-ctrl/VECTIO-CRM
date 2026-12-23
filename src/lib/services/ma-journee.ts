@@ -2,9 +2,9 @@
  * =============================================================================
  *  Service — Ma journée (lot 10b)
  * =============================================================================
- *  L'écran d'un ingénieur d'affaires le matin : où il en est (la charge),
- *  ce qu'il a devant lui (les rendez-vous des trois semaines, ses objectifs
- *  de la semaine, un démarrage à sécuriser), et dans quel ordre agir — les
+ *  L'écran d'un ingénieur d'affaires le matin : ce qu'il a devant lui (ses
+ *  rendez-vous à préparer, ses objectifs de la semaine, un démarrage à
+ *  sécuriser), et dans quel ordre agir — les
  *  RT à closer, les besoins à staffer, les rendez-vous à préparer, puis sa
  *  prospection du jour.
  *
@@ -16,9 +16,10 @@
  *  restent les miens quand je clique sur le logo. Masquer un RT Consulting à
  *  quelqu'un qui travaille pour les deux lui ferait oublier une relance.
  *
- *  RIEN N'EST STOCKÉ, rien ne se réveille (règle 20) : la charge, la
- *  bannière, la taille de la prospection se recalculent à chaque affichage
- *  depuis les seuils du lot 10a. Les chiffres viennent de leurs services —
+ *  RIEN N'EST STOCKÉ, rien ne se réveille (règle 20) : tout se recalcule à
+ *  chaque affichage. La jauge de charge et ses seuils (lot 10a) sont retirés
+ *  le 23/12/2026 : plus aucun écran ne les montrait. Les chiffres viennent de
+ *  leurs services —
  *  `indicateurs.ts` pour l'activité et l'agenda, `objectifs.ts` pour la part
  *  (règle 21).
  *
@@ -45,16 +46,14 @@ import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
 import { PORTEE_GROUPE } from "@/lib/entite";
 import { filtreBesoins, intersection } from "@/lib/perimetre";
-import { bornesPeriode, cleJour, clePeriode, libellePeriode, periodeSuivante } from "@/lib/periodes";
+import { bornesPeriode, cleJour, clePeriode, libellePeriode } from "@/lib/periodes";
 import { INDICATEURS_OBJECTIF, libelle } from "@/lib/referentiels";
-import { chargeBusiness, prorataEcoule, type Charge } from "@/lib/rythme";
+import { prorataEcoule } from "@/lib/rythme";
 import { nomComplet } from "@/lib/utils";
-import { getISOWeek } from "date-fns";
 import { reussite, type Contexte } from "@/lib/services/contexte";
 import {
   lireDetailIndicateur,
   lireEvenementsActivite,
-  lireEvenementsPlanifies,
   type LigneDetailIndicateur,
 } from "@/lib/services/indicateurs";
 import { lireAccordsADonner } from "@/lib/services/demarrage";
@@ -62,7 +61,6 @@ import { compterPourObjectif, lireObjectifsSurPeriode, repartirObjectifs } from 
 import { perimetreDe } from "@/lib/services/perimetre";
 import { compterProspectionDuJour, lireContactsARecontacter, listerClientsSansNouvelles } from "@/lib/services/prospection";
 import { lireActionsDuJour } from "@/lib/services/pilotage";
-import { seuilsDe, type SeuilsDeCharge } from "@/lib/services/reglages-pilotage";
 import { lireAvisVenteCroisee } from "@/lib/services/tableau-besoins";
 
 /** Les indicateurs des jauges de la semaine, dans l'ordre de la maquette. */
@@ -130,20 +128,14 @@ async function construireMaJournee(contexte: Contexte, moi: string, maintenant: 
 
   const semaine = clePeriode(maintenant, "SEMAINE");
   const { debut: lundi, fin: dimanche } = bornesPeriode(semaine, "SEMAINE");
-  const semaines = [semaine, periodeSuivante(semaine, "SEMAINE")];
-  semaines.push(periodeSuivante(semaines[1], "SEMAINE"));
-  const finTroisSemaines = bornesPeriode(semaines[2], "SEMAINE").fin;
   // Lot 16 : les objectifs du mois en cours ; lot C : et ceux de la semaine.
   const mois = clePeriode(maintenant, "MOIS");
   const { debut: debutMois, fin: finMois } = bornesPeriode(mois, "MOIS");
 
   const [
     fiche,
-    seuils,
     actions,
     besoins,
-    nbRtEnCours,
-    planifies,
     rdvAPreparer,
     objectifs,
     evenementsSemaine,
@@ -166,7 +158,6 @@ async function construireMaJournee(contexte: Contexte, moi: string, maintenant: 
     referencesAPrendre,
   ] = await Promise.all([
     db.utilisateur.findUnique({ where: { id: moi }, select: { prenom: true, nom: true } }),
-    seuilsDe(moi),
     lireActionsDuJour({ portee: PORTEE_GROUPE, proprietaireId: moi }, contexte, maintenant),
     db.besoin.findMany({
       where: { ...ACTIF, ...filtreBesoins(perimetreComplet), proprietaireId: moi, statut: { in: STATUTS_OCCUPANTS } },
@@ -181,17 +172,6 @@ async function construireMaJournee(contexte: Contexte, moi: string, maintenant: 
         positionnements: { where: ACTIF, select: { etape: true } },
       },
     }),
-    db.positionnement.count({
-      where: {
-        ...ACTIF,
-        etape: "RT",
-        besoin: { is: { ...ACTIF, statut: { in: STATUTS_OCCUPANTS } } },
-        OR: [{ proprietaireId: moi }, { besoin: { is: { proprietaireId: moi } } }],
-      },
-    }),
-    // L'AGENDA : les rendez-vous pris sur les trois semaines, aujourd'hui
-    // compris — par le même service que la grille du tableau de bord.
-    lireEvenementsPlanifies(moiSeul, { debut: startOfDay(maintenant), fin: finTroisSemaines }),
     // LES RENDEZ-VOUS À PRÉPARER : les sept prochains jours, par le service
     // qui fait aussi le détail d'une case — même filtre, même chose comptée.
     lireDetailIndicateur(moiSeul, {
@@ -247,10 +227,6 @@ async function construireMaJournee(contexte: Contexte, moi: string, maintenant: 
     lireReferencesAPrendre(contexte),
   ]);
 
-  const rdvParSemaine = semaines.map(
-    (cle) => planifies.filter((e) => e.indicateur === "RDV_PLANIFIE" && clePeriode(e.date, "SEMAINE") === cle).length,
-  );
-
   const aStaffer = besoins
     .filter((besoin) => STATUTS_A_STAFFER.includes(besoin.statut))
     .map(
@@ -284,13 +260,6 @@ async function construireMaJournee(contexte: Contexte, moi: string, maintenant: 
     for (const besoin of affiches) besoin.profilsQuiCorrespondent = profils.get(besoin.id) ?? 0;
   }
 
-  const charge: Charge = chargeBusiness({
-    besoinsOuverts: besoins.length,
-    rtEnCours: nbRtEnCours,
-    rdvParSemaine,
-    ...seuils,
-  });
-
   const prorata = prorataEcoule(lundi, dimanche, maintenant);
 
   return {
@@ -302,16 +271,6 @@ async function construireMaJournee(contexte: Contexte, moi: string, maintenant: 
     prenom: fiche?.prenom ?? null,
     nom: fiche ? nomComplet(fiche.prenom, fiche.nom) : null,
     maintenant,
-    charge,
-    seuils: seuils satisfies SeuilsDeCharge,
-    besoinsOuverts: besoins.length,
-    rtEnCours: nbRtEnCours,
-    agenda: semaines.map((cle, index) => ({
-      cle,
-      libelle: `Sem. ${getISOWeek(bornesPeriode(cle, "SEMAINE").debut)}`,
-      debut: bornesPeriode(cle, "SEMAINE").debut,
-      rdv: rdvParSemaine[index],
-    })),
     semaine: { cle: semaine, libelle: libellePeriode(semaine, "SEMAINE"), prorata },
     objectifs: {
       fixePar: objectifs.fixePar,

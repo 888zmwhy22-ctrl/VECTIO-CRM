@@ -1995,7 +1995,7 @@ async function main() {
     create: { id: "GENERAL" },
     // La conversion des objectifs se rejoue à chaque jeu de démonstration :
     // ses anciens objectifs viennent d'être recréés.
-    update: { seuilBesoinsPause: 10, seuilRdvTroisSemaines: 6, seuilAppelsParJour: 15, jourPointHebdo: 1, objectifsConvertisLe: null },
+    update: { jourPointHebdo: 1, objectifsConvertisLe: null },
   });
 
   // Une mission à temps partiel : elle compte pour 0,6 ETP.
@@ -2048,12 +2048,12 @@ async function main() {
   // ---------------------------------------------------------------------------
   //  De quoi voir les trois états de « Ma journée » et une grille d'activité
   //  remplie, dates toujours relatives à aujourd'hui :
-  //    · Camille (Manager) — ÉQUILIBRÉE : six rendez-vous sur trois semaines,
-  //      un D+ cette semaine, des objectifs de semaine fixés par Thomas, et un
-  //      Alternant sous elle (Antoine), donc une équipe dans son tableau de bord ;
-  //    · Antoine (Alternant) — AGENDA À REMPLIR : aucun rendez-vous à venir ;
-  //    · Nour (Manager) — FOCUS BESOINS : un seuil personnel de pause à deux
-  //      besoins (réglage du lot 10a), et deux besoins ouverts.
+  //    · Camille (Manager) : six rendez-vous sur trois semaines, un D+ cette
+  //      semaine, des objectifs de semaine fixés par Thomas, et un Alternant
+  //      sous elle (Antoine), donc une équipe dans son tableau de bord ;
+  //    · Antoine (Alternant) : aucun rendez-vous à venir ;
+  //    · Nour (Manager) : deux besoins ouverts. (La jauge de charge et ses
+  //      seuils sont retirés le 23/12/2026.)
   // ---------------------------------------------------------------------------
   const alternant = await db.utilisateur.create({
     data: {
@@ -2277,8 +2277,7 @@ async function main() {
     },
   });
 
-  // NOUR EN FOCUS BESOINS : un seuil personnel bas, et deux besoins ouverts.
-  await db.utilisateur.update({ where: { id: commercialParis2.id }, data: { seuilBesoinsPause: 2 } });
+  // NOUR : deux besoins ouverts.
   await db.besoin.createMany({
     data: [
       { titre: "DevOps AWS", compteId: meridienAssurance.id, entite: "mistral", statut: "OUVERT", proprietaireId: commercialParis2.id },

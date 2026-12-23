@@ -61,7 +61,7 @@ export function ReglagesIntelligence({
   }
 
   return (
-    <Carte>
+    <Carte data-bloc-reglage="score-comptes">
       <EnTeteCarte
         titre="Score des comptes"
         sousTitre="Les poids des six critères (leur somme fait 100) et les directions attendues sur la carte d'un compte. Changer un poids reclasse les comptes de tout le monde."

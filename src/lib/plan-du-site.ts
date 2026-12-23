@@ -385,8 +385,8 @@ export const TUILES_ADMINISTRATION: readonly Tuile[] = [
   {
     cle: "reglages",
     section: "commercial",
-    libelle: "Réglages",
-    description: "Seuils de la jauge de charge, jour du point hebdo, lundi de Pentecôte et conversion des objectifs.",
+    libelle: "Réglages généraux",
+    description: "Jour du point hebdo, pas de double appel, appels à Claude, calendrier des jours ouvrés et score des comptes.",
     href: "/administration/pilotage",
     condition: permission("REGLER_PILOTAGE"),
     ouvreLAdministration: true,
@@ -836,6 +836,10 @@ export const REDIRECTIONS = [
   // Lot 0 (08/12/2026) : la page « Base de prospection » est supprimée ; ses
   // critères passent tels quels au Mode appel (règle 58).
   { source: "/prospection", destination: "/prospection/appel" },
+  // 23/12/2026 : les conversions d'objectifs (lot 10a, lot 16) quittent les
+  // Réglages généraux ; un ancien lien y ramène.
+  { source: "/administration/pilotage/conversion-objectifs", destination: "/administration/pilotage" },
+  { source: "/administration/pilotage/arrondi-objectifs", destination: "/administration/pilotage" },
   // Lot 0 bis (08/12/2026) : l'analyse de réunion par Claude est supprimée
   // (un outil externe enregistre les réunions). L'ancienne adresse ramène à
   // l'accueil.
@@ -1012,8 +1016,6 @@ export const ROUTES: Record<string, readonly PointAcces[]> = {
   "/bibliotheque": [ALLER, lien("src/app/tableau-de-bord/onglets/qualite.tsx")],
   "/bibliotheque/fichier/[id]": [technique("Téléchargement d'un modèle de la bibliothèque, depuis sa page.")],
   "/administration/modeles-documents/version/[id]": [technique("Téléchargement d'une version de modèle, depuis sa page.")],
-  "/administration/pilotage/conversion-objectifs": [lien("src/app/administration/pilotage/page.tsx")],
-  "/administration/pilotage/arrondi-objectifs": [lien("src/app/administration/pilotage/page.tsx")],
   "/administration/ia": [tuile("ia")],
   "/administration/erreurs": [tuile("erreurs")],
   "/administration/traces": [tuile("traces")],

@@ -386,22 +386,17 @@ describe("Ma journée", () => {
     expect(journee.objectifs.fixePar).toContain("Dora");
   });
 
-  it("passe en focus besoins au seuil, et en agenda à remplir sans rendez-vous", async () => {
+  it("n'a plus de jauge de charge ni d'agenda à remplir (23/12/2026), et liste toujours ses besoins à staffer", async () => {
     const { manager } = await pyramide();
     const compte = await creerCompte();
-
-    const vide = attendreReussite(await maJournee.lireMaJournee(contexteDUn(manager), MAINTENANT))!;
-    expect(vide.charge.etat).toBe("AGENDA_A_REMPLIR");
-
-    await db.utilisateur.update({ where: { id: manager.id }, data: { seuilBesoinsPause: 2 } });
     await creerBesoinEnBase({ compteId: compte.id, proprietaireId: manager.id });
     await creerBesoinEnBase({ compteId: compte.id, proprietaireId: manager.id, statut: "SHOOTE" });
-    const pleine = attendreReussite(await maJournee.lireMaJournee(contexteDUn(manager), MAINTENANT))!;
-    expect(pleine.charge.etat).toBe("FOCUS_BESOINS");
-    expect(pleine.besoinsAStafferTotal).toBe(2);
+    const journee = attendreReussite(await maJournee.lireMaJournee(contexteDUn(manager), MAINTENANT))!;
+    for (const retire of ["charge", "seuils", "agenda", "besoinsOuverts", "rtEnCours"]) expect(journee).not.toHaveProperty(retire);
+    expect(journee.besoinsAStafferTotal).toBe(2);
   });
 
-  it("compte l'agenda sur trois semaines et liste les rendez-vous à préparer", async () => {
+  it("liste les rendez-vous à préparer", async () => {
     const { manager, alternant } = await pyramide();
     const compte = await creerCompte("Hélio Énergie");
     await rendezVousPris(manager.id, new Date(2026, 10, 13, 10), compte.id);
@@ -411,7 +406,6 @@ describe("Ma journée", () => {
     await rendezVousPris(alternant.id, new Date(2026, 10, 13, 11), compte.id);
 
     const journee = attendreReussite(await maJournee.lireMaJournee(contexteDUn(manager), MAINTENANT))!;
-    expect(journee.agenda.map((s) => s.rdv)).toEqual([1, 1, 1]);
     expect(journee.rdvAPreparer.map((r) => r.nature)).toEqual(["PROSPECT", "CLIENT"]);
     expect(journee.rdvAPreparer[0].compte).toBe("Hélio Énergie");
   });

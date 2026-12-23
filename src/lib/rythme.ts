@@ -1,9 +1,9 @@
 /**
  * =============================================================================
- *  Le rythme : charge, avancement d'un objectif, couleur d'une case (lot 10b)
+ *  Le rythme : avancement d'un objectif, couleur d'une case (lot 10b)
  * =============================================================================
- *  Ce que « Ma journée » et le tableau de bord DISENT d'un chiffre — « Focus
- *  besoins », « Dans les clous », une case verte — se décide ici, dans des
+ *  Ce que « Ma journée » et le tableau de bord DISENT d'un chiffre — « Dans
+ *  les clous », une case verte — se décide ici, dans des
  *  fonctions PURES : aucune requête, aucune date lue en douce. Elles se
  *  testent sans base, et deux écrans qui jugeraient chacun « en retard » à
  *  leur façon finiraient par se contredire (même raisonnement que la
@@ -15,10 +15,9 @@
  *  pas « à 3/7 », elle commence ; et la semaine du 11 novembre fait quatre
  *  jours, pour son rythme comme pour son objectif.
  *
- *  AUCUNE MÉMOIRE : tout se recalcule à l'affichage (règle 20). C'est pour
- *  cela que la prospection reprend dès qu'on repasse SOUS le seuil de
- *  besoins, et pas « sous la moitié » : un seuil de reprise différent du seuil
- *  de pause exigerait de se souvenir qu'on était en pause.
+ *  AUCUNE MÉMOIRE : tout se recalcule à l'affichage (règle 20). La jauge de
+ *  charge (« Focus besoins », « Agenda à remplir ») et ses trois seuils sont
+ *  retirés le 23/12/2026 : plus aucun écran ne les montrait.
  * =============================================================================
  */
 
@@ -147,79 +146,6 @@ export function etatCase(valeur: number, objectif: number | null, prorata: numbe
 export function tauxDeTransformation(effectues: number, planifies: number): number | null {
   if (planifies <= 0) return null;
   return Math.min(1, effectues / planifies);
-}
-
-// -----------------------------------------------------------------------------
-//  La charge business de « Ma journée »
-// -----------------------------------------------------------------------------
-
-export type EtatDeCharge = "EQUILIBRE" | "AGENDA_A_REMPLIR" | "FOCUS_BESOINS";
-export type NiveauDeCharge = "FAIBLE" | "NORMALE" | "FORTE" | "MAXIMALE";
-
-export type Charge = {
-  etat: EtatDeCharge;
-  /** De 0 à 100. */
-  pourcentage: number;
-  niveau: NiveauDeCharge;
-  /** Les appels du bloc de prospection du jour ; 0 en focus besoins. */
-  appelsDuJour: number;
-  /** Les rendez-vous qu'il reste à poser pour tenir l'agenda. */
-  rdvAPoser: number;
-  /** L'indice (0, 1 ou 2) de la première semaine sans rendez-vous, s'il y en a une. */
-  premiereSemaineVide: number | null;
-};
-
-/**
- * LA CHARGE, et ce qu'elle impose à la journée. Trois états, dans cet ordre :
- *
- *   1. FOCUS BESOINS — on a atteint le seuil de besoins ouverts : la
- *      prospection se met en pause, le staffing passe avant ;
- *   2. AGENDA À REMPLIR — moins de rendez-vous planifiés sur trois semaines
- *      que le seuil : la prospection passe en tête, et double ;
- *   3. ÉQUILIBRÉ — sinon.
- *
- * Le pourcentage rapporte ce qui occupe (besoins à staffer et RT en cours)
- * au seuil de pause : à 100 %, on y est.
- */
-export function chargeBusiness(donnees: {
-  besoinsOuverts: number;
-  rtEnCours: number;
-  rdvParSemaine: readonly number[];
-  seuilBesoinsPause: number;
-  seuilRdvTroisSemaines: number;
-  seuilAppelsParJour: number;
-}): Charge {
-  const seuil = Math.max(1, donnees.seuilBesoinsPause);
-  const pourcentage = Math.min(100, Math.round(((donnees.besoinsOuverts + donnees.rtEnCours) / seuil) * 100));
-  const niveau: NiveauDeCharge =
-    pourcentage >= 100 ? "MAXIMALE" : pourcentage >= 80 ? "FORTE" : pourcentage >= 35 ? "NORMALE" : "FAIBLE";
-
-  const rdvPlanifies = donnees.rdvParSemaine.reduce((somme, n) => somme + n, 0);
-  const vide = donnees.rdvParSemaine.findIndex((n) => n === 0);
-
-  const etat: EtatDeCharge =
-    donnees.besoinsOuverts >= donnees.seuilBesoinsPause
-      ? "FOCUS_BESOINS"
-      : rdvPlanifies < donnees.seuilRdvTroisSemaines
-        ? "AGENDA_A_REMPLIR"
-        : "EQUILIBRE";
-
-  return {
-    etat,
-    pourcentage,
-    niveau,
-    appelsDuJour:
-      etat === "FOCUS_BESOINS"
-        ? 0
-        : etat === "AGENDA_A_REMPLIR"
-          ? donnees.seuilAppelsParJour * 2
-          : donnees.seuilAppelsParJour,
-    // Même équilibré, le bloc d'appels du jour vise au moins un rendez-vous :
-    // c'est lui qui garde l'agenda plein dans trois semaines.
-    rdvAPoser:
-      etat === "FOCUS_BESOINS" ? 0 : Math.max(1, donnees.seuilRdvTroisSemaines - rdvPlanifies),
-    premiereSemaineVide: vide === -1 ? null : vide,
-  };
 }
 
 // -----------------------------------------------------------------------------

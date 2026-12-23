@@ -2790,42 +2790,25 @@ export const schemaTauxEntonnoir = z.object({
       .regex(/^\d{1,5}([.,]\d)?$/, "Un pourcentage, par exemple 30 ou 2,5.")
       .nullable(),
   ),
+  // 23/12/2026 (taux à double sens) : la période AFFICHÉE. Donnée, la valeur
+  // tapée de l'étape aval pour cette période se retire — le taux tapé fait
+  // foi, elle se déduit de nouveau. Absente (API d'avant), rien n'est retiré.
+  periodicite: parmiReferentiel(PERIODICITES_OBJECTIF).optional().nullable(),
+  debutPeriode: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, "Une date AAAA-MM-JJ.").optional().nullable(),
 });
 
-/** Un seuil : un entier positif ou nul, raisonnable. */
-const seuil = (max: number) =>
-  z.coerce
-    .number({ error: "Un nombre entier, s'il vous plaît." })
-    .int("Un nombre entier, s'il vous plaît.")
-    .min(0, "Pas de seuil négatif.")
-    .max(max, `Au plus ${max}.`);
-
-/** Le réglage GÉNÉRAL : tous les champs, comme un formulaire complet. */
-/** Une probabilité d'aboutir, en pourcents entiers de 0 à 100. */
-const probabilite = () =>
-  z.coerce
-    .number({ message: "Un pourcentage entier, de 0 à 100." })
-    .int("Un pourcentage entier, de 0 à 100.")
-    .min(0, "Un pourcentage entier, de 0 à 100.")
-    .max(100, "Un pourcentage entier, de 0 à 100.");
-
+/**
+ * Les RÉGLAGES GÉNÉRAUX. Depuis le 23/12/2026, ni les seuils de charge ni les
+ * probabilités d'aboutir : leurs colonnes dorment en base, et une clé encore
+ * envoyée par un ancien appel d'API est simplement ignorée (Zod l'écarte).
+ */
 export const schemaParametresPilotage = z.object({
-  seuilBesoinsPause: seuil(200),
-  seuilRdvTroisSemaines: seuil(200),
-  seuilAppelsParJour: seuil(500),
   jourPointHebdo: z.coerce.number().int().min(1, "Du lundi au vendredi.").max(5, "Du lundi au vendredi."),
-  // Lot 10d : en pourcents entiers (règle 27 : aucun flottant). ABSENTES,
-  // elles ne changent pas — un appel d'API écrit avant le lot 10d, qui ne
-  // les connaît pas, ne les remet pas à zéro.
-  probabiliteOuvert: probabilite().optional(),
-  probabiliteShoote: probabilite().optional(),
-  probabiliteRt: probabilite().optional(),
-  probabiliteRPlus: probabilite().optional(),
-  // Audit du 16/11/2026 : ABSENT, il ne change pas — même raison que les
-  // probabilités.
+  // Audit du 16/11/2026 : ABSENT, il ne change pas — un appel d'API qui ne
+  // le connaît pas ne le remet pas à zéro.
   annoncerOuverturesAuGroupe: z.boolean().optional(),
   // Lot 14 : les délais de réservation d'un contact. ABSENTS, ils ne changent
-  // pas — même raison que les probabilités. Au moins un jour : zéro ferait
+  // pas. Au moins un jour : zéro ferait
   // disparaître la règle sans le dire.
   joursReservationEchange: z.coerce.number().int().min(1, "Au moins un jour.").max(365, "Un an au plus.").optional(),
   joursReservationSansReponse: z.coerce.number().int().min(1, "Au moins un jour.").max(365, "Un an au plus.").optional(),
@@ -2839,18 +2822,7 @@ export const schemaParametresPilotage = z.object({
   { message: "L'alerte doit venir avant le plafond.", path: ["alerteIaDollarsMois"] },
 );
 
-/** Seuil personnel facultatif : VIDE = suivre le réglage général. */
-const seuilPersonnel = (max: number) =>
-  z.preprocess(
-    (valeur) => (valeur === undefined || valeur === null || normaliserVide(valeur) === "" ? null : valeur),
-    seuil(max).nullable(),
-  );
 
-export const schemaSeuilsPersonnels = z.object({
-  seuilBesoinsPause: seuilPersonnel(200),
-  seuilRdvTroisSemaines: seuilPersonnel(200),
-  seuilAppelsParJour: seuilPersonnel(500),
-});
 
 /**
  * Le taux d'occupation d'une mission à temps partiel, en pourcent. VIDE =

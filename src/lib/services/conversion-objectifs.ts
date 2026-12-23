@@ -2,10 +2,12 @@
  * =============================================================================
  *  Service — La conversion des objectifs du lot 10a
  * =============================================================================
- *  UN GESTE DE L'ADMINISTRATION, AVEC APERÇU : l'écran montre, personne par
- *  personne, l'avant, l'après et chaque conflit avec la valeur écartée ; un
- *  clic sur « Convertir » écrit. Rien ne se fait tout seul (règle 20), et sur
- *  la base réelle c'est Louis qui clique.
+ *  PLUS D'ÉCRAN DEPUIS LE 23/12/2026 (décision de Louis) : la conversion a
+ *  été faite une fois sur chaque base, et son carton a quitté les Réglages
+ *  généraux. Seul le JEU DE DÉMONSTRATION l'appelle encore (`prisma/seed.ts`,
+ *  qui pose ses objectifs à l'ancienne puis les convertit), et ses tests.
+ *  `scripts/sql/objectifs-a-convertir.sql` dit, en lecture seule, s'il
+ *  restait quelque chose à convertir sur une base.
  *
  *  L'APERÇU ET LA CONVERSION CALCULENT LE MÊME PLAN (`planifierConversion`) :
  *  ce qui est montré est exactement ce qui sera écrit.

@@ -160,7 +160,7 @@ export default async function PageAppelsIa() {
               Une fois le plafond atteint, plus aucun appel ne part jusqu&apos;au 1er du mois suivant : le dossier
               de compétences et l&apos;ordre des profils reviennent à la lecture par les règles. Le plafond et l&apos;alerte se règlent dans{" "}
               <Link href="/administration/pilotage" className="text-marque-texte hover:underline">
-                Réglages du pilotage
+                Réglages généraux
               </Link>
               .
             </p>

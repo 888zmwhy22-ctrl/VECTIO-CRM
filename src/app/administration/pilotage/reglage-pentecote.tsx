@@ -38,7 +38,7 @@ export function ReglagePentecote({ annees }: { annees: AnneePentecote[] }) {
   }
 
   return (
-    <Carte>
+    <Carte data-bloc-reglage="calendrier">
       <EnTeteCarte
         titre="Calendrier des jours ouvrés"
         sousTitre="Les jours ouvrés, fériés français retirés, servent au rythme attendu d'un mois et au prévisionnel. Seul le lundi de Pentecôte se règle."
