@@ -10,7 +10,8 @@
  *  - l'objectif d'une SOCIÉTÉ se résout à la lecture
  *    (`resoudreObjectifSociete`, `objectifs-societe-periodes.ts`) ;
  *  - l'objectif d'une PERSONNE tapé au trimestre ou à l'année s'ÉCRIT dans ses
- *    mois libres (`partsDesMois`, lu par `fixerObjectif` et `fixerPartPerso`).
+ *    mois libres : le reste, exactement (`repartirLeReste`, 23/12/2026), pour
+ *    que la période se relise comme on l'a tapée.
  *
  *  Les deux passent par `enfantsDe` et `partDeChaqueEnfant` : la même part
  *  tombe d'une année sur un mois, qu'on la lise ou qu'on l'écrive. Fonctions
@@ -73,6 +74,32 @@ export function partDeChaqueEnfant(valeur: bigint, enfants: number): bigint {
   if (enfants <= 0) return valeur;
   const n = BigInt(enfants);
   return (valeur + n - BigInt(1)) / n;
+}
+
+/**
+ * LE RESTE D'UNE PÉRIODE, DANS SES MOIS LIBRES (23/12/2026) : un objectif
+ * PERSONNEL tapé au trimestre ou à l'année doit se RELIRE tel quel — la
+ * période vaut la somme de ses mois (règle 38). Ce que comptent déjà les mois
+ * figés (passés, ou tapés pour eux-mêmes) est retiré ; le reste se partage
+ * EXACTEMENT entre les mois libres, l'unité de plus aux premiers. Ainsi, le
+ * 23 décembre, « 24 » sur l'année met dans décembre ce qui manque aux onze
+ * mois passés, et l'année se relit 24.
+ *
+ * `null` : aucun mois libre. `depasse` : les mois figés comptent déjà plus
+ * que la valeur tapée — la période ne peut pas valoir moins.
+ */
+export function repartirLeReste(
+  valeur: bigint,
+  dejaCompte: bigint,
+  libres: readonly number[],
+): { mois: number; valeur: bigint }[] | { depasse: bigint } | null {
+  const reste = valeur - dejaCompte;
+  if (reste < BigInt(0)) return { depasse: dejaCompte };
+  if (libres.length === 0) return null;
+  const n = BigInt(libres.length);
+  const base = reste / n;
+  const enPlus = Number(reste % n);
+  return libres.map((mois, rang) => ({ mois, valeur: base + (rang < enPlus ? BigInt(1) : BigInt(0)) }));
 }
 
 /**

@@ -28,9 +28,37 @@ Six états, et un seul fichier pour les quatre du milieu.
 
 
 
+## Objectifs : un Founder fixe les siens, la période se relit, l'échelle se dit (23/12/2026)
+
+Branche `lot/objectifs-founder-periodes`, pas encore fusionnée. Aucune
+migration, aucun interrupteur. Règle 33 d'AGENTS.md. Catégorie 6, à voir à
+l'écran en recette.
+
+- **Ce qui se passait** (reproduit en démo le 23/12) : (1) la part perso du
+  titulaire, tapée alors que son périmètre de la colonne était vide, était
+  ENREGISTRÉE mais ne se relisait pas — la lecture sautait toute colonne sans
+  périmètre ; une ligne de N-1 montre son périmètre, d'où « ça marche pour
+  mon N-1 ». (2) En Trimestre / Année, la valeur tapée n'écrivait dans les
+  mois ouverts que leur part de la division (année ÷ 4 ÷ 3, arrondie
+  au-dessus) : le 23 décembre, seul décembre est ouvert, et « 24 » sur
+  l'année se relisait 2. (3) Le tableau SOMMAIT bien ses mois, comme le
+  bandeau ; mais la démo n'a d'objectifs qu'en décembre, et rien ne disait
+  l'échelle : l'année se lisait comme un mois.
+- **Tranché** : la lecture rend la part perso sans périmètre (à l'écran
+  Objectifs seulement) ; une valeur de trimestre ou d'année retire ce que les
+  mois figés comptent déjà et partage EXACTEMENT le reste entre les mois
+  libres ; l'échelle (« Objectifs annuels — la somme des 12 mois ») est sur
+  le tableau et chaque bandeau. Le bandeau société ne change pas.
+- **À valider par Louis** : (a) la répartition EXACTE remplace l'arrondi
+  au-dessus pour les objectifs PERSONNELS (120 sur l'année avec mars à 2 :
+  11 ou 10 par mois, l'année vaut 120 — avant 10 partout, l'année valait
+  112) ; la société garde sa division arrondie au-dessus. (b) Taper moins que
+  ce que les mois passés comptent est REFUSÉ, avec le chiffre. (c) L'unité
+  de plus va aux PREMIERS mois libres.
+
 ## Changer l'auteur d'un échange (23/12/2026)
 
-Branche `lot/auteur-activite`, pas encore fusionnée. Une migration ADDITIVE
+Fusionnée dans main le 23/12/2026. Une migration ADDITIVE
 (`20261231480000_reattribuer_activites` : la permission posée sur COSMIC
 FOUNDER, Founder et Admin CRM), aucun interrupteur. Règle 98 d'AGENTS.md.
 Catégorie 6, à voir à l'écran en recette.
