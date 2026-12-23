@@ -7,7 +7,9 @@
  * =============================================================================
  *  EN HAUT, l'entonnoir de la société, dans le MÊME sens que le tableau
  *  (10/12/2026) : R+ → RT → CV envoyés → Besoins → RDV → P+ → Calls. Chaque étape : l'objectif en gros, une barre (vert, orange,
- *  rouge) et « 1 240 faits · 62 % ». Le taux est sur la flèche. Un Founder
+ *  rouge) et « 1 240 faits · 62 % ». Le taux est sur la flèche, qui POINTE VERS R+
+ *  (← , 23/12/2026) : l'activité remonte vers le résultat, R+ ne fabrique pas
+ *  les RT. Un Founder
  *  change d'un clic le taux ET le grand chiffre de chaque carte, pour toutes
  *  les sociétés (10/12/2026) : on tape, Entrée, et les étapes proposées
  *  suivent ; pour les autres, le bandeau est en lecture seule.
@@ -28,7 +30,7 @@
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, ChevronRight, Loader2, Pencil } from "lucide-react";
+import { ArrowLeft, ChevronRight, Loader2, Pencil } from "lucide-react";
 import { Carte } from "@/components/ui/primitives";
 import { CADRE_CARTE_CHIFFRE } from "@/components/ui/carte-chiffre";
 import { TRANSITION_ENTRE } from "@/lib/objectifs-cascade";
@@ -325,8 +327,12 @@ export function BandeauSociete({
                   data-fleche={taux.transition}
                   data-pour-mille={taux.pourMille}
                   data-source-taux={taux.source}
+                  data-sens-fleche="vers-r-plus"
                 >
-                  <ArrowRight className="size-3.5 text-texte-faible" aria-hidden />
+                  {/* La pointe va vers R+ : l'activité (à droite) remonte vers le
+                      résultat (à gauche). Seul le glyphe : le taux, son calcul et
+                      la paire d'étapes qu'il porte ne changent pas. */}
+                  <ArrowLeft className="size-3.5 text-texte-faible" aria-hidden />
                   {bandeau.modifiable ? (
                     <ValeurModifiable
                       valeur={enPourcentage(taux.pourMille)}
