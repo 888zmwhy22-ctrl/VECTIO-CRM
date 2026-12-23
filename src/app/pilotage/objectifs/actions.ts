@@ -127,8 +127,17 @@ export async function fixerObjectifSociete(entree: {
   return { succes: true, id: "" };
 }
 
-/** Un taux de l'entonnoir d'une société (Founders), en pourcentage. */
-export async function fixerTauxEntonnoir(entree: { societe: string; transition: string; pourcentage: string }): Promise<ResultatAction> {
+/**
+ * Un taux de l'entonnoir d'une société (Founders), en pourcentage, avec la
+ * période affichée : la valeur aval tapée de cette période se re-déduit.
+ */
+export async function fixerTauxEntonnoir(entree: {
+  societe: string;
+  transition: string;
+  pourcentage: string;
+  periodicite?: string;
+  debutPeriode?: string;
+}): Promise<ResultatAction> {
   const resultat = await appelerService(
     async () => serviceCascade.fixerTauxEntonnoir(entree, await contexteCourant()),
     "Le taux n'a pas pu être enregistré.",

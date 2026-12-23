@@ -31,13 +31,17 @@ import {
   estColonneCascade,
   etatRepartition,
   phraseRepartition,
+  tauxDepuisValeurs,
   tetesDeLaSociete,
   tonAvancement,
+  transitionEntrante,
   TRANSITIONS_ENTONNOIR,
   type ColonneCascade,
   type EtatRepartition,
+  type TransitionEntonnoir,
   type ValeurCascade,
 } from "@/lib/objectifs-cascade";
+import type { Prisma } from "@/generated/prisma/client";
 import { semainesDuMois, moisDeLaSemaine } from "@/lib/objectifs-hebdo";
 import {
   anneeDeLaPeriode,
@@ -47,7 +51,7 @@ import {
 } from "@/lib/objectifs-societe-periodes";
 import { moisDeLAnnee, moisDuJour, moisEntiersDe, rangDuMois, type Mois } from "@/lib/objectifs-mensuels";
 import { bornesPeriode, clePeriode, cleJour, estDebutDePeriode, libellePeriode, periodePrecedente } from "@/lib/periodes";
-import { ECHELLES_OBJECTIFS_AFFICHEES, INDICATEURS_OBJECTIF, libelle, type PeriodiciteObjectif } from "@/lib/referentiels";
+import { ECHELLES_OBJECTIFS_AFFICHEES, libelle, type PeriodiciteObjectif } from "@/lib/referentiels";
 import { enNombre } from "@/lib/rythmes-objectifs";
 import { signalerActivite } from "@/lib/signaux-activite";
 import { nomComplet } from "@/lib/utils";
@@ -96,9 +100,6 @@ function echelleAffichee(periodicite: PeriodiciteObjectif, debut: string, fin: s
   return { periodicite, titre, somme };
 }
 
-const libelleColonne = (colonne: string) =>
-  estColonneCascade(colonne) ? LIBELLES_COLONNES[colonne] : libelle(INDICATEURS_OBJECTIF, colonne);
-
 // -----------------------------------------------------------------------------
 //  Écritures : l'objectif et les taux d'une société
 // -----------------------------------------------------------------------------
@@ -123,12 +124,19 @@ async function lireSocieteDeLEntonnoir(code: string) {
  * 10/12/2026) ; en vue Mois, aussi ce mois et les suivants jusqu'en
  * décembre. Vide = de nouveau déduit. Une période passée ne change plus.
  * Journalisé, avec la période.
+ *
+ * TAUX À DOUBLE SENS (23/12/2026) : une valeur tapée RECALCULE le taux qui y
+ * entre — `valeur(amont) ÷ valeur(tapée)`, au pour mille (`tauxDepuisValeurs`) —
+ * dans la même transaction, journalisé ; la valeur amont ne bouge pas, les
+ * étapes aval proposées se re-déduisent d'elles-mêmes à la lecture. Le taux
+ * est celui de la SOCIÉTÉ : il vaut pour toutes ses périodes, comme un taux
+ * tapé sur la flèche.
  */
 export async function fixerObjectifSociete(
   entree: unknown,
   contexte: Contexte,
   maintenant = new Date(),
-): Promise<ResultatService<{ ecrits: number }>> {
+): Promise<ResultatService<{ ecrits: number; tauxRecalcule: number | null }>> {
   const analyse = schemaObjectifSociete.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
   const refus = refusSociete(contexte);
@@ -145,7 +153,12 @@ export async function fixerObjectifSociete(
     }
     valeur = BigInt(analyse.data.cible);
   }
-  if (periodicite !== "MOIS") return fixerObjectifSocietePeriode({ societe, periodicite, debutPeriode, indicateur, valeur }, contexte, maintenant);
+  // Le taux entrant, calculé AVANT d'écrire : la valeur amont ne dépend pas de
+  // celle qu'on tape (l'entonnoir se déduit du R+ vers les calls).
+  const derive = valeur === null ? null : await tauxDerive(societe, { periodicite, debut: debutPeriode }, indicateur, valeur, maintenant);
+  if (periodicite !== "MOIS") {
+    return fixerObjectifSocietePeriode({ societe, periodicite, debutPeriode, indicateur, valeur, derive }, contexte, maintenant);
+  }
 
   const premier = moisDuJour(debutPeriode);
   const vises = analyse.data.jusquALaFinDeLAnnee
@@ -162,9 +175,10 @@ export async function fixerObjectifSociete(
     const ligne = existants.find((l) => l.mois === m.mois);
     return ligne ? ligne.valeur !== valeur : valeur !== null;
   });
-  if (aEcrire.length === 0) return reussite({ ecrits: 0 });
+  if (aEcrire.length === 0) return reussite({ ecrits: 0, tauxRecalcule: null });
 
   await db.$transaction(async (transaction) => {
+    if (derive) await ecrireTaux(transaction, societe, derive.transition, derive.pourMille, contexte);
     for (const m of aEcrire) {
       const ligne = existants.find((l) => l.mois === m.mois);
       const donnees = { valeur, fixeParId: contexte.utilisateurId };
@@ -189,7 +203,49 @@ export async function fixerObjectifSociete(
     }
   });
   signalerActivite();
-  return reussite({ ecrits: aEcrire.length });
+  return reussite({ ecrits: aEcrire.length, tauxRecalcule: derive?.pourMille ?? null });
+}
+
+/**
+ * Le taux qui ENTRE dans une étape dont on tape la valeur : `amont ÷ tapée`,
+ * l'amont lu comme l'écran le montre pour la période. `null` pour le R+ (rien
+ * n'y entre) ou quand l'amont est vide ou nul.
+ */
+async function tauxDerive(
+  societe: string,
+  periode: PeriodeSociete,
+  indicateur: ColonneCascade,
+  valeur: bigint,
+  maintenant: Date,
+): Promise<{ transition: TransitionEntonnoir; pourMille: number } | null> {
+  const transition = transitionEntrante(indicateur);
+  if (!transition) return null;
+  const { objectifs } = await lireObjectifSociete(societe, periode, { maintenant });
+  const amont = objectifs[transition.vers]?.valeur;
+  if (amont === undefined) return null;
+  const pourMille = tauxDepuisValeurs(amont, valeur);
+  return pourMille === null ? null : { transition: transition.valeur, pourMille };
+}
+
+/** Écrit (ou retire) un taux de société, journalisé. Rien si la valeur est déjà celle-là. */
+async function ecrireTaux(
+  transaction: Prisma.TransactionClient,
+  societe: string,
+  transition: TransitionEntonnoir,
+  pourMille: number | null,
+  contexte: Contexte,
+): Promise<boolean> {
+  const existant = await transaction.tauxEntonnoir.findUnique({ where: { societeCode_transition: { societeCode: societe, transition } } });
+  if (existant?.pourMille === pourMille || (!existant && pourMille === null)) return false;
+  const donnees = { pourMille, fixeParId: contexte.utilisateurId };
+  if (existant) {
+    const apres = await transaction.tauxEntonnoir.update({ where: { id: existant.id }, data: donnees });
+    await journaliserModification(transaction, "TAUX_ENTONNOIR", existant.id, existant, apres, contexte);
+  } else {
+    const cree = await transaction.tauxEntonnoir.create({ data: { societeCode: societe, transition, ...donnees } });
+    await journaliserCreation(transaction, "TAUX_ENTONNOIR", cree.id, contexte);
+  }
+  return true;
 }
 
 /** Une période passée : une semaine finie, un trimestre ou une année dont le dernier mois est passé. */
@@ -203,17 +259,25 @@ function periodePassee(periodicite: PeriodiciteObjectif, debutPeriode: string, m
 
 /** La saisie d'une semaine, d'un trimestre ou d'une année : une ligne, journalisée. */
 async function fixerObjectifSocietePeriode(
-  p: { societe: string; periodicite: PeriodiciteObjectif; debutPeriode: string; indicateur: ColonneCascade; valeur: bigint | null },
+  p: {
+    societe: string;
+    periodicite: PeriodiciteObjectif;
+    debutPeriode: string;
+    indicateur: ColonneCascade;
+    valeur: bigint | null;
+    derive: { transition: TransitionEntonnoir; pourMille: number } | null;
+  },
   contexte: Contexte,
   maintenant: Date,
-): Promise<ResultatService<{ ecrits: number }>> {
+): Promise<ResultatService<{ ecrits: number; tauxRecalcule: number | null }>> {
   if (periodePassee(p.periodicite, p.debutPeriode, maintenant)) {
     return echec(`Cette période est passée (${libellePeriode(p.debutPeriode, p.periodicite)}) : son objectif ne change plus.`);
   }
   const cle = { societeCode: p.societe, periodicite: p.periodicite, debutPeriode: p.debutPeriode, indicateur: p.indicateur };
   const existant = await db.objectifSocietePeriode.findUnique({ where: { societeCode_periodicite_debutPeriode_indicateur: cle } });
-  if (existant ? existant.valeur === p.valeur : p.valeur === null) return reussite({ ecrits: 0 });
+  if (existant ? existant.valeur === p.valeur : p.valeur === null) return reussite({ ecrits: 0, tauxRecalcule: null });
   await db.$transaction(async (transaction) => {
+    if (p.derive) await ecrireTaux(transaction, p.societe, p.derive.transition, p.derive.pourMille, contexte);
     const donnees = { valeur: p.valeur, fixeParId: contexte.utilisateurId };
     if (existant) {
       const apres = await transaction.objectifSocietePeriode.update({ where: { id: existant.id }, data: donnees });
@@ -233,16 +297,25 @@ async function fixerObjectifSocietePeriode(
     }
   });
   signalerActivite();
-  return reussite({ ecrits: 1 });
+  return reussite({ ecrits: 1, tauxRecalcule: p.derive?.pourMille ?? null });
 }
 
 /**
  * FIXE UN TAUX DE L'ENTONNOIR d'une société, tapé en pourcentage (« 30 »,
  * « 2,5 »). Vide = de nouveau le taux réel des six derniers mois, sinon le
- * défaut. Les objectifs PROPOSÉS suivent aussitôt ; une valeur saisie ne
- * bouge pas. Journalisé.
+ * défaut. Les objectifs PROPOSÉS suivent aussitôt. Journalisé.
+ *
+ * TAUX À DOUBLE SENS (23/12/2026) : avec la période affichée, un taux tapé
+ * fait foi sur la valeur AVAL de cette période — si elle était tapée, sa
+ * saisie se retire (la ligne reste, valeur vide, journalisée) et elle se
+ * déduit de nouveau : `amont ÷ taux`, arrondi au-dessus. Une valeur tapée EN
+ * AMONT ne bouge jamais, et une période passée garde ses valeurs.
  */
-export async function fixerTauxEntonnoir(entree: unknown, contexte: Contexte): Promise<ResultatService<{ pourMille: number | null }>> {
+export async function fixerTauxEntonnoir(
+  entree: unknown,
+  contexte: Contexte,
+  maintenant = new Date(),
+): Promise<ResultatService<{ pourMille: number | null; valeurRetiree: boolean }>> {
   const analyse = schemaTauxEntonnoir.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
   const refus = refusSociete(contexte);
@@ -256,20 +329,57 @@ export async function fixerTauxEntonnoir(entree: unknown, contexte: Contexte): P
       pourcentage: ["Plus de 0 %."],
     });
   }
-  const existant = await db.tauxEntonnoir.findUnique({ where: { societeCode_transition: { societeCode: societe, transition } } });
-  if (existant?.pourMille === pourMille || (!existant && pourMille === null)) return reussite({ pourMille });
-  await db.$transaction(async (transaction) => {
-    const donnees = { pourMille, fixeParId: contexte.utilisateurId };
-    if (existant) {
-      const apres = await transaction.tauxEntonnoir.update({ where: { id: existant.id }, data: donnees });
-      await journaliserModification(transaction, "TAUX_ENTONNOIR", existant.id, existant, apres, contexte);
-    } else {
-      const cree = await transaction.tauxEntonnoir.create({ data: { societeCode: societe, transition, ...donnees } });
-      await journaliserCreation(transaction, "TAUX_ENTONNOIR", cree.id, contexte);
+  const periodicite = analyse.data.periodicite ?? null;
+  const debutPeriode = analyse.data.debutPeriode ?? null;
+  if (periodicite && debutPeriode && !estDebutDePeriode(debutPeriode, periodicite)) {
+    return echec("La période demandée ne commence pas au bon jour.");
+  }
+  // La valeur aval à libérer : seulement pour un taux TAPÉ, sur la période
+  // affichée, et si elle n'est pas passée.
+  const aval = TRANSITIONS_ENTONNOIR.find((t) => t.valeur === transition)!.de;
+  const aLiberer =
+    pourMille !== null && periodicite && debutPeriode && !periodePassee(periodicite, debutPeriode, maintenant)
+      ? await saisieSocieteDe(societe, periodicite, debutPeriode, aval)
+      : null;
+
+  let valeurRetiree = false;
+  const tauxChange = await db.$transaction(async (transaction) => {
+    const change = await ecrireTaux(transaction, societe, transition, pourMille, contexte);
+    if (aLiberer) {
+      valeurRetiree = true;
+      if (aLiberer.type === "MOIS") {
+        const apres = await transaction.objectifSociete.update({
+          where: { id: aLiberer.ligne.id },
+          data: { valeur: null, fixeParId: contexte.utilisateurId },
+        });
+        await journaliserModification(transaction, "OBJECTIF_SOCIETE", aLiberer.ligne.id, aLiberer.ligne, apres, contexte);
+      } else {
+        const apres = await transaction.objectifSocietePeriode.update({
+          where: { id: aLiberer.ligne.id },
+          data: { valeur: null, fixeParId: contexte.utilisateurId },
+        });
+        await journaliserModification(transaction, "OBJECTIF_SOCIETE_PERIODE", aLiberer.ligne.id, aLiberer.ligne, apres, contexte);
+      }
     }
+    return change;
   });
-  signalerActivite();
-  return reussite({ pourMille });
+  if (tauxChange || valeurRetiree) signalerActivite();
+  return reussite({ pourMille, valeurRetiree });
+}
+
+/** La ligne où est TAPÉE la valeur d'une étape pour une période ; `null` si rien n'est tapé. */
+async function saisieSocieteDe(societe: string, periodicite: PeriodiciteObjectif, debutPeriode: string, indicateur: ColonneCascade) {
+  if (periodicite === "MOIS") {
+    const { annee, mois } = moisDuJour(debutPeriode);
+    const ligne = await db.objectifSociete.findFirst({
+      where: { societeCode: societe, annee, mois, indicateur, valeur: { not: null } },
+    });
+    return ligne ? ({ type: "MOIS", ligne } as const) : null;
+  }
+  const ligne = await db.objectifSocietePeriode.findFirst({
+    where: { societeCode: societe, periodicite, debutPeriode, indicateur, valeur: { not: null } },
+  });
+  return ligne ? ({ type: "PERIODE", ligne } as const) : null;
 }
 
 // -----------------------------------------------------------------------------

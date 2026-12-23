@@ -982,12 +982,11 @@ async function aucunEcranNeTombe(admin: Personne, ids: Record<string, string>) {
     "/pilotage/synchronisations",
     "/pilotage/rapprochement",
     "/pilotage/explorateur",
-    // Lot 10a, puis lot « Objectifs : cohérence » : les quatre échelles et la conversion.
+    // Lot 10a, puis lot « Objectifs : cohérence » : les quatre échelles.
     "/pilotage/objectifs",
     "/pilotage/objectifs?periodicite=SEMAINE",
     "/pilotage/objectifs?periodicite=TRIMESTRE",
     "/pilotage/objectifs?periodicite=ANNEE",
-    "/administration/pilotage/conversion-objectifs",
     // Lot 10b, puis 10h : le tableau de bord unique et ses cinq onglets.
     "/tableau-de-bord?onglet=journee",
     "/tableau-de-bord?onglet=activite",
@@ -1503,7 +1502,7 @@ async function leDepartResteReserve(admin: Personne, sansGestion: Personne, cibl
  * 11. LES RÉGLAGES DE CHARGE RESTENT RÉSERVÉS, LES OBJECTIFS S'OUVRENT À TOUS
  * (lot 10a).
  *
- * « Charge et point hebdo » décide de ce que la journée de chacun demande :
+ * « Réglages généraux » (« Charge et point hebdo » jusqu'au 23/12/2026) :
  * qui ne porte pas `REGLER_PILOTAGE` ne l'obtient pas en tapant l'adresse.
  * « Fixer les objectifs », lui, se LIT par tous — on y voit qui a fixé les
  * siens —, mais on n'écrit que dans les cases de ses n-1 : la page envoie des
@@ -1514,10 +1513,10 @@ async function lesObjectifsEtLaCharge(admin: Personne, sansReglage: Personne) {
   titre("11. Objectifs ouverts à tous, réglages de charge réservés");
 
   const pourAdmin = await ouvrir("/administration/pilotage", admin);
-  verifier(`${admin.habilitation} ouvre « Charge et point hebdo »`, pourAdmin.statut === 200, `Statut ${pourAdmin.statut}.`);
+  verifier(`${admin.habilitation} ouvre « Réglages généraux »`, pourAdmin.statut === 200, `Statut ${pourAdmin.statut}.`);
   const pourAutre = await ouvrir("/administration/pilotage", sansReglage);
   verifier(
-    `${sansReglage.prenom} (${sansReglage.habilitation}) reçoit un refus sur « Charge et point hebdo »`,
+    `${sansReglage.prenom} (${sansReglage.habilitation}) reçoit un refus sur « Réglages généraux »`,
     pourAutre.statut === 404,
     `L'écran répond ${pourAutre.statut} à qui ne règle pas la charge.`,
   );
@@ -5750,6 +5749,7 @@ async function main() {
     await lAuteurDUnEchange(utilisateurs);
     await lesObjectifsDUnFounder();
     await laGrilleEtLeTotalDesObjectifs();
+    await lesTauxADoubleSensEtLesReglagesGeneraux(utilisateurs);
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
       console.log("  ✅ LES ÉCRANS DISENT LA VÉRITÉ");
@@ -7712,6 +7712,156 @@ async function laGrilleEtLeTotalDesObjectifs() {
     await db.utilisateurSociete.deleteMany({ where: { utilisateurId: { in: ids } } });
     await db.utilisateur.updateMany({ where: { id: { in: ids } }, data: { responsableId: null } });
     await db.utilisateur.deleteMany({ where: { id: { in: ids } } });
+  }
+}
+
+/**
+ * 137. LES TAUX À DOUBLE SENS ET LES RÉGLAGES GÉNÉRAUX (23/12/2026).
+ *
+ * (a) « Réglages généraux » ne montre plus que ses cinq blocs — point hebdo,
+ *     pas de double appel, appels à Claude, calendrier, score des comptes —
+ *     et la case des annonces ; rien des seuils de charge, des probabilités
+ *     d'aboutir ni des conversions d'objectifs.
+ * (b) Ma journée n'a plus de bloc de charge.
+ * (c) Personne d'actif ne perd son objectif : une personne sans équipe dont
+ *     l'objectif du mois vient de l'ancien rythme le lit toujours.
+ * (d) Sur le bandeau d'une société (janvier prochain, vide), taper une valeur
+ *     met à jour le % entrant ; taper un % met à jour la valeur aval ; le R+
+ *     tapé ne bouge pas ; relire ne fait pas dériver. Les taux de Mistral et
+ *     les objectifs posés sont remis en l'état à la fin.
+ */
+async function lesTauxADoubleSensEtLesReglagesGeneraux(utilisateurs: Personne[]) {
+  titre("137. Taux de l'entonnoir dans les deux sens, et « Réglages généraux » réduits à l'essentiel");
+  const cosmic = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  if (!cosmic) return verifier("un COSMIC FOUNDER existe", false);
+
+  // (a) Les blocs de la page.
+  const reglages = await ouvrir("/administration/pilotage", cosmic);
+  const blocs = [...reglages.html.matchAll(/data-bloc-reglage="([a-z-]+)"/g)].map((m) => m[1]).sort();
+  verifier(
+    "« Réglages généraux » : exactement point hebdo, double appel, Claude, calendrier, score des comptes (et la case des annonces)",
+    reglages.statut === 200 &&
+      JSON.stringify(blocs) === JSON.stringify(["annonces", "calendrier", "claude", "double-appel", "point-hebdo", "score-comptes"]) &&
+      reglages.texte.includes("Réglages généraux"),
+    `Blocs lus : ${blocs.join(", ")}.`,
+  );
+  const restes = [
+    "Seuils personnels",
+    "Pause prospection",
+    "Appels de prospection par jour",
+    "RDV minimum planifiés",
+    "Probabilité qu",
+    "Objectifs en mois entiers",
+    "Objectifs du lot 10a",
+    "Charge et point hebdo",
+  ].filter((mot) => reglages.texte.includes(mot));
+  verifier("plus aucun seuil de charge, probabilité d'aboutir ni conversion d'objectifs sur la page", restes.length === 0, restes.join(" · "));
+  for (const ancienne of ["/administration/pilotage/arrondi-objectifs", "/administration/pilotage/conversion-objectifs"]) {
+    const reponse = await fetch(`${BASE}${ancienne}`, { headers: enTetesDe(cosmic, "mistral"), redirect: "manual" });
+    verifier(
+      `${ancienne} ramène aux Réglages généraux`,
+      [307, 308].includes(reponse.status) && (reponse.headers.get("location") ?? "").endsWith("/administration/pilotage"),
+      `Statut ${reponse.status}, vers ${reponse.headers.get("location")}.`,
+    );
+  }
+
+  // (b) Ma journée sans jauge de charge.
+  const journee = await ouvrir("/tableau-de-bord?onglet=journee", cosmic);
+  const charge = ["data-charge", "Focus besoins", "Agenda à remplir", "FOCUS_BESOINS", "AGENDA_A_REMPLIR"].filter((mot) => journee.html.includes(mot));
+  verifier("Ma journée n'a plus de bloc de charge (focus besoins, agenda à remplir)", journee.statut === 200 && charge.length === 0, charge.join(" · "));
+
+  // (c) L'ancien rythme, relu en silence par qui n'a pas d'équipe.
+  const maintenant = new Date();
+  const annee = maintenant.getFullYear();
+  const mois = maintenant.getMonth() + 1;
+  const actifs = await db.utilisateur.findMany({ where: { actif: true }, orderBy: ORDRE_FIXE, select: { id: true, responsableId: true } });
+  const avecEquipe = new Set(actifs.map((u) => u.responsableId).filter((id): id is string => id !== null));
+  const surRythme = await db.objectifAnnuel.findMany({
+    where: {
+      annee,
+      indicateur: { in: ["R_PLUS", "RT", "CV_ENVOYE", "BESOIN", "RDV", "P_PLUS", "COLD_CALL"] },
+      utilisateurId: { in: actifs.filter((u) => !avecEquipe.has(u.id)).map((u) => u.id) },
+      rythmes: { some: {} },
+      mensuels: { none: { mois } },
+    },
+    orderBy: ORDRE_FIXE,
+    select: { utilisateurId: true, indicateur: true },
+  });
+  const perdus: string[] = [];
+  for (const objectif of surRythme.slice(0, 6)) {
+    const vue = await ouvrir(`/pilotage/objectifs?periodicite=MOIS&personne=${objectif.utilisateurId}`, cosmic);
+    const lu = vue.html.match(new RegExp(`data-objectif="perimetre\\|${objectif.indicateur}" data-valeur="(\\d+)"`))?.[1];
+    if (!lu) perdus.push(`${objectif.utilisateurId} · ${objectif.indicateur}`);
+  }
+  verifier(
+    `personne d'actif sans équipe ne perd l'objectif que lui donne l'ancien rythme (${Math.min(6, surRythme.length)} contrôlé(s))`,
+    surRythme.length > 0 && perdus.length === 0,
+    perdus.length ? `Sans objectif : ${perdus.join(", ")}.` : "Aucune personne sur l'ancien rythme en démo : rien à prouver.",
+  );
+
+  // (d) Le double sens, sur le bandeau de Mistral, janvier prochain.
+  const idSociete = idActionServeur("src/app/pilotage/objectifs/actions.ts", "fixerObjectifSociete");
+  const idTaux = idActionServeur("src/app/pilotage/objectifs/actions.ts", "fixerTauxEntonnoir");
+  if (!idSociete || !idTaux) return verifier("les actions du bandeau sont au manifeste de Next", false);
+  const anneeProchaine = annee + 1;
+  const janvier = `${anneeProchaine}-01-01`;
+  const deja = await db.objectifSociete.count({ where: { societeCode: "mistral", annee: anneeProchaine } });
+  if (deja > 0) return verifier(`Mistral n'a encore aucun objectif en ${anneeProchaine} (sinon le contrôle les modifierait)`, false);
+  const tauxAvant = await db.tauxEntonnoir.findMany({ where: { societeCode: "mistral" }, orderBy: ORDRE_FIXE });
+  const debutControle = new Date();
+  const agir = (id: string, entree: unknown) =>
+    fetch(`${BASE}/pilotage/objectifs`, {
+      method: "POST",
+      headers: { ...enTetesDe(cosmic, "mistral"), "next-action": id, accept: "text/x-component", "content-type": "text/plain;charset=UTF-8" },
+      body: JSON.stringify([entree]),
+      redirect: "manual",
+    }).then((r) => r.text());
+  const bandeau = async () => {
+    const { html } = await ouvrir(`/pilotage/objectifs?periodicite=MOIS&debut=${janvier}&societe=mistral`, cosmic);
+    const debut = html.indexOf('data-bandeau-societe="mistral"');
+    const zone = debut < 0 ? "" : html.slice(debut);
+    const valeur = (colonne: string) => {
+      const m = zone.match(new RegExp(`data-objectif-societe="${colonne}"[^>]*?data-valeur-societe="(\\d+)"[^>]*?data-proposee-societe="(oui|non)"`));
+      return m ? { valeur: Number(m[1]), proposee: m[2] === "oui" } : null;
+    };
+    const taux = (transition: string) => Number(zone.match(new RegExp(`data-fleche="${transition}" data-pour-mille="(\\d+)"`))?.[1] ?? "NaN");
+    return { valeur, taux };
+  };
+  const objectif = (indicateur: string, cible: string) =>
+    agir(idSociete, { societe: "mistral", periodicite: "MOIS", debutPeriode: janvier, indicateur, cible });
+  try {
+    await objectif("R_PLUS", "3");
+    await objectif("RT", "13");
+    let vue = await bandeau();
+    verifier(
+      "taper une VALEUR (RT = 13, sous 3 R+) met à jour le % entrant : 23,1 %, et le R+ tapé ne bouge pas",
+      vue.taux("RT_R_PLUS") === 231 && JSON.stringify(vue.valeur("RT")) === JSON.stringify({ valeur: 13, proposee: false }) &&
+        JSON.stringify(vue.valeur("R_PLUS")) === JSON.stringify({ valeur: 3, proposee: false }),
+      `taux ${vue.taux("RT_R_PLUS")}, RT ${JSON.stringify(vue.valeur("RT"))}, R+ ${JSON.stringify(vue.valeur("R_PLUS"))}.`,
+    );
+    await objectif("RT", "13");
+    vue = await bandeau();
+    verifier("relire puis retaper 13 : ni la valeur ni le taux ne dérivent", vue.taux("RT_R_PLUS") === 231 && vue.valeur("RT")?.valeur === 13, `taux ${vue.taux("RT_R_PLUS")}, RT ${vue.valeur("RT")?.valeur}.`);
+    await agir(idTaux, { societe: "mistral", transition: "RT_R_PLUS", pourcentage: "50", periodicite: "MOIS", debutPeriode: janvier });
+    vue = await bandeau();
+    verifier(
+      "taper un % (50 %) met à jour la valeur aval : RT = 3 ÷ 50 % = 6, proposée ; le R+ tapé reste 3",
+      JSON.stringify(vue.valeur("RT")) === JSON.stringify({ valeur: 6, proposee: true }) &&
+        JSON.stringify(vue.valeur("R_PLUS")) === JSON.stringify({ valeur: 3, proposee: false }),
+      `RT ${JSON.stringify(vue.valeur("RT"))}, R+ ${JSON.stringify(vue.valeur("R_PLUS"))}.`,
+    );
+  } finally {
+    const ecrits = (await db.objectifSociete.findMany({ where: { societeCode: "mistral", annee: anneeProchaine }, orderBy: ORDRE_FIXE, select: { id: true } })).map((o) => o.id);
+    const tauxApres = await db.tauxEntonnoir.findMany({ where: { societeCode: "mistral" }, orderBy: ORDRE_FIXE });
+    await db.journalModification.deleteMany({
+      where: { objetId: { in: [...ecrits, ...tauxApres.map((t) => t.id)] }, creeLe: { gte: debutControle } },
+    });
+    await db.objectifSociete.deleteMany({ where: { id: { in: ecrits } } });
+    for (const t of tauxApres) {
+      const avant = tauxAvant.find((a) => a.id === t.id);
+      if (!avant) await db.tauxEntonnoir.delete({ where: { id: t.id } });
+      else await db.tauxEntonnoir.update({ where: { id: t.id }, data: { pourMille: avant.pourMille, fixeParId: avant.fixeParId } });
+    }
   }
 }
 

@@ -28,9 +28,34 @@ Six états, et un seul fichier pour les quatre du milieu.
 
 
 
+## Taux à double sens, « Réglages généraux » réduits (23/12/2026)
+
+Branche `lot/taux-double-sens-reglages`, pas encore fusionnée. Aucune
+migration (les colonnes des seuils et des probabilités dorment), aucun
+interrupteur. Règles 21, 33, 38 et 63 d'AGENTS.md. Catégorie 6.
+
+- **Tranché** : sur le bandeau d'une société, le dernier tapé fait foi —
+  une valeur tapée recalcule le taux entrant, un taux tapé (avec la période
+  affichée) retire la valeur aval tapée de cette période, qui se re-déduit.
+  « Réglages généraux » garde cinq blocs ; la jauge de charge, les
+  probabilités d'aboutir et les écrans de conversion sont retirés.
+- **À valider par Louis** : (a) le taux est celui de la SOCIÉTÉ : taper une
+  valeur en vue Semaine ou Mois change aussi les propositions des autres
+  périodes. (b) Un taux tapé ne retire que la valeur tapée de LA période
+  affichée : si elle vient de mois tapés (un trimestre somme de ses mois),
+  elle ne bouge pas. (c) La case « Annoncer les ouvertures à tout le groupe »
+  est GARDÉE (rangée avec les cinq blocs) : elle n'était pas dans la liste.
+  (d) La conversion du lot 10a n'a plus d'écran ; son service reste pour le
+  jeu de démonstration. Avant la mise en production, lancer en lecture seule
+  `scripts/sql/objectifs-a-convertir.sql` sur la recette et la production :
+  « jamais » + des anciens objectifs actifs voudrait dire qu'il resterait
+  une conversion à faire (la décision du 16/11 sur la base réelle du Mac
+  est concernée). (e) L'ancien rythme reste lu en silence (filet) : en démo,
+  8 personnes actives s'appuient encore dessus, et ne perdent rien.
+
 ## Objectifs : grille en dégradé, « Total du périmètre » en somme (23/12/2026)
 
-Branche `lot/objectifs-grille-total`, pas encore fusionnée. Aucune
+Branche `lot/objectifs-grille-total`, fusionnée le 23/12/2026. Aucune
 migration, aucun interrupteur. Règles 21 et 33 d'AGENTS.md. Catégorie 6.
 
 - **Ce qui se passait** (reproduit le 23/12) : un Founder qui avait choisi

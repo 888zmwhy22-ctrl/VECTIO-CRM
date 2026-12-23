@@ -135,7 +135,7 @@ async function refusAvantAppel(outil: ServiceIa, maintenant: Date, usage: UsageC
   }
   const etat = await lireEtatPlafondIa(maintenant);
   if (etat.etat === "ATTEINT") {
-    return `Le plafond mensuel des appels à Claude (${etat.plafondDollars} $) est atteint : ${dollarsEnClair(etat.consommeMicrodollars)} depuis le 1er. Il se relève dans Réglages du pilotage.`;
+    return `Le plafond mensuel des appels à Claude (${etat.plafondDollars} $) est atteint : ${dollarsEnClair(etat.consommeMicrodollars)} depuis le 1er. Il se relève dans Réglages généraux.`;
   }
   return null;
 }

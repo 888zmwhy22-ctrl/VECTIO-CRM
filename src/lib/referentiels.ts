@@ -1855,7 +1855,7 @@ export const OBJETS_JOURNALISES = [
   { valeur: "REPRISE_VARIABLE", libelle: "Décision sur une prime non due", ton: "attention" },
   // Lot 10a : les seuils de charge et le jour du point hebdo décident de ce
   // que « Ma journée » demande à chacun.
-  { valeur: "PARAMETRES_PILOTAGE", libelle: "Réglages du pilotage", ton: "neutre" },
+  { valeur: "PARAMETRES_PILOTAGE", libelle: "Réglages généraux", ton: "neutre" },
   // Lot 10e : le texte qui informe les candidats sourcés de leurs droits.
   // Il engage le groupe devant la CNIL : qui l'a changé, et quand, compte.
   { valeur: "MODELE_INFORMATION_RGPD", libelle: "Email d'information RGPD", ton: "neutre" },

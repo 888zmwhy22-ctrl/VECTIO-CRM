@@ -277,56 +277,6 @@ export function construireEntonnoir(
 // -----------------------------------------------------------------------------
 
 /**
- * Probabilité d'aboutir, par statut de besoin, EN POURCENTS. Elles ne
- * viennent d'aucune statistique — il n'y en a pas encore — mais du bon sens
- * du métier : un besoin sur lequel des profils ont été présentés se conclut
- * bien plus souvent qu'un besoin tout juste exprimé.
- *
- * DEPUIS LE LOT 10d, ELLES SE RÈGLENT (COSMIC FOUNDER, réglages du
- * pilotage) : ces valeurs ne sont plus que celles d'une base sans réglage, et
- * les défauts de la migration. Les services lisent `ponderationsDe(reglages)`.
- *
- * D+ et les clôtures n'y sont pas : un besoin en D+ est pourvu (100 %, il
- * n'est plus du pipeline, il est du CA), un besoin perdu ne pèse rien.
- */
-export const PONDERATIONS_PIPELINE: Ponderations = {
-  OUVERT: 10,
-  SHOOTE: 25,
-  RT: 50,
-  R_PLUS: 90,
-};
-
-/** Une probabilité en pourcents par statut ENCORE DANS LE PIPELINE. */
-export type Ponderations = Record<"OUVERT" | "SHOOTE" | "RT" | "R_PLUS", number>;
-
-/** Les pondérations d'après la ligne de réglages (ses quatre colonnes). */
-export function ponderationsDe(reglages: {
-  probabiliteOuvert: number;
-  probabiliteShoote: number;
-  probabiliteRt: number;
-  probabiliteRPlus: number;
-}): Ponderations {
-  return {
-    OUVERT: reglages.probabiliteOuvert,
-    SHOOTE: reglages.probabiliteShoote,
-    RT: reglages.probabiliteRt,
-    R_PLUS: reglages.probabiliteRPlus,
-  };
-}
-
-/**
- * La probabilité d'un statut, en pourcents, pour les colonnes de l'écran :
- * D+ vaut 100 (c'est fait), une clôture 0, le reste vient du réglage.
- */
-export function probabiliteDuStatut(statut: string, ponderations: Ponderations): number {
-  if (statut === "D_PLUS") return 100;
-  return ponderations[statut as keyof Ponderations] ?? 0;
-}
-
-/** Jours facturés dans un mois, pour passer d'un TJM à un montant mensuel. */
-export const JOURS_FACTURES_PAR_MOIS = 20;
-
-/**
  * Ce que l'on retient COMME TARIF d'un besoin, en euros par jour.
  *
  * Le TJM VENDU d'un candidat retenu (R+) quand il existe — c'est le chiffre
@@ -378,18 +328,11 @@ export function tarifDUnBesoinLu(besoin: BesoinTarife): number | null {
 }
 
 /**
- * Le total d'une colonne « RT & besoins » : montant mensuel (tarif × 20
- * jours) et montant pondéré, en euros, et combien de besoins n'ont aucun
- * tarif visible — annoncés, jamais comptés pour zéro en silence.
+ * Combien de besoins d'une colonne « RT & besoins » n'ont aucun tarif visible
+ * — annoncés « N sans TJM », jamais comptés pour zéro en silence. (Le montant
+ * mensuel et le montant pondéré par la probabilité d'aboutir sont retirés le
+ * 23/12/2026 : plus aucun écran ne les montrait depuis le lot E.)
  */
-export function totalDeColonne(
-  besoins: readonly { tarif: number | null }[],
-  probabilite: number,
-): { mensuel: number; pondere: number; sansTarif: number } {
-  const mensuel = besoins.reduce((total, besoin) => total + (besoin.tarif ?? 0) * JOURS_FACTURES_PAR_MOIS, 0);
-  return {
-    mensuel,
-    pondere: Math.round((mensuel * probabilite) / 100),
-    sansTarif: besoins.filter((besoin) => besoin.tarif === null).length,
-  };
+export function sansTarifDeColonne(besoins: readonly { tarif: number | null }[]): number {
+  return besoins.filter((besoin) => besoin.tarif === null).length;
 }

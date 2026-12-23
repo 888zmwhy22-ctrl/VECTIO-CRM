@@ -29,7 +29,7 @@ export function ScoreDuCompte({
     <Carte>
       <EnTeteCarte
         titre={`Score du compte : ${score.total} / 100`}
-        sousTitre="Chaque point est expliqué ; les poids se règlent dans Administration › Charge et point hebdo."
+        sousTitre="Chaque point est expliqué ; les poids se règlent dans Administration › Réglages généraux."
       />
       <ul className="divide-y divide-bordure">
         {score.lignes.map((ligne) => (

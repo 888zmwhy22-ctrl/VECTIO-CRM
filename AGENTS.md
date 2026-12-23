@@ -946,10 +946,12 @@ décision, pas paraphraser le *quoi* du code.
       les écarte du classement ; un contact sans entreprise y reste.
     - **Le tarif d'un besoin aussi** (lot 10d) : `tarifDuBesoin`
       (`src/lib/business.ts`) — TJM vendu d'un R+, sinon TJM haut —, lu par
-      les colonnes « RT & besoins », avec les
-      probabilités RÉGLÉES (`lirePonderations`, jamais la constante).
+      les colonnes « RT & besoins » (« N sans TJM », `sansTarifDeColonne`).
+      Le montant pondéré par la probabilité d'aboutir et ses réglages
+      (`probabilite*`, `lirePonderations`) sont RETIRÉS le 23/12/2026 : plus
+      aucun écran ne les montrait ; les colonnes dorment en base.
     - **Le jugement aussi a un seul endroit** : « Dans les clous », la
-      couleur d'une case, l'état de charge se décident dans `src/lib/rythme.ts`
+      couleur d'une case se décident dans `src/lib/rythme.ts`
       (fonctions pures, testées sans base). `ma-journee.ts` et
       `tableau-de-bord.ts` assemblent, ils ne comptent ni ne jugent.
       **LA COULEUR D'UNE CASE EST UN DÉGRADÉ** (23/12/2026, `etatCase`,
@@ -1665,7 +1667,7 @@ décision, pas paraphraser le *quoi* du code.
     - **L'annonce suit la société du compte** (audit du 16/11/2026) : on
       la reçoit si l'on est d'une des sociétés du compte ou rattaché au
       Groupe, ou si le réglage `annoncerOuverturesAuGroupe`
-      (`ParametresPilotage`, FAUX par défaut, Réglages du pilotage) est
+      (`ParametresPilotage`, FAUX par défaut, Réglages généraux) est
       actif. La règle est écrite une fois (`recoitLOuverture` et
       `clauseOuverturesRecues`, `services/ouvertures.ts`) et le direct, le
       rattrapage et l'historique la suivent tous les trois.
@@ -1986,7 +1988,20 @@ décision, pas paraphraser le *quoi* du code.
       au moins, `services/taux-entonnoir.ts`), sinon `TAUX_PAR_DEFAUT`. Une
       valeur SAISIE n'est jamais recalculée : changer un taux ne change que
       les propositions. Grisée tant qu'elle est proposée, noire une fois
-      saisie. P+ et RDV comptent TOUS les rendez-vous : un ancien objectif
+      saisie. **LES TAUX SE RÈGLENT DANS LES DEUX SENS** (bandeau d'une
+      société, décision de Louis du 23/12/2026) : taper une VALEUR recalcule
+      le taux qui y ENTRE, `valeur(amont) ÷ valeur(tapée)` au pour mille
+      (`tauxDepuisValeurs`, `transitionEntrante`, `src/lib/objectifs-cascade.ts`,
+      le seul calcul), dans la transaction de `fixerObjectifSociete`,
+      journalisé ; taper un TAUX avec la période affichée retire la valeur
+      AVAL tapée de cette période (ligne gardée, valeur vide, journalisée),
+      qui se re-déduit — `amont ÷ taux`, arrondi au-dessus. LE DERNIER TAPÉ
+      FAIT FOI : une valeur ou un taux tapé EN AMONT ne bouge jamais, une
+      période passée garde ses valeurs, un taux dérivé n'écrit jamais une
+      valeur (3 ÷ 13 = 23,1 %, et 13 se relit 13) — aucune boucle. Le taux
+      est celui de la SOCIÉTÉ, pour toutes ses périodes ; un taux envoyé sans
+      période (API d'avant) ne retire rien. `tests/services/taux-double-sens.test.ts` ;
+      `npm run test:ecrans` (contrôle 137). P+ et RDV comptent TOUS les rendez-vous : un ancien objectif
       « prospects seulement » se relit comme un total. L'écran
       (`lireCascade`, `cascade-objectifs.tsx`) n'affiche plus le D+ (gardé
       en base) ; ETP et qualité restent dans « Autres objectifs ».
@@ -2120,14 +2135,18 @@ décision, pas paraphraser le *quoi* du code.
     marge n'ont plus d'objectif (indicateurs gardés, sans périodicité). Toute valeur se lit
     par `lireObjectifsSurPeriodes` (`services/objectifs.ts`), calculée dans
     `src/lib/objectifs-mensuels.ts`. Un mois sans ligne relit l'ancien rythme
-    (`objectifs_rythmes`, `src/lib/rythmes-objectifs.ts`) ARRONDI à l'entier,
-    jusqu'à ce que « Convertir » (Réglages du pilotage,
-    `services/arrondi-objectifs.ts`, `REGLER_PILOTAGE`) l'écrive une fois,
-    origine `ARRONDI`. Une saisie vise un mois, ou ce mois et les suivants
+    (`objectifs_rythmes`, `src/lib/rythmes-objectifs.ts`) ARRONDI à l'entier :
+    un FILET SILENCIEUX depuis le 23/12/2026 — l'écran « Objectifs en mois
+    entiers » et son service (`arrondi-objectifs`) sont retirés, personne ne
+    perd un objectif qu'il voyait (`npm run test:ecrans`, contrôle 137). Les
+    lignes déjà converties gardent leur origine `ARRONDI`. Une saisie vise un mois, ou ce mois et les suivants
     jusqu'en décembre — ou, depuis le 18/12/2026, un trimestre ou une année,
     divisés dans les mois libres (règle 33) ; un mois passé ne change plus. Le CA, la marge et
     l'ETP se tapent en euros ou en personnes ENTIERS. L'ancienne table
-    `objectifs` ne se lit plus que par la conversion. Un STOCK (ETP) ne se répartit pas. La
+    `objectifs` (lot 10a) n'a plus d'écran : sa conversion
+    (`services/conversion-objectifs.ts`), faite une fois sur chaque base, ne
+    sert plus qu'au jeu de démonstration ; `scripts/sql/objectifs-a-convertir.sql`
+    dit, en lecture seule, s'il resterait quelque chose à convertir. Un STOCK (ETP) ne se répartit pas. La
     marge réelle d'objectif (`lireMargeReelle`, `imputerCoutsReels`) ne
     s'affiche qu'entière : un coût manquant donne « coûts non renseignés ».
     Depuis le lot « Variable », `lireMargeReelle` ne fait que décider QUI
@@ -2881,7 +2900,7 @@ décision, pas paraphraser le *quoi* du code.
       les échanges et juge. Vrai échange (appel décroché — « pas intéressé »,
       Flunter répondu sans issue compris —, message REÇU, rendez-vous pris ou
       réalisé, sauf annulé) : 90 jours ; appel sans réponse ou message ENVOYÉ :
-      14 jours — réglables (`ParametresPilotage`, Réglages du pilotage). Celui
+      14 jours — réglables (`ParametresPilotage`, Réglages généraux). Celui
       qui suit = l'auteur du DERNIER vrai échange ; un auteur désactivé ne
       réserve plus rien. Les codes RDV / ECHANGE d'un panel ne réservent rien.
     - **ELLE SUIT LES ÉTAPES PLANIFIÉES** (décision de Louis du 16/12/2026) :
@@ -3282,7 +3301,7 @@ décision, pas paraphraser le *quoi* du code.
       ignoré, un oublié revient à sa place) ; « Positionner » reste le service
       ordinaire. Un échec rend la lecture par les règles, jamais une page vide.
     - **UN PLAFOND EN DOLLARS** (`plafondIaDollarsMois` 100,
-      `alerteIaDollarsMois` 80, Réglages du pilotage) : `appels_ia` porte
+      `alerteIaDollarsMois` 80, Réglages généraux) : `appels_ia` porte
       `coutMicrodollars`, calculé par `coutEnMicrodollars` sur `TARIFS_IA`
       (`src/lib/ia/tarifs.ts`, entiers, règle 27), cache compris. La somme du
       mois (heure de Paris) arrête TOUT appel à Anthropic au plafond
@@ -3443,8 +3462,13 @@ décision, pas paraphraser le *quoi* du code.
       priorité aujourd'hui » (état de charge, « N appels pour poser N RDV »,
       « Démarrer mes appels »), la carte « Objectifs · mois » et les comptes
       à travailler ont QUITTÉ l'écran — on ne les recalcule pas ailleurs.
-      Affichage seulement : `lireMaJournee`, l'état de charge, les objectifs
-      et `lireComptesATravailler` (API) ne changent pas. Un nouveau bloc de
+      Affichage seulement : `lireMaJournee`, les objectifs et
+      `lireComptesATravailler` (API) ne changent pas. **LA JAUGE DE CHARGE EST
+      RETIRÉE** (23/12/2026, décision de Louis) : `chargeBusiness` et ses
+      types, les trois seuils (`seuilBesoinsPause`, `seuilRdvTroisSemaines`,
+      `seuilAppelsParJour`) et leurs exceptions par personne, l'agenda des
+      trois semaines — `lireMaJournee` ne rend plus `charge`, `seuils`,
+      `agenda`. Les colonnes dorment en base (migrations additives). Un nouveau bloc de
       Ma journée doit être une action à faire, pas un conseil.
       `npm run test:ecrans` (contrôles 12 et 74 : leur absence est vérifiée).
       **« À RECONTACTER »** (décision de Louis du 15/12/2026) : sous les trois

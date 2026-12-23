@@ -16,7 +16,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { calendrier } from "@/lib/calendrier";
-import { planifierConversion } from "@/lib/conversion-objectifs";
 import { imputerCoutsReels } from "@/lib/finance";
 import { bornesPeriode, cleJour, periodesEntre, dateDeCle } from "@/lib/periodes";
 import {
@@ -34,8 +33,9 @@ import {
   type ObjectifCalcul,
 } from "@/lib/rythmes-objectifs";
 import * as objectifs from "@/lib/services/objectifs";
-import * as conversion from "@/lib/services/conversion-objectifs";
 import * as calendrierService from "@/lib/services/calendrier";
+import { planifierConversion } from "@/lib/conversion-objectifs";
+import * as conversion from "@/lib/services/conversion-objectifs";
 import * as reglages from "@/lib/services/reglages-pilotage";
 import * as comptes from "@/lib/services/comptes";
 import * as missions from "@/lib/services/missions";
@@ -785,22 +785,19 @@ describe("la conversion des objectifs du lot 10a", () => {
 });
 
 describe("réglages du pilotage et client historique", () => {
-  it("seul qui porte REGLER_PILOTAGE règle la charge ; une exception vide suit le général", async () => {
+  it("seul qui porte REGLER_PILOTAGE règle les réglages généraux ; les seuils de charge n'existent plus (23/12/2026)", async () => {
     const [cosmic, founder] = await Promise.all([creerUtilisateur("COSMIC_FOUNDER"), creerUtilisateur("FOUNDER")]);
-    const general = { seuilBesoinsPause: "8", seuilRdvTroisSemaines: "5", seuilAppelsParJour: "20", jourPointHebdo: "2" };
+    const general = { jourPointHebdo: "2", seuilBesoinsPause: "8" };
 
     attendreEchec(await reglages.modifierParametresPilotage(general, contexteDUn(founder)));
     attendreReussite(await reglages.modifierParametresPilotage(general, contexteDUn(cosmic)));
-    attendreReussite(
-      await reglages.modifierSeuilsPersonnels(founder.id, { seuilAppelsParJour: "30" }, contexteDUn(cosmic)),
-    );
-
-    expect(await reglages.seuilsDe(founder.id)).toEqual({
-      seuilBesoinsPause: 8,
-      seuilRdvTroisSemaines: 5,
-      seuilAppelsParJour: 30,
-      personnalises: true,
-    });
+    const ligne = await db.parametresPilotage.findUnique({ where: { id: "GENERAL" } });
+    expect(ligne?.jourPointHebdo).toBe(2);
+    // Un seuil envoyé (ancien appel d'API) est ignoré : la colonne dort.
+    expect(ligne?.seuilBesoinsPause).toBe(10);
+    expect(Object.keys(reglages)).not.toContain("modifierSeuilsPersonnels");
+    expect(Object.keys(reglages)).not.toContain("seuilsDe");
+    expect(Object.keys(reglages)).not.toContain("lirePonderations");
   });
 
   it("« Déjà client avant le CRM » est réservé à la permission dédiée, et journalisé", async () => {

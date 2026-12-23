@@ -15,12 +15,11 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { subDays, addDays } from "date-fns";
 import { db } from "@/lib/db";
-import { tarifDuBesoin, totalDeColonne } from "@/lib/business";
+import { tarifDuBesoin, sansTarifDeColonne } from "@/lib/business";
 import { alertesDuBesoin, JOURS_SANS_ACTION } from "@/lib/rythme";
 import * as besoins from "@/lib/services/besoins";
 import * as missions from "@/lib/services/missions";
 import * as positionnements from "@/lib/services/positionnements";
-import * as reglages from "@/lib/services/reglages-pilotage";
 import {
   lireAvisVenteCroisee,
   lireTableauBesoins,
@@ -85,11 +84,8 @@ describe("le tarif d'un besoin et le total d'une colonne", () => {
     expect(tarifDuBesoin({ tjmMin: null, tjmMax: null })).toBeNull();
   });
 
-  it("montant mensuel = tarif × 20 jours, pondéré par la probabilité, et annonce les besoins sans TJM", () => {
-    const total = totalDeColonne([{ tarif: 600 }, { tarif: 700 }, { tarif: null }], 25);
-    expect(total.mensuel).toBe((600 + 700) * 20);
-    expect(total.pondere).toBe(Math.round(26_000 * 0.25));
-    expect(total.sansTarif).toBe(1);
+  it("annonce les besoins sans TJM (le montant pondéré est retiré le 23/12/2026)", () => {
+    expect(sansTarifDeColonne([{ tarif: 600 }, { tarif: 700 }, { tarif: null }])).toBe(1);
   });
 });
 
@@ -138,45 +134,14 @@ describe("le tableau des besoins", () => {
     expect(carte.etat).toBe("1 CV envoyé au client");
   });
 
-  it("les montants pondérés suivent les probabilités réglées par le COSMIC FOUNDER", async () => {
+  it("une colonne compte ses besoins sans TJM, et ne porte plus aucun montant (23/12/2026)", async () => {
     const bm = await creerUtilisateur("MANAGER");
     const contexte = contexteDe(bm.id);
     await besoinDe(bm.id, { tjmMax: 600 });
-    await besoinDe(bm.id, { tjmMax: 700 });
     await besoinDe(bm.id, {}); // sans TJM : annoncé, jamais compté pour zéro en silence
-
-    let ouvert = colonne(await lire(contexte), "OUVERT");
-    expect(ouvert.mensuel).toBe(1300 * 20);
-    expect(ouvert.probabilite).toBe(10);
-    expect(ouvert.pondere).toBe(2600);
+    const ouvert = colonne(await lire(contexte), "OUVERT");
     expect(ouvert.sansTarif).toBe(1);
-
-    attendreReussite(
-      await reglages.modifierParametresPilotage(
-        {
-          seuilBesoinsPause: 10,
-          seuilRdvTroisSemaines: 6,
-          seuilAppelsParJour: 15,
-          jourPointHebdo: 1,
-          probabiliteOuvert: 15,
-        },
-        contexteDe(bm.id),
-      ),
-    );
-    ouvert = colonne(await lire(contexte), "OUVERT");
-    expect(ouvert.probabilite).toBe(15);
-    expect(ouvert.pondere).toBe(3900);
-    // Le réglage est journalisé (règle 9).
-    const lignes = await db.journalModification.findMany({ where: { objet: "PARAMETRES_PILOTAGE", champ: "probabiliteOuvert" } });
-    expect(lignes.map((l) => [l.ancienneValeur, l.nouvelleValeur])).toEqual([["10", "15"]]);
-  });
-
-  it("un réglage hors de 0–100 est refusé, et seul qui règle le pilotage le change", async () => {
-    const bm = await creerUtilisateur("MANAGER");
-    const base = { seuilBesoinsPause: 10, seuilRdvTroisSemaines: 6, seuilAppelsParJour: 15, jourPointHebdo: 1 };
-    attendreEchec(await reglages.modifierParametresPilotage({ ...base, probabiliteRt: 120 }, contexteDe(bm.id)));
-    const refus = attendreEchec(await reglages.modifierParametresPilotage({ ...base, probabiliteRt: 60 }, contexteDUn(bm)));
-    expect(refus.code).toBe("DROIT");
+    for (const retire of ["mensuel", "pondere", "probabilite"]) expect(ouvert).not.toHaveProperty(retire);
   });
 
   it("« à réveiller » ne retient que les cartes qui crient", async () => {
@@ -197,9 +162,9 @@ describe("le tableau des besoins", () => {
 
     const aReveiller = await lire(contexte, { reveiller: "1" });
     expect(colonne(aReveiller, "OUVERT").cartes.map((c) => c.id)).toEqual([endormi.id]);
-    // Les montants de la colonne suivent le filtre : un total et son détail
+    // Le compte « sans TJM » suit le filtre : un total et son détail
     // comptent la même chose.
-    expect(colonne(aReveiller, "OUVERT").mensuel).toBe(600 * 20);
+    expect(colonne(aReveiller, "OUVERT").sansTarif).toBe(0);
   });
 
   it("borne les colonnes finales aux trente derniers jours, et annonce les autres", async () => {

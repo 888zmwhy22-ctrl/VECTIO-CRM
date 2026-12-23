@@ -1,6 +1,6 @@
 /**
  * =============================================================================
- *  Le rythme : charge, mot d'une jauge, couleur d'une case (lot 10b)
+ *  Le rythme : mot d'une jauge, couleur d'une case (lot 10b)
  * =============================================================================
  *  Des fonctions PURES : ce que « Ma journée » et le tableau de bord disent
  *  d'un chiffre se décide ici, et se vérifie sans base.
@@ -9,7 +9,6 @@
 
 import { describe, expect, it } from "vitest";
 import {
-  chargeBusiness,
   BANDES_CASE,
   etatCase,
   formaterValeurIndicateur,
@@ -18,54 +17,6 @@ import {
   prorataEcoule,
   tauxDeTransformation,
 } from "@/lib/rythme";
-
-const SEUILS = { seuilBesoinsPause: 10, seuilRdvTroisSemaines: 6, seuilAppelsParJour: 15 };
-
-describe("la charge de « Ma journée »", () => {
-  it("équilibrée : des besoins sous le seuil et un agenda plein", () => {
-    const charge = chargeBusiness({ besoinsOuverts: 3, rtEnCours: 2, rdvParSemaine: [3, 2, 1], ...SEUILS });
-    expect(charge.etat).toBe("EQUILIBRE");
-    expect(charge.appelsDuJour).toBe(15);
-    // Même équilibré, le bloc d'appels vise au moins un rendez-vous.
-    expect(charge.rdvAPoser).toBe(1);
-    expect(charge.pourcentage).toBe(50);
-    expect(charge.niveau).toBe("NORMALE");
-  });
-
-  it("agenda à remplir : la prospection double, et dit la première semaine vide", () => {
-    const charge = chargeBusiness({ besoinsOuverts: 1, rtEnCours: 1, rdvParSemaine: [2, 0, 0], ...SEUILS });
-    expect(charge.etat).toBe("AGENDA_A_REMPLIR");
-    expect(charge.appelsDuJour).toBe(30);
-    expect(charge.rdvAPoser).toBe(4);
-    expect(charge.premiereSemaineVide).toBe(1);
-  });
-
-  it("focus besoins dès le seuil atteint, même avec un agenda vide : la prospection se met en pause", () => {
-    const charge = chargeBusiness({ besoinsOuverts: 10, rtEnCours: 4, rdvParSemaine: [0, 0, 0], ...SEUILS });
-    expect(charge.etat).toBe("FOCUS_BESOINS");
-    expect(charge.appelsDuJour).toBe(0);
-    expect(charge.rdvAPoser).toBe(0);
-    expect(charge.pourcentage).toBe(100);
-    expect(charge.niveau).toBe("MAXIMALE");
-  });
-
-  it("reprend dès qu'on repasse SOUS le seuil — aucune mémoire de la pause", () => {
-    expect(chargeBusiness({ besoinsOuverts: 9, rtEnCours: 0, rdvParSemaine: [3, 3, 3], ...SEUILS }).etat).toBe(
-      "EQUILIBRE",
-    );
-  });
-
-  it("suit les seuils personnels qu'on lui donne", () => {
-    const charge = chargeBusiness({
-      besoinsOuverts: 2,
-      rtEnCours: 0,
-      rdvParSemaine: [3, 3, 3],
-      ...SEUILS,
-      seuilBesoinsPause: 2,
-    });
-    expect(charge.etat).toBe("FOCUS_BESOINS");
-  });
-});
 
 describe("le temps en jours ouvrés", () => {
   it("compte du lundi au vendredi, fériés retirés", () => {
