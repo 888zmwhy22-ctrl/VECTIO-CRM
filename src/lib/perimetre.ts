@@ -320,6 +320,17 @@ export function filtreMissions(perimetre: Perimetre) {
 }
 
 /**
+ * Clause Prisma : les RECRUTEMENTS CHEZ UN CLIENT visibles (23/12/2026). La
+ * pyramide de leur porteur et leur société — JAMAIS un accès partagé : un
+ * recrutement porte un salaire d'embauche et un pourcentage de fees. Jumeau en
+ * mémoire : `estDansSonPerimetre(…, "RECRUTEMENT_CLIENT")`.
+ */
+export function filtreRecrutementsClients(perimetre: Perimetre) {
+  const sansPartage: Perimetre = perimetre.total ? perimetre : { ...perimetre, partages: [] };
+  return clauseFiche(sansPartage, () => ({ id: { in: [] } }));
+}
+
+/**
  * Clause Prisma : les CONTACTS visibles. Depuis le 08/12/2026, s'y ajoutent les
  * contacts LIBRES — sans porteur, chez un compte libre (`CLAUSE_CONTACT_LIBRE`) —
  * de TOUT le groupe : chacun les appelle, personne ne les prend. Jumeau en

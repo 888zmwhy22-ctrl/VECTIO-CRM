@@ -89,6 +89,8 @@ export const HABILITATIONS_INITIALES: readonly HabilitationInitiale[] = [
       "GERER_VUES_CONTACTS",
       // 23/12/2026 : changer l'auteur d'un échange mal attribué, aux Founders.
       "REATTRIBUER_ACTIVITES",
+      // 23/12/2026 : les modèles de mail no go, aux Founders.
+      "GERER_MODELES_MAILS",
       "VOIR_REMUNERATIONS_RECRUTEMENT",
       "VOIR_REMUNERATIONS_MISSIONS",
       "VOIR_VARIABLES_DE_TOUS",
@@ -193,6 +195,8 @@ export const HABILITATIONS_INITIALES: readonly HabilitationInitiale[] = [
       "GERER_VUES_CONTACTS",
       // 23/12/2026 : changer l'auteur d'un échange mal attribué, aux Founders.
       "REATTRIBUER_ACTIVITES",
+      // 23/12/2026 : les modèles de mail no go, aux Founders.
+      "GERER_MODELES_MAILS",
       "VOIR_REMUNERATIONS_RECRUTEMENT",
       "VOIR_REMUNERATIONS_MISSIONS",
       "VOIR_VARIABLES_DE_TOUS",

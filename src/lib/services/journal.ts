@@ -31,7 +31,7 @@ import {
 } from "@/lib/journal";
 import type { ActionJournal, ObjetJournalise } from "@/lib/referentiels";
 import type { Contexte } from "@/lib/services/contexte";
-import { aLaPermission, estChampSensible, exigerLecture, VALEUR_MASQUEE } from "@/lib/services/droits";
+import { aLaPermission, estChampSensible, estDansSonPerimetre, exigerLecture, VALEUR_MASQUEE } from "@/lib/services/droits";
 import {
   MISSIONS_QUI_OCCUPENT,
   RELECTURE_RECLAMATION,
@@ -815,6 +815,19 @@ async function ficheDuJournalVisible(
     MISSION: () => db.mission.findUnique({ where: { id: objetId }, select: SELECTION }),
   } as const;
   const OUVERTE = { visible: true, chiffresMasques: false };
+  // 23/12/2026 : un recrutement chez un client se lit comme sa liste — la
+  // pyramide de son porteur et sa société, sans accès partagé (il porte un
+  // salaire et un pourcentage de fees).
+  if (objet === "RECRUTEMENT_CLIENT") {
+    if (!contexte) return { visible: false, chiffresMasques: true };
+    const recrutement = await db.recrutementClient.findUnique({
+      where: { id: objetId },
+      select: { id: true, proprietaireId: true, entite: true, compteId: true },
+    });
+    if (!recrutement) return OUVERTE;
+    const perimetre = await perimetreDe(contexte, { partages: false });
+    return { visible: estDansSonPerimetre(perimetre, recrutement, "RECRUTEMENT_CLIENT"), chiffresMasques: false };
+  }
   // Lot « Qualité ISO 9001 » : une réclamation et ses actions se lisent comme
   // la réclamation, qui se lit comme sa fiche rattachée (`refusSurReclamation`).
   if (objet === "RECLAMATION" || objet === "ACTION_QUALITE") {

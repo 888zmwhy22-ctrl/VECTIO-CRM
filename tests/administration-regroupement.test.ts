@@ -60,6 +60,8 @@ const ADRESSES: Record<string, string> = {
   animations: "/administration/animations",
   // 09/12/2026 : une 30e tuile, les sources des candidats (décision de Louis).
   "sources-candidat": "/administration/sources-candidat",
+  // 23/12/2026 : les modèles de mail no go (décision de Louis).
+  "modeles-mails": "/administration/modeles-mails",
   // 09/12/2026 : deux tuiles de plus (indicateurs qualité MGT-TAB-001, décision de Louis) —
   // les origines des besoins, et les réglages des indicateurs.
   "origines-besoin": "/administration/origines-besoin",
@@ -106,6 +108,7 @@ const TUILES_AVANT: Record<string, string[]> = {
     "territoires",
     "animations",
     "sources-candidat",
+    "modeles-mails",
     "origines-besoin",
     "indicateurs-qualite",
     "modeles-documents",
@@ -136,6 +139,7 @@ const TUILES_AVANT: Record<string, string[]> = {
     "territoires",
     "animations",
     "sources-candidat",
+    "modeles-mails",
     "origines-besoin",
     "rh",
     "api",

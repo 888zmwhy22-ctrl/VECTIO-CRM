@@ -29,7 +29,10 @@ import { BandeauArchive } from "@/components/archivage/bandeau-archive";
 import { SuppressionDeLaFiche } from "@/components/suppression/suppression-de-la-fiche";
 import { LienArchives } from "@/components/archivage/lien-archives";
 import { JournalModifications } from "@/components/journal/journal-modifications";
-import { changerStatutCandidat, changerStatutPersonne, modifierChampCandidatSurPlace, restaurerCandidat } from "@/app/candidats/actions";
+import { changerStatutCandidat, changerStatutPersonne, marquerMailNoGoEnvoye, modifierChampCandidatSurPlace, restaurerCandidat } from "@/app/candidats/actions";
+import { lireMentionsRecrutement } from "@/lib/services/recrutements-clients";
+import { lireMailNoGoDuCandidat } from "@/lib/services/mails-no-go";
+import { CarteMailNoGo } from "@/components/recrutement/mail-no-go";
 import { ProcessusCandidat } from "@/app/candidats/[id]/processus-candidat";
 import { BoutonDossierCompetences } from "@/components/dossier/bouton-dossier-competences";
 import { RepriseEnCours } from "@/components/manques/reprise-en-cours";
@@ -67,7 +70,7 @@ import {
   LEVIERS,
   MOBILITES,
   SENIORITES,
-  STATUTS_CANDIDAT,
+  statutsCandidatSaisissables,
   TELETRAVAIL,
   TYPES_CONTRAT,
   remunerationDe,
@@ -140,6 +143,12 @@ export default async function FicheCandidat({
   // Lot 11b : les contrats du candidat (Propal, RH+, puis le consultant),
   // derrière leur interrupteur (règle 40).
   const contrats = await lireContrats({ source: "CANDIDAT", id }, contexte);
+  // 23/12/2026 : ses recrutements chez un client (la mention, sans chiffre) et,
+  // s'il est en no go, le mail de réponse négative à ouvrir.
+  const [mentionsRecrutement, mailNoGo] = await Promise.all([
+    lireMentionsRecrutement({ candidatId: id }, contexte),
+    lireMailNoGoDuCandidat(id, contexte),
+  ]);
 
   // La barrière est dans le service ; `notFound()` est la politesse due au
   // navigateur.
@@ -242,7 +251,7 @@ export default async function FicheCandidat({
               />
               <SelecteurRapide
                 valeurInitiale={candidat.statut}
-                options={STATUTS_CANDIDAT}
+                options={statutsCandidatSaisissables(candidat.statut)}
                 libelle="Statut du candidat"
                 enregistrer={changerStatutCandidat.bind(null, candidat.id)}
               />
@@ -260,9 +269,17 @@ export default async function FicheCandidat({
                   service et dit ce qui manque. */}
               {/* Présenter reste à portée quand l'action principale est
                   une autre étape : les actions d'une fiche se voient. */}
-              {presentable && actionPrincipale !== actionPresenter ? (
-                <BoutonLien href={actionPresenter.href} data-presenter-lien="">
-                  {actionPresenter.libelle}
+              {/* 23/12/2026 (décision de Louis) : DEUX BOUTONS SÉPARÉS — la
+                  prestation (positionner sur un besoin, le pipeline) et le
+                  recrutement chez un client (chasse de tête, hors chiffres). */}
+              {presentable ? (
+                <BoutonLien href={actionPresenter.href} data-presenter-lien="" data-bouton-besoin-rt="">
+                  Besoin &amp; RT
+                </BoutonLien>
+              ) : null}
+              {presentable && peut(contexte, "creer", "RECRUTEMENT_CLIENT") ? (
+                <BoutonLien href={`/besoins/recrutements/nouveau?candidat=${candidat.id}`} data-bouton-recrutement="">
+                  Recrutement
                 </BoutonLien>
               ) : null}
               {actionPrincipale ? <ActionPrincipale href={actionPrincipale.href}>{actionPrincipale.libelle}</ActionPrincipale> : null}
@@ -305,6 +322,30 @@ export default async function FicheCandidat({
       <div className="grid gap-6 p-8 lg:grid-cols-3">
         {/* ------------------------------------------------------------------ */}
         <div className="space-y-6 lg:col-span-2">
+          {mentionsRecrutement.length > 0 ? (
+            <Carte data-mentions-recrutement="">
+              <EnTeteCarte titre="Recrutement chez un client" sousTitre="Hors pipeline et hors statistiques : le client recrute en interne." />
+              <ul className="divide-y divide-bordure px-5 text-sm">
+                {mentionsRecrutement.map((mention) => (
+                  <li key={mention.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                    <span data-mention-recrutement="">
+                      Recrutement — {mention.statut === "RECRUTE" ? "recruté" : mention.statut === "ABANDONNE" ? "abandonné" : "présenté"} chez {mention.compte.nom}
+                      {mention.recrutePar ? ` par ${mention.recrutePar}` : ""} · {mention.poste}
+                      {mention.recruteLe ? ` · le ${formaterDate(mention.recruteLe)}` : ""}
+                    </span>
+                    <Link href={`/besoins/recrutements/${mention.id}`} className="text-marque-texte hover:underline">Ouvrir</Link>
+                  </li>
+                ))}
+              </ul>
+            </Carte>
+          ) : null}
+          {mailNoGo ? (
+            <CarteMailNoGo
+              mail={mailNoGo}
+              marquer={marquerMailNoGoEnvoye.bind(null, candidat.id)}
+              peutMarquer={surPlace}
+            />
+          ) : null}
           {/* LOT E (décision de Louis du 08/12/2026) : « Pour passer en EC1 »
               en tête de fiche — identité, poste, compétences, disponibilité,
               prétention et CV se lisent sans défiler. La prétention garde son

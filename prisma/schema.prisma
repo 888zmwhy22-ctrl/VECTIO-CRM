@@ -201,6 +201,13 @@ model Agence {
 /// inscrire ses collègues à la main. Un ADMIN ajuste ensuite le rôle dans
 /// l'écran d'administration.
 model Utilisateur {
+  // --- Recrutement chez un client et réponses no go (23/12/2026) ---
+  recrutementsClientsPortes     RecrutementClient[] @relation("PorteurRecrutementClient")
+  recrutementsClientsCrees      RecrutementClient[] @relation("CreationRecrutementClient")
+  recrutementsClientsArchives   RecrutementClient[] @relation("ArchivageRecrutementClient")
+  modelesMailNoGoCrees          ModeleMailNoGo[]    @relation("CreationModeleMailNoGo")
+  modelesMailNoGoArchives       ModeleMailNoGo[]    @relation("ArchivageModeleMailNoGo")
+  mailsNoGoMarquesEnvoyes       Candidat[]          @relation("EnvoiMailNoGo")
   id String @id @default(cuid())
 
   /// Lot 11b : la référence « U-0007 », qui nomme le dossier de rangement (D4).
@@ -579,6 +586,8 @@ model Utilisateur {
 /// Une entreprise. C'est le pivot du CRM : les contacts, et plus tard les
 /// opportunités, les missions et les factures s'y rattachent.
 model Compte {
+  /// 23/12/2026 : les recrutements que ce client fait chez lui (chasse de tête).
+  recrutementsClients RecrutementClient[]
   id String @id @default(cuid())
 
   /// Lot 11b : la référence « E-0012 », qui nomme le dossier de rangement (D4).
@@ -723,6 +732,8 @@ model Compte {
 ///   - `optOut` : la personne a demandé à ne plus être démarchée. Aucune
 ///     campagne ne doit jamais inclure un contact `optOut = true`.
 model Contact {
+  /// 23/12/2026 : les recrutements dont il est l'interlocuteur chez le client.
+  recrutementsClients RecrutementClient[]
   id     String @id @default(cuid())
   prenom String
   nom    String
@@ -1220,6 +1231,13 @@ model Besoin {
 /// le dernier contact pour un candidat, contre 3 pour un prospect), et les
 /// règles de dédoublonnage.
 model Candidat {
+  /// 23/12/2026 : les recrutements chez un client où il est présenté.
+  recrutementsClients RecrutementClient[]
+  /// 23/12/2026 : le mail de réponse négative (no go) marqué « envoyé » — le
+  /// CRM n'envoie rien (règle 25), il garde la trace du geste.
+  mailNoGoEnvoyeLe    DateTime?
+  mailNoGoEnvoyeParId String?
+  mailNoGoEnvoyePar   Utilisateur? @relation("EnvoiMailNoGo", fields: [mailNoGoEnvoyeParId], references: [id], onDelete: SetNull)
   id     String @id @default(cuid())
   /// Référence lisible (« C-0142 », lot 11a) : elle nomme le dossier de
   /// rangement de ses documents à la place de son nom (décision D4). Posée
@@ -6370,4 +6388,87 @@ model ReferentRegion {
   @@unique([region, utilisateurId])
   @@index([utilisateurId])
   @@map("referents_regions")
+}
+
+/// =============================================================================
+///  Recrutement chez un client — chasse de tête (23/12/2026, décision de Louis)
+/// =============================================================================
+///  Un client recrute EN INTERNE un candidat que nous lui présentons. Ce n'est
+///  JAMAIS un besoin ni un positionnement : aucun compteur (entonnoir,
+///  recrutement, objectifs, point hebdo, grille) ne lit cette table, et la
+///  victoire ne crée aucune mission. Le fee (salaire × pourcentage) est une
+///  source de CA DISTINCTE, « CA recrutement », comptée par
+///  `lireChiffresFinanciers` à la date du recrutement — jamais fondue dans le
+///  CA des missions, jamais écrite dans `factures_clients`.
+model RecrutementClient {
+  id String @id @default(cuid())
+
+  compteId  String
+  compte    Compte   @relation(fields: [compteId], references: [id], onDelete: Restrict)
+  /// Qui recrute chez le client.
+  contactId String?
+  contact   Contact? @relation(fields: [contactId], references: [id], onDelete: Restrict)
+
+  poste                 String
+  /// Fourchette de salaire annoncée, brut annuel en centimes (règle 27).
+  fourchetteMinCentimes Int?
+  fourchetteMaxCentimes Int?
+
+  /// Le candidat présenté.
+  candidatId String?
+  candidat   Candidat? @relation(fields: [candidatId], references: [id], onDelete: Restrict)
+
+  /// Voir STATUTS_RECRUTEMENT_CLIENT : EN_COURS | RECRUTE | ABANDONNE.
+  statut String @default("EN_COURS")
+  /// Voir ETAPES_RECRUTEMENT_CLIENT : PRESENTE | ENTRETIEN (tant qu'en cours).
+  etape  String @default("PRESENTE")
+
+  /// Saisis à l'issue : salaire d'embauche (centimes) et pourcentage de fees
+  /// en centièmes de point (2000 = 20 %). Le fee se calcule, il ne se stocke pas.
+  salaireRecruteCentimes   Int?
+  pourcentageFeesCentiemes Int?
+  /// Le jour de la victoire : c'est la date du CA recrutement (paiement en une fois).
+  recruteLe                DateTime?
+  motifAbandon             String?
+  notes                    String?
+
+  /// Le porteur : le BM à qui le fee est attribué.
+  proprietaireId String?
+  proprietaire   Utilisateur? @relation("PorteurRecrutementClient", fields: [proprietaireId], references: [id], onDelete: SetNull)
+  /// La société qui porte le recrutement (un code de `societes`, jamais le Groupe).
+  entite         String
+
+  creeParId String?
+  creePar   Utilisateur? @relation("CreationRecrutementClient", fields: [creeParId], references: [id], onDelete: SetNull)
+  creeLe    DateTime     @default(now())
+  modifieLe DateTime     @updatedAt
+
+  archiveLe    DateTime?
+  archiveParId String?
+  archivePar   Utilisateur? @relation("ArchivageRecrutementClient", fields: [archiveParId], references: [id], onDelete: SetNull)
+
+  @@index([proprietaireId, statut, recruteLe])
+  @@index([compteId])
+  @@index([candidatId])
+  @@map("recrutements_clients")
+}
+
+/// Modèles de mail de réponse négative (no go), gérés par les Founders
+/// (`GERER_MODELES_MAILS`). Variables : {prénom} {poste} {entreprise}.
+model ModeleMailNoGo {
+  id    String @id @default(cuid())
+  nom   String
+  objet String
+  corps String
+
+  creeParId String?
+  creePar   Utilisateur? @relation("CreationModeleMailNoGo", fields: [creeParId], references: [id], onDelete: SetNull)
+  creeLe    DateTime     @default(now())
+  modifieLe DateTime     @updatedAt
+
+  archiveLe    DateTime?
+  archiveParId String?
+  archivePar   Utilisateur? @relation("ArchivageModeleMailNoGo", fields: [archiveParId], references: [id], onDelete: SetNull)
+
+  @@map("modeles_mails_no_go")
 }

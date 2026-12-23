@@ -42,7 +42,7 @@ import {
   type MotifRapprochement,
 } from "@/lib/dedoublonnage";
 import { contientTexte, nomComplet, rechercheMultiMots, SANS_ACCENTS, sansAccents } from "@/lib/utils";
-import { ETAPES_RECRUTEMENT, LEVIERS, libelle, type VueArchives } from "@/lib/referentiels";
+import { ETAPES_RECRUTEMENT, LEVIERS, STATUTS_CANDIDAT_NON_SAISISSABLES, libelle, type VueArchives } from "@/lib/referentiels";
 import {
   schemaCandidat,
   schemaChampCandidatSurPlace,
@@ -54,6 +54,7 @@ import {
 import {
   echec,
   echecDroit,
+  echecEtat,
   echecIntrouvable,
   echecValidation,
   reussite,
@@ -1201,6 +1202,11 @@ export async function changerStatutCandidat(
 
   const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "CANDIDAT", actuel);
   if (refusDroit) return refusDroit;
+  // 23/12/2026 : « Recruté chez le client » ne se pose qu'en concluant un
+  // recrutement chez un client (`conclureRecrutementClient`), jamais à la main.
+  if (STATUTS_CANDIDAT_NON_SAISISSABLES.includes(analyse.data.statut) && analyse.data.statut !== actuel.statut) {
+    return echecEtat("« Recruté chez le client » se pose en concluant le recrutement, depuis l'onglet Recrutement de Besoins & RT.");
+  }
 
   const candidat = await db.$transaction(async (transaction) => {
     const modifie = await transaction.candidat.update({

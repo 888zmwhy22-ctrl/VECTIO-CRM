@@ -394,6 +394,12 @@ export const PERMISSIONS = [
     aide: "Un contact avec qui un collègue a eu un vrai échange lui est réservé : il sort du mode appel des autres. Celui qui le suit et sa ligne hiérarchique peuvent toujours lever cette réservation ; cette case le permet sur tous les contacts. Chaque libération est journalisée. Réservée au COSMIC FOUNDER (lot 14).",
   },
   {
+    valeur: "GERER_MODELES_MAILS",
+    domaine: "RECRUTEMENT",
+    libelle: "Gérer les modèles de mail no go",
+    aide: "Créer, corriger et archiver les modèles de réponse négative (objet et texte, avec {prénom}, {poste} et {entreprise}) que la fiche d'un candidat en no go ouvre dans la messagerie. Le CRM n'envoie rien. Posée sur les Founders et Admin CRM (23/12/2026).",
+  },
+  {
     valeur: "REATTRIBUER_ACTIVITES",
     domaine: "ADMINISTRATION",
     libelle: "Changer l'auteur d'un échange",

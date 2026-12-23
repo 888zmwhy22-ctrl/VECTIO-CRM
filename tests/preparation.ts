@@ -129,6 +129,8 @@ beforeEach(async () => {
     // Lot « Intelligence de compte » : avant les candidats, comptes et contacts.
     db.experienceCandidat.deleteMany(),
     db.referenceCandidat.deleteMany(),
+    db.recrutementClient.deleteMany(),
+    db.modeleMailNoGo.deleteMany(),
     db.oppositionDemarchage.deleteMany(),
     db.parametresRgpd.deleteMany(),
     db.entretien.deleteMany(),

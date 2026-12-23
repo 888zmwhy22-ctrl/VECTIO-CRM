@@ -234,6 +234,8 @@ const MENUS_ATTENDUS: Record<string, { menu: string[]; tuiles: string[] }> = {
       "animations",
       // 09/12/2026 : les sources des candidats, aux deux Founders.
       "sources-candidat",
+      // 23/12/2026 : les modèles de mail no go, aux Founders.
+      "modeles-mails",
       // 09/12/2026 : les origines des besoins et les plateformes, aux deux Founders.
       "origines-besoin",
       "indicateurs-qualite",
@@ -269,6 +271,8 @@ const MENUS_ATTENDUS: Record<string, { menu: string[]; tuiles: string[] }> = {
       "territoires",
       "animations",
       "sources-candidat",
+      // 23/12/2026 : les modèles de mail no go, aux Founders.
+      "modeles-mails",
       "origines-besoin",
       "rh",
       "api",
