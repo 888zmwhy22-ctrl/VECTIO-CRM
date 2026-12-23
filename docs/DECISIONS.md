@@ -28,9 +28,40 @@ Six états, et un seul fichier pour les quatre du milieu.
 
 
 
+## Changer l'auteur d'un échange (23/12/2026)
+
+Branche `lot/auteur-activite`, pas encore fusionnée. Une migration ADDITIVE
+(`20261231480000_reattribuer_activites` : la permission posée sur COSMIC
+FOUNDER, Founder et Admin CRM), aucun interrupteur. Règle 98 d'AGENTS.md.
+Catégorie 6, à voir à l'écran en recette.
+
+- **Le besoin** : un RDV d'un panel importé consigné au nom de qui importe
+  au lieu du vrai BM. L'auteur n'était modifiable nulle part ; c'est
+  désormais un seul chemin, `reassignerAuteurActivite`.
+- **Permission RÉSERVÉE** `REATTRIBUER_ACTIVITES` (règle 61) : seul le
+  compte créateur la compose ou l'attribue ailleurs ; le socle du Founder
+  livré la porte, donc un Admin CRM gère toujours le Founder.
+- **Choix faits sans consigne explicite, à valider** :
+  - « dans le périmètre » = l'ÉQUIPE de qui recrédite (`refusHorsEquipe`,
+    la cascade qui sert déjà à confier des comptes et des listes) — tout le
+    monde pour un Founder ;
+  - « Déjà rencontré » ne bouge que pour un rendez-vous (P+), comme à sa
+    création ; un appel ou un email change d'auteur sans toucher aux listes ;
+  - l'ancien auteur GARDE le contact dans sa liste s'il a un autre P+ avec
+    lui (annulé compris, cohérent avec la règle 79) ;
+  - le porteur se pose pour TOUT échange recrédité dont le contact n'a pas
+    de porteur ; un porteur existant ne change jamais par ce geste ;
+  - un échange sans contact (candidat, besoin) se juge sur lui-même
+    (droit de modifier l'ACTIVITÉ).
+- **Hors de l'API** : un recrédit déplace des chiffres d'une personne à
+  l'autre, il se fait à l'écran.
+- `tests/services/auteur-activite.test.ts` (rouge vérifié : permission,
+  équipe, sortie de liste cassées exprès) ; contrôle 134 de
+  `npm run test:ecrans`.
+
 ## Jauges du Cockpit et taux réel des Objectifs (23/12/2026)
 
-Branche `lot/jauges-cockpit`, pas encore fusionnée. Aucune migration, aucun
+Branche `lot/jauges-cockpit`, fusionnée dans main le 23/12/2026. Aucune migration, aucun
 interrupteur. Purement visuel : aucun calcul ni aucune donnée ne change.
 Catégorie 6, à voir à l'écran en recette.
 

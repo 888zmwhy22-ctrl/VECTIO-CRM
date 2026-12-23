@@ -34,6 +34,7 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   Pencil,
+  UserRoundPen,
   type LucideIcon,
 } from "lucide-react";
 import { Carte, EnTeteCarte, Bouton, Champ, ZoneTexte, EtatVide } from "@/components/ui/primitives";
@@ -55,7 +56,13 @@ import {
   lireReferentiel,
 } from "@/lib/referentiels";
 import { ConclusionRendezVous } from "@/components/activite/conclusion-rendez-vous";
-import { archiverActivite, corrigerActivite, creerActivite, restaurerActivite } from "@/app/activites/actions";
+import {
+  archiverActivite,
+  changerAuteurActivite,
+  corrigerActivite,
+  creerActivite,
+  restaurerActivite,
+} from "@/app/activites/actions";
 import { estUnRendezVous as typeDeRendezVous } from "@/lib/business";
 import { LienArchives } from "@/components/archivage/lien-archives";
 import { cn, formaterDateHeure, nomComplet } from "@/lib/utils";
@@ -76,6 +83,8 @@ export type ActiviteAffichee = {
   /** Renseignée si l'échange est archivé : il s'affiche alors grisé. */
   archiveLe: Date | null;
   auteur: { prenom: string; nom: string } | null;
+  /** L'auteur, pour « Changer l'auteur » : sa ligne est retirée du menu. */
+  auteurId?: string | null;
   contact: { id: string; prenom: string; nom: string } | null;
   besoin: { id: string; titre: string } | null;
   /** Facultatif : seules les fiches du recrutement le chargent. */
@@ -137,6 +146,7 @@ export function JournalActivite({
   saisieInitiale = null,
   modifiables = [],
   transcriptions = false,
+  auteursPossibles = null,
 }: {
   activites: ActiviteAffichee[];
   rattachements: Rattachements;
@@ -162,6 +172,12 @@ export function JournalActivite({
    * décide rien, `modifierActivite` revérifie (règle 15).
    */
   modifiables?: readonly string[];
+  /**
+   * 23/12/2026 — « Changer l'auteur » : les personnes à qui recréditer un
+   * échange (`auteursPossibles`), `null` sans la permission — le bouton
+   * n'apparaît pas. `reassignerAuteurActivite` revérifie tout (règle 15).
+   */
+  auteursPossibles?: readonly { id: string; libelle: string }[] | null;
 }) {
   const [formulaireOuvert, setFormulaireOuvert] = useState(!lectureSeule && !!saisieInitiale);
   // Le compteur ne parle que des échanges actifs : les archives affichées à
@@ -223,6 +239,7 @@ export function JournalActivite({
               key={activite.id}
               activite={activite}
               modifiable={!lectureSeule && modifiables.includes(activite.id)}
+              auteursPossibles={lectureSeule ? null : auteursPossibles}
               surUnCandidat={Boolean(rattachements.candidatId)}
               transcription={transcriptions}
             />
@@ -242,15 +259,20 @@ function LigneActivite({
   modifiable,
   surUnCandidat,
   transcription = false,
+  auteursPossibles = null,
 }: {
   activite: ActiviteAffichee;
   modifiable: boolean;
+  auteursPossibles?: readonly { id: string; libelle: string }[] | null;
   transcription?: boolean;
   surUnCandidat: boolean;
 }) {
   const router = useRouter();
   const [enCours, demarrerTransition] = useTransition();
   const [enCorrection, setEnCorrection] = useState(false);
+  const [changementAuteur, setChangementAuteur] = useState(false);
+  // Un échange archivé est en lecture seule : on ne le recrédite pas.
+  const auteurChangeable = auteursPossibles !== null && activite.archiveLe === null;
   // Un échange remonté ne se corrige jamais ici, même si la liste le disait.
   const corrigeable = modifiable && !activite.sourceExterne && activite.archiveLe === null;
   // Un échange REMONTÉ (22/12/2026) : seul son compte rendu, note tapée dans
@@ -453,6 +475,14 @@ function LigneActivite({
           <FormulaireCompteRendu activite={activite} onTermine={() => setEnCorrection(false)} />
         ) : null}
 
+        {changementAuteur && auteurChangeable ? (
+          <ChangementAuteur
+            activite={activite}
+            auteurs={auteursPossibles ?? []}
+            onTermine={() => setChangementAuteur(false)}
+          />
+        ) : null}
+
         {issueAttendue ? (
           <div className="mt-2.5">
             <p className="mb-1.5 text-xs text-attention">Ce rendez-vous a-t-il eu lieu ?</p>
@@ -488,6 +518,20 @@ function LigneActivite({
         </Bouton>
       ) : null}
 
+      {auteurChangeable && !changementAuteur ? (
+        <Bouton
+          type="button"
+          variante="fantome"
+          taille="sm"
+          onClick={() => setChangementAuteur(true)}
+          data-changer-auteur={activite.id}
+          className="mt-0.5 shrink-0"
+        >
+          <UserRoundPen className="size-3.5" />
+          Changer l&apos;auteur
+        </Bouton>
+      ) : null}
+
       {/* Archiver un échange se fait d'un clic, sans confirmation : l'action
           est réversible, et un échange archivé reste à un clic de revenir. */}
       <button
@@ -511,6 +555,81 @@ function LigneActivite({
         )}
       </button>
     </li>
+  );
+}
+
+// -----------------------------------------------------------------------------
+//  Changer l'auteur d'un échange (23/12/2026)
+// -----------------------------------------------------------------------------
+
+/**
+ * Recréditer un échange à la bonne personne. Rien n'est anticipé (règle 78) :
+ * le service range aussi le contact dans « Déjà rencontré » et peut lui
+ * donner un porteur — l'écran se rafraîchit sur sa réponse.
+ */
+function ChangementAuteur({
+  activite,
+  auteurs,
+  onTermine,
+}: {
+  activite: ActiviteAffichee;
+  auteurs: readonly { id: string; libelle: string }[];
+  onTermine: () => void;
+}) {
+  const router = useRouter();
+  const [choisi, setChoisi] = useState("");
+  const [erreur, setErreur] = useState<string | null>(null);
+  const [enCours, demarrer] = useTransition();
+  const options = optionsDeFiches(auteurs.filter((auteur) => auteur.id !== activite.auteurId));
+
+  function valider() {
+    if (!choisi) {
+      setErreur("Choisissez la personne à qui recréditer cet échange.");
+      return;
+    }
+    setErreur(null);
+    demarrer(async () => {
+      const resultat = await changerAuteurActivite(activite.id, choisi);
+      if (!resultat.succes) {
+        setErreur(resultat.message);
+        return;
+      }
+      onTermine();
+      router.refresh();
+    });
+  }
+
+  return (
+    <div
+      className="mt-2.5 rounded-md border border-bordure bg-surface-basse p-3"
+      data-changement-auteur={activite.id}
+    >
+      <p className="mb-2 text-xs text-texte-doux">
+        {activite.auteur
+          ? `Aujourd'hui crédité à ${nomComplet(activite.auteur.prenom, activite.auteur.nom)}. `
+          : "Aucun auteur aujourd'hui. "}
+        Le contact suit : il entre dans « Déjà rencontré » de la nouvelle personne et, s&apos;il n&apos;a pas de porteur, lui est attribué.
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <ListeChoix
+          options={options}
+          valeur={choisi}
+          surChangement={setChoisi}
+          placeholder="Recréditer à…"
+          messageVide="Personne d'autre dans votre équipe."
+          aria-label="Nouvel auteur de l'échange"
+          messageErreur={erreur ?? undefined}
+          className="min-w-56"
+        />
+        <Bouton type="button" taille="sm" onClick={valider} disabled={enCours} data-valider-auteur={activite.id}>
+          {enCours ? <Loader2 className="size-3.5 animate-spin" /> : null}
+          Recréditer
+        </Bouton>
+        <Bouton type="button" taille="sm" variante="fantome" onClick={onTermine} disabled={enCours}>
+          Annuler
+        </Bouton>
+      </div>
+    </div>
   );
 }
 

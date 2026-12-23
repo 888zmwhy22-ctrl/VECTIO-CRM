@@ -394,6 +394,12 @@ export const PERMISSIONS = [
     aide: "Un contact avec qui un collègue a eu un vrai échange lui est réservé : il sort du mode appel des autres. Celui qui le suit et sa ligne hiérarchique peuvent toujours lever cette réservation ; cette case le permet sur tous les contacts. Chaque libération est journalisée. Réservée au COSMIC FOUNDER (lot 14).",
   },
   {
+    valeur: "REATTRIBUER_ACTIVITES",
+    domaine: "ADMINISTRATION",
+    libelle: "Changer l'auteur d'un échange",
+    aide: "Recréditer un rendez-vous ou un échange mal attribué (consigné par qui a importé un panel au lieu du vrai BM, par exemple) à la bonne personne, de son équipe. Le contact suit : il entre dans « Déjà rencontré » du nouvel auteur et, s'il n'a pas de porteur, lui est attribué. Chaque changement est journalisé. Réservée aux Founders (23/12/2026).",
+  },
+  {
     valeur: "ACTIVER_CLAUDE",
     domaine: "ADMINISTRATION",
     libelle: "Activer Claude",
@@ -549,6 +555,7 @@ export const PERMISSIONS_RESERVEES: readonly Permission[] = [
   // Claude, les réservations, la direction.
   "ACTIVER_CLAUDE",
   "LIBERER_RESERVATIONS",
+  "REATTRIBUER_ACTIVITES",
   "VOIR_CONSEILS_DIRECTION",
   // La main sur les droits et sur les personnes : sans elles, tout le reste se
   // reprendrait par un détour.

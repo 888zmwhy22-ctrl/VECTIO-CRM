@@ -4266,7 +4266,7 @@ décision, pas paraphraser le *quoi* du code.
       `fichesModifiables` ; un échange remonté n'y offre que « Compte rendu ». API : `PATCH /api/v1/activites/{id}`
       (`corriger_activite`).
     - `tests/services/correction-echange.test.ts` ; `npm run test:ecrans`
-      (contrôle 79).
+      (contrôle 79). L'auteur, lui, se change par le seul geste de la règle 98.
 
 83. **Une vue partagée des contacts partage des critères, jamais des
     contacts** (décision de Louis du 14/12/2026, `services/vues-contacts.ts`).
@@ -4848,6 +4848,32 @@ décision, pas paraphraser le *quoi* du code.
     (`exigerDroitSurFiche`). Une nouvelle lecture qui rend les coordonnées
     d'un contact passe par cette décision. `tests/services/coordonnees-contacts.test.ts` ;
     `npm run test:ecrans` (contrôle 128).
+
+98. **L'auteur d'un échange ne change que par un geste réservé, et le contact
+    suit** (décision de Louis du 23/12/2026, `reassignerAuteurActivite`,
+    `services/activites.ts`). Un rendez-vous consigné par qui importe un panel
+    au lieu du vrai BM se RECRÉDITE : permission RÉSERVÉE
+    `REATTRIBUER_ACTIVITES` (règle 61 : COSMIC FOUNDER, Founder, Admin CRM ;
+    migration additive `reattribuer_activites`), par `exigerPermission`, donc
+    jamais en « voir comme », puis le droit de modifier le CONTACT de
+    l'échange (`exigerDroitSurFiche`, l'échange lui-même s'il n'a pas de
+    contact). Le nouvel auteur est un utilisateur ACTIF de son équipe
+    (`refusHorsEquipe`, la cascade de la règle 29) ; un échange ou un contact
+    archivé est refusé. Dans UNE transaction, journalisés : l'auteur ; pour un
+    P+, le contact entre dans « Déjà rencontré » du nouvel auteur
+    (`rangerDansDejaRencontre`, règle 79) et sort de celle de l'ancien
+    (`sortirDeDejaRencontre`, `services/listes.ts`) — sauf si l'ancien garde
+    un autre P+ avec lui —, puis quitte Flunter après le commit
+    (`retirerDeFlunterApresSortie`) ; un contact SANS porteur reçoit le nouvel
+    auteur (règle 29), un porteur existant ne bouge jamais ici. Les
+    indicateurs et la réservation (règles 21, 54) suivent seuls, à la lecture.
+    `modifierActivite` ne touche toujours pas à l'auteur (règle 82). HORS de
+    l'API, avec son menu `auteursPossibles` (`null` sans la permission) —
+    `tests/architecture.test.ts` les nomme. À l'écran, « Changer l'auteur »
+    sur la ligne de l'historique (`JournalActivite`, fiches contact, compte,
+    besoin, candidat), une `ListeChoix` des personnes que le service
+    accepterait. `tests/services/auteur-activite.test.ts` ; `npm run
+    test:ecrans` (contrôle 134).
 
 ## Avant de livrer
 

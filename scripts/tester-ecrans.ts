@@ -45,7 +45,7 @@ import { cleNom } from "../src/lib/dedoublonnage";
 import { nomComplet, nomCourt } from "../src/lib/utils";
 import { pdfAvecTexte, pdfSansTexte } from "../tests/cv/fabriquer-cv";
 import { estPermission } from "../src/lib/permissions";
-import { TYPES_DOCUMENT_DEPOSABLES, estIndicateurQualite } from "../src/lib/referentiels";
+import { ROLE_DEJA_RENCONTRE, TYPES_DOCUMENT_DEPOSABLES, estIndicateurQualite } from "../src/lib/referentiels";
 import { LIBELLES_PRESENTATION } from "../src/lib/presentation-candidat";
 import {
   administrationVisible,
@@ -5736,6 +5736,7 @@ async function main() {
     await presenterAUnClientDepuisLaFiche(utilisateurs);
     await leDiplomeDUnCandidatHorsDuDossierRh(utilisateurs);
     await lesJaugesDuCockpit(utilisateurs);
+    await lAuteurDUnEchange(utilisateurs);
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
       console.log("  ✅ LES ÉCRANS DISENT LA VÉRITÉ");
@@ -7218,6 +7219,109 @@ async function lesStatutsNettoyes(utilisateurs: Personne[]) {
     await db.activite.deleteMany({ where: { id: ancien.id } });
     await db.contactSociete.deleteMany({ where: { contactId: { in: [rencontre.id, aRelancer.id] } } });
     await db.contact.deleteMany({ where: { id: { in: [rencontre.id, aRelancer.id] } } });
+  }
+}
+
+/**
+ * 134. CHANGER L'AUTEUR D'UN ÉCHANGE (23/12/2026, `reassignerAuteurActivite`).
+ * Sur la fiche contact, « Changer l'auteur » est sur la ligne d'un rendez-vous
+ * pour un Founder, absent pour le Business Manager qui l'a consigné. L'action,
+ * appelée comme le navigateur l'appelle, ne change rien pour ce Business
+ * Manager ni en « voir comme » ; pour le Founder, l'auteur change, se
+ * journalise à son nom, et le contact entre dans « Déjà rencontré » du nouvel
+ * auteur. Éprouvé dans les deux sens.
+ */
+async function lAuteurDUnEchange(utilisateurs: Personne[]) {
+  titre("134. Changer l'auteur d'un échange : bouton aux Founders, recrédité et journalisé");
+  const founder = utilisateurs.find((u) => u.habilitation === "FOUNDER");
+  const cosmic = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  const bms = utilisateurs.filter((u) => u.habilitation === "MANAGER");
+  const [bm, autre] = bms;
+  if (!founder || !cosmic || !bm || !autre) {
+    return verifier("un COSMIC FOUNDER, un Founder et deux Business Managers existent dans le jeu de démonstration", false);
+  }
+
+  const listesAvant = (await db.liste.findMany({ where: { role: ROLE_DEJA_RENCONTRE }, orderBy: ORDRE_FIXE, select: { id: true } })).map((l) => l.id);
+  const contact = await db.contact.create({
+    data: { prenom: "Recrédit", nom: `Ecrans134-${Date.now()}`, proprietaireId: bm.id, societes: { create: [{ societeCode: "mistral" }] } },
+    select: { id: true },
+  });
+  const rdv = await db.activite.create({
+    data: {
+      type: "RDV",
+      sens: "SORTANT",
+      sujet: "Rendez-vous du panel (contrôle 134)",
+      dateActivite: new Date(Date.now() - 2 * 86_400_000),
+      rendezVousPrisLe: new Date(Date.now() - 5 * 86_400_000),
+      etapeBusiness: "P_PLUS",
+      etatRendezVous: "REALISE",
+      contactId: contact.id,
+      auteurId: bm.id,
+    },
+    select: { id: true },
+  });
+  const bouton = `data-changer-auteur="${rdv.id}"`;
+  try {
+    const pourFounder = await ouvrir(`/contacts/${contact.id}`, founder);
+    verifier("un Founder voit « Changer l'auteur » sur la ligne du rendez-vous", pourFounder.statut === 200 && pourFounder.html.includes(bouton), `Statut ${pourFounder.statut}.`);
+    const pourBm = await ouvrir(`/contacts/${contact.id}`, bm);
+    verifier(
+      "le Business Manager qui l'a consigné ne voit pas le bouton",
+      pourBm.statut === 200 && !pourBm.html.includes("data-changer-auteur="),
+      `Statut ${pourBm.statut}.`,
+    );
+
+    const id = idActionServeur("src/app/activites/actions.ts", "changerAuteurActivite");
+    if (!id) return verifier("l'action « changerAuteurActivite » est au manifeste de Next", false);
+    // Deux chaînes, sans FormData : React envoie le tableau des arguments tel quel.
+    const appeler = (qui: Personne, cookieEnPlus = "") => {
+      const enTetes = enTetesDe(qui, "mistral");
+      return fetch(`${BASE}/contacts/${contact.id}`, {
+        method: "POST",
+        headers: { ...enTetes, cookie: `${enTetes.cookie}${cookieEnPlus}`, "next-action": id, accept: "text/x-component", "content-type": "text/plain;charset=UTF-8" },
+        body: JSON.stringify([rdv.id, autre.id]),
+        redirect: "manual",
+      });
+    };
+    const auteurDuRdv = async () => (await db.activite.findUniqueOrThrow({ where: { id: rdv.id }, select: { auteurId: true } })).auteurId;
+
+    await appeler(bm);
+    verifier("pour le Business Manager, l'action ne change rien", (await auteurDuRdv()) === bm.id);
+    // Le COSMIC FOUNDER (qui seul a « voir comme ») regarde AVEC LES YEUX D'UN
+    // FOUNDER, qui porte la permission : seul le verrou du mode peut arrêter.
+    // D'abord, le mode est bien pris (sinon le contrôle ne prouverait rien) et
+    // la fiche n'offre pas le bouton.
+    const enTetesVu = enTetesDe(cosmic, "mistral");
+    const vu = await fetch(`${BASE}/contacts/${contact.id}`, {
+      headers: { ...enTetesVu, cookie: `${enTetesVu.cookie}; vectio-voir-comme=${founder.id}.${Date.now()}` },
+      redirect: "manual",
+    }).then((r) => r.text());
+    verifier(
+      "en « voir comme » un Founder, la fiche est bien vue par ses yeux et n'offre pas « Changer l'auteur »",
+      vu.includes("Vous voyez le CRM avec les yeux") && !vu.includes("data-changer-auteur="),
+    );
+    await appeler(cosmic, `; vectio-voir-comme=${founder.id}.${Date.now()}`);
+    verifier("en « voir comme » un Founder, l'action ne change rien", (await auteurDuRdv()) === bm.id);
+
+    const reponse = await appeler(founder);
+    const journal = await db.journalModification.count({
+      where: { objet: "ACTIVITE", objetId: rdv.id, champ: "auteurId", nouvelleValeur: autre.id, auteurId: founder.id },
+    });
+    const dansSaListe = await db.contactDansListe.count({
+      where: { contactId: contact.id, liste: { role: ROLE_DEJA_RENCONTRE, creeParId: autre.id } },
+    });
+    verifier(
+      "pour le Founder, l'auteur change, se journalise à son nom, et le contact entre dans « Déjà rencontré » du nouvel auteur",
+      reponse.status === 200 && (await auteurDuRdv()) === autre.id && journal === 1 && dansSaListe === 1,
+      `Statut ${reponse.status}, auteur ${await auteurDuRdv()}, journal ${journal}, liste ${dansSaListe}.`,
+    );
+  } finally {
+    await db.contactDansListe.deleteMany({ where: { contactId: contact.id } });
+    await db.liste.deleteMany({ where: { role: ROLE_DEJA_RENCONTRE, id: { notIn: listesAvant }, membres: { none: {} } } });
+    await db.journalModification.deleteMany({ where: { OR: [{ objet: "ACTIVITE", objetId: rdv.id }, { objet: "CONTACT", objetId: contact.id }] } });
+    await db.activite.deleteMany({ where: { id: rdv.id } });
+    await db.contactSociete.deleteMany({ where: { contactId: contact.id } });
+    await db.contact.deleteMany({ where: { id: contact.id } });
   }
 }
 

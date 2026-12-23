@@ -15,7 +15,7 @@ import { signalerActivite } from "@/lib/signaux-activite";
 import { db } from "@/lib/db";
 import { exigerAccesAuCompte } from "@/lib/services/societes";
 import { filtreArchives } from "@/lib/archivage";
-import { etiquetteBesoin } from "@/lib/perimetre";
+import { etiquetteBesoin, SOCIETES_DU_CONTACT } from "@/lib/perimetre";
 import {
   compteEstClient,
   etapeBusinessDe,
@@ -37,7 +37,12 @@ import {
   type SourceEchange,
   type VueArchives,
 } from "@/lib/referentiels";
-import { schemaActivite, schemaCorrectionActivite, schemaIssueRendezVous } from "@/lib/validations";
+import {
+  schemaActivite,
+  schemaCorrectionActivite,
+  schemaIssueRendezVous,
+  schemaReattributionActivite,
+} from "@/lib/validations";
 import {
   echec,
   echecEtat,
@@ -57,10 +62,16 @@ import {
   journaliserModification,
   type ClientTransaction,
 } from "@/lib/services/journal";
-import { exigerDroit } from "@/lib/services/droits";
-import { rangerDansDejaRencontre } from "@/lib/services/listes";
+import { aLaPermission, exigerDroit, exigerPermission } from "@/lib/services/droits";
+import { rangerDansDejaRencontre, sortirDeDejaRencontre } from "@/lib/services/listes";
 import { bornesPage, liste } from "@/lib/services/liste";
-import { exigerDroitSurFiche, fichesModifiables, perimetreDe } from "@/lib/services/perimetre";
+import {
+  exigerDroitSurFiche,
+  fichesModifiables,
+  gardeSonEquipe,
+  perimetreDe,
+  refusHorsEquipe,
+} from "@/lib/services/perimetre";
 import { retirerDeFlunterApresSortie } from "@/lib/services/flunter-sorties";
 import type { Activite, Prisma } from "@/generated/prisma/client";
 
@@ -804,6 +815,139 @@ export async function modifierActivite(
 
   signalerActivite();
   return reussite(activite);
+}
+
+// -----------------------------------------------------------------------------
+//  Changer l'auteur d'un échange (23/12/2026)
+// -----------------------------------------------------------------------------
+
+export type ReattributionActivite = {
+  activite: Activite;
+  /** Le contact est entré dans « Déjà rencontré » du nouvel auteur, sorti de celle de l'ancien. */
+  dejaRencontre: { entre: boolean; sorti: boolean };
+  /** Le contact, sans porteur, a reçu le nouvel auteur. */
+  porteurAttribue: boolean;
+};
+
+/**
+ * RECRÉDITER UN ÉCHANGE À LA BONNE PERSONNE (décision de Louis du 23/12/2026) :
+ * un rendez-vous consigné par qui a importé un panel au lieu du vrai BM, un
+ * appel saisi depuis le poste d'un collègue. C'est le SEUL chemin qui change
+ * l'auteur d'un échange — `modifierActivite` le refuse —, et il est réservé :
+ * permission `REATTRIBUER_ACTIVITES` (règle 61, les Founders), jamais en
+ * « voir comme » (`exigerPermission` → `exigerEcriture`), hors du catalogue
+ * d'API (règle 22 : un recrédit déplace des chiffres, il se fait à l'écran).
+ *
+ * CE QUI SUIT L'AUTEUR, DANS LA MÊME TRANSACTION, JOURNALISÉ :
+ * - pour un rendez-vous (P+), la liste « Déjà rencontré » : le contact entre
+ *   dans celle du nouvel auteur (`rangerDansDejaRencontre`, règle 79) et sort
+ *   de celle de l'ancien, sauf si l'ancien garde un autre rendez-vous avec
+ *   lui (`sortirDeDejaRencontre`) ;
+ * - le contact SANS porteur reçoit le nouvel auteur (règle 29) ; un porteur
+ *   existant ne change jamais ici — il se réattribue depuis la fiche.
+ *
+ * Les indicateurs se recalculent seuls à la lecture (règle 21) : le P+ compte
+ * désormais pour le nouvel auteur. La réservation du contact (règle 54) suit
+ * de même, puisqu'elle lit l'auteur du dernier vrai échange.
+ */
+export async function reassignerAuteurActivite(
+  activiteId: string,
+  nouvelAuteurId: unknown,
+  contexte: Contexte,
+): Promise<ResultatService<ReattributionActivite>> {
+  // La permission d'abord : sans elle, rien n'est lu (et « voir comme » s'arrête ici).
+  const refusPermission = exigerPermission(contexte, "REATTRIBUER_ACTIVITES");
+  if (refusPermission) return refusPermission;
+
+  const analyse = schemaReattributionActivite.safeParse({ auteurId: nouvelAuteurId });
+  if (!analyse.success) return echecValidation(analyse.error);
+  const auteurId = analyse.data.auteurId;
+
+  // La fiche COMPLÈTE : c'est elle que le journal compare (règle 9).
+  const actuelle = await db.activite.findUnique({ where: { id: activiteId } });
+  if (!actuelle || actuelle.supprimeLe) return echecIntrouvable("Cet échange n'existe plus.");
+  if (actuelle.archiveLe) return echecEtat("Cet échange est archivé : il est en lecture seule.");
+
+  // Le droit porte sur le CONTACT de l'échange — c'est lui qui change de liste
+  // et, peut-être, de porteur. Un échange sans contact (candidat, besoin) se
+  // juge sur lui-même.
+  const contact = actuelle.contactId
+    ? await db.contact.findUnique({ where: { id: actuelle.contactId }, include: SOCIETES_DU_CONTACT })
+    : null;
+  const refusDroit = contact
+    ? await exigerDroitSurFiche(contexte, "modifier", "CONTACT", contact)
+    : await exigerDroitSurFiche(contexte, "modifier", "ACTIVITE", actuelle);
+  if (refusDroit) return refusDroit;
+  if (contact?.archiveLe || contact?.supprimeLe) {
+    return echecEtat("Le contact de cet échange est archivé : il est en lecture seule.");
+  }
+
+  // Une personne ACTIVE, de son équipe (la cascade de la règle 29).
+  const auteur = await db.utilisateur.findUnique({ where: { id: auteurId }, select: { id: true, actif: true } });
+  if (!auteur || !auteur.actif) {
+    return echec("Cette personne n'est pas un utilisateur actif.", { auteurId: ["Utilisateur inactif ou inconnu."] });
+  }
+  const refusEquipe = await refusHorsEquipe(contexte, [auteurId]);
+  if (refusEquipe) return echec(refusEquipe.message, { auteurId: [refusEquipe.message] });
+
+  if (actuelle.auteurId === auteurId) {
+    return reussite({ activite: actuelle, dejaRencontre: { entre: false, sorti: false }, porteurAttribue: false });
+  }
+
+  const estRendezVous = actuelle.etapeBusiness === "P_PLUS";
+  const resultat = await db.$transaction(async (transaction) => {
+    const modifiee = await transaction.activite.update({ where: { id: activiteId }, data: { auteurId } });
+    await journaliserModification(transaction, "ACTIVITE", activiteId, actuelle, modifiee, contexte);
+
+    let entre = false;
+    let sorti = false;
+    if (estRendezVous && contact) {
+      const avant = await transaction.contactDansListe.count({ where: { contactId: contact.id } });
+      await rangerDansDejaRencontre(transaction, contact.id, auteurId, contexte);
+      entre = (await transaction.contactDansListe.count({ where: { contactId: contact.id } })) > avant;
+      if (actuelle.auteurId) {
+        sorti = await sortirDeDejaRencontre(transaction, contact.id, actuelle.auteurId, activiteId, contexte);
+      }
+    }
+
+    let porteurAttribue = false;
+    if (contact && !contact.proprietaireId) {
+      await transaction.contact.update({ where: { id: contact.id }, data: { proprietaireId: auteurId } });
+      await journaliserModification(
+        transaction,
+        "CONTACT",
+        contact.id,
+        { proprietaireId: null },
+        { proprietaireId: auteurId },
+        contexte,
+      );
+      porteurAttribue = true;
+    }
+
+    return { activite: modifiee, dejaRencontre: { entre, sorti }, porteurAttribue };
+  });
+
+  // Sorti d'une liste : il quitte aussi sa campagne Flunter, après le commit.
+  if (resultat.dejaRencontre.sorti && contact) await retirerDeFlunterApresSortie([contact.id]);
+  signalerActivite();
+  return reussite(resultat);
+}
+
+/**
+ * Le menu « Changer l'auteur » : `null` sans la permission (l'écran n'offre
+ * pas le bouton), sinon les personnes ACTIVES que le service accepterait — son
+ * équipe, tout le monde pour un périmètre total (`gardeSonEquipe`). L'écran
+ * propose ; `reassignerAuteurActivite` revérifie (règle 15).
+ */
+export async function auteursPossibles(contexte: Contexte): Promise<{ id: string; libelle: string }[] | null> {
+  if (contexte.observateur || !aLaPermission(contexte, "REATTRIBUER_ACTIVITES")) return null;
+  const actifs = await db.utilisateur.findMany({
+    where: { actif: true },
+    orderBy: [{ prenom: "asc" }, { nom: "asc" }, { id: "asc" }],
+    select: { id: true, prenom: true, nom: true },
+  });
+  const gardes = await gardeSonEquipe(contexte, actifs);
+  return gardes.map((u) => ({ id: u.id, libelle: `${u.prenom} ${u.nom}`.trim() }));
 }
 
 /**
