@@ -78,6 +78,7 @@ import {
 import { estUneSemaine, moisDeLaSemaine, propositionDeLaSemaine, semainesDuMois } from "@/lib/objectifs-hebdo";
 import {
   calculerCascadePersonne,
+  sommeCascade,
   COLONNES_CASCADE,
   deduireEntonnoir,
   estColonneCascade,
@@ -110,6 +111,7 @@ import {
 } from "@/lib/validations";
 import {
   echec,
+  echecEtat,
   echecDroit,
   echecIntrouvable,
   echecValidation,
@@ -384,13 +386,6 @@ export type ObjectifDePeriode = {
    */
   partPerso?: Fraction | null;
   persoProposee?: boolean;
-  /**
-   * 23/12/2026 : aucun objectif de PÉRIMÈTRE sur la colonne, mais une part
-   * perso — tapée avant le périmètre. Rendue seulement à qui le demande
-   * (`partsSansPerimetre`, l'écran Objectifs) : sa `cible` vaut zéro et ne
-   * se lit pas comme un objectif.
-   */
-  sansPerimetre?: boolean;
 };
 
 /**
@@ -412,12 +407,6 @@ export async function lireObjectifsSurPeriodes(p: {
   calendrier?: Calendrier;
   /** Pour les taux réels de l'entonnoir (six derniers mois clos). */
   maintenant?: Date;
-  /**
-   * Rendre aussi la PART PERSO d'une colonne sans objectif de périmètre
-   * (`sansPerimetre`) : sans cela, une part perso tapée avant le périmètre
-   * était enregistrée mais ne se relisait pas (correctif du 23/12/2026).
-   */
-  partsSansPerimetre?: boolean;
 }): Promise<ObjectifDePeriode[][]> {
   if (p.periodes.length === 0) return [];
   const decoupes = p.periodes.map(({ debut, fin }) => moisEntiersDe(debut, fin));
@@ -428,14 +417,13 @@ export async function lireObjectifsSurPeriodes(p: {
   const premier = p.periodes.reduce((min, periode) => (periode.debut < min ? periode.debut : min), p.periodes[0].debut);
   const dernier = p.periodes.reduce((max, periode) => (periode.fin > max ? periode.fin : max), p.periodes[0].fin);
 
-  // OBJECTIFS EN CASCADE : la part perso d'une personne dépend du périmètre
-  // de ses N-1 directs — on les lit aussi.
+  // OBJECTIFS EN CASCADE : le périmètre d'une personne qui a une équipe est
+  // la SOMME de sa part perso et des périmètres de ses N-1, eux-mêmes des
+  // sommes (23/12/2026) — on lit donc TOUTE sa descendance commerciale.
   const veutCascade = !p.indicateurs || p.indicateurs.some(estColonneCascade);
   const arbre = veutCascade ? await chargerArbreCascade() : null;
   const demandes = new Set(p.utilisateurIds);
-  const lus = arbre
-    ? [...new Set([...p.utilisateurIds, ...p.utilisateurIds.flatMap((id) => arbre.n1.get(id) ?? [])])]
-    : [...p.utilisateurIds];
+  const lus = arbre ? descendanceCommerciale(arbre, p.utilisateurIds) : [...p.utilisateurIds];
   const parCle = await chargerObjectifs(lus, anneesEntre(premier, dernier));
   const cascade = arbre
     ? await preparerCascade({
@@ -444,7 +432,6 @@ export async function lireObjectifsSurPeriodes(p: {
         demandes: p.utilisateurIds,
         cal,
         maintenant: p.maintenant,
-        partsSansPerimetre: p.partsSansPerimetre ?? false,
       })
     : null;
   const veutColonne = (indicateur: ColonneCascade) => !p.indicateurs || p.indicateurs.includes(indicateur);
@@ -512,26 +499,56 @@ type ArbreCascade = {
   societes: Map<string, string[]>;
 };
 
-async function chargerArbreCascade(): Promise<ArbreCascade> {
+/**
+ * L'organigramme COMMERCIAL : un profil hors pilotage est transparent, ses
+ * rattachés comptent comme les N-1 de son responsable (`n1SansHorsPilotage`)
+ * — exactement les lignes de « Mon périmètre » et de « Mon équipe », sans
+ * quoi la somme d'un périmètre ne retomberait pas sur les lignes affichées.
+ */
+export async function chargerArbreCascade(): Promise<ArbreCascade> {
   const personnes = await unParRendu(cleDeLecture("arbreCascade"), () =>
     db.utilisateur.findMany({
       where: { actif: true, anonymiseLe: null },
-      select: { id: true, responsableId: true, societes: { select: { societeCode: true } } },
+      orderBy: { id: "asc" },
+      select: { id: true, responsableId: true, horsPilotageCommercial: true, societes: { select: { societeCode: true } } },
     }),
   );
-  const n1 = new Map<string, string[]>();
+  const reels = new Map<string, string[]>();
   for (const personne of personnes) {
     if (!personne.responsableId) continue;
-    n1.set(personne.responsableId, [...(n1.get(personne.responsableId) ?? []), personne.id]);
+    reels.set(personne.responsableId, [...(reels.get(personne.responsableId) ?? []), personne.id]);
   }
-  return { n1, societes: new Map(personnes.map((personne) => [personne.id, personne.societes.map((s) => s.societeCode)])) };
+  const horsPilotage = new Set(personnes.filter((personne) => personne.horsPilotageCommercial).map((personne) => personne.id));
+  return {
+    n1: n1SansHorsPilotage(reels, horsPilotage),
+    societes: new Map(personnes.map((personne) => [personne.id, personne.societes.map((s) => s.societeCode)])),
+  };
+}
+
+/** Les personnes demandées et toute leur descendance commerciale. */
+function descendanceCommerciale(arbre: ArbreCascade, ids: readonly string[]): string[] {
+  const vus = new Set<string>();
+  const pile = [...ids];
+  while (pile.length > 0) {
+    const id = pile.pop()!;
+    if (vus.has(id)) continue;
+    vus.add(id);
+    pile.push(...(arbre.n1.get(id) ?? []));
+  }
+  return [...vus];
+}
+
+/** Une personne a-t-elle une équipe commerciale ? Son périmètre est alors une somme. */
+export async function aUneEquipeCommerciale(utilisateurId: string): Promise<boolean> {
+  return ((await chargerArbreCascade()).n1.get(utilisateurId) ?? []).length > 0;
 }
 
 /**
  * Prépare la cascade des personnes DEMANDÉES : par mois (somme des mois pour
- * un trimestre ou une année) et par semaine (la saisie, sinon le mois ÷ ses
- * semaines, arrondi au-dessus). Les taux ne se lisent que s'il y a au moins
- * un objectif de l'entonnoir à décliner.
+ * un trimestre ou une année) et par semaine. Le PÉRIMÈTRE de qui a une équipe
+ * est une SOMME (23/12/2026) : sa part perso plus le périmètre de chaque N-1,
+ * calculé de la même façon, récursivement — au mois comme à la semaine. Les
+ * taux ne se lisent que s'il y a au moins un objectif de l'entonnoir.
  */
 async function preparerCascade(p: {
   parCle: Map<string, ObjectifCharge[]>;
@@ -539,7 +556,6 @@ async function preparerCascade(p: {
   demandes: readonly string[];
   cal: Calendrier;
   maintenant?: Date;
-  partsSansPerimetre: boolean;
 }) {
   const aDesObjectifs = [...p.parCle.keys()].some((cle) => estColonneCascade(cle.split("|")[1]));
   const societeDe = (id: string) => societeDesTaux(p.arbre.societes.get(id) ?? []);
@@ -550,6 +566,7 @@ async function preparerCascade(p: {
       )
     : new Map<string, TauxSociete>();
   const tauxDe = (id: string): TauxSociete => taux.get(societeDe(id)) ?? retenirTaux({}, null);
+  const n1De = (id: string) => p.arbre.n1.get(id) ?? [];
 
   const ligne = (id: string, colonne: string, m: Mois) =>
     p.parCle.get(`${id}|${colonne}`)?.find((o) => o.annee === m.annee) ?? null;
@@ -575,19 +592,68 @@ async function preparerCascade(p: {
     return objectif?.mensuels.get(m.mois)?.fixePar ?? null;
   };
 
+  // Un garde contre une boucle de l'organigramme (refusée à l'écriture par
+  // `verifierResponsable`) : une personne déjà en cours de calcul compte zéro.
+  const enCours = new Set<string>();
   const memo = new Map<string, Record<ColonneCascade, CelluleCascade>>();
-  const cascadeDuMois = (id: string, m: Mois) => {
+  const cascadeDuMois = (id: string, m: Mois): Record<ColonneCascade, CelluleCascade> => {
     const cle = `${id}|${rangDuMois(m)}`;
-    if (!memo.has(cle)) {
-      const n1 = (p.arbre.n1.get(id) ?? []).map((enfant) =>
-        deduireEntonnoir(
-          Object.fromEntries(COLONNES_CASCADE.map((c) => [c, saisiesDuMois(enfant, m)[c].perimetre])),
-          tauxDe(enfant),
-        ),
-      );
-      memo.set(cle, calculerCascadePersonne({ saisies: saisiesDuMois(id, m), n1, taux: tauxDe(id) }));
+    const deja = memo.get(cle);
+    if (deja) return deja;
+    enCours.add(cle);
+    const n1 = n1De(id)
+      .filter((enfant) => !enCours.has(`${enfant}|${rangDuMois(m)}`))
+      .map((enfant) => {
+        const cellules = cascadeDuMois(enfant, m);
+        return Object.fromEntries(COLONNES_CASCADE.map((c) => [c, cellules[c].perimetre]));
+      });
+    const calcul = calculerCascadePersonne({ saisies: saisiesDuMois(id, m), n1, taux: tauxDe(id) });
+    enCours.delete(cle);
+    memo.set(cle, calcul);
+    return calcul;
+  };
+
+  /**
+   * LA SEMAINE : sans équipe, la saisie de la semaine, sinon le mois ÷ ses
+   * semaines (arrondi au-dessus) ; avec une équipe, la part perso de la
+   * semaine (saisie, sinon proposée de même) plus le périmètre de la semaine
+   * de chaque N-1. Un périmètre de semaine tapé pour qui a une équipe ne se lit
+   * plus, comme celui du mois.
+   */
+  const memoSemaine = new Map<string, Record<ColonneCascade, CelluleCascade & { saisie: boolean }>>();
+  const cascadeDeLaSemaine = (id: string, lundi: string): Record<ColonneCascade, CelluleCascade & { saisie: boolean }> => {
+    const cle = `${id}|${lundi}`;
+    const deja = memoSemaine.get(cle);
+    if (deja) return deja;
+    enCours.add(cle);
+    const m = moisDeLaSemaine(lundi);
+    const nombre = semainesDuMois(m).length;
+    const duMois = cascadeDuMois(id, m);
+    const enfants = n1De(id)
+      .filter((enfant) => !enCours.has(`${enfant}|${lundi}`))
+      .map((enfant) => cascadeDeLaSemaine(enfant, lundi));
+    const resultat = {} as Record<ColonneCascade, CelluleCascade & { saisie: boolean }>;
+    for (const colonne of COLONNES_CASCADE) {
+      const saisie = ligne(id, colonne, m)?.hebdomadaires.get(lundi) ?? null;
+      const tape = (valeur: bigint | null | undefined): ValeurCascade | null =>
+        valeur !== null && valeur !== undefined ? { valeur, proposee: false } : null;
+      const propose = (duMoisValeur: ValeurCascade | null): ValeurCascade | null =>
+        duMoisValeur ? { valeur: propositionDeLaSemaine(duMoisValeur.valeur, nombre), proposee: true } : null;
+      if (n1De(id).length === 0) {
+        const perimetre = tape(saisie?.valeur) ?? propose(duMois[colonne].perimetre);
+        resultat[colonne] = { perimetre, perso: perimetre, saisie: tape(saisie?.valeur) !== null };
+        continue;
+      }
+      const perso = tape(saisie?.partPerso) ?? propose(duMois[colonne].perso);
+      resultat[colonne] = {
+        perimetre: sommeCascade([perso, ...enfants.map((enfant) => enfant[colonne].perimetre)]),
+        perso,
+        saisie: false,
+      };
     }
-    return memo.get(cle)!;
+    enCours.delete(cle);
+    memoSemaine.set(cle, resultat);
+    return resultat;
   };
 
   const versObjectif = (
@@ -610,11 +676,6 @@ async function preparerCascade(p: {
     partPerso: perso ? enFraction(perso.valeur) : null,
     persoProposee: perso?.proposee ?? false,
   });
-  /** Une part perso sans périmètre : rendue à qui la demande, cible nulle. */
-  const sansPerimetre = (id: string, colonne: ColonneCascade, perso: ValeurCascade, fixePar: string | null): ObjectifDePeriode => ({
-    ...versObjectif(id, colonne, { valeur: BigInt(0), proposee: true }, perso, fixePar, null),
-    sansPerimetre: true,
-  });
 
   return {
     surMois(mois: readonly Mois[]): ObjectifDePeriode[] {
@@ -623,11 +684,8 @@ async function preparerCascade(p: {
         for (const colonne of COLONNES_CASCADE) {
           const cellules = mois.map((m) => cascadeDuMois(id, m)[colonne]);
           const perimetre = cumulerCascade(cellules.map((c) => c.perimetre));
+          if (!perimetre) continue;
           const perso = cumulerCascade(cellules.map((c) => c.perso));
-          if (!perimetre) {
-            if (p.partsSansPerimetre && perso) resultat.push(sansPerimetre(id, colonne, perso, fixeParDuMois(id, colonne, mois[mois.length - 1])));
-            continue;
-          }
           resultat.push(versObjectif(id, colonne, perimetre, perso, fixeParDuMois(id, colonne, mois[mois.length - 1]), null));
         }
       }
@@ -635,46 +693,21 @@ async function preparerCascade(p: {
     },
     semaine(lundi: string): ObjectifDePeriode[] {
       const m = moisDeLaSemaine(lundi);
-      const nombre = semainesDuMois(m).length;
       const resultat: ObjectifDePeriode[] = [];
       for (const id of p.demandes) {
-        const sansN1 = (p.arbre.n1.get(id) ?? []).length === 0;
+        const semaine = cascadeDeLaSemaine(id, lundi);
         for (const colonne of COLONNES_CASCADE) {
-          const duMois = cascadeDuMois(id, m)[colonne];
-          const saisie = ligne(id, colonne, m)?.hebdomadaires.get(lundi) ?? null;
-          const perimetre: ValeurCascade | null =
-            saisie?.valeur !== null && saisie?.valeur !== undefined
-              ? { valeur: saisie.valeur, proposee: false }
-              : duMois.perimetre
-                ? { valeur: propositionDeLaSemaine(duMois.perimetre.valeur, nombre), proposee: true }
-                : null;
-          const persoSeule: ValeurCascade | null =
-            saisie?.partPerso !== null && saisie?.partPerso !== undefined
-              ? { valeur: saisie.partPerso, proposee: false }
-              : duMois.perso
-                ? { valeur: propositionDeLaSemaine(duMois.perso.valeur, nombre), proposee: true }
-                : null;
-          if (!perimetre) {
-            if (p.partsSansPerimetre && !sansN1 && persoSeule) {
-              resultat.push(sansPerimetre(id, colonne, persoSeule, saisie?.fixePar ?? fixeParDuMois(id, colonne, m)));
-            }
-            continue;
-          }
-          const perso: ValeurCascade | null = sansN1
-            ? perimetre
-            : saisie?.partPerso !== null && saisie?.partPerso !== undefined
-              ? { valeur: saisie.partPerso, proposee: false }
-              : duMois.perso
-                ? { valeur: propositionDeLaSemaine(duMois.perso.valeur, nombre), proposee: true }
-                : null;
+          const { perimetre, perso, saisie } = semaine[colonne];
+          if (!perimetre) continue;
+          const tapee = ligne(id, colonne, m)?.hebdomadaires.get(lundi) ?? null;
           resultat.push(
             versObjectif(
               id,
               colonne,
               perimetre,
               perso,
-              saisie?.fixePar ?? fixeParDuMois(id, colonne, m),
-              perimetre.proposee ? null : { valeur: Number(perimetre.valeur), echelle: "SEMAINE" },
+              tapee?.fixePar ?? fixeParDuMois(id, colonne, m),
+              saisie ? { valeur: Number(perimetre.valeur), echelle: "SEMAINE" } : null,
             ),
           );
         }
@@ -740,7 +773,6 @@ export async function lireObjectifsSurPeriode(p: {
   indicateurs?: readonly string[];
   calendrier?: Calendrier;
   maintenant?: Date;
-  partsSansPerimetre?: boolean;
 }): Promise<ObjectifDePeriode[]> {
   const [resultat] = await lireObjectifsSurPeriodes({ ...p, periodes: [{ debut: p.debut, fin: p.fin }] });
   return resultat ?? [];
@@ -827,6 +859,14 @@ export async function fixerObjectif(
   if (!personne) return echecIntrouvable("Cette personne n'existe plus.");
   const refusPersonne = refusFixation(contexte, personne);
   if (refusPersonne) return echecDroit(refusPersonne);
+  // LE PÉRIMÈTRE D'UNE ÉQUIPE EST UNE SOMME (décision de Louis du 23/12/2026) :
+  // part perso + périmètre de chaque N-1. Il ne se tape plus — une cible venue
+  // d'en haut se pose sur l'objectif de la société.
+  if (estColonneCascade(indicateur) && (await aUneEquipeCommerciale(utilisateurId))) {
+    return echecEtat(
+      "Ce périmètre est la somme de la part perso et des objectifs de l'équipe : il ne se tape plus. Changez la part perso ou les objectifs de l'équipe, ou posez une cible sur la société.",
+    );
+  }
 
   let valeur: Fraction | null = null;
   if (analyse.data.cible !== null) {
@@ -958,7 +998,6 @@ async function valeursDesMois(
     periodes,
     indicateurs: [indicateur],
     maintenant,
-    partsSansPerimetre: true,
   });
   const entier = (f: Fraction | null | undefined) => (f ? BigInt(Math.round(enNombre(f))) : BigInt(0));
   return new Map(
@@ -968,9 +1007,7 @@ async function valeursDesMois(
         ? BigInt(0)
         : quoi === "PERSO"
           ? entier(objectif.partPerso)
-          : objectif.sansPerimetre
-            ? BigInt(0)
-            : entier(objectif.cible);
+          : entier(objectif.cible);
       return [m.mois, valeur];
     }),
   );
@@ -1197,8 +1234,7 @@ export async function fixerPartPerso(
   const { periodicite, debutPeriode, indicateur } = analyse.data;
   // 18/12/2026 : aussi au trimestre et à l'année, divisée dans les mois.
   if (!estDebutDePeriode(debutPeriode, periodicite)) return echec("La date de début ne commence pas la période demandée.");
-  const equipe = await db.utilisateur.count({ where: { responsableId: moi, actif: true } });
-  if (equipe === 0) {
+  if (!(await aUneEquipeCommerciale(moi))) {
     return echec("Sans équipe, l'objectif est la part perso : c'est le responsable qui le fixe.");
   }
   let valeur: bigint | null = null;
@@ -1352,6 +1388,37 @@ async function avertissementEtp(utilisateurId: string, valeurCentiemes: number, 
  * objectif déjà posé sur la nouvelle année n'est jamais remplacé, et un mois
  * déjà passé ne se remplit pas.
  */
+/**
+ * RECONDUIRE LA PART PERSO d'une personne qui a une équipe (23/12/2026) : son
+ * périmètre sur l'entonnoir est une SOMME, c'est sa part perso qui porte son
+ * objectif à elle. Par `fixerPartPerso`, donc avec ses droits (soi-même, ou
+ * un Founder) et son journal ; un mois qui a déjà sa part ne change pas.
+ * Rend le nombre de mois écrits.
+ */
+async function reconduirePartPerso(
+  p: { utilisateurId: string; indicateur: string; annee: number; parts: { mois: number; partPerso: bigint }[]; dejaFixees: ReadonlySet<number> },
+  contexte: Contexte,
+  maintenant: Date,
+): Promise<number> {
+  let ecrits = 0;
+  for (const { mois, partPerso } of p.parts) {
+    if (p.dejaFixees.has(mois)) continue;
+    const resultat = await fixerPartPerso(
+      {
+        utilisateurId: p.utilisateurId,
+        periodicite: "MOIS",
+        debutPeriode: `${p.annee}-${String(mois).padStart(2, "0")}-01`,
+        indicateur: p.indicateur,
+        cible: String(partPerso),
+      },
+      contexte,
+      maintenant,
+    );
+    if (resultat.succes && resultat.donnees) ecrits += 1;
+  }
+  return ecrits;
+}
+
 export async function reconduireObjectifsAnneePrecedente(
   entree: unknown,
   contexte: Contexte,
@@ -1372,7 +1439,7 @@ export async function reconduireObjectifsAnneePrecedente(
     select: { utilisateurId: true, indicateur: true, utilisateur: { select: { id: true, responsableId: true, actif: true, horsPilotageCommercial: true } } },
   });
   const ids = [...new Set(anciens.map((ancien) => ancien.utilisateurId))];
-  const [charges, cal] = await Promise.all([chargerObjectifs(ids, [annee - 1, annee]), lireCalendrier()]);
+  const [charges, cal, arbre] = await Promise.all([chargerObjectifs(ids, [annee - 1, annee]), lireCalendrier(), chargerArbreCascade()]);
 
   let reconduits = 0;
   let dejaFixes = 0;
@@ -1382,6 +1449,17 @@ export async function reconduireObjectifsAnneePrecedente(
     const avant = objectifs.find((o) => o.annee === annee - 1);
     const deja = objectifs.find((o) => o.annee === annee);
     if (!avant) continue;
+    if (estColonneCascade(ancien.indicateur) && arbre.n1.has(ancien.utilisateurId) && (arbre.n1.get(ancien.utilisateurId) ?? []).length > 0) {
+      // Une équipe : son périmètre est une somme, sa PART PERSO se reconduit.
+      const parts = moisDeLAnnee(annee)
+        .filter((m) => rangDuMois(m) >= rangDuMois(moisCourant))
+        .map((m) => ({ mois: m.mois, partPerso: avant.mensuels.get(m.mois)?.partPerso ?? null }))
+        .filter((m): m is { mois: number; partPerso: bigint } => m.partPerso !== null);
+      const dejaFixees = new Set([...(deja?.mensuels ?? new Map()).entries()].filter(([, l]) => l.partPerso !== null).map(([m]) => m));
+      if (parts.length > 0 && dejaFixees.size > 0) dejaFixes += 1;
+      else if ((await reconduirePartPerso({ utilisateurId: ancien.utilisateurId, indicateur: ancien.indicateur, annee, parts, dejaFixees }, contexte, maintenant)) > 0) reconduits += 1;
+      continue;
+    }
     if (deja && moisDeLAnnee(annee).some((m) => objectifDuMois(deja, ancien.indicateur, m.mois, cal) !== null)) {
       dejaFixes += 1;
       continue;
@@ -1443,7 +1521,7 @@ export async function reconduireObjectifsMoisPrecedent(
     select: { utilisateurId: true, indicateur: true, utilisateur: { select: { id: true, responsableId: true, actif: true, horsPilotageCommercial: true } } },
   });
   const ids = [...new Set(anciens.map((ancien) => ancien.utilisateurId))];
-  const [charges, cal] = await Promise.all([chargerObjectifs(ids, [source.annee, cible.annee]), lireCalendrier()]);
+  const [charges, cal, arbre] = await Promise.all([chargerObjectifs(ids, [source.annee, cible.annee]), lireCalendrier(), chargerArbreCascade()]);
 
   let reconduits = 0;
   let dejaFixes = 0;
@@ -1451,6 +1529,23 @@ export async function reconduireObjectifsMoisPrecedent(
     if (!ancien.utilisateur.actif || refusFixation(contexte, ancien.utilisateur)) continue;
     const objectifs = charges.get(`${ancien.utilisateurId}|${ancien.indicateur}`) ?? [];
     const avant = objectifs.find((o) => o.annee === source.annee);
+    if (estColonneCascade(ancien.indicateur) && (arbre.n1.get(ancien.utilisateurId) ?? []).length > 0) {
+      // Une équipe : son périmètre est une somme, sa PART PERSO se reconduit.
+      const partPerso = avant?.mensuels.get(source.mois)?.partPerso ?? null;
+      if (partPerso === null) continue;
+      const ligneCible = objectifs.find((o) => o.annee === cible.annee)?.mensuels.get(cible.mois);
+      if (ligneCible && ligneCible.partPerso !== null) {
+        dejaFixes += 1;
+        continue;
+      }
+      const ecrits = await reconduirePartPerso(
+        { utilisateurId: ancien.utilisateurId, indicateur: ancien.indicateur, annee: cible.annee, parts: [{ mois: cible.mois, partPerso }], dejaFixees: new Set() },
+        contexte,
+        maintenant,
+      );
+      if (ecrits > 0) reconduits += 1;
+      continue;
+    }
     const lu = avant ? objectifDuMois(avant, ancien.indicateur, source.mois, cal) : null;
     if (!lu) continue;
     // Une ligne du mois, même VIDÉE à la main, est une décision : on ne la

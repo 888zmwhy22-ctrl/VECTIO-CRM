@@ -545,8 +545,6 @@ export async function lireCascade(entree: unknown, contexte: Contexte, maintenan
       fin: finPeriode,
       indicateurs: COLONNES_CASCADE,
       maintenant,
-      // Une part perso tapée avant le périmètre se relit (23/12/2026).
-      partsSansPerimetre: true,
     }),
     lireRealise({ contexte, personnes: ids, cascade, debut, fin, indicateurs: COLONNES_CASCADE, maintenant }),
   ]);
@@ -583,10 +581,12 @@ export async function lireCascade(entree: unknown, contexte: Contexte, maintenan
           return [
             colonne,
             caseDe(
-              objectif && !objectif.sansPerimetre ? Math.round(enNombre(objectif.cible)) : null,
-              objectif && !objectif.sansPerimetre ? (objectif.proposee ?? false) : false,
+              objectif ? Math.round(enNombre(objectif.cible)) : null,
+              objectif?.proposee ?? false,
               realise.perimetre ?? 0,
-              peutFixer(id),
+              // Le périmètre de qui a une équipe est une SOMME (23/12/2026) :
+              // il ne se tape plus, ni pour soi ni pour un N-1 manager.
+              peutFixer(id) && n1De(id).length === 0,
             ),
           ];
         }
@@ -612,24 +612,23 @@ export async function lireCascade(entree: unknown, contexte: Contexte, maintenan
     aDesN1: n1De(id).length > 0,
     cases: ligneDe(id, "PERIMETRE"),
   }));
+  // « TOTAL DU PÉRIMÈTRE » (décision de Louis du 23/12/2026) : la SOMME
+  // AUTOMATIQUE des lignes au-dessus — part perso + périmètre de chaque N-1 —,
+  // en lecture seule. C'est la ligne du périmètre elle-même, calculée par le
+  // service (`calculerCascadePersonne`) : l'écran ne fait aucune addition.
   const total =
     perso === null
       ? null
       : (Object.fromEntries(
-          COLONNES_CASCADE.map((colonne) => {
-            const somme =
-              (perso[colonne].valeur ?? 0) + lignesN1.reduce((s, ligne) => s + (ligne.cases[colonne].valeur ?? 0), 0);
-            // Une répartition faite seulement de propositions n'est la décision
-            // de personne : l'arrondi au-dessus de chaque N-1 la ferait
-            // « dépasser » sans raison. On ne la juge que si quelque chose est saisi.
-            const significatif =
-              !perso[colonne].proposee || lignesN1.some((ligne) => !ligne.cases[colonne].proposee && ligne.cases[colonne].valeur !== null);
-            const etat: EtatRepartition = significatif
-              ? etatRepartition(perimetre[colonne].valeur, somme)
-              : { etat: "SANS_OBJECTIF" };
-            return [colonne, { valeur: somme, etat, phrase: phraseRepartition(etat, libelleColonne(colonne)) }];
-          }),
-        ) as Record<ColonneCascade, { valeur: number; etat: EtatRepartition; phrase: string | null }>);
+          COLONNES_CASCADE.map((colonne) => [
+            colonne,
+            {
+              valeur: perimetre[colonne].valeur,
+              somme:
+                (perso[colonne].valeur ?? 0) + lignesN1.reduce((s, ligne) => s + (ligne.cases[colonne].valeur ?? 0), 0),
+            },
+          ]),
+        ) as Record<ColonneCascade, { valeur: number | null; somme: number }>);
 
   const responsable = fiche.responsableId ? parId.get(fiche.responsableId) : null;
   return reussite({

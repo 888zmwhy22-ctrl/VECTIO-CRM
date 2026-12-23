@@ -445,6 +445,8 @@ export async function objectifSurPeriode(p: {
   periodicite: PeriodiciteObjectif;
   debutPeriode: string;
   prospectsSeulement?: boolean;
+  /** La part perso d'une personne qui a une équipe : son périmètre en est la somme (23/12/2026). */
+  partPerso?: number;
 }) {
   const stock = natureObjectif(p.indicateur) === "STOCK";
   if (p.periodicite === "SEMAINE" || (!stock && p.periodicite !== "MOIS")) {
@@ -463,6 +465,7 @@ export async function objectifSurPeriode(p: {
       valeur: BigInt(p.cible),
       prospectsSeulement: p.prospectsSeulement ?? false,
       fixeParId: p.fixeParId ?? null,
+      ...(p.partPerso === undefined ? {} : { partPerso: BigInt(p.partPerso) }),
     };
     await db.objectifMensuel.upsert({
       where: { objectifId_mois: { objectifId: objectif.id, mois } },

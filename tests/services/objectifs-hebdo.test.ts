@@ -82,7 +82,7 @@ describe("en base", () => {
 });
 
 describe("la cascade", () => {
-  it("une semaine seulement proposée ne crie pas au dépassement ; une semaine saisie, si", async () => {
+  it("une semaine d'équipe est la somme des semaines de ses N-1 ; elle ne se tape pas, une feuille si", async () => {
     const founder = await creerUtilisateur("FOUNDER");
     const directeur = await creerUtilisateur("DIRECTEUR", { responsableId: founder.id });
     const [a, b] = await Promise.all([
@@ -93,18 +93,22 @@ describe("la cascade", () => {
     const ctxD = contexteDUn(directeur);
     const mois = (utilisateurId: string, cible: string, ctx: typeof ctxF) =>
       objectifs.fixerObjectif({ utilisateurId, periodicite: "MOIS", debutPeriode: "2026-02-01", indicateur: "P_PLUS", cible }, ctx, AVANT_2026);
-    // 10 au mois pour le directeur, 5 + 5 pour ses deux n-1 : rien ne dépasse au mois.
-    attendreReussite(await mois(directeur.id, "10", ctxF));
     attendreReussite(await mois(a.id, "5", ctxD));
     attendreReussite(await mois(b.id, "5", ctxD));
-    // À la semaine : 3 proposé pour le directeur, 2 + 2 pour les n-1 — l'arrondi seul.
+    // À la semaine : 2 + 2 proposés pour les n-1 (5 ÷ 4, au-dessus) ; le directeur, leur somme.
     const semaine = { periodicite: "SEMAINE", debutPeriode: "2026-02-09" } as const;
     const lu = attendreReussite(await objectifs.lireObjectifs(semaine, ctxF, AVANT_2026));
     expect(lu.alertes).toHaveLength(0);
-    expect(lu.objectifs.find((o) => o.utilisateurId === directeur.id && o.indicateur === "P_PLUS")?.depasse).toBe(false);
+    const sien = lu.objectifs.find((o) => o.utilisateurId === directeur.id && o.indicateur === "P_PLUS")!;
+    expect([sien.cible, sien.depasse]).toEqual([4, false]);
 
-    attendreReussite(await objectifs.fixerObjectif({ utilisateurId: directeur.id, ...semaine, indicateur: "P_PLUS", cible: "1" }, ctxF, AVANT_2026));
+    // Le total de la semaine ne se tape pas ; celle d'une feuille, si — et le total suit.
+    expect(
+      attendreEchec(await objectifs.fixerObjectif({ utilisateurId: directeur.id, ...semaine, indicateur: "P_PLUS", cible: "1" }, ctxF, AVANT_2026)).code,
+    ).toBe("ETAT");
+    attendreReussite(await objectifs.fixerObjectif({ utilisateurId: a.id, ...semaine, indicateur: "P_PLUS", cible: "1" }, ctxD, AVANT_2026));
     const apres = attendreReussite(await objectifs.lireObjectifs(semaine, ctxF, AVANT_2026));
-    expect(apres.alertes.map((o) => o.utilisateurId)).toContain(directeur.id);
+    expect(apres.objectifs.find((o) => o.utilisateurId === directeur.id && o.indicateur === "P_PLUS")?.cible).toBe(3);
   });
+
 });

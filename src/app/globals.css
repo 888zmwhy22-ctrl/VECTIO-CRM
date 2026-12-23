@@ -188,9 +188,15 @@
      confondre avec une case neutre, en sombre des fonds profonds —
      #157A4B pour l'atteint, que le #1F9D63 d'avant laissait à 3:1 sous le
      texte. */
+  /* LE DÉGRADÉ (23/12/2026) : cinq bandes du rouge au vert selon la part de
+     l'objectif tenue (`etatCase`, `src/lib/rythme.ts`) — rouge, orange,
+     ambre, vert clair, vert. Des FONDS seulement : le texte garde son jeton
+     (règle 1), et chaque bande passe l'AA sous lui dans les deux thèmes. */
   --color-case-atteint: light-dark(#a8ddb9, #157a4b);
-  --color-case-en-voie: light-dark(#d2ecda, #2c5b48);
-  --color-case-en-retard: light-dark(#f8d9ae, #7a5420);
+  --color-case-presque: light-dark(#d2ecda, #2c5b48);
+  --color-case-mi-chemin: light-dark(#f4e3a3, #6b5512);
+  --color-case-en-retard: light-dark(#f8d0a8, #7a4418);
+  --color-case-tres-en-retard: light-dark(#f5c3bf, #7d2a26);
 
   /* --- Typographie ------------------------------------------------------- */
   /* Inter, de 400 à 800, en clair comme en sombre (lot 11a). */
@@ -293,8 +299,10 @@
   --color-focus: light-dark(#6d3fd0, #b49cff);
   --color-focus-doux: light-dark(#f2edfc, #1d2f31);
   --color-case-atteint: light-dark(#a3dbcb, #157a4b);
-  --color-case-en-voie: light-dark(#cdebe2, #1d5a44);
-  --color-case-en-retard: light-dark(#f8d9ae, #7d5a1c);
+  --color-case-presque: light-dark(#cdebe2, #1d5a44);
+  --color-case-mi-chemin: light-dark(#f4e3a3, #6b5512);
+  --color-case-en-retard: light-dark(#f8d0a8, #7a4418);
+  --color-case-tres-en-retard: light-dark(#f5c3bf, #7d2a26);
 }
 
 @keyframes apparition {

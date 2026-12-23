@@ -156,7 +156,7 @@ describe("un objectif personnel se saisit au trimestre et à l'année", () => {
 });
 
 describe("l'écran Objectifs saisit le grand chiffre dans les quatre vues", () => {
-  it("Semaine, Mois, Trimestre, Année : « Mon périmètre » et la part perso sont modifiables", async () => {
+  it("Semaine, Mois, Trimestre, Année : la part perso et les N-1 se saisissent, le total (une somme) non", async () => {
     const { founder, chef } = await equipe();
     for (const [periodicite, debutPeriode] of [
       ["SEMAINE", "2026-01-12"],
@@ -167,8 +167,9 @@ describe("l'écran Objectifs saisit le grand chiffre dans les quatre vues", () =
       const lu = await cascade.lireCascade({ periodicite, debutPeriode, personne: chef.id }, contexteDUn(founder), AVANT_2026);
       if (!lu.succes) throw new Error(lu.message);
       expect(lu.donnees.saisissable, periodicite).toBe(true);
-      expect(lu.donnees.tableau?.perimetre.R_PLUS.modifiable, periodicite).toBe(true);
+      expect(lu.donnees.tableau?.perimetre.R_PLUS.modifiable, periodicite).toBe(false);
       expect(lu.donnees.tableau?.perso?.R_PLUS.modifiable, periodicite).toBe(true);
+      expect(lu.donnees.tableau?.n1.every((ligne) => ligne.cases.R_PLUS.modifiable), periodicite).toBe(true);
     }
   });
 });

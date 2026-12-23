@@ -31,18 +31,26 @@ import {
 
 type Grille = TableauDeBord["grille"];
 
+/**
+ * Le DÉGRADÉ (23/12/2026) : cinq fonds du rouge au vert, décidés par
+ * `etatCase` — la grille n'en juge rien. Le texte garde son jeton (règle 1).
+ */
 const CLASSES_CASE: Record<EtatCase, string> = {
   ATTEINT: "bg-case-atteint text-texte font-semibold",
-  EN_VOIE: "bg-case-en-voie text-texte",
+  PRESQUE: "bg-case-presque text-texte",
+  A_MI_CHEMIN: "bg-case-mi-chemin text-texte",
   EN_RETARD: "bg-case-en-retard text-texte",
+  TRES_EN_RETARD: "bg-case-tres-en-retard text-texte",
   NEUTRE: "bg-surface-haute text-texte-doux",
   PLANIFIE: "bg-marque/10 text-marque-texte border-marque",
 };
 
 const LIBELLES_ETAT: Record<EtatCase, string> = {
-  ATTEINT: "objectif atteint",
-  EN_VOIE: "en bonne voie",
-  EN_RETARD: "en retard",
+  ATTEINT: "objectif atteint ou dans le rythme",
+  PRESQUE: "de 75 à 100 % de l'attendu",
+  A_MI_CHEMIN: "de 50 à 75 % de l'attendu",
+  EN_RETARD: "de 25 à 50 % de l'attendu",
+  TRES_EN_RETARD: "moins de 25 % de l'attendu",
   NEUTRE: "sans objectif",
   PLANIFIE: "déjà planifié",
 };
@@ -186,9 +194,11 @@ export function GrilleActivite({
                       selection?.personneId === personne.id &&
                       selection.indicateur === ligne.indicateur &&
                       selection.semaine === semaine.cle;
+                    // Une case à venir qui a un objectif se colore même à zéro :
+                    // elle dit l'agenda à remplir (23/12/2026).
                     const vide =
                       cellule.valeur === null ||
-                      (semaine.aVenir && cellule.valeur === 0);
+                      (semaine.aVenir && cellule.valeur === 0 && cellule.etat === "NEUTRE");
                     return (
                       <span key={semaine.cle} role="cell" className="flex">
                         <button
@@ -202,6 +212,11 @@ export function GrilleActivite({
                             })
                           }
                           aria-pressed={choisie}
+                          data-etat-case={cellule.etat}
+                          data-indicateur-case={ligne.indicateur}
+                          data-semaine-case={semaine.cle}
+                          data-personne-case={personne.id}
+                          data-objectif-case={cellule.objectif ?? undefined}
                           aria-label={`${personne.nom}, ${ligne.libelle}, ${semaine.libelle} : ${
                             cellule.valeur ?? "rien"
                           }${cellule.objectif !== null ? `, objectif ${cellule.objectif}` : ""}, ${LIBELLES_ETAT[cellule.etat]}${
@@ -212,7 +227,9 @@ export function GrilleActivite({
                           title={
                             cellule.tauxTransformation !== null
                               ? `Taux de transformation : ${pourcent(cellule.tauxTransformation)}`
-                              : undefined
+                              : cellule.objectif !== null
+                                ? `Objectif ${cellule.objectif.toLocaleString("fr-FR")}${cellule.objectifDerive ? " (dérivé du mois)" : ""} — ${LIBELLES_ETAT[cellule.etat]}`
+                                : undefined
                           }
                           className={cn(
                             "h-7 w-full rounded-md border text-xs tabular-nums transition-colors",

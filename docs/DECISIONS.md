@@ -28,9 +28,36 @@ Six états, et un seul fichier pour les quatre du milieu.
 
 
 
+## Objectifs : grille en dégradé, « Total du périmètre » en somme (23/12/2026)
+
+Branche `lot/objectifs-grille-total`, pas encore fusionnée. Aucune
+migration, aucun interrupteur. Règles 21 et 33 d'AGENTS.md. Catégorie 6.
+
+- **Ce qui se passait** (reproduit le 23/12) : un Founder qui avait choisi
+  sa part perso sans périmètre tapé n'avait AUCUN objectif hors de l'écran
+  Objectifs — la lecture sautait la colonne ; et les semaines à venir de la
+  grille n'avaient jamais d'objectif (écrit en dur). D'où des semaines grises.
+- **Tranché** : pour une colonne de l'entonnoir, le périmètre de qui a une
+  équipe est la SOMME part perso + périmètres des N-1, en lecture seule et
+  refusé à la saisie ; la grille colore en cinq bandes ; « RDV planifiés »
+  suit P+ ; les semaines à venir portent leur objectif.
+- **À valider par Louis** : (a) les périmètres déjà TAPÉS pour un manager
+  sont ignorés (pas effacés) — sans part perso, son objectif à lui devient
+  vide ; à reprendre en recette sur la base réelle. (b) La ligne d'un N-1
+  qui a lui-même une équipe est en lecture seule : on ne fixe plus son
+  total d'en haut, seulement via sa part perso ou ses N-1 ; le haut-bas
+  passe par la cible société. (c) « Reconduire » recopie la part perso, ce
+  que seul l'intéressé ou un Founder peut écrire : un manager non Founder
+  ne reconduit plus celle de ses N-1 managers (comptés « non reconduits »).
+  (d) D+ reste neutre sans objectif de D+ (hors entonnoir). (e) Les cases à
+  venir sans planifié (calls, besoins…) montrent l'objectif, sans couleur.
+  (f) Le total d'une semaine additionne des propositions arrondies au-dessus
+  (mois ÷ semaines) : il peut dépasser d'une ou deux unités le mois ÷
+  semaines du total.
+
 ## Objectifs : un Founder fixe les siens, la période se relit, l'échelle se dit (23/12/2026)
 
-Branche `lot/objectifs-founder-periodes`, pas encore fusionnée. Aucune
+Branche `lot/objectifs-founder-periodes`, fusionnée le 23/12/2026. Aucune
 migration, aucun interrupteur. Règle 33 d'AGENTS.md. Catégorie 6, à voir à
 l'écran en recette.
 

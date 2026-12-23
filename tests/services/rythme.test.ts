@@ -10,6 +10,7 @@
 import { describe, expect, it } from "vitest";
 import {
   chargeBusiness,
+  BANDES_CASE,
   etatCase,
   formaterValeurIndicateur,
   joursOuvresEntre,
@@ -106,21 +107,47 @@ describe("le petit mot d'une jauge", () => {
   });
 });
 
-describe("la couleur d'une case", () => {
-  it("se compare à l'objectif de la semaine", () => {
-    expect(etatCase(4, 4, 1)).toBe("ATTEINT");
-    expect(etatCase(3, 4, 1)).toBe("EN_VOIE");
-    expect(etatCase(2, 4, 1)).toBe("EN_RETARD");
+describe("la couleur d'une case : un dégradé en cinq bandes (23/12/2026)", () => {
+  it("objectif 5 : 5 vert, 4 vert clair, 3 ambre, 2 orange, 1 et 0 rouge", () => {
+    expect(etatCase(5, 5, 1)).toBe("ATTEINT");
+    expect(etatCase(4, 5, 1)).toBe("PRESQUE");
+    expect(etatCase(3, 5, 1)).toBe("A_MI_CHEMIN");
+    expect(etatCase(2, 5, 1)).toBe("EN_RETARD");
+    expect(etatCase(1, 5, 1)).toBe("TRES_EN_RETARD");
+    expect(etatCase(0, 5, 1)).toBe("TRES_EN_RETARD");
+  });
+
+  it("le dégradé est monotone : plus de réalisé ne descend jamais d'une bande", () => {
+    const rang = (etat: string) => (BANDES_CASE as readonly string[]).indexOf(etat);
+    for (const objectif of [1, 3, 5, 8, 20]) {
+      for (const prorata of [0.2, 0.5, 1]) {
+        let avant = -1;
+        for (let valeur = 0; valeur <= objectif * 2; valeur += 1) {
+          const ici = rang(etatCase(valeur, objectif, prorata));
+          expect(ici, `${valeur}/${objectif} au prorata ${prorata}`).toBeGreaterThanOrEqual(avant);
+          avant = ici;
+        }
+        expect(avant).toBe(BANDES_CASE.length - 1);
+      }
+    }
+    // Les seuils : 25, 50, 75 et 100 % — chacun ouvre sa bande.
+    expect(etatCase(1, 4, 1)).toBe("EN_RETARD");
+    expect(etatCase(2, 4, 1)).toBe("A_MI_CHEMIN");
+    expect(etatCase(3, 4, 1)).toBe("PRESQUE");
   });
 
   it("au prorata pour la semaine en cours", () => {
     // Lundi soir (1/5 de la semaine) : 1 sur 5 est dans le rythme.
-    expect(etatCase(1, 5, 0.2)).toBe("EN_VOIE");
-    expect(etatCase(0, 5, 0.6)).toBe("EN_RETARD");
+    expect(etatCase(1, 5, 0.2)).toBe("ATTEINT");
+    expect(etatCase(0, 5, 0.6)).toBe("TRES_EN_RETARD");
+    expect(etatCase(2, 5, 0.6)).toBe("A_MI_CHEMIN");
+    // Le premier matin, rien n'est dû : vert clair, pas rouge.
+    expect(etatCase(0, 5, 0)).toBe("PRESQUE");
   });
 
   it("sans objectif, la case ne juge pas", () => {
     expect(etatCase(12, null, 1)).toBe("NEUTRE");
+    expect(etatCase(0, 0, 1)).toBe("NEUTRE");
   });
 });
 

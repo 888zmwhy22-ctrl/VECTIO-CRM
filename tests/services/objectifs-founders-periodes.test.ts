@@ -70,31 +70,28 @@ describe("le reste d'une période, réparti exactement", () => {
 describe("un Founder fixe SES objectifs, dans chaque période", () => {
   for (const qui of ["cosmic", "founder"] as const) {
     for (const periode of PERIODES) {
-      it(`${qui === "cosmic" ? "COSMIC FOUNDER sans responsable" : "Founder livré avec un responsable"} — ${periode.periodicite} : part perso puis périmètre, relus tels quels`, async () => {
+      it(`${qui === "cosmic" ? "COSMIC FOUNDER sans responsable" : "Founder livré avec un responsable"} — ${periode.periodicite} : sa part perso se relit, son total est la somme`, async () => {
         const equipe = await pyramide();
         const moi = equipe[qui];
         const ctx = contexteDUn(moi);
-        // La part perso D'ABORD, périmètre encore vide : elle doit se relire.
+        // La part perso, seule : elle se relit, et le total la vaut.
         attendreReussite(await fixerPerso(ctx, moi.id, periode.periodicite, periode.debut, "24"));
         let lu = await lire(ctx, periode.periodicite, periode.debut);
         expect(lu.tableau?.titulaire.id).toBe(moi.id);
-        expect(lu.tableau?.perso?.R_PLUS.valeur).toBe(24);
-        expect(lu.tableau?.perso?.R_PLUS.proposee).toBe(false);
-        expect(lu.tableau?.perso?.R_PLUS.modifiable).toBe(true);
-        expect(lu.tableau?.perimetre.R_PLUS.valeur).toBeNull();
-        expect(lu.tableau?.perimetre.R_PLUS.modifiable).toBe(true);
-        // Puis le périmètre.
-        attendreReussite(await fixerPerimetre(ctx, moi.id, periode.periodicite, periode.debut, "48"));
+        expect(lu.tableau?.perso?.R_PLUS).toMatchObject({ valeur: 24, proposee: false, modifiable: true });
+        expect(lu.tableau?.perimetre.R_PLUS).toMatchObject({ valeur: 24, modifiable: false });
+        // L'équipe reçoit 12 (le BM, une feuille) : le total remonte tout seul.
+        attendreReussite(await fixerPerimetre(ctx, equipe.bm.id, periode.periodicite, periode.debut, "12"));
         lu = await lire(ctx, periode.periodicite, periode.debut);
-        expect(lu.tableau?.perimetre.R_PLUS.valeur).toBe(48);
-        expect(lu.tableau?.perimetre.R_PLUS.proposee).toBe(false);
-        expect(lu.tableau?.perso?.R_PLUS.valeur).toBe(24);
-        // Changer d'avis se relit aussi.
-        attendreReussite(await fixerPerimetre(ctx, moi.id, periode.periodicite, periode.debut, "60"));
+        expect(lu.tableau?.perimetre.R_PLUS.valeur).toBe(36);
+        expect(lu.tableau?.total?.R_PLUS).toEqual({ valeur: 36, somme: 36 });
+        // Son propre total ne se tape plus (23/12/2026) : il serait une seconde vérité.
+        expect(attendreEchec(await fixerPerimetre(ctx, moi.id, periode.periodicite, periode.debut, "48")).code).toBe("ETAT");
+        // Changer sa part se relit, et le total suit.
         attendreReussite(await fixerPerso(ctx, moi.id, periode.periodicite, periode.debut, "30"));
         lu = await lire(ctx, periode.periodicite, periode.debut);
-        expect(lu.tableau?.perimetre.R_PLUS.valeur).toBe(60);
         expect(lu.tableau?.perso?.R_PLUS.valeur).toBe(30);
+        expect(lu.tableau?.perimetre.R_PLUS.valeur).toBe(42);
       });
     }
   }
