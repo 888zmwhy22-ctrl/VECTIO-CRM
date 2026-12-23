@@ -100,6 +100,8 @@ import {
   NIVEAUX_RELATION,
   ACCORDS_REFERENCE,
   STATUTS_REFERENCE,
+  STATUTS_RECRUTEMENT_CLIENT,
+  ETAPES_RECRUTEMENT_CLIENT,
   type EntreeReferentiel,
   type ObjetJournalise,
   CONDITIONS_STATUT,
@@ -398,6 +400,9 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     // des étapes (action DECISION, `changerEtapeCandidat`). Son libellé vit ici.
     etapesSautees: texte("Étapes sautées"),
     // 11/12/2026 : la société qui porte le candidat ou le consultant.
+    // 23/12/2026 : le mail no go marqué « envoyé » (le CRM n'envoie rien).
+    mailNoGoEnvoyeLe: { libelle: "Mail no go envoyé le", genre: "dateHeure" },
+    mailNoGoEnvoyeParId: lien("Mail no go envoyé par", "utilisateur"),
     entite: lien("Société", "societe"),
     prenom: texte("Prénom"),
     nom: texte("Nom"),
@@ -1267,6 +1272,32 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     prisParId: lien("Prise par", "utilisateur"),
     prisLe: { libelle: "Prise le", genre: "dateHeure" },
     contactId: lien("Contact", "contact"),
+  },
+  // 23/12/2026 : un recrutement chez un client (chasse de tête). Le salaire
+  // d'embauche et le pourcentage sont des CHIFFRES : la ligne se lit comme la
+  // fiche, qui ne s'ouvre qu'au périmètre de son porteur.
+  RECRUTEMENT_CLIENT: {
+    compteId: lien("Client", "compte"),
+    contactId: lien("Qui recrute", "contact"),
+    poste: texte("Poste"),
+    fourchetteMinCentimes: montant("Fourchette basse (brut annuel)"),
+    fourchetteMaxCentimes: montant("Fourchette haute (brut annuel)"),
+    candidatId: lien("Candidat présenté", "candidat"),
+    statut: referentiel("Statut", STATUTS_RECRUTEMENT_CLIENT),
+    etape: referentiel("Étape", ETAPES_RECRUTEMENT_CLIENT),
+    salaireRecruteCentimes: montant("Salaire d'embauche (brut annuel)"),
+    pourcentageFeesCentiemes: nombre("Fees (centièmes de %)"),
+    recruteLe: { libelle: "Recruté le", genre: "date" },
+    motifAbandon: texte("Motif d'abandon"),
+    notes: texte("Notes"),
+    proprietaireId: lien("Porteur", "utilisateur"),
+    entite: lien("Société", "societe"),
+  },
+  // 23/12/2026 : les modèles de mail de réponse négative (no go).
+  MODELE_MAIL_NO_GO: {
+    nom: texte("Nom du modèle"),
+    objet: texte("Objet du mail"),
+    corps: texte("Texte du mail"),
   },
   EXPERIENCE: {
     candidatId: lien("Candidat", "candidat"),

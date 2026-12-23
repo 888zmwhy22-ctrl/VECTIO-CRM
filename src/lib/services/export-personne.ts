@@ -231,7 +231,7 @@ async function exporterCandidat(id: string, contexte: Contexte): Promise<Resulta
     );
   }
 
-  const [activites, taches, entretiens, positionnements, missions, documents, experiences, pointsSuivi, evaluations, bilans, entretiensParcours, formations, cra, references] =
+  const [activites, taches, entretiens, positionnements, missions, documents, experiences, pointsSuivi, evaluations, bilans, entretiensParcours, formations, cra, references, recrutementsClients] =
     await Promise.all([
       db.activite.findMany({ where: { candidatId: id }, orderBy: { dateActivite: "asc" }, include: { auteur: NOM } }),
       db.tache.findMany({ where: { candidatId: id }, orderBy: { echeanceLe: "asc" }, include: { assigneA: NOM } }),
@@ -260,6 +260,12 @@ async function exporterCandidat(id: string, contexte: Contexte): Promise<Resulta
       db.craMensuel.findMany({ where: { candidatId: id }, orderBy: { mois: "asc" } }),
       // 21/12/2026 : les références qu'il a données.
       db.referenceCandidat.findMany({ where: { candidatId: id, supprimeLe: null }, orderBy: { creeLe: "asc" } }),
+      // 23/12/2026 : ses recrutements chez un client (chasse de tête).
+      db.recrutementClient.findMany({
+        where: { candidatId: id },
+        orderBy: { creeLe: "asc" },
+        select: { poste: true, statut: true, recruteLe: true, salaireRecruteCentimes: true, compte: { select: { nom: true } } },
+      }),
     ]);
 
   // Lot I : ce que Claude a écrit sur cette personne — ses dossiers rédigés
@@ -422,6 +428,18 @@ async function exporterCandidat(id: string, contexte: Contexte): Promise<Resulta
           "Accord pour être contacté": r.accordReference,
           "Prise le": date(r.prisLe),
           Note: r.note,
+        })),
+      },
+      {
+        cle: "recrutements-clients",
+        titre: "Recrutements chez un client",
+        // Le salaire d'embauche est le sien : il suit la règle de la rémunération.
+        lignes: recrutementsClients.map((r) => ({
+          Client: r.compte.nom,
+          Poste: r.poste,
+          Statut: r.statut,
+          "Recruté le": date(r.recruteLe),
+          "Salaire d'embauche": salaireVisible ? montant(r.salaireRecruteCentimes) : null,
         })),
       },
       {

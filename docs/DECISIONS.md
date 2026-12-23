@@ -28,9 +28,35 @@ Six états, et un seul fichier pour les quatre du milieu.
 
 
 
+## Recrutement chez un client et mail no go (23/12/2026)
+
+Branche `lot/recrutement-nogo`, pas encore fusionnée. Migration additive
+`20261231490000_recrutement_client_mail_no_go` (deux tables, deux colonnes,
+une permission). Aucun interrupteur. Règle 99 d'AGENTS.md.
+
+- **Tranché** : objet `RecrutementClient` à part (jamais un besoin), hors de
+  toute statistique ; victoire = « Recruté chez le client », aucune mission ;
+  fee = salaire × %, en une fois, « CA recrutement » du porteur, distinct.
+  Mail no go = `mailto:` pré-rempli, le CRM n'envoie rien.
+- **À valider par Louis** : (a) **Qonto** : le fee vit sur le recrutement,
+  jamais dans `factures_clients`. La facture que vous émettrez dans Qonto,
+  une fois synchronisée, n'aura pas de mission : elle restera « non
+  affectée » du CA FACTURÉ — à ne pas rapprocher d'une mission. Le CA
+  recrutement, lui, ne lit jamais les factures : aucun double compte, mais le
+  CA facturé et le CA recrutement se recouvrent de ce montant. (b) Le CA
+  recrutement est compté à la DATE DU RECRUTEMENT (paiement en une fois), pas
+  à l'encaissement. (c) {poste} = l'intitulé du dernier besoin où le candidat
+  a été présenté, sinon son poste ; {entreprise} = sa société du groupe
+  (Mistral, Consulting). (d) Le champ « porteur » s'appelle `proprietaireId`
+  (comme partout), pas `porteurId`, pour réutiliser le cloisonnement existant.
+  (e) La permission des modèles, `GERER_MODELES_MAILS`, n'est pas « réservée
+  au créateur » : un Admin CRM peut la donner. (f) Les mentions sur le client
+  et le candidat ne se voient que dans le périmètre du porteur (comme le
+  recrutement lui-même).
+
 ## Taux à double sens, « Réglages généraux » réduits (23/12/2026)
 
-Branche `lot/taux-double-sens-reglages`, pas encore fusionnée. Aucune
+Branche `lot/taux-double-sens-reglages`, fusionnée le 23/12/2026. Aucune
 migration (les colonnes des seuils et des probabilités dorment), aucun
 interrupteur. Règles 21, 33, 38 et 63 d'AGENTS.md. Catégorie 6.
 

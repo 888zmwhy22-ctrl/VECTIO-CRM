@@ -13,6 +13,7 @@ import { revalidatePath } from "next/cache";
 import * as serviceCandidats from "@/lib/services/candidats";
 import * as serviceRecrutement from "@/lib/services/recrutement";
 import * as serviceDocuments from "@/lib/services/documents";
+import * as serviceMailsNoGo from "@/lib/services/mails-no-go";
 import * as servicePreRemplissage from "@/lib/services/pre-remplissage";
 import { contexteCourant } from "@/lib/utilisateur-courant";
 import { appelerService, echecFormulaire, lireFormulaire } from "@/lib/actions-serveur";
@@ -124,6 +125,17 @@ export async function changerStatutCandidat(id: string, statut: string): Promise
   );
   if (!resultat.succes) return resultat;
 
+  rafraichir(id);
+  return { succes: true, id };
+}
+
+/** 23/12/2026 : le mail no go marqué « envoyé » — le CRM n'envoie rien, il garde la trace. */
+export async function marquerMailNoGoEnvoye(id: string): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => serviceMailsNoGo.marquerMailNoGoEnvoye(id, await contexteCourant()),
+    "L'envoi n'a pas pu être marqué.",
+  );
+  if (!resultat.succes) return resultat;
   rafraichir(id);
   return { succes: true, id };
 }

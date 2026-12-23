@@ -551,8 +551,8 @@ async function presenterAUnClientDepuisLaFiche(utilisateurs: Personne[]) {
   const fiche = await ouvrir(`/candidats/${positionnement.candidatId}`, founder);
   verifier("la fiche candidat s'ouvre", fiche.statut === 200, `Statut ${fiche.statut}.`);
   verifier(
-    "« Présenter à un client » est sur la fiche et mène au bloc de positionnement",
-    /href="#presenter"[^>]*>\s*Présenter à un client/.test(fiche.html) &&
+    "« Besoin & RT » (ou « Présenter à un client ») est sur la fiche et mène au bloc de positionnement",
+    /href="#presenter"[^>]*>\s*(Présenter à un client|Besoin &amp; RT)/.test(fiche.html) &&
       fiche.html.includes('id="presenter"') &&
       fiche.html.includes(`data-presenter-candidat="${positionnement.candidatId}"`),
   );
@@ -5436,14 +5436,14 @@ async function laSuppressionDefinitive(utilisateurs: Personne[]) {
 }
 
 async function lAdministrationRegroupee(utilisateurs: Personne[]) {
-  titre("46. Administration regroupée : les 35 pages s'ouvrent toujours pour qui y avait droit");
+  titre("46. Administration regroupée : les 36 pages s'ouvrent toujours pour qui y avait droit");
   const parCode = new Map<string, Personne>();
   for (const personne of utilisateurs) {
     if (personne.habilitation && !parCode.has(personne.habilitation)) parCode.set(personne.habilitation, personne);
   }
   // Les connexions comptées ALLUMÉES : leur page existe, seule sa tuile attend Qonto ou Payfit.
   const avecConnexions = new Set([...fonctionsActives(), "CONNEXION_QONTO", "CONNEXION_PAYFIT"]);
-  verifier("les 35 tuiles sont toutes décrites (Territoires, 19/12/2026)", TUILES_ADMINISTRATION.length === 35, `${TUILES_ADMINISTRATION.length} tuile(s).`);
+  verifier("les 36 tuiles sont toutes décrites (Modèles de mail no go, 23/12/2026)", TUILES_ADMINISTRATION.length === 36, `${TUILES_ADMINISTRATION.length} tuile(s).`);
   for (const code of ["COSMIC_FOUNDER", "FOUNDER", "MANAGER"]) {
     const personne = parCode.get(code);
     if (!personne) {
@@ -5750,6 +5750,7 @@ async function main() {
     await lesObjectifsDUnFounder();
     await laGrilleEtLeTotalDesObjectifs();
     await lesTauxADoubleSensEtLesReglagesGeneraux(utilisateurs);
+    await leRecrutementChezUnClientEtLeMailNoGo();
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
       console.log("  ✅ LES ÉCRANS DISENT LA VÉRITÉ");
@@ -7862,6 +7863,201 @@ async function lesTauxADoubleSensEtLesReglagesGeneraux(utilisateurs: Personne[])
       if (!avant) await db.tauxEntonnoir.delete({ where: { id: t.id } });
       else await db.tauxEntonnoir.update({ where: { id: t.id }, data: { pourMille: avant.pourMille, fixeParId: avant.fixeParId } });
     }
+  }
+}
+
+/**
+ * 138. RECRUTEMENT CHEZ UN CLIENT, PROFIL RECHERCHÉ ET MAIL NO GO (23/12/2026).
+ *
+ * Un BM (créé pour le contrôle) crée un recrutement chez SON client par
+ * l'action de l'écran, puis le conclut : aucune mission, aucun positionnement,
+ * le candidat passe « Recruté chez le client », les chiffres du Cockpit ne
+ * bougent pas, le fee s'ajoute au « CA recrutement » de SA page Finance — pas
+ * à celle d'un BM voisin, ni au CA estimé des missions —, et la mention
+ * « recruté par » paraît sur le client. Les deux onglets de Besoins & RT, les
+ * deux boutons de la fiche candidat, la grande zone « Profil recherché », le
+ * `mailto:` pré-rempli d'un candidat en no go et la gestion des modèles
+ * (Founders oui, BM non) sont lus à l'écran. Tout est retiré à la fin.
+ */
+async function leRecrutementChezUnClientEtLeMailNoGo() {
+  titre("138. Recrutement chez un client (hors stats, CA à part), profil recherché agrandi, mail no go");
+  const marque = `ecrans138-${Date.now().toString(36)}`;
+  const habilitations = await db.habilitation.findMany({
+    where: { code: { in: ["FOUNDER", "MANAGER"] } },
+    orderBy: ORDRE_FIXE,
+    select: { id: true, code: true },
+  });
+  const creer = async (code: string, prenom: string): Promise<Personne> => {
+    const fiche = await db.utilisateur.create({
+      data: {
+        email: `${marque}-${prenom.toLowerCase()}@vectio.test`,
+        prenom,
+        nom: "Controle138",
+        habilitationId: habilitations.find((h) => h.code === code)!.id,
+        societes: { create: [{ societeCode: "mistral" }] },
+      },
+      select: { id: true, prenom: true, nom: true, email: true },
+    });
+    return { ...fiche, habilitation: code };
+  };
+  const founder = await creer("FOUNDER", "Founder");
+  const bm = await creer("MANAGER", "Bm");
+  const voisin = await creer("MANAGER", "Voisin");
+  const compte = await db.compte.create({ data: { nom: `Client ${marque}`, entite: "mistral", proprietaireId: bm.id }, select: { id: true } });
+  const contact = await db.contact.create({
+    data: { prenom: "Inès", nom: `Recruteuse${marque}`, compteId: compte.id, proprietaireId: bm.id, entite: "mistral", societes: { create: [{ societeCode: "mistral" }] } },
+    select: { id: true },
+  });
+  const candidat = await db.candidat.create({
+    data: { prenom: "Hugo", nom: `Presente${marque}`, cleNom: cleNom("Hugo", `Presente${marque}`), source: "SAISIE_MANUELLE", proprietaireId: bm.id, statut: "EN_PROCESS", etape: "EC1", entite: "mistral" },
+    select: { id: true },
+  });
+  const ecarte = await db.candidat.create({
+    data: { prenom: "Léa", nom: `Ecartee${marque}`, cleNom: cleNom("Léa", `Ecartee${marque}`), source: "SAISIE_MANUELLE", email: `${marque}@exemple.fr`, proprietaireId: bm.id, statut: "ECARTE", etape: "EC1", entite: "mistral" },
+    select: { id: true },
+  });
+  const debut = new Date();
+  try {
+    // --- Le profil recherché, la grande zone --------------------------------
+    const nouveauBesoin = await ouvrir("/besoins/nouveau", bm);
+    verifier(
+      "« Profil recherché » du besoin est une grande zone de texte (textarea, plusieurs lignes)",
+      /<textarea[^>]*id="competences"[^>]*data-profil-recherche=""|<textarea[^>]*data-profil-recherche=""[^>]*id="competences"/.test(nouveauBesoin.html),
+    );
+
+    // --- Les deux onglets, les deux boutons ---------------------------------
+    const prestation = await ouvrir("/besoins", bm);
+    const ongletRecrutement = await ouvrir("/besoins?onglet=recrutement", bm);
+    verifier(
+      "Besoins & RT a deux onglets, Prestation et Recrutement, et l'onglet Recrutement s'ouvre",
+      prestation.html.includes('data-onglet-besoins="prestation"') &&
+        prestation.html.includes('data-onglet-besoins="recrutement"') &&
+        ongletRecrutement.statut === 200 &&
+        ongletRecrutement.html.includes("data-onglet-recrutement="),
+    );
+    const ficheCandidat = await ouvrir(`/candidats/${candidat.id}`, bm);
+    verifier(
+      "la fiche candidat porte deux boutons séparés, « Besoin & RT » et « Recrutement »",
+      ficheCandidat.html.includes("data-bouton-besoin-rt=") &&
+        new RegExp(`<a[^>]*data-bouton-recrutement=""[^>]*href="/besoins/recrutements/nouveau\\?candidat=${candidat.id}"`).test(ficheCandidat.html),
+    );
+
+    // --- Créer et conclure par les actions de l'écran -----------------------
+    // L'écran de création s'ouvre (et, en développement, compile ses actions).
+    const pageNouveau = await ouvrir(`/besoins/recrutements/nouveau?candidat=${candidat.id}`, bm);
+    verifier("« Nouveau recrutement » s'ouvre, le candidat proposé", pageNouveau.statut === 200 && pageNouveau.html.includes("data-formulaire-recrutement="));
+    const idCreer = idActionServeur("src/app/besoins/recrutements/actions.ts", "creerRecrutement");
+    const idConclure = idActionServeur("src/app/besoins/recrutements/actions.ts", "conclureRecrutement");
+    if (!idCreer || !idConclure) return verifier("les actions du recrutement sont au manifeste de Next", false);
+    const envoyer = async (id: string, args: unknown[], champs: Record<string, string>, chemin: string) => {
+      const corps = new FormData();
+      for (const [cle, valeur] of Object.entries(champs)) corps.append(`_1_${cle}`, valeur);
+      corps.append("0", JSON.stringify(args));
+      const reponse = await fetch(`${BASE}${chemin}`, {
+        method: "POST",
+        headers: { ...enTetesDe(bm, "mistral"), "next-action": id, accept: "text/x-component" },
+        body: corps,
+        redirect: "manual",
+      });
+      return reponse.text();
+    };
+    const lireCaRecrutement = async (qui: Personne) =>
+      Number((await ouvrir("/finance", qui)).html.match(/data-ca-recrutement="(\d+)"/)?.[1] ?? "NaN");
+    const lireCaEstime = async (qui: Personne) =>
+      (await ouvrir("/finance", qui)).html.replace(/<!-- -->/g, "").match(/data-export-chiffre="CA estimé">([^<]*)</)?.[1] ?? "?";
+    const lireCockpit = async () =>
+      [...(await ouvrir("/tableau-de-bord?onglet=activite", bm)).html.matchAll(/data-export-valeur="([^"]*)"/g)].map((m) => m[1]).join("|");
+
+    const cockpitAvant = await lireCockpit();
+    const caBmAvant = await lireCaRecrutement(bm);
+    const caVoisinAvant = await lireCaRecrutement(voisin);
+    const estimeAvant = await lireCaEstime(bm);
+    await envoyer(idCreer, [null, "$K1"], { compteId: compte.id, contactId: contact.id, poste: `Responsable data ${marque}`, candidatId: candidat.id }, "/besoins/recrutements/nouveau");
+    const recrutement = await db.recrutementClient.findFirst({ where: { compteId: compte.id }, orderBy: ORDRE_FIXE, select: { id: true } });
+    if (!recrutement) return verifier("le recrutement se crée par l'action de l'écran", false);
+    await envoyer(idConclure, [recrutement.id, null, "$K1"], { salaireRecruteCentimes: "6000000", pourcentageFeesCentiemes: "20" }, `/besoins/recrutements/${recrutement.id}`);
+
+    const relu = await db.recrutementClient.findUniqueOrThrow({ where: { id: recrutement.id }, select: { statut: true } });
+    const statutCandidat = (await db.candidat.findUniqueOrThrow({ where: { id: candidat.id }, select: { statut: true } })).statut;
+    const missions = await db.mission.count({ where: { candidatId: candidat.id } });
+    const positionnements = await db.positionnement.count({ where: { candidatId: candidat.id } });
+    verifier(
+      "la victoire ne crée ni mission ni positionnement, et le candidat passe « Recruté chez le client »",
+      relu.statut === "RECRUTE" && statutCandidat === "RECRUTE_CLIENT" && missions === 0 && positionnements === 0,
+      `Recrutement ${relu.statut}, candidat ${statutCandidat}, ${missions} mission(s), ${positionnements} positionnement(s).`,
+    );
+    const cockpitApres = await lireCockpit();
+    verifier(
+      "le Cockpit du BM ne bouge pas : un recrutement chez un client n'entre dans aucune statistique",
+      cockpitAvant.length > 0 && cockpitAvant === cockpitApres,
+      cockpitAvant === cockpitApres ? undefined : `Avant ${cockpitAvant.slice(0, 120)} · après ${cockpitApres.slice(0, 120)}.`,
+    );
+    const caBmApres = await lireCaRecrutement(bm);
+    const caVoisinApres = await lireCaRecrutement(voisin);
+    const estimeApres = await lireCaEstime(bm);
+    verifier(
+      "le fee (60 000 € × 20 % = 12 000 €) s'ajoute au « CA recrutement » du BM, pas d'un voisin, pas au CA estimé des missions",
+      caBmApres - caBmAvant === 1_200_000 && caVoisinApres === caVoisinAvant && estimeApres === estimeAvant,
+      `BM ${caBmAvant} → ${caBmApres}, voisin ${caVoisinAvant} → ${caVoisinApres}, CA estimé « ${estimeAvant} » → « ${estimeApres} ».`,
+    );
+    const ficheCompte = await ouvrir(`/comptes/${compte.id}`, bm);
+    verifier(
+      "la fiche du client porte la mention « Recrutement — … recruté par Inès … », sans chiffre",
+      /data-mention-recrutement="">Recrutement — Hugo Presente[^<]*recruté[^<]*par Inès Recruteuse/.test(ficheCompte.html.replace(/<!-- -->/g, "")) &&
+        !/12[\s\u202f ]?000/.test(ficheCompte.html.slice(ficheCompte.html.indexOf("data-mentions-recrutement"), ficheCompte.html.indexOf("data-mentions-recrutement") + 1500)),
+    );
+
+    // --- Le mail no go ------------------------------------------------------
+    const pageAdmin = await ouvrir("/administration/modeles-mails", founder);
+    const idModele = idActionServeur("src/app/administration/modeles-mails/actions.ts", "creerModele");
+    if (!idModele) return verifier("l'action des modèles de mail est au manifeste de Next", false);
+    const creerModele = (qui: Personne, nom: string) => {
+      const corps = new FormData();
+      corps.append("_1_nom", nom);
+      corps.append("_1_objet", "Votre candidature : {poste}");
+      corps.append("_1_corps", "Bonjour {prénom},\nMerci pour votre temps.");
+      corps.append("0", JSON.stringify([null, "$K1"]));
+      return fetch(`${BASE}/administration/modeles-mails`, {
+        method: "POST",
+        headers: { ...enTetesDe(qui, "mistral"), "next-action": idModele, accept: "text/x-component" },
+        body: corps,
+        redirect: "manual",
+      }).then((r) => r.text());
+    };
+    await creerModele(bm, `${marque}-bm`);
+    await creerModele(founder, `${marque}-founder`);
+    const modeles = await db.modeleMailNoGo.findMany({ where: { nom: { startsWith: marque } }, orderBy: ORDRE_FIXE, select: { nom: true } });
+    const pageAdminBm = await ouvrir("/administration/modeles-mails", bm);
+    verifier(
+      "les modèles de mail se gèrent dans l'administration par un Founder ; un BM est refusé (page et action)",
+      pageAdmin.statut === 200 && pageAdmin.html.includes("data-gestion-modeles-mails=") && pageAdminBm.statut === 404 &&
+        modeles.map((m) => m.nom).join(",") === `${marque}-founder`,
+      `Modèles créés : ${modeles.map((m) => m.nom).join(", ") || "aucun"} ; page BM ${pageAdminBm.statut}.`,
+    );
+    const ficheEcartee = await ouvrir(`/candidats/${ecarte.id}`, bm);
+    verifier(
+      "un candidat en no go : « Ouvrir le mail » est un mailto pré-rempli (destinataire, objet, texte)",
+      ficheEcartee.html.includes("data-mail-no-go=") &&
+        new RegExp(`href="mailto:${marque}@exemple\\.fr\\?subject=Votre%20candidature%20%3A%20[^"&]+&amp;body=Bonjour%20L%C3%A9a%2C%0D%0AMerci`).test(ficheEcartee.html),
+    );
+    verifier("un candidat qui n'est pas en no go n'a pas de mail de réponse négative", !ficheCandidat.html.includes("data-mail-no-go="));
+  } finally {
+    const recrutements = (await db.recrutementClient.findMany({ where: { compteId: compte.id }, orderBy: ORDRE_FIXE, select: { id: true } })).map((r) => r.id);
+    const modeles = (await db.modeleMailNoGo.findMany({ where: { nom: { startsWith: marque } }, orderBy: ORDRE_FIXE, select: { id: true } })).map((m) => m.id);
+    await db.journalModification.deleteMany({
+      where: { creeLe: { gte: debut }, objetId: { in: [...recrutements, ...modeles, candidat.id, ecarte.id, compte.id, contact.id] } },
+    });
+    await db.recrutementClient.deleteMany({ where: { id: { in: recrutements } } });
+    await db.modeleMailNoGo.deleteMany({ where: { id: { in: modeles } } });
+    await db.mission.deleteMany({ where: { candidatId: candidat.id } });
+    await db.positionnement.deleteMany({ where: { candidatId: candidat.id } });
+    await db.besoin.deleteMany({ where: { compteId: compte.id } });
+    await db.candidat.deleteMany({ where: { id: { in: [candidat.id, ecarte.id] } } });
+    await db.contactSociete.deleteMany({ where: { contactId: contact.id } });
+    await db.contact.deleteMany({ where: { id: contact.id } });
+    await db.compte.deleteMany({ where: { id: compte.id } });
+    await db.utilisateurSociete.deleteMany({ where: { utilisateurId: { in: [founder.id, bm.id, voisin.id] } } });
+    await db.utilisateur.deleteMany({ where: { id: { in: [founder.id, bm.id, voisin.id] } } });
   }
 }
 

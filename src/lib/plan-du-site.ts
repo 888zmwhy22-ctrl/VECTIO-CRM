@@ -217,6 +217,17 @@ export const ONGLETS_TABLEAU_DE_BORD = [
   { valeur: "variable", libelle: "Mon variable", condition: { type: "variable" } },
 ] as const satisfies readonly { valeur: string; libelle: string; condition: Condition }[];
 
+/**
+ * LES ONGLETS DE « BESOINS & RT » (23/12/2026, décision de Louis) : la
+ * prestation (le pipeline des besoins) et le RECRUTEMENT chez un client
+ * (chasse de tête), un objet à part, hors des chiffres. Aucune entrée de menu
+ * (règle 34) : l'onglet vit dans la page, à son adresse `?onglet=recrutement`.
+ */
+export const ONGLETS_BESOINS = [
+  { valeur: "prestation", libelle: "Prestation", href: "/besoins" },
+  { valeur: "recrutement", libelle: "Recrutement", href: "/besoins?onglet=recrutement" },
+] as const;
+
 export type OngletTableauDeBord = (typeof ONGLETS_TABLEAU_DE_BORD)[number]["valeur"];
 
 export function estOngletTableauDeBord(valeur: unknown): valeur is OngletTableauDeBord {
@@ -487,6 +498,17 @@ export const TUILES_ADMINISTRATION: readonly Tuile[] = [
     description: "Les outils d'où viennent les candidats (LinkedIn, Malt, Indeed…) : ajouter, renommer, archiver.",
     href: "/administration/sources-candidat",
     condition: permission("GERER_SOURCING"),
+    ouvreLAdministration: true,
+  },
+  // 23/12/2026 (décision de Louis) : les réponses négatives des candidats en no go.
+  {
+    cle: "modeles-mails",
+    section: "commercial",
+    avancee: true,
+    libelle: "Modèles de mail no go",
+    description: "Les réponses négatives pré-enregistrées ({prénom}, {poste}, {entreprise}) que la fiche d'un candidat en no go ouvre dans la messagerie.",
+    href: "/administration/modeles-mails",
+    condition: permission("GERER_MODELES_MAILS"),
     ouvreLAdministration: true,
   },
   // 09/12/2026 (indicateurs qualité) : d'où viennent les besoins.
@@ -922,6 +944,9 @@ export const ROUTES: Record<string, readonly PointAcces[]> = {
   "/besoins/nouveau": [lien("src/app/besoins/page.tsx"), BULLE],
   "/besoins/[id]": [lien("src/app/besoins/tableau-besoins.tsx"), lien("src/app/besoins/mes-rt.tsx")],
   "/besoins/[id]/modifier": [lien("src/app/besoins/[id]/page.tsx")],
+  // 23/12/2026 : le recrutement chez un client, depuis son onglet et la fiche candidat.
+  "/besoins/recrutements/nouveau": [lien("src/app/besoins/onglet-recrutement.tsx"), lien("src/app/candidats/[id]/page.tsx")],
+  "/besoins/recrutements/[id]": [lien("src/app/besoins/onglet-recrutement.tsx"), lien("src/app/comptes/[id]/page.tsx")],
   "/comptes": [menu("comptes")],
   "/comptes/nouveau": [lien("src/app/comptes/page.tsx"), BULLE],
   "/comptes/[id]": [lien("src/app/comptes/page.tsx"), BULLE],
@@ -1006,6 +1031,7 @@ export const ROUTES: Record<string, readonly PointAcces[]> = {
   "/administration/modeles-documents": [tuile("modeles-documents")],
   "/administration/animations": [tuile("animations")],
   "/administration/sources-candidat": [tuile("sources-candidat")],
+  "/administration/modeles-mails": [tuile("modeles-mails")],
   "/administration/origines-besoin": [tuile("origines-besoin")],
   "/administration/indicateurs-qualite": [tuile("indicateurs-qualite")],
   "/qualite/indicateurs": [ALLER, lien("src/app/tableau-de-bord/onglets/qualite.tsx")],

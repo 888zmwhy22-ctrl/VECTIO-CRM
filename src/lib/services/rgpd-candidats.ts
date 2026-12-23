@@ -346,6 +346,10 @@ export async function anonymiserCandidat(
   const idsReferences = (
     await db.referenceCandidat.findMany({ where: { candidatId: id }, select: { id: true } })
   ).map((ligne) => ligne.id);
+  // 23/12/2026 : ses recrutements chez un client — seules les notes parlent de lui.
+  const idsRecrutementsClients = (
+    await db.recrutementClient.findMany({ where: { candidatId: id }, select: { id: true } })
+  ).map((ligne) => ligne.id);
   // 22/12/2026 : ses diplômes. On garde l'intitulé (« BTS électrotechnique »,
   // une statistique sans personne) ; l'école et l'année, qui situent la
   // personne, partent — journal compris.
@@ -486,6 +490,10 @@ export async function anonymiserCandidat(
       where: { id: { in: idsDiplomes } },
       data: { organisme: null, annee: null },
     });
+    // 23/12/2026 : ses recrutements chez un client gardent le fait et le fee
+    // (le CA d'une société, une statistique sans personne) ; les notes, qui
+    // parlent de lui, partent.
+    await transaction.recrutementClient.updateMany({ where: { id: { in: idsRecrutementsClients } }, data: { notes: null } });
 
     // Le journal gardait les anciennes valeurs (un ancien email, un compte
     // rendu…) : elles sont effacées, les lignes restent — on sait toujours
@@ -509,6 +517,7 @@ export async function anonymiserCandidat(
           { objet: "EXPERIENCE", objetId: { in: idsExperiences } },
           { objet: "REFERENCE_CANDIDAT", objetId: { in: idsReferences } },
           { objet: "DIPLOME", objetId: { in: idsDiplomes } },
+          { objet: "RECRUTEMENT_CLIENT", objetId: { in: idsRecrutementsClients }, champ: "notes" },
         ],
       },
       data: { ancienneValeur: null, nouvelleValeur: null },

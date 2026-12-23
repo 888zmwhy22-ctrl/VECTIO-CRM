@@ -17,7 +17,7 @@ import { notFound } from "next/navigation";
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { BoutonLien } from "@/components/ui/primitives";
 import { CADRE_CARTE_CHIFFRE, CarteChiffre, TitreSection } from "@/components/ui/carte-chiffre";
-import { Briefcase, Euro } from "lucide-react";
+import { Briefcase, Euro, Handshake } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 import { lireCaEstime } from "@/lib/services/pilotage";
@@ -94,6 +94,20 @@ export default async function PageFinance({ searchParams }: { searchParams: Prom
               ca.missionsSansFin > 0
                 ? `Dont ${ca.missionsSansFin} sans fin connue, comptée${ca.missionsSansFin > 1 ? "s" : ""} jusqu'au 31 décembre.`
                 : "Toutes ont une fin connue."
+            }
+          />
+          {/* 23/12/2026 : le CA RECRUTEMENT — les fees des recrutements chez un
+              client conclus dans l'année. Une source DISTINCTE : jamais dans le
+              CA estimé des missions, jamais lue dans les factures. */}
+          <CarteChiffre
+            libelle={`CA recrutement ${ca.annee}`}
+            icone={Handshake}
+            ton="neutre"
+            valeur={<span data-export-chiffre="CA recrutement" data-ca-recrutement={ca.caRecrutementCentimes}>{montant(ca.caRecrutementCentimes)}</span>}
+            precision={
+              ca.recrutementsConclus > 0
+                ? `${ca.recrutementsConclus} recrutement${ca.recrutementsConclus > 1 ? "s" : ""} chez un client, fee payé en une fois — à part du CA des missions.`
+                : "Aucun recrutement chez un client conclu cette année."
             }
           />
         </div>

@@ -35,11 +35,16 @@ import { contexteLecture, entiteActive } from "@/lib/utilisateur-courant";
 import { cn } from "@/lib/utils";
 import { TableauBesoins } from "@/app/besoins/tableau-besoins";
 import { MesRt } from "@/app/besoins/mes-rt";
+import { ActionNouveauRecrutement, OngletRecrutement } from "@/app/besoins/onglet-recrutement";
+import { ONGLETS_BESOINS } from "@/lib/plan-du-site";
 
 export const metadata: Metadata = { title: "RT & besoins" };
 export const dynamic = "force-dynamic";
 
 type ParametresRecherche = {
+  /** 23/12/2026 : « recrutement » ouvre l'onglet du recrutement chez un client. */
+  onglet?: string;
+  statut?: string;
   affichage?: string;
   responsable?: string;
   etape?: string;
@@ -57,8 +62,29 @@ export default async function PageBesoins({
   searchParams: Promise<ParametresRecherche>;
 }) {
   const parametres = await searchParams;
+  // 23/12/2026 : deux onglets — la prestation (le pipeline) et le recrutement
+  // chez un client, un objet à part, hors des chiffres.
+  if (parametres.onglet === "recrutement") {
+    return (
+      <>
+        <EnTetePage
+          titre="RT & besoins"
+          sousTitre="Recrutement chez un client : il recrute en interne un candidat que vous lui présentez. Hors pipeline, hors statistiques ; seul le fee compte, à part, en CA recrutement."
+          actions={<ActionNouveauRecrutement />}
+        >
+          <OngletsBesoins actif="recrutement" />
+        </EnTetePage>
+        <OngletRecrutement statut={parametres.statut} recherche={parametres.q} />
+      </>
+    );
+  }
   const mesRt = parametres.affichage === "mes-rt";
-  const bascule = <BasculeAffichage mesRt={mesRt} />;
+  const bascule = (
+    <span className="inline-flex flex-wrap items-center gap-3">
+      <OngletsBesoins actif="prestation" />
+      <BasculeAffichage mesRt={mesRt} />
+    </span>
+  );
   if (mesRt) return <MesRt parametres={parametres} bascule={bascule} />;
 
   // Sans société choisie, l'entité active (règle 11) — le service la
@@ -186,6 +212,28 @@ export default async function PageBesoins({
         )}
       </div>
     </>
+  );
+}
+
+/** Les deux onglets de la page (`ONGLETS_BESOINS`, plan du site) : deux liens. */
+function OngletsBesoins({ actif }: { actif: (typeof ONGLETS_BESOINS)[number]["valeur"] }) {
+  return (
+    <nav aria-label="Onglets de Besoins & RT" className="inline-flex rounded-lg border border-bordure p-0.5" data-onglets-besoins="">
+      {ONGLETS_BESOINS.map((onglet) => (
+        <Link
+          key={onglet.valeur}
+          href={onglet.href}
+          aria-current={onglet.valeur === actif ? "page" : undefined}
+          data-onglet-besoins={onglet.valeur}
+          className={cn(
+            "inline-flex h-8 items-center rounded-md px-3 text-sm font-semibold",
+            onglet.valeur === actif ? "bg-marque-doux text-texte" : "text-texte-doux hover:text-texte",
+          )}
+        >
+          {onglet.libelle}
+        </Link>
+      ))}
+    </nav>
   );
 }
 

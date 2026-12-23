@@ -4941,6 +4941,69 @@ décision, pas paraphraser le *quoi* du code.
     accepterait. `tests/services/auteur-activite.test.ts` ; `npm run
     test:ecrans` (contrôle 134).
 
+99. **Un recrutement chez un client n'est jamais un besoin, et son fee est un
+    CA à part** (décisions de Louis du 23/12/2026). Un client recrute EN
+    INTERNE un candidat que nous lui présentons (chasse de tête) :
+    `RecrutementClient` (`recrutements_clients`, migration additive
+    `recrutement_client_mail_no_go`), service `services/recrutements-clients.ts`.
+
+    - **UN OBJET À PART** : client, qui recrute (contact du client), poste,
+      fourchette (centimes, règle 27), candidat présenté, statut (`EN_COURS`,
+      `RECRUTE`, `ABANDONNE`) et étape légère (`PRESENTE`, `ENTRETIEN`) —
+      jamais le funnel RT / R+ / CV. Le porteur est `proprietaireId` (le BM),
+      la société `entite`. Il se lit par la pyramide de son porteur et sa
+      société, JAMAIS par un accès partagé (`filtreRecrutementsClients`,
+      `estDansSonPerimetre(…, "RECRUTEMENT_CLIENT")`) ; il s'écrit par
+      `exigerDroitSurFiche` (rien en « voir comme »), journalisé (objet
+      `RECRUTEMENT_CLIENT`), archivé, jamais supprimé.
+    - **ZÉRO STATISTIQUE, PAR CONSTRUCTION** : aucun compteur (entonnoir,
+      recrutement, objectifs, point hebdo, grille) ne lit la table —
+      `tests/services/recrutement-client.test.ts` nomme les SEULS fichiers qui
+      y touchent ; un nouveau lecteur doit y être ajouté, avec sa raison.
+    - **LA VICTOIRE** (`conclureRecrutementClient`) : salaire d'embauche et
+      pourcentage de fees (CENTIÈMES de point, « 18,5 » → 1850), date jamais
+      future. Le candidat passe « Recruté chez le client » (`RECRUTE_CLIENT`,
+      jamais consultant, freelance ni porté — un statut qui ne se pose JAMAIS à
+      la main, `STATUTS_CANDIDAT_NON_SAISISSABLES`) dans la même transaction,
+      comme une conséquence. AUCUNE mission, aucun positionnement (règle 18).
+      Refusé pour un candidat en mission chez nous.
+    - **LE CA RECRUTEMENT** : `feeDuRecrutement` (`src/lib/recrutements-clients.ts`,
+      pur, le seul calcul) = salaire × %, un arrondi, payé en UNE fois à la
+      date du recrutement. `lireChiffresFinanciers` le rend à part
+      (`caRecrutementCentimes`, `recrutementsConclus`), attribué au PORTEUR
+      (mêmes filtres de société, d'agence, de comptes, de candidats), JAMAIS
+      ajouté au CA réalisé, facturé ou prévisionnel ; `lireCaEstime` aussi
+      (carte « CA recrutement » de Finance). **AUCUN DOUBLE COMPTE AVEC
+      QONTO** : le fee n'est jamais écrit dans `factures_clients` ; une
+      facture Qonto de ce fee, sans mission, reste « non affectée » dans le CA
+      facturé, jamais rapprochée d'office.
+    - **À L'ÉCRAN** : un ONGLET « Recrutement » de Besoins & RT
+      (`?onglet=recrutement`, `ONGLETS_BESOINS`, plan du site), aucune entrée
+      de menu (règle 34) ; « Nouveau recrutement » (`/besoins/recrutements/nouveau`)
+      et sa fiche (`/besoins/recrutements/[id]`). La fiche candidat porte DEUX
+      boutons séparés, « Besoin & RT » (positionner) et « Recrutement ». Une
+      MENTION, sans chiffre, sur le client et le candidat (« Recrutement — X
+      recruté par Y », `lireMentionsRecrutement`).
+    - **LE VARIABLE N'EN SAIT RIEN** : rien n'est calculé ni branché ; le
+      recrutement reste identifiable (porteur, date, statut) pour une future
+      prime forfaitaire.
+    - **RGPD** : anonymiser le candidat vide les notes (journal compris), garde
+      le fait et le fee ; l'export du droit d'accès rend ses recrutements
+      (salaire d'embauche selon la règle 19).
+    - **ET DEUX PETITES CHOSES DU MÊME LOT** : le « Profil recherché » d'un
+      besoin est une grande zone de texte (le champ `competences`, plusieurs
+      lignes ; la correspondance lit virgules et retours à la ligne). Un
+      candidat en no go (`ECARTE`) offre « Ouvrir le mail » : un `mailto:`
+      pré-rempli (`lienMailNoGo`, `src/lib/mail-no-go.ts`, pur) depuis un
+      MODÈLE (`modeles_mails_no_go`, Administration › Modèles de mail no go,
+      permission `GERER_MODELES_MAILS` — Founders et Admin CRM —, journalisés,
+      objet `MODELE_MAIL_NO_GO`) avec {prénom}, {poste} (dernier besoin où il
+      a été présenté, sinon son poste) et {entreprise} (sa société du groupe).
+      LE CRM N'ENVOIE RIEN (règle 25) ; « Marquer comme envoyé »
+      (`marquerMailNoGoEnvoye`, droit de modifier la fiche) pose
+      `mailNoGoEnvoyeLe`, journalisé. `tests/services/recrutement-client.test.ts` ;
+      `npm run test:ecrans` (contrôle 138).
+
 ## Avant de livrer
 
 ```bash

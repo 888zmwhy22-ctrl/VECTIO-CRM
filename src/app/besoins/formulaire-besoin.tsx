@@ -235,17 +235,24 @@ export function FormulaireBesoin({
             />
           </ChampFormulaire>
 
+          {/* 23/12/2026 (décision de Louis) : le profil recherché se décrit
+              dans une GRANDE zone, sur plusieurs lignes, comme la description.
+              Même champ (`competences`) : la correspondance des profils en
+              lit les mots, virgules et retours à la ligne compris. */}
           <ChampFormulaire
             id="competences"
-            libelle="Compétences attendues"
+            libelle="Profil recherché"
+            aide="Compétences, expériences attendues, contexte du poste : une ligne par point, ou des virgules."
             className="sm:col-span-2"
             erreurs={erreurs?.competences}
           >
-            <Champ
+            <ZoneTexte
               id="competences"
               name="competences"
+              rows={6}
+              data-profil-recherche=""
               defaultValue={v("competences", besoin?.competences)}
-              placeholder="Spark, Databricks, Python, dbt"
+              placeholder={"Spark, Databricks, Python, dbt\n5 ans d'expérience en data engineering…"}
             />
           </ChampFormulaire>
         </SectionFormulaire>

@@ -613,7 +613,43 @@ export const STATUTS_CANDIDAT = [
     ton: "succes",
     aide: "En mission chez un client (premier D+, lot 5).",
   },
+  {
+    // 23/12/2026 (décision de Louis) : la victoire d'un recrutement chez un
+    // client (chasse de tête). Il n'est ni consultant, ni freelance, ni porté :
+    // le client l'embauche, aucune mission n'existe. Il ne se pose qu'en
+    // concluant le recrutement (`conclureRecrutementClient`), jamais à la main.
+    valeur: "RECRUTE_CLIENT",
+    libelle: "Recruté chez le client",
+    ton: "succes",
+    aide: "Embauché par un client que nous lui avons présenté (recrutement, chasse de tête).",
+  },
 ] as const satisfies readonly EntreeReferentiel<string>[];
+
+/** Les statuts qui se posent par un geste métier, jamais à la main. */
+export const STATUTS_CANDIDAT_NON_SAISISSABLES: readonly string[] = ["RECRUTE_CLIENT"];
+
+/** Les statuts que le sélecteur propose, en gardant celui que la fiche porte. */
+export function statutsCandidatSaisissables(actuel: string | null | undefined) {
+  return STATUTS_CANDIDAT.filter((s) => !STATUTS_CANDIDAT_NON_SAISISSABLES.includes(s.valeur) || s.valeur === actuel);
+}
+
+/**
+ * LE RECRUTEMENT CHEZ UN CLIENT (23/12/2026) : un objet à part, jamais un
+ * besoin ni un positionnement. Un process léger — présenté, puis en entretien
+ * —, et une issue : recruté, ou abandonné.
+ */
+export const STATUTS_RECRUTEMENT_CLIENT = [
+  { valeur: "EN_COURS", libelle: "En cours", ton: "info" },
+  { valeur: "RECRUTE", libelle: "Recruté", ton: "succes" },
+  { valeur: "ABANDONNE", libelle: "Abandonné", ton: "neutre" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+export type StatutRecrutementClient = (typeof STATUTS_RECRUTEMENT_CLIENT)[number]["valeur"];
+
+export const ETAPES_RECRUTEMENT_CLIENT = [
+  { valeur: "PRESENTE", libelle: "Présenté", ton: "info" },
+  { valeur: "ENTRETIEN", libelle: "En entretien(s)", ton: "attention" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+export type EtapeRecrutementClient = (typeof ETAPES_RECRUTEMENT_CLIENT)[number]["valeur"];
 
 export type StatutCandidat = (typeof STATUTS_CANDIDAT)[number]["valeur"];
 
@@ -1935,6 +1971,8 @@ export const OBJETS_JOURNALISES = [
   { valeur: "EXPERIENCE", libelle: "Expérience d'un candidat", ton: "info" },
   // 21/12/2026 : une référence donnée par un candidat.
   { valeur: "REFERENCE_CANDIDAT", libelle: "Référence d'un candidat", ton: "info" },
+  { valeur: "RECRUTEMENT_CLIENT", libelle: "Recrutement chez un client", ton: "info" },
+  { valeur: "MODELE_MAIL_NO_GO", libelle: "Modèle de mail no go", ton: "info" },
   // Lot G : une animation de R+, de D+ ou d'ouverture de compte.
   { valeur: "ANIMATION", libelle: "Animation", ton: "neutre" },
   // Lot K : le son court d'un événement.

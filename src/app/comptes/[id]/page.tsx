@@ -8,6 +8,7 @@
  * =============================================================================
  */
 
+import { lireMentionsRecrutement } from "@/lib/services/recrutements-clients";
 import { AnnuaireCompte } from "@/app/comptes/[id]/annuaire-compte";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -176,10 +177,11 @@ export default async function FicheCompte({
   // Les accès partagés de ce compte, pour qui voit le compte par sa société
   // et peut l'ouvrir à d'autres : le service rend une liste vide aux autres.
   // Lot 11b : les contrats du client ne se lisent que pour leur onglet.
-  const [accesDuCompte, aQuiPartager, contratsClient] = await Promise.all([
+  const [accesDuCompte, aQuiPartager, contratsClient, mentionsRecrutement] = await Promise.all([
     listerAccesDuCompte(compte.id, contexte),
     personnesAQuiPartager(compte.id, contexte),
     onglet === "apercu" ? lireContratsClient(compte.id, contexte) : null,
+    onglet === "apercu" ? lireMentionsRecrutement({ compteId: compte.id }, contexte) : [],
   ]);
 
   const statut = lireReferentiel(STATUTS_COMPTE, compte.statut);
@@ -740,6 +742,24 @@ export default async function FicheCompte({
                     sousTitre={`Contrat-cadre, référencement : rangés sous ${referenceDeFiche(PREFIXES_REFERENCE.compte, compte.numero)}. Deux mois avant l'échéance, le porteur du compte est prévenu dans Ma journée.`}
                   />
                   <ContratsClient compteId={compte.id} donnees={contratsClient.donnees} />
+                </Carte>
+              ) : null}
+              {/* 23/12/2026 : le recrutement chez ce client (chasse de tête) —
+                  la mention seule, sans chiffre ni mission. */}
+              {mentionsRecrutement.length > 0 ? (
+                <Carte data-mentions-recrutement="">
+                  <EnTeteCarte titre="Recrutements chez ce client" sousTitre="Il recrute en interne des candidats que nous lui présentons — hors pipeline." />
+                  <ul className="divide-y divide-bordure px-5 text-sm">
+                    {mentionsRecrutement.map((mention) => (
+                      <li key={mention.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                        <span data-mention-recrutement="">
+                          Recrutement — {mention.candidat ?? "candidat à choisir"} {mention.statut === "RECRUTE" ? "recruté" : mention.statut === "ABANDONNE" ? "(abandonné)" : "présenté"}
+                          {mention.recrutePar ? ` par ${mention.recrutePar}` : ""} · {mention.poste}
+                        </span>
+                        <Link href={`/besoins/recrutements/${mention.id}`} className="text-marque-texte hover:underline">Ouvrir</Link>
+                      </li>
+                    ))}
+                  </ul>
                 </Carte>
               ) : null}
               {blocAcces}

@@ -56,6 +56,7 @@ import {
   caDunJour,
   type VersionJoursFacturables,
 } from "@/lib/finance";
+import { caRecrutement } from "@/lib/recrutements-clients";
 import { lireVersionsParametresFinanciers } from "@/lib/services/parametres-financiers";
 
 /**
@@ -92,6 +93,7 @@ import {
   perimetreRestreint,
   filtreBesoins,
   filtreMissions,
+  filtreRecrutementsClients,
   type Perimetre,
 } from "@/lib/perimetre";
 import { remunerationDe, STATUTS_BESOIN_ACTIFS, type FiltreNature } from "@/lib/referentiels";
@@ -578,6 +580,15 @@ export type ChiffresFinanciers = {
   /** Ce que les missions en cours produiront d'ici leur fin prévue. */
   caPrevisionnelCentimes: number;
 
+  /**
+   * 23/12/2026 : le CA RECRUTEMENT — les fees des recrutements chez un client
+   * conclus dans la période, attribués à leur porteur. Une source DISTINCTE :
+   * jamais ajoutée au CA réalisé, facturé ou prévisionnel des missions, jamais
+   * lue dans `factures_clients` (aucun double compte avec Qonto).
+   */
+  caRecrutementCentimes: number;
+  recrutementsConclus: number;
+
   margeTheoriqueCentimes: number;
   margeTheoriquePourcent: number | null;
   /** `null` sans le droit de voir les rémunérations (règle 19). */
@@ -713,6 +724,8 @@ export async function lireChiffresFinanciers(
         compteIds: filtres.compteIds,
         candidatIds: filtres.candidatIds,
       });
+
+  const recrutements = lireCaRecrutement(perimetre, filtres);
 
   const [factures, nonAffectees, missions, consultants] = await Promise.all([
     /**
@@ -856,6 +869,9 @@ export async function lireChiffresFinanciers(
 
     caPrevisionnelCentimes: previsionnel.centimes,
 
+    caRecrutementCentimes: (await recrutements).centimes,
+    recrutementsConclus: (await recrutements).nombre,
+
     margeTheoriqueCentimes: marges.theoriqueCentimes,
     margeTheoriquePourcent: marges.theoriquePourcent,
     margeReelleCentimes: voitLesCouts ? marges.reelleCentimes : null,
@@ -887,6 +903,35 @@ export async function lireChiffresFinanciers(
 
     activite: activite ? decompterActivite(await activite) : null,
   } as ChiffresFinanciers | ChiffresSansActivite;
+}
+
+/**
+ * LE CA RECRUTEMENT (23/12/2026) : les fees des recrutements chez un client
+ * RECRUTÉS dans la période, du périmètre (la pyramide de leur porteur et sa
+ * société, jamais un accès partagé). Les filtres s'AJOUTENT : société, agence
+ * du porteur, comptes, candidats. Le calcul du fee est `caRecrutement` (pur),
+ * le seul. Lu par `lireChiffresFinanciers` et `lireCaEstime`, nulle part
+ * ailleurs.
+ */
+async function lireCaRecrutement(
+  perimetre: Perimetre,
+  filtres: Pick<FiltresFinanciers, "du" | "au" | "portee" | "agenceId" | "compteIds" | "candidatIds">,
+): Promise<{ centimes: number; nombre: number }> {
+  const lignes = await db.recrutementClient.findMany({
+    where: {
+      AND: [
+        ACTIF,
+        { statut: "RECRUTE", recruteLe: { gte: filtres.du, lte: filtres.au } },
+        filtreBesoinsParPortee(filtres.portee),
+        filtres.agenceId ? { proprietaire: { is: { agenceId: filtres.agenceId } } } : {},
+        filtres.compteIds ? { compteId: { in: [...filtres.compteIds] } } : {},
+        filtres.candidatIds ? { candidatId: { in: [...filtres.candidatIds] } } : {},
+        filtreRecrutementsClients(perimetre),
+      ],
+    },
+    select: { statut: true, salaireRecruteCentimes: true, pourcentageFeesCentiemes: true },
+  });
+  return caRecrutement(lignes);
 }
 
 // -----------------------------------------------------------------------------
@@ -1593,6 +1638,9 @@ async function missionsDuPerimetreSurFenetre(
 
 export type CaEstime = {
   annee: number;
+  /** 23/12/2026 : les fees de recrutement de l'année, une source distincte. */
+  caRecrutementCentimes: number;
+  recrutementsConclus: number;
   mois: { mois: number; caCentimes: number }[];
   caCentimes: number;
   missions: number;
@@ -1614,8 +1662,16 @@ export async function lireCaEstime(
     contexte,
   );
   const prevision = previsionMensuelle(missions, annee, { joursFacturables: await versionsJoursFacturables() });
+  // 23/12/2026 : le CA recrutement de l'année, à part — jamais dans le CA estimé.
+  const recrutement = await lireCaRecrutement(await perimetreDe(contexte, { partages: false }), {
+    du: new Date(annee, 0, 1),
+    au: new Date(annee, 11, 31, 23, 59, 59, 999),
+    portee: PORTEE_GROUPE,
+  });
   return reussite({
     annee,
+    caRecrutementCentimes: recrutement.centimes,
+    recrutementsConclus: recrutement.nombre,
     mois: prevision.mois.map(({ mois, caCentimes }) => ({ mois, caCentimes })),
     caCentimes: prevision.caCentimes,
     missions: prevision.missions,

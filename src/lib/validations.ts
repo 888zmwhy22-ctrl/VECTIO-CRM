@@ -55,6 +55,7 @@ import {
   AUTORISATIONS_TRAVAIL,
   TYPES_ACQUISITION,
   STATUTS_REFERENCE,
+  ETAPES_RECRUTEMENT_CLIENT,
   LEVIERS,
   AVIS_ENTRETIEN,
   MOTIFS_NO_GO,
@@ -3686,4 +3687,69 @@ export const schemaReattributionComptes = z.object({
   depuis: z.string().max(64).default(""),
   bmIds: z.array(z.string().min(1)).min(1, "Choisissez au moins un BM."),
   avecContacts: z.boolean().default(true),
+});
+
+// -----------------------------------------------------------------------------
+//  Recrutement chez un client et mail no go (23/12/2026, décision de Louis)
+// -----------------------------------------------------------------------------
+
+/**
+ * Un pourcentage de fees, saisi « 20 » ou « 18,5 », lu en CENTIÈMES de point
+ * (règle 27) : 20 % → 2000. Refusé hors de ]0 ; 100].
+ */
+const pourcentageEnCentiemes = z.preprocess(
+  normaliserVide,
+  z
+    .union([z.string(), z.number()])
+    .transform((valeur) => {
+      if (valeur === "") return null;
+      const texte = String(valeur).replace(/\s|%/g, "").replace(",", ".");
+      if (!/^\d+(\.\d{1,2})?$/.test(texte)) return Number.NaN;
+      return Math.round(Number(texte) * 100);
+    })
+    .refine((valeur): valeur is number => valeur !== null, { message: "Le pourcentage de fees est obligatoire." })
+    .refine((valeur) => Number.isFinite(valeur) && valeur > 0 && valeur <= 10_000, {
+      message: "Le pourcentage de fees se lit entre 0 et 100 (« 20 » ou « 18,5 »).",
+    }),
+);
+
+export const schemaRecrutementClient = z
+  .object({
+    compteId: z.string().trim().min(1, "Choisissez le client qui recrute."),
+    contactId: texteOptionnel,
+    poste: z.string().trim().min(1, "Le poste est obligatoire.").max(200, "200 caractères au plus."),
+    fourchetteMinCentimes: salaireEnCentimes("La fourchette basse"),
+    fourchetteMaxCentimes: salaireEnCentimes("La fourchette haute"),
+    candidatId: texteOptionnel,
+    proprietaireId: texteOptionnel,
+    notes: texteOptionnel,
+  })
+  .refine(
+    (d) => d.fourchetteMinCentimes === null || d.fourchetteMaxCentimes === null || d.fourchetteMinCentimes <= d.fourchetteMaxCentimes,
+    { message: "La fourchette basse dépasse la haute.", path: ["fourchetteMaxCentimes"] },
+  );
+
+/** Une correction : un champ ABSENT garde sa valeur. */
+export const schemaCorrectionRecrutementClient = z.object({
+  contactId: texteOptionnel.optional(),
+  poste: z.string().trim().min(1, "Le poste est obligatoire.").max(200, "200 caractères au plus.").optional(),
+  fourchetteMinCentimes: salaireEnCentimes("La fourchette basse").optional(),
+  fourchetteMaxCentimes: salaireEnCentimes("La fourchette haute").optional(),
+  candidatId: texteOptionnel.optional(),
+  etape: parmiReferentiel(ETAPES_RECRUTEMENT_CLIENT).optional(),
+  notes: texteOptionnel.optional(),
+});
+
+export const schemaConclusionRecrutementClient = z.object({
+  salaireRecruteCentimes: entierObligatoire(2_000_000_000, "Le salaire d'embauche"),
+  pourcentageFeesCentiemes: pourcentageEnCentiemes,
+  recruteLe: dateOptionnelle,
+});
+
+export const schemaAbandonRecrutementClient = z.object({ motif: texteOptionnel });
+
+export const schemaModeleMailNoGo = z.object({
+  nom: z.string().trim().min(1, "Donnez un nom au modèle.").max(120, "120 caractères au plus."),
+  objet: z.string().trim().min(1, "L'objet du mail est obligatoire.").max(200, "200 caractères au plus."),
+  corps: z.string().trim().min(1, "Le texte du mail est obligatoire.").max(5_000, "5 000 caractères au plus."),
 });

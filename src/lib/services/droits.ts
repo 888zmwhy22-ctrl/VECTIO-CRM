@@ -83,7 +83,9 @@ export type ObjetProtege =
   | "SYNCHRO_FINANCE"
   /** Lot 10a : les objectifs en cascade. La règle fine (n-1 directs,
    *  soi-même au sommet) vit dans `objectifs.ts`. */
-  | "OBJECTIF";
+  | "OBJECTIF"
+  /** 23/12/2026 : un recrutement chez un client (chasse de tête), jamais un besoin. */
+  | "RECRUTEMENT_CLIENT";
 
 /**
  * - `creer`   : ajouter une fiche (aucune notion de propriétaire encore) ;
@@ -156,6 +158,8 @@ const PERMISSION_REQUISE: Record<ObjetProtege, Permission> = {
   CONTACT: "PROSPECTION_MODIFIER",
   BESOIN: "PROSPECTION_MODIFIER",
   LISTE: "PROSPECTION_MODIFIER",
+  // Le BM qui suit le client le porte, comme un besoin.
+  RECRUTEMENT_CLIENT: "PROSPECTION_MODIFIER",
 
   CANDIDAT: "RECRUTEMENT_MODIFIER",
   ENTRETIEN: "RECRUTEMENT_MODIFIER",
@@ -214,6 +218,7 @@ export const OBJETS_CLOISONNES: readonly ObjetProtege[] = [
   "POSITIONNEMENT",
   "MISSION",
   "RENOUVELLEMENT",
+  "RECRUTEMENT_CLIENT",
 ];
 
 export function estCloisonne(objet: ObjetProtege): boolean {
@@ -588,6 +593,7 @@ const NOMS_OBJETS: Record<ObjetProtege, string> = {
   AGENCE: "l'organigramme",
   SYNCHRO_FINANCE: "une synchronisation financière",
   OBJECTIF: "un objectif",
+  RECRUTEMENT_CLIENT: "un recrutement chez un client",
 };
 
 const VERBES: Record<ActionProtegee, string> = {

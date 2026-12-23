@@ -151,6 +151,13 @@ export const REFERENCES_A_UN_UTILISATEUR: readonly Reference[] = [
   { modele: "ReferenceCandidat", colonne: "creeParId", libelle: "référence(s) de candidat créée(s)", compter: (id) => db.referenceCandidat.count({ where: { creeParId: id } }) },
   { modele: "ReferenceCandidat", colonne: "prisParId", libelle: "référence(s) de candidat prise(s)", compter: (id) => db.referenceCandidat.count({ where: { prisParId: id } }) },
   { modele: "ReferenceCandidat", colonne: "archiveParId", libelle: "référence(s) de candidat archivée(s)", compter: (id) => db.referenceCandidat.count({ where: { archiveParId: id } }) },
+  // 23/12/2026 : le recrutement chez un client et les modèles de mail no go.
+  { modele: "RecrutementClient", colonne: "proprietaireId", libelle: "recrutement(s) chez un client porté(s)", compter: (id) => db.recrutementClient.count({ where: { proprietaireId: id } }) },
+  { modele: "RecrutementClient", colonne: "creeParId", libelle: "recrutement(s) chez un client créé(s)", compter: (id) => db.recrutementClient.count({ where: { creeParId: id } }) },
+  { modele: "RecrutementClient", colonne: "archiveParId", libelle: "recrutement(s) chez un client archivé(s)", compter: (id) => db.recrutementClient.count({ where: { archiveParId: id } }) },
+  { modele: "ModeleMailNoGo", colonne: "creeParId", libelle: "modèle(s) de mail no go créé(s)", compter: (id) => db.modeleMailNoGo.count({ where: { creeParId: id } }) },
+  { modele: "ModeleMailNoGo", colonne: "archiveParId", libelle: "modèle(s) de mail no go archivé(s)", compter: (id) => db.modeleMailNoGo.count({ where: { archiveParId: id } }) },
+  { modele: "Candidat", colonne: "mailNoGoEnvoyeParId", libelle: "mail(s) no go marqué(s) envoyé(s)", compter: (id) => db.candidat.count({ where: { mailNoGoEnvoyeParId: id } }) },
   { modele: "Positionnement", colonne: "archiveParId", libelle: "positionnement(s) archivé(s)", compter: (id) => db.positionnement.count({ where: { archiveParId: id } }) },
   { modele: "Document", colonne: "archiveParId", libelle: "document(s) archivé(s)", compter: (id) => db.document.count({ where: { archiveParId: id } }) },
   { modele: "Mission", colonne: "archiveParId", libelle: "mission(s) archivée(s)", compter: (id) => db.mission.count({ where: { archiveParId: id } }) },
