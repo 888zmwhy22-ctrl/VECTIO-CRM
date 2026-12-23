@@ -1,9 +1,10 @@
 /**
  * Objectifs PERSONNELS saisissables à toutes les échelles (décision de Louis
- * du 18/12/2026). Un objectif tapé au trimestre ou à l'année se DIVISE en mois
- * — la même division que l'objectif d'une société (`partsDesMois`,
- * `src/lib/periodes-objectifs.ts`) — sans écraser un mois TAPÉ ni un mois
- * PASSÉ ; le trimestre et l'année se lisent comme la somme de leurs mois.
+ * du 18/12/2026). Un objectif tapé au trimestre ou à l'année s'écrit dans ses
+ * mois — depuis le 23/12/2026, le RESTE, exactement (`repartirLeReste`,
+ * `src/lib/periodes-objectifs.ts`), pour se relire tel quel — sans écraser un
+ * mois TAPÉ ni un mois PASSÉ ; le trimestre et l'année se lisent comme la
+ * somme de leurs mois.
  */
 import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
@@ -86,14 +87,22 @@ describe("un objectif personnel se saisit au trimestre et à l'année", () => {
     attendreReussite(await fixer(contexteDUn(chef), ines.id, "ANNEE", "2026-01-01", "120"));
     let mois = await moisEnBase(ines.id);
     expect(mois.get(3)?.valeur).toBe(BigInt(2));
-    expect(mois.get(4)?.valeur).toBe(BigInt(10));
+    // 23/12/2026 : mars compte déjà 2 ; les 118 qui restent vont aux onze
+    // autres mois, exactement (10 × 4 + 11 × 7) — l'année se relit 120.
+    expect(mois.get(1)?.valeur).toBe(BigInt(11));
+    expect(mois.get(12)?.valeur).toBe(BigInt(10));
+    expect(enNombre((await lireSur(ines.id, "2026-01-01", "2026-12-31")).cible)).toBe(120);
     // Retaper l'année remplace ce qu'elle avait divisé, jamais mars.
     attendreReussite(await fixer(contexteDUn(chef), ines.id, "ANNEE", "2026-01-01", "240"));
     mois = await moisEnBase(ines.id);
     expect(mois.get(3)?.valeur).toBe(BigInt(2));
-    expect(mois.get(4)?.valeur).toBe(BigInt(20));
-    // Le trimestre 1 = 20 + 20 + 2.
-    expect(enNombre((await lireSur(ines.id, "2026-01-01", "2026-03-31")).cible)).toBe(42);
+    expect(enNombre((await lireSur(ines.id, "2026-01-01", "2026-12-31")).cible)).toBe(240);
+    // 238 ÷ 11 = 21, reste 7 : les sept premiers mois libres ont 22.
+    expect(mois.get(1)?.valeur).toBe(BigInt(22));
+    expect(mois.get(4)?.valeur).toBe(BigInt(22));
+    expect(mois.get(12)?.valeur).toBe(BigInt(21));
+    // Le trimestre 1 = 22 + 22 + 2.
+    expect(enNombre((await lireSur(ines.id, "2026-01-01", "2026-03-31")).cible)).toBe(46);
     // Vidée, l'année retire ce qu'elle avait mis ; mars reste.
     attendreReussite(await fixer(contexteDUn(chef), ines.id, "ANNEE", "2026-01-01", ""));
     mois = await moisEnBase(ines.id);
@@ -108,7 +117,11 @@ describe("un objectif personnel se saisit au trimestre et à l'année", () => {
     const mois = await moisEnBase(ines.id);
     expect(mois.get(1)?.valeur).toBe(BigInt(5));
     for (const m of [2, 3, 4]) expect(mois.get(m)).toBeUndefined();
-    for (const m of [5, 6, 7, 8, 9, 10, 11, 12]) expect(mois.get(m)?.valeur).toBe(BigInt(10));
+    // Janvier compte 5 : les 115 qui restent vont aux huit mois ouverts
+    // (15 × 3 + 14 × 5), et l'année se relit 120 — pas 85.
+    expect([5, 6, 7].map((m) => mois.get(m)?.valeur)).toEqual([BigInt(15), BigInt(15), BigInt(15)]);
+    for (const m of [8, 9, 10, 11, 12]) expect(mois.get(m)?.valeur).toBe(BigInt(14));
+    expect(enNombre((await lireSur(ines.id, "2026-01-01", "2026-12-31")).cible)).toBe(120);
   });
 
   it("un trimestre entièrement passé refuse ; un trimestre se divise en trois mois", async () => {

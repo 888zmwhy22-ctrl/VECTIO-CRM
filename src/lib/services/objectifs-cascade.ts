@@ -47,7 +47,7 @@ import {
 } from "@/lib/objectifs-societe-periodes";
 import { moisDeLAnnee, moisDuJour, moisEntiersDe, rangDuMois, type Mois } from "@/lib/objectifs-mensuels";
 import { bornesPeriode, clePeriode, cleJour, estDebutDePeriode, libellePeriode, periodePrecedente } from "@/lib/periodes";
-import { INDICATEURS_OBJECTIF, libelle, type PeriodiciteObjectif } from "@/lib/referentiels";
+import { ECHELLES_OBJECTIFS_AFFICHEES, INDICATEURS_OBJECTIF, libelle, type PeriodiciteObjectif } from "@/lib/referentiels";
 import { enNombre } from "@/lib/rythmes-objectifs";
 import { signalerActivite } from "@/lib/signaux-activite";
 import { nomComplet } from "@/lib/utils";
@@ -77,6 +77,24 @@ export const LIBELLES_COLONNES: Record<ColonneCascade, string> = {
   P_PLUS: "P+",
   COLD_CALL: "Calls",
 };
+
+/**
+ * Ce que l'écran dit de l'échelle des chiffres : « Objectifs mensuels »,
+ * « Objectifs trimestriels — la somme des 3 mois (oct. – déc. 2026) »… Le mot
+ * vient du référentiel (règle 14).
+ */
+/** « d'octobre », « de janvier » : l'élision devant une voyelle. */
+const depuis = (mot: string) => (/^[aeiouyéè]/i.test(mot) ? `d'${mot}` : `de ${mot}`);
+
+function echelleAffichee(periodicite: PeriodiciteObjectif, debut: string, fin: string) {
+  const mois = moisEntiersDe(debut, fin) ?? [];
+  const titre = libelle(ECHELLES_OBJECTIFS_AFFICHEES, periodicite);
+  const somme =
+    periodicite === "TRIMESTRE" || periodicite === "ANNEE"
+      ? `la somme des ${mois.length} mois, ${depuis(libellePeriode(debut, "MOIS").toLowerCase())} à ${libellePeriode(`${fin.slice(0, 7)}-01`, "MOIS").toLowerCase()}`
+      : null;
+  return { periodicite, titre, somme };
+}
 
 const libelleColonne = (colonne: string) =>
   estColonneCascade(colonne) ? LIBELLES_COLONNES[colonne] : libelle(INDICATEURS_OBJECTIF, colonne);
@@ -341,7 +359,7 @@ export async function lireCascade(entree: unknown, contexte: Contexte, maintenan
       : rangDuMois(moisDuJour(finPeriode)) < rangDuMois(moisDuJour(aujourdHui));
   // 18/12/2026 (décision de Louis) : les objectifs personnels se tapent dans
   // les QUATRE vues, comme celui d'une société ; un trimestre ou une année se
-  // divise dans ses mois libres (`partsDesMois`).
+  // répartit dans ses mois libres (`moisADiviser`, `services/objectifs.ts`).
   const saisissable = !close;
   const direction = voitLaDirection(contexte);
   // Écrire demande d'être soi-même : en « voir comme », tout est en lecture.
@@ -352,6 +370,10 @@ export async function lireCascade(entree: unknown, contexte: Contexte, maintenan
     periodicite,
     debutPeriode,
     libelle: libellePeriode(debutPeriode, periodicite),
+    // L'ÉCHELLE AFFICHÉE, en clair (23/12/2026) : « Objectifs annuels — la
+    // somme des 12 mois ». Sans elle, une année qui n'a d'objectif qu'en
+    // décembre se lisait comme un mois.
+    echelle: echelleAffichee(periodicite, debutPeriode, finPeriode),
     precedente: periodePrecedente(debutPeriode, periodicite),
     close,
     saisissable,
@@ -523,6 +545,8 @@ export async function lireCascade(entree: unknown, contexte: Contexte, maintenan
       fin: finPeriode,
       indicateurs: COLONNES_CASCADE,
       maintenant,
+      // Une part perso tapée avant le périmètre se relit (23/12/2026).
+      partsSansPerimetre: true,
     }),
     lireRealise({ contexte, personnes: ids, cascade, debut, fin, indicateurs: COLONNES_CASCADE, maintenant }),
   ]);
@@ -559,8 +583,8 @@ export async function lireCascade(entree: unknown, contexte: Contexte, maintenan
           return [
             colonne,
             caseDe(
-              objectif ? Math.round(enNombre(objectif.cible)) : null,
-              objectif?.proposee ?? false,
+              objectif && !objectif.sansPerimetre ? Math.round(enNombre(objectif.cible)) : null,
+              objectif && !objectif.sansPerimetre ? (objectif.proposee ?? false) : false,
               realise.perimetre ?? 0,
               peutFixer(id),
             ),

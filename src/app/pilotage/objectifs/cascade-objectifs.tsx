@@ -238,11 +238,13 @@ export function BandeauSociete({
   debutPeriode,
   periodicite,
   jusquEnDecembre,
+  echelle,
 }: {
   bandeau: Bandeau;
   debutPeriode: string;
   periodicite: string;
   jusquEnDecembre: boolean;
+  echelle: CascadeDeLaPeriode["echelle"];
 }) {
   const router = useRouter();
   const tauxVers = (colonne: string) => {
@@ -275,7 +277,13 @@ export function BandeauSociete({
   return (
     <section data-bandeau-societe={bandeau.code} className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold tracking-wide text-texte uppercase">{bandeau.nom}</h2>
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <h2 className="text-sm font-semibold tracking-wide text-texte uppercase">{bandeau.nom}</h2>
+          {/* L'échelle des chiffres, en clair (23/12/2026). */}
+          <span className="rounded-full bg-survol px-2.5 py-0.5 text-xs font-medium text-texte" data-periodicite-affichee={echelle.periodicite}>
+            {echelle.titre}
+          </span>
+        </div>
         <div className="flex flex-wrap items-center gap-3 text-sm text-texte-doux">
           {bandeau.repartition?.phrase ? (
             <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-medium text-texte", classeBadge(bandeau.repartition.etat))}>
@@ -484,7 +492,15 @@ export function TableauPerimetre({
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-bordure px-5 py-4">
         <div>
           <h2 className="text-sm font-semibold text-texte">{titre}</h2>
-          <p className="mt-0.5 text-xs text-texte-doux">fait / objectif</p>
+          {/* L'échelle des chiffres, en clair (23/12/2026) : sans elle, une année
+              qui n'a d'objectif qu'en décembre se lisait comme un mois. */}
+          <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-texte-doux">
+            <span className="rounded-full bg-survol px-2.5 py-0.5 font-medium text-texte" data-periodicite-affichee={donnees.echelle.periodicite}>
+              {donnees.echelle.titre}
+            </span>
+            {donnees.echelle.somme ? <span data-somme-des-mois>{donnees.echelle.somme}</span> : null}
+            <span>· fait / objectif</span>
+          </p>
         </div>
         {tableau.retour ? (
           <Link href={lienPersonne(tableau.retour)} className="text-sm text-marque-texte hover:underline">
@@ -605,8 +621,8 @@ export function EcranCascade({ donnees, base }: { donnees: CascadeDeLaPeriode; b
       {(donnees.periodicite === "TRIMESTRE" || donnees.periodicite === "ANNEE") && donnees.saisissable ? (
         // 18/12/2026 : ce que fait une valeur tapée à cette échelle.
         <p className="text-sm text-texte-doux" data-aide-division>
-          Une valeur tapée ici se répartit dans les mois en cours et à venir ; un mois déjà fixé pour lui-même ne
-          change pas.
+          Une valeur tapée ici se relit telle quelle : ce que les mois passés ou déjà fixés comptent est retiré, et le
+          reste se répartit dans les mois en cours et à venir. Un mois fixé pour lui-même ne change pas.
         </p>
       ) : null}
       {donnees.bandeaux.map((bandeau) => (
@@ -616,6 +632,7 @@ export function EcranCascade({ donnees, base }: { donnees: CascadeDeLaPeriode; b
           debutPeriode={donnees.debutPeriode}
           periodicite={donnees.periodicite}
           jusquEnDecembre={jusquEnDecembre}
+          echelle={donnees.echelle}
         />
       ))}
       {donnees.tableau ? (

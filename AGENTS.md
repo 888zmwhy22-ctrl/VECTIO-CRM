@@ -1904,19 +1904,33 @@ décision, pas paraphraser le *quoi* du code.
     - **L'OBJECTIF PERSONNEL AUSSI, À TOUTES LES ÉCHELLES** (décision de
       Louis du 18/12/2026) : périmètre et part perso se tapent en semaine,
       mois, trimestre ou année, dans les quatre vues de l'écran Objectifs.
-      Tapé au trimestre ou à l'année, il s'ÉCRIT dans ses mois
-      (`partsDesMois`, la division de la société, origine `DIVISION` ;
-      `originePartPerso` pour la part perso, migration additive
+      Tapé au trimestre ou à l'année, il s'ÉCRIT dans ses mois (origine
+      `DIVISION` ; `originePartPerso` pour la part perso, migration additive
       `origine_part_perso`) : seulement les mois en cours ou à venir (un mois
       passé — donc validé — ne change plus), jamais un mois tapé POUR LUI-MÊME
-      (`SAISIE`, `ARRONDI`), que seule une saisie au mois change. Retaper la
-      période remplace ce qu'elle avait divisé ; la vider le retire. Le
+      (`SAISIE`, `ARRONDI`), que seule une saisie au mois change. **LA PÉRIODE
+      SE RELIT COMME ON L'A TAPÉE** (correctif du 23/12/2026, `moisADiviser`,
+      `repartirLeReste`, `periodes-objectifs.ts`) : ce que les autres mois
+      comptent déjà À L'ÉCRAN (`valeursDesMois`, la même lecture) est retiré,
+      et le RESTE se partage EXACTEMENT entre les mois libres, l'unité de plus
+      aux premiers. Le 23 décembre, « 24 » sur l'année met dans décembre ce
+      qui manque, et l'année se relit 24 (elle se relisait 2). Moins que les
+      mois figés : REFUS, qui le dit ; aucun mois libre : refus aussi. Retaper
+      la période remplace ce qu'elle avait divisé ; la vider le retire. Le
       trimestre et l'année restent la SOMME de leurs mois, et toutes les
       lectures (cascade, point hebdo, Ma journée, variable) lisent les mêmes
-      lignes mensuelles qu'avant. Une valeur fixée par quelqu'un, à n'importe
-      quelle échelle, est en noir ; grise, seulement ce que le CRM propose.
-      `tests/services/objectifs-perso-echelles.test.ts` ; `npm run test:ecrans`
-      (contrôle 97).
+      lignes mensuelles qu'avant. **UNE PART PERSO SE RELIT SANS PÉRIMÈTRE**
+      (même correctif) : tapée avant le périmètre, elle était enregistrée mais
+      la lecture sautait la colonne ; l'écran demande `partsSansPerimetre`
+      (`sansPerimetre`, cible nulle, jamais lue comme un objectif ailleurs).
+      **L'ÉCHELLE SE DIT** : « Objectifs mensuels / trimestriels / annuels »
+      (`ECHELLES_OBJECTIFS_AFFICHEES`) et « la somme des 12 mois, de janvier à
+      décembre » sur le tableau, l'échelle sur chaque bandeau
+      (`data-periodicite-affichee`). Une valeur fixée par quelqu'un, à
+      n'importe quelle échelle, est en noir ; grise, seulement ce que le CRM
+      propose. `tests/services/objectifs-perso-echelles.test.ts`,
+      `tests/services/objectifs-founders-periodes.test.ts` ; `npm run
+      test:ecrans` (contrôles 97 et 135).
       Une période est un TEXTE « AAAA-MM-JJ » (`src/lib/periodes.ts`) : une
       date à minuit de Paris serait la veille en UTC. Une cible de CA ou de
       marge est en centimes, d'ETP en centièmes (règle 27), toujours un

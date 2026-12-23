@@ -50,7 +50,7 @@ import {
   libellePeriode,
   periodePrecedente,
 } from "@/lib/periodes";
-import { partsDesMois, type PeriodeObjectif } from "@/lib/periodes-objectifs";
+import { repartirLeReste, type PeriodeObjectif } from "@/lib/periodes-objectifs";
 import type { Calendrier } from "@/lib/calendrier";
 import {
   enNombre,
@@ -384,6 +384,13 @@ export type ObjectifDePeriode = {
    */
   partPerso?: Fraction | null;
   persoProposee?: boolean;
+  /**
+   * 23/12/2026 : aucun objectif de PÉRIMÈTRE sur la colonne, mais une part
+   * perso — tapée avant le périmètre. Rendue seulement à qui le demande
+   * (`partsSansPerimetre`, l'écran Objectifs) : sa `cible` vaut zéro et ne
+   * se lit pas comme un objectif.
+   */
+  sansPerimetre?: boolean;
 };
 
 /**
@@ -405,6 +412,12 @@ export async function lireObjectifsSurPeriodes(p: {
   calendrier?: Calendrier;
   /** Pour les taux réels de l'entonnoir (six derniers mois clos). */
   maintenant?: Date;
+  /**
+   * Rendre aussi la PART PERSO d'une colonne sans objectif de périmètre
+   * (`sansPerimetre`) : sans cela, une part perso tapée avant le périmètre
+   * était enregistrée mais ne se relisait pas (correctif du 23/12/2026).
+   */
+  partsSansPerimetre?: boolean;
 }): Promise<ObjectifDePeriode[][]> {
   if (p.periodes.length === 0) return [];
   const decoupes = p.periodes.map(({ debut, fin }) => moisEntiersDe(debut, fin));
@@ -425,7 +438,14 @@ export async function lireObjectifsSurPeriodes(p: {
     : [...p.utilisateurIds];
   const parCle = await chargerObjectifs(lus, anneesEntre(premier, dernier));
   const cascade = arbre
-    ? await preparerCascade({ parCle, arbre, demandes: p.utilisateurIds, cal, maintenant: p.maintenant })
+    ? await preparerCascade({
+        parCle,
+        arbre,
+        demandes: p.utilisateurIds,
+        cal,
+        maintenant: p.maintenant,
+        partsSansPerimetre: p.partsSansPerimetre ?? false,
+      })
     : null;
   const veutColonne = (indicateur: ColonneCascade) => !p.indicateurs || p.indicateurs.includes(indicateur);
 
@@ -519,6 +539,7 @@ async function preparerCascade(p: {
   demandes: readonly string[];
   cal: Calendrier;
   maintenant?: Date;
+  partsSansPerimetre: boolean;
 }) {
   const aDesObjectifs = [...p.parCle.keys()].some((cle) => estColonneCascade(cle.split("|")[1]));
   const societeDe = (id: string) => societeDesTaux(p.arbre.societes.get(id) ?? []);
@@ -589,6 +610,11 @@ async function preparerCascade(p: {
     partPerso: perso ? enFraction(perso.valeur) : null,
     persoProposee: perso?.proposee ?? false,
   });
+  /** Une part perso sans périmètre : rendue à qui la demande, cible nulle. */
+  const sansPerimetre = (id: string, colonne: ColonneCascade, perso: ValeurCascade, fixePar: string | null): ObjectifDePeriode => ({
+    ...versObjectif(id, colonne, { valeur: BigInt(0), proposee: true }, perso, fixePar, null),
+    sansPerimetre: true,
+  });
 
   return {
     surMois(mois: readonly Mois[]): ObjectifDePeriode[] {
@@ -598,7 +624,10 @@ async function preparerCascade(p: {
           const cellules = mois.map((m) => cascadeDuMois(id, m)[colonne]);
           const perimetre = cumulerCascade(cellules.map((c) => c.perimetre));
           const perso = cumulerCascade(cellules.map((c) => c.perso));
-          if (!perimetre) continue;
+          if (!perimetre) {
+            if (p.partsSansPerimetre && perso) resultat.push(sansPerimetre(id, colonne, perso, fixeParDuMois(id, colonne, mois[mois.length - 1])));
+            continue;
+          }
           resultat.push(versObjectif(id, colonne, perimetre, perso, fixeParDuMois(id, colonne, mois[mois.length - 1]), null));
         }
       }
@@ -619,7 +648,18 @@ async function preparerCascade(p: {
               : duMois.perimetre
                 ? { valeur: propositionDeLaSemaine(duMois.perimetre.valeur, nombre), proposee: true }
                 : null;
-          if (!perimetre) continue;
+          const persoSeule: ValeurCascade | null =
+            saisie?.partPerso !== null && saisie?.partPerso !== undefined
+              ? { valeur: saisie.partPerso, proposee: false }
+              : duMois.perso
+                ? { valeur: propositionDeLaSemaine(duMois.perso.valeur, nombre), proposee: true }
+                : null;
+          if (!perimetre) {
+            if (p.partsSansPerimetre && !sansN1 && persoSeule) {
+              resultat.push(sansPerimetre(id, colonne, persoSeule, saisie?.fixePar ?? fixeParDuMois(id, colonne, m)));
+            }
+            continue;
+          }
           const perso: ValeurCascade | null = sansN1
             ? perimetre
             : saisie?.partPerso !== null && saisie?.partPerso !== undefined
@@ -700,6 +740,7 @@ export async function lireObjectifsSurPeriode(p: {
   indicateurs?: readonly string[];
   calendrier?: Calendrier;
   maintenant?: Date;
+  partsSansPerimetre?: boolean;
 }): Promise<ObjectifDePeriode[]> {
   const [resultat] = await lireObjectifsSurPeriodes({ ...p, periodes: [{ debut: p.debut, fin: p.fin }] });
   return resultat ?? [];
@@ -847,8 +888,8 @@ export async function fixerObjectif(
     vises = moisEntiersDe(debutPeriode, cleJour(bornesPeriode(debutPeriode, periodicite).fin)) ?? [];
   } else if (periodicite === "TRIMESTRE" || periodicite === "ANNEE") {
     // 18/12/2026 (décision de Louis) : un flux se tape aussi au trimestre ou à
-    // l'année, et se DIVISE dans ses mois — la division de l'objectif d'une
-    // société (`partsDesMois`, règle 21).
+    // l'année, et s'écrit dans ses mois : le RESTE, une fois retiré ce que
+    // comptent les mois figés, va aux mois libres (`moisADiviser`, 23/12/2026).
     const id = await diviserDansLesMois(
       { utilisateurId, indicateur, periode: { periodicite, debut: debutPeriode }, valeur: valeur?.n ?? null, prospectsSeulement },
       contexte,
@@ -895,11 +936,57 @@ const partTapeePourLuiMeme = (ligne: LigneMensuelle | undefined) =>
   ligne !== undefined && ligne.partPerso !== null && ligne.originePartPerso !== "DIVISION";
 
 /**
- * LES MOIS QU'UNE SAISIE DE TRIMESTRE OU D'ANNÉE PEUT ÉCRIRE (18/12/2026) :
- * en cours ou à venir (règle 38 : un mois passé ne change plus — un mois
- * validé du variable l'est toujours), et pas tapé pour lui-même (la valeur
- * tapée prime, comme pour une société). Vide, la saisie ne retire que ce
- * qu'une division avait mis. `null` : toute la période est passée.
+ * CE QUE CHAQUE MOIS D'UNE PÉRIODE VAUT À L'ÉCRAN, pour une personne et un
+ * indicateur : le périmètre, ou la part perso — saisi ou proposé, tel que
+ * `lireObjectifsSurPeriodes` le rend (la même lecture que l'écran, règle 21).
+ * Un mois sans objectif vaut zéro.
+ */
+async function valeursDesMois(
+  utilisateurId: string,
+  indicateur: string,
+  periode: PeriodeObjectif,
+  quoi: "PERIMETRE" | "PERSO",
+  maintenant: Date,
+): Promise<Map<number, bigint>> {
+  const tous = moisEntiersDe(periode.debut, cleJour(bornesPeriode(periode.debut, periode.periodicite).fin)) ?? [];
+  const periodes = tous.map((m) => {
+    const debut = `${m.annee}-${String(m.mois).padStart(2, "0")}-01`;
+    return { debut, fin: cleJour(bornesPeriode(debut, "MOIS").fin) };
+  });
+  const lus = await lireObjectifsSurPeriodes({
+    utilisateurIds: [utilisateurId],
+    periodes,
+    indicateurs: [indicateur],
+    maintenant,
+    partsSansPerimetre: true,
+  });
+  const entier = (f: Fraction | null | undefined) => (f ? BigInt(Math.round(enNombre(f))) : BigInt(0));
+  return new Map(
+    tous.map((m, rang) => {
+      const objectif = lus[rang]?.find((o) => o.utilisateurId === utilisateurId && o.indicateur === indicateur);
+      const valeur = !objectif
+        ? BigInt(0)
+        : quoi === "PERSO"
+          ? entier(objectif.partPerso)
+          : objectif.sansPerimetre
+            ? BigInt(0)
+            : entier(objectif.cible);
+      return [m.mois, valeur];
+    }),
+  );
+}
+
+/**
+ * LES MOIS QU'UNE SAISIE DE TRIMESTRE OU D'ANNÉE ÉCRIT (18/12/2026, revu le
+ * 23/12/2026). Seuls les mois en cours ou à venir s'écrivent (règle 38 : un
+ * mois passé ne change plus — un mois validé du variable l'est toujours), et
+ * pas un mois tapé pour lui-même (la valeur tapée prime). Mais la période doit
+ * se RELIRE comme on l'a tapée : ce que les autres mois comptent déjà
+ * (`valeursDesMois`) est retiré, et le RESTE se partage exactement entre les
+ * mois libres (`repartirLeReste`). Le 23 décembre, « 24 » sur l'année ne met
+ * plus 2 dans décembre (l'année se relisait 2) : elle met ce qui manque.
+ *
+ * Vide, la saisie ne retire que ce qu'une division avait mis.
  */
 function moisADiviser(
   periode: PeriodeObjectif,
@@ -907,19 +994,34 @@ function moisADiviser(
   maintenant: Date,
   libre: (mois: number) => boolean,
   aRetirer: (mois: number) => boolean,
-): { mois: number; valeur: bigint | null }[] | null {
+  affichees: ReadonlyMap<number, bigint>,
+): { mois: number; valeur: bigint | null }[] | { refus: string } {
   const fin = cleJour(bornesPeriode(periode.debut, periode.periodicite).fin);
   const tous = moisEntiersDe(periode.debut, fin) ?? [];
   const courant = rangDuMois(moisDuJour(cleJour(maintenant)));
   const ouverts = tous.filter((m) => rangDuMois(m) >= courant);
-  if (ouverts.length === 0) return null;
-  const rangs = new Set(ouverts.map((m) => m.mois));
+  const nomPeriode = libellePeriode(periode.debut, periode.periodicite);
+  if (ouverts.length === 0) return { refus: `Cette période est passée (${nomPeriode}) : son objectif ne change plus.` };
   if (valeur === null) {
     return ouverts.filter((m) => aRetirer(m.mois)).map((m) => ({ mois: m.mois, valeur: null }));
   }
-  return partsDesMois(periode, valeur)
-    .filter(({ mois }) => rangs.has(mois.mois) && libre(mois.mois))
-    .map(({ mois, valeur: part }) => ({ mois: mois.mois, valeur: part }));
+  const libres = ouverts.filter((m) => libre(m.mois)).map((m) => m.mois);
+  const dejaCompte = tous
+    .filter((m) => !libres.includes(m.mois))
+    .reduce((somme, m) => somme + (affichees.get(m.mois) ?? BigInt(0)), BigInt(0));
+  const parts = repartirLeReste(valeur, dejaCompte, libres);
+  if (parts === null) {
+    if (valeur === dejaCompte) return [];
+    return {
+      refus: `Chaque mois ouvert de ${nomPeriode} a déjà son propre objectif : changez-le au mois.`,
+    };
+  }
+  if ("depasse" in parts) {
+    return {
+      refus: `Les mois passés ou déjà fixés de ${nomPeriode} comptent déjà ${parts.depasse} : la période ne peut pas valoir moins.`,
+    };
+  }
+  return parts;
 }
 
 /**
@@ -942,10 +1044,9 @@ async function diviserDansLesMois(
     maintenant,
     (m) => !tapePourLuiMeme(ligne(m)),
     (m) => ligne(m)?.origine === "DIVISION" && ligne(m)?.valeur !== null,
+    p.valeur === null ? new Map() : await valeursDesMois(p.utilisateurId, p.indicateur, p.periode, "PERIMETRE", maintenant),
   );
-  if (mois === null) {
-    return echec(`Cette période est passée (${libellePeriode(p.periode.debut, p.periode.periodicite)}) : son objectif ne change plus.`);
-  }
+  if ("refus" in mois) return echec(mois.refus);
   if (mois.length === 0) return existant?.id ?? null;
   return ecrireMois(
     { utilisateurId: p.utilisateurId, annee, indicateur: p.indicateur, mois, prospectsSeulement: p.prospectsSeulement, origine: "DIVISION" },
@@ -1142,18 +1243,20 @@ export async function fixerPartPerso(
   const existant = charges.get(`${moi}|${indicateur}`)?.find((o) => o.annee === premier.annee) ?? null;
 
   // Le mois (ou jusqu'en décembre) : tapé pour lui-même. Le trimestre et
-  // l'année : divisés dans les mois libres (`partsDesMois`, règle 21).
+  // l'année : le reste réparti dans les mois libres (`moisADiviser`).
   let parts: { mois: number; valeur: bigint | null }[];
   let origine: "SAISIE" | "DIVISION";
   if (periodicite === "TRIMESTRE" || periodicite === "ANNEE") {
+    const periode = { periodicite, debut: debutPeriode };
     const divises = moisADiviser(
-      { periodicite, debut: debutPeriode },
+      periode,
       valeur,
       maintenant,
       (m) => !partTapeePourLuiMeme(existant?.mensuels.get(m)),
       (m) => existant?.mensuels.get(m)?.originePartPerso === "DIVISION" && existant?.mensuels.get(m)?.partPerso !== null,
+      valeur === null ? new Map() : await valeursDesMois(moi, indicateur, periode, "PERSO", maintenant),
     );
-    if (divises === null) return echec("Cette période est passée : son objectif ne change plus.");
+    if ("refus" in divises) return echec(divises.refus);
     parts = divises;
     origine = "DIVISION";
   } else {

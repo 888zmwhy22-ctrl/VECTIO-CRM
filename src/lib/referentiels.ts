@@ -2559,6 +2559,17 @@ export const PERIODICITES_OBJECTIF = [
 
 export type PeriodiciteObjectif = (typeof PERIODICITES_OBJECTIF)[number]["valeur"];
 
+/**
+ * L'échelle des chiffres de l'écran Objectifs, en clair (23/12/2026) : le
+ * titre que portent le tableau « Mon périmètre » et chaque bandeau de société.
+ */
+export const ECHELLES_OBJECTIFS_AFFICHEES = [
+  { valeur: "SEMAINE", libelle: "Objectifs de la semaine", ton: "neutre" },
+  { valeur: "MOIS", libelle: "Objectifs mensuels", ton: "neutre" },
+  { valeur: "TRIMESTRE", libelle: "Objectifs trimestriels", ton: "neutre" },
+  { valeur: "ANNEE", libelle: "Objectifs annuels", ton: "neutre" },
+] as const satisfies readonly EntreeReferentiel<string>[];
+
 /** Toutes les échelles : l'activité et les ETP se lisent à chacune. */
 const TOUTES_ECHELLES: readonly PeriodiciteObjectif[] = ["SEMAINE", "MOIS", "TRIMESTRE", "ANNEE"];
 
@@ -2742,7 +2753,7 @@ export const ORIGINES_OBJECTIF_MENSUEL = [
   { valeur: "SAISIE", libelle: "Saisie", ton: "neutre" },
   { valeur: "ARRONDI", libelle: "Arrondi de l'ancien rythme", ton: "info" },
   // 18/12/2026 : la part d'un objectif tapé au trimestre ou à l'année
-  // (`partsDesMois`). Une nouvelle saisie de la période la remplace ; un mois
+  // (`repartirLeReste`). Une nouvelle saisie de la période la remplace ; un mois
   // tapé pour lui-même (SAISIE) ne l'est jamais d'office.
   { valeur: "DIVISION", libelle: "Part d'un trimestre ou d'une année", ton: "info" },
 ] as const satisfies readonly EntreeReferentiel<string>[];

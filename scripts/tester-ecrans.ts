@@ -5737,6 +5737,7 @@ async function main() {
     await leDiplomeDUnCandidatHorsDuDossierRh(utilisateurs);
     await lesJaugesDuCockpit(utilisateurs);
     await lAuteurDUnEchange(utilisateurs);
+    await lesObjectifsDUnFounder();
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
       console.log("  ✅ LES ÉCRANS DISENT LA VÉRITÉ");
@@ -7322,6 +7323,165 @@ async function lAuteurDUnEchange(utilisateurs: Personne[]) {
     await db.activite.deleteMany({ where: { id: rdv.id } });
     await db.contactSociete.deleteMany({ where: { contactId: contact.id } });
     await db.contact.deleteMany({ where: { id: contact.id } });
+  }
+}
+
+/**
+ * 135. OBJECTIFS : UN FOUNDER FIXE LES SIENS, ET L'ÉCHELLE SE DIT (correctif
+ * du 23/12/2026). Une pyramide de passage — un COSMIC FOUNDER sans
+ * responsable, un Founder livré sous lui, un Business Manager sous le Founder
+ * — pour ne rien toucher des objectifs de la démo. Tout se passe l'an
+ * prochain : chaque mois y est ouvert, quel que soit le jour du contrôle.
+ *
+ *  (a) chacun des deux Founders tape SA part perso puis SON périmètre, en
+ *      Mois, Trimestre et Année, par l'action même de l'écran ; la page
+ *      rechargée relit exactement ce qui a été tapé ;
+ *  (b) 2 R+ par mois au BM et à la société : 2, 6 et 24 au tableau comme au
+ *      bandeau ;
+ *  (c) l'échelle affichée (« Objectifs annuels », « la somme des 12 mois »)
+ *      est sur le tableau et sur chaque bandeau.
+ */
+async function lesObjectifsDUnFounder() {
+  titre("135. Objectifs : un Founder fixe les siens dans chaque période, la période somme ses mois, et l'échelle se lit");
+  const annee = new Date().getFullYear() + 1;
+  const janvier = `${annee}-01-01`;
+  const marque = `ecrans135-${Date.now().toString(36)}`;
+  const habilitations = await db.habilitation.findMany({
+    where: { code: { in: ["COSMIC_FOUNDER", "FOUNDER", "MANAGER"] } },
+    orderBy: ORDRE_FIXE,
+    select: { id: true, code: true },
+  });
+  const habilitationDe = (code: string) => habilitations.find((h) => h.code === code)!.id;
+  const societesAvant = (
+    await db.objectifSociete.findMany({ where: { societeCode: "mistral", annee }, orderBy: ORDRE_FIXE, select: { id: true } })
+  ).map((o) => o.id);
+  if (societesAvant.length > 0) {
+    return verifier(`la société Mistral n'a encore aucun objectif en ${annee} (sinon le contrôle les modifierait)`, false);
+  }
+  const creer = async (code: string, prenom: string, responsableId: string | null): Promise<Personne> => {
+    const fiche = await db.utilisateur.create({
+      data: {
+        email: `${marque}-${prenom.toLowerCase()}@vectio.test`,
+        prenom,
+        nom: "Controle135",
+        habilitationId: habilitationDe(code),
+        responsableId,
+        societes: { create: [{ societeCode: "mistral" }] },
+      },
+      select: { id: true, prenom: true, nom: true, email: true },
+    });
+    return { ...fiche, habilitation: code };
+  };
+  const cosmic = await creer("COSMIC_FOUNDER", "Cosmic", null);
+  const founder = await creer("FOUNDER", "Founder", cosmic.id);
+  const bm = await creer("MANAGER", "Bm", founder.id);
+  const ids = [cosmic.id, founder.id, bm.id];
+
+  const idPerso = idActionServeur("src/app/pilotage/objectifs/actions.ts", "fixerPartPerso");
+  const idPerimetre = idActionServeur("src/app/pilotage/objectifs/actions.ts", "fixerObjectif");
+  const idSociete = idActionServeur("src/app/pilotage/objectifs/actions.ts", "fixerObjectifSociete");
+  try {
+    if (!idPerso || !idPerimetre || !idSociete) {
+      return verifier("les actions des objectifs sont au manifeste de Next", false);
+    }
+    const agir = (qui: Personne, id: string, entree: unknown) => {
+      const enTetes = enTetesDe(qui, "mistral");
+      return fetch(`${BASE}/pilotage/objectifs`, {
+        method: "POST",
+        headers: { ...enTetes, "next-action": id, accept: "text/x-component", "content-type": "text/plain;charset=UTF-8" },
+        body: JSON.stringify([entree]),
+        redirect: "manual",
+      }).then((r) => r.text());
+    };
+    const page = (qui: Personne, periodicite: string) => ouvrir(`/pilotage/objectifs?periodicite=${periodicite}&debut=${janvier}`, qui);
+    const valeur = (html: string, cle: string) => {
+      const trouve = html.match(new RegExp(`data-objectif="${cle.replace("|", "\\|")}" data-valeur="(\\d+)"`));
+      return trouve ? Number(trouve[1]) : null;
+    };
+
+    // (a) Chacun des deux Founders, dans chaque période : la part perso
+    // D'ABORD (périmètre encore vide), puis le périmètre.
+    for (const moi of [cosmic, founder]) {
+      for (const [periodicite, perso, perimetre] of [
+        ["MOIS", 4, 8],
+        ["TRIMESTRE", 10, 20],
+        ["ANNEE", 30, 60],
+      ] as const) {
+        const commun = { periodicite, debutPeriode: janvier, indicateur: "R_PLUS" };
+        await agir(moi, idPerso, { ...commun, cible: String(perso), utilisateurId: moi.id });
+        const apresPerso = await page(moi, periodicite);
+        await agir(moi, idPerimetre, { ...commun, cible: String(perimetre), utilisateurId: moi.id, prospectsSeulement: false });
+        const apresPerimetre = await page(moi, periodicite);
+        const qui = moi === cosmic ? "COSMIC FOUNDER sans responsable" : "Founder livré avec un responsable";
+        verifier(
+          `${qui}, ${periodicite} : sa part perso (${perso}) puis son périmètre (${perimetre}) se relisent après rechargement`,
+          valeur(apresPerso.html, "perso|R_PLUS") === perso &&
+            valeur(apresPerimetre.html, "perso|R_PLUS") === perso &&
+            valeur(apresPerimetre.html, "perimetre|R_PLUS") === perimetre,
+          `Part perso ${valeur(apresPerso.html, "perso|R_PLUS")} puis ${valeur(apresPerimetre.html, "perso|R_PLUS")}, périmètre ${valeur(apresPerimetre.html, "perimetre|R_PLUS")}.`,
+        );
+      }
+    }
+
+    // (b) 2 R+ par mois toute l'année, au BM et à la société.
+    await agir(founder, idPerimetre, {
+      utilisateurId: bm.id,
+      periodicite: "MOIS",
+      debutPeriode: janvier,
+      indicateur: "R_PLUS",
+      cible: "2",
+      prospectsSeulement: false,
+      jusquALaFinDeLAnnee: true,
+    });
+    await agir(cosmic, idSociete, { societe: "mistral", periodicite: "MOIS", debutPeriode: janvier, indicateur: "R_PLUS", cible: "2", jusquALaFinDeLAnnee: true });
+    const auBandeau = (html: string) => {
+      const debut = html.indexOf('data-bandeau-societe="mistral"');
+      if (debut < 0) return null;
+      const depuis = html.indexOf('data-objectif-societe="R_PLUS"', debut);
+      if (depuis < 0) return null;
+      const texte = html.slice(depuis, depuis + 1500).replace(/<[^>]+>/g, " ");
+      // Les milliers s'écrivent avec une espace fine insécable (fr-FR), jamais une espace ordinaire.
+      const nombre = texte.match(/\d[\d\u202f\u00a0]*/);
+      return nombre ? Number(nombre[0].replace(/[\u202f\u00a0]/g, "")) : null;
+    };
+    for (const [periodicite, attendu] of [
+      ["MOIS", 2],
+      ["TRIMESTRE", 6],
+      ["ANNEE", 24],
+    ] as const) {
+      const vue = await page(founder, periodicite);
+      verifier(
+        `${periodicite} : 2 R+ par mois valent ${attendu} au tableau (ligne du BM) comme au bandeau de la société`,
+        valeur(vue.html, `${bm.id}|R_PLUS`) === attendu && auBandeau(vue.html) === attendu,
+        `Tableau ${valeur(vue.html, `${bm.id}|R_PLUS`)}, bandeau ${auBandeau(vue.html)}.`,
+      );
+      // (c) L'échelle affichée.
+      const titreAttendu = { MOIS: "Objectifs mensuels", TRIMESTRE: "Objectifs trimestriels", ANNEE: "Objectifs annuels" }[periodicite];
+      const marques = vue.html.split(`data-periodicite-affichee="${periodicite}"`).length - 1;
+      verifier(
+        `${periodicite} : « ${titreAttendu} » se lit sur le tableau et sur chaque bandeau${periodicite === "MOIS" ? "" : ", avec « la somme des … mois »"}`,
+        marques >= 2 && vue.texte.includes(titreAttendu) && (periodicite === "MOIS" || vue.texte.includes(`la somme des ${periodicite === "ANNEE" ? 12 : 3} mois`)),
+        `${marques} marque(s).`,
+      );
+    }
+  } finally {
+    const annuels = (await db.objectifAnnuel.findMany({ where: { utilisateurId: { in: ids } }, orderBy: ORDRE_FIXE, select: { id: true } })).map((o) => o.id);
+    const mensuels = (await db.objectifMensuel.findMany({ where: { objectifId: { in: annuels } }, orderBy: ORDRE_FIXE, select: { id: true } })).map((o) => o.id);
+    const hebdos = (await db.objectifHebdomadaire.findMany({ where: { objectifId: { in: annuels } }, orderBy: ORDRE_FIXE, select: { id: true } })).map((o) => o.id);
+    const societes = (
+      await db.objectifSociete.findMany({ where: { societeCode: "mistral", annee, id: { notIn: societesAvant } }, orderBy: ORDRE_FIXE, select: { id: true } })
+    ).map((o) => o.id);
+    await db.journalModification.deleteMany({
+      where: { OR: [{ auteurId: { in: ids } }, { objetId: { in: [...ids, ...annuels, ...mensuels, ...hebdos, ...societes] } }] },
+    });
+    await db.objectifSociete.deleteMany({ where: { id: { in: societes } } });
+    await db.objectifHebdomadaire.deleteMany({ where: { id: { in: hebdos } } });
+    await db.objectifMensuel.deleteMany({ where: { id: { in: mensuels } } });
+    await db.rythmeObjectif.deleteMany({ where: { objectifId: { in: annuels } } });
+    await db.objectifAnnuel.deleteMany({ where: { id: { in: annuels } } });
+    await db.utilisateurSociete.deleteMany({ where: { utilisateurId: { in: ids } } });
+    await db.utilisateur.updateMany({ where: { id: { in: ids } }, data: { responsableId: null } });
+    await db.utilisateur.deleteMany({ where: { id: { in: ids } } });
   }
 }
 
