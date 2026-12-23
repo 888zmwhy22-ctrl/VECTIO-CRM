@@ -1463,6 +1463,20 @@ describe("le départ d'un utilisateur reste hors de l'API", () => {
   });
 });
 
+describe("changer l'auteur d'un échange reste hors de l'API (23/12/2026)", () => {
+  // Recréditer un rendez-vous déplace des chiffres d'une personne à une autre
+  // (P+, RDV, réservation, « Déjà rencontré », porteur). Réservé aux Founders,
+  // il se fait à l'écran, sur la ligne de l'historique : derrière un jeton, il
+  // se ferait en masse sans personne pour relire ce qu'il déplace.
+  const CATALOGUE = path.join("src", "lib", "api", "catalogue.ts");
+
+  for (const fonction of ["reassignerAuteurActivite", "auteursPossibles"]) {
+    it(`${fonction} n'est pas au catalogue`, () => {
+      expect(codeSansCommentaires(CATALOGUE)).not.toContain(fonction);
+    });
+  }
+});
+
 describe("la validation du variable reste hors de l'API (lot « Variable »)", () => {
   // Un mois validé est figé pour la paie et ne se rouvre jamais. Derrière un
   // jeton, il se validerait en une requête, sans personne pour relire les

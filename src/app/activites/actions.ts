@@ -101,6 +101,24 @@ export async function conclureRendezVous(
   return { succes: true, id };
 }
 
+/**
+ * Changer l'auteur d'un échange (23/12/2026) : le menu de la ligne de
+ * l'historique, réservé aux Founders. Le service décide de tout — permission,
+ * équipe, « voir comme », activité archivée.
+ */
+export async function changerAuteurActivite(id: string, auteurId: string): Promise<ResultatAction> {
+  const resultat = await appelerService(
+    async () => serviceActivites.reassignerAuteurActivite(id, auteurId, await contexteCourant()),
+    "L'auteur de l'échange n'a pas pu être changé.",
+  );
+  if (!resultat.succes) return resultat;
+
+  rafraichirRattachements(resultat.donnees.activite);
+  revalidatePath("/tableau-de-bord");
+  revalidatePath("/listes");
+  return { succes: true, id };
+}
+
 export async function archiverActivite(id: string): Promise<ResultatAction> {
   const resultat = await appelerService(
     async () => serviceActivites.archiverActivite(id, await contexteCourant()),

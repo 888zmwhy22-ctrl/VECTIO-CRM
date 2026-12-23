@@ -810,3 +810,53 @@ export async function rangerDansDejaRencontre(
   const apres = [...avant, cible.nom];
   await journaliserModification(transaction, "CONTACT", contactId, { listes: noms(avant) }, { listes: noms(apres) }, contexte);
 }
+
+/**
+ * L'INVERSE DE `rangerDansDejaRencontre`, pour un seul geste : un rendez-vous
+ * RECRÉDITÉ à un autre auteur (`reassignerAuteurActivite`, 23/12/2026). Le
+ * contact quitte la liste « Déjà rencontré » de l'ANCIEN auteur — SAUF si
+ * celui-ci garde un autre rendez-vous avec lui (un P+ actif, annulé compris :
+ * un P+ annulé ne remet personne en prospection, règle 79). Ses autres listes
+ * ne bougent pas. Journalisé comme tout changement de listes, dans la
+ * transaction de l'appelant. Rend VRAI s'il est sorti : l'appelant le retire
+ * de Flunter APRÈS le commit (`retirerDeFlunterApresSortie`).
+ */
+export async function sortirDeDejaRencontre(
+  transaction: ClientTransaction,
+  contactId: string,
+  ancienAuteurId: string,
+  activiteRecrediteeId: string,
+  contexte: Contexte,
+): Promise<boolean> {
+  const autreRendezVous = await transaction.activite.count({
+    where: {
+      contactId,
+      auteurId: ancienAuteurId,
+      etapeBusiness: "P_PLUS",
+      archiveLe: null,
+      supprimeLe: null,
+      id: { not: activiteRecrediteeId },
+    },
+  });
+  if (autreRendezVous > 0) return false;
+
+  const liste = await transaction.liste.findFirst({
+    where: { creeParId: ancienAuteurId, role: ROLE_DEJA_RENCONTRE },
+    orderBy: { id: "asc" },
+    select: { id: true },
+  });
+  if (!liste) return false;
+
+  const contact = await transaction.contact.findUnique({
+    where: { id: contactId },
+    select: { listes: { select: { liste: { select: { id: true, nom: true } } } } },
+  });
+  if (!contact || !contact.listes.some(({ liste: l }) => l.id === liste.id)) return false;
+
+  await transaction.contactDansListe.deleteMany({ where: { contactId, listeId: liste.id } });
+  const noms = (listes: string[]) => (listes.length > 0 ? [...listes].sort((a, b) => a.localeCompare(b, "fr")).join(", ") : null);
+  const avant = contact.listes.map(({ liste: l }) => l.nom);
+  const apres = contact.listes.filter(({ liste: l }) => l.id !== liste.id).map(({ liste: l }) => l.nom);
+  await journaliserModification(transaction, "CONTACT", contactId, { listes: noms(avant) }, { listes: noms(apres) }, contexte);
+  return true;
+}

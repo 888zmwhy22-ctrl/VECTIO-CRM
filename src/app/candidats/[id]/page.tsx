@@ -23,7 +23,7 @@ import { Badge } from "@/components/ui/badge";
 import { IconeLinkedin } from "@/components/ui/icone-linkedin";
 import { SelecteurRapide } from "@/components/ui/selecteur-rapide";
 import { JournalActivite } from "@/components/activite/journal-activite";
-import { echangesCorrigeables } from "@/lib/services/activites";
+import { auteursPossibles, echangesCorrigeables } from "@/lib/services/activites";
 import { ListeTaches } from "@/components/activite/liste-taches";
 import { BandeauArchive } from "@/components/archivage/bandeau-archive";
 import { SuppressionDeLaFiche } from "@/components/suppression/suppression-de-la-fiche";
@@ -544,6 +544,7 @@ export default async function FicheCandidat({
           <JournalActivite
             activites={candidat.activites}
             modifiables={await echangesCorrigeables(contexte, candidat.activites)}
+            auteursPossibles={await auteursPossibles(contexte)}
             rattachements={{ candidatId: candidat.id }}
             utilisateurs={utilisateurs}
             titre="Échanges avec le candidat"

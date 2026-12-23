@@ -37,7 +37,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { IconeLinkedin } from "@/components/ui/icone-linkedin";
 import { JournalActivite } from "@/components/activite/journal-activite";
-import { echangesCorrigeables } from "@/lib/services/activites";
+import { auteursPossibles, echangesCorrigeables } from "@/lib/services/activites";
 import { ListeTaches } from "@/components/activite/liste-taches";
 import { listerOptionsUtilisateurs } from "@/lib/options-formulaire";
 import { BandeauArchive } from "@/components/archivage/bandeau-archive";
@@ -300,6 +300,7 @@ export default async function FicheCompte({
           <JournalActivite
             activites={compte.activites}
             modifiables={await echangesCorrigeables(contexte, compte.activites)}
+            auteursPossibles={await auteursPossibles(contexte)}
             rattachements={{ compteId: compte.id }}
             utilisateurs={utilisateurs}
             titre="Historique des échanges du compte"

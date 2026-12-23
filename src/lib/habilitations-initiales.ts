@@ -87,6 +87,8 @@ export const HABILITATIONS_INITIALES: readonly HabilitationInitiale[] = [
       "VOIR_CONTACTS_RESERVES",
       // 14/12/2026 : les vues partagées de l'onglet Contacts, gérées par les Founders.
       "GERER_VUES_CONTACTS",
+      // 23/12/2026 : changer l'auteur d'un échange mal attribué, aux Founders.
+      "REATTRIBUER_ACTIVITES",
       "VOIR_REMUNERATIONS_RECRUTEMENT",
       "VOIR_REMUNERATIONS_MISSIONS",
       "VOIR_VARIABLES_DE_TOUS",
@@ -189,6 +191,8 @@ export const HABILITATIONS_INITIALES: readonly HabilitationInitiale[] = [
       "VOIR_CONTACTS_RESERVES",
       // 14/12/2026 : les vues partagées de l'onglet Contacts, gérées par les Founders.
       "GERER_VUES_CONTACTS",
+      // 23/12/2026 : changer l'auteur d'un échange mal attribué, aux Founders.
+      "REATTRIBUER_ACTIVITES",
       "VOIR_REMUNERATIONS_RECRUTEMENT",
       "VOIR_REMUNERATIONS_MISSIONS",
       "VOIR_VARIABLES_DE_TOUS",

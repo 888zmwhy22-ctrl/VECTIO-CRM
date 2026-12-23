@@ -734,6 +734,15 @@ function enumGarde<T extends string>(valeurs: [T, ...T[]]) {
  * état de rendez-vous : on corrige ce qui a été dit, pas à qui ni la vie du
  * rendez-vous (`conclureRendezVous`).
  */
+/**
+ * Changer l'auteur d'un échange (23/12/2026) : la seule entrée est la personne
+ * à qui le recréditer. Tout le reste — droit, équipe, activité — se juge au
+ * service.
+ */
+export const schemaReattributionActivite = z.object({
+  auteurId: z.string().trim().min(1, "Choisissez la personne à qui recréditer cet échange."),
+});
+
 export const schemaCorrectionActivite = z.object({
   type: parmiReferentiel(TYPES_ACTIVITE).optional(),
   sens: enumGarde(valeursAutorisees(SENS_ACTIVITE)),
