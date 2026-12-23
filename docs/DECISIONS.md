@@ -28,9 +28,18 @@ Six états, et un seul fichier pour les quatre du milieu.
 
 
 
+## Flèches de l'entonnoir vers R+ (23/12/2026)
+
+Branche `lot/fleches-entonnoir`, pas encore fusionnée. Le glyphe des flèches
+du bandeau des Objectifs passe de → à ← (vers R+). Laissés tels quels, parce
+qu'ils ne disent pas un sens de conversion : les ▲ / ▼ des jauges du Cockpit
+(un taux meilleur ou moins bon que la cible), les ← / → du tableau Besoins &
+RT (reculer ou avancer un positionnement d'une étape), du point hebdo
+(semaine précédente / suivante) et de Ma journée (« Décider », « Ouvrir »).
+
 ## Recrutement chez un client et mail no go (23/12/2026)
 
-Branche `lot/recrutement-nogo`, pas encore fusionnée. Migration additive
+Branche `lot/recrutement-nogo`, fusionnée le 23/12/2026. Migration additive
 `20261231490000_recrutement_client_mail_no_go` (deux tables, deux colonnes,
 une permission). Aucun interrupteur. Règle 99 d'AGENTS.md.
 

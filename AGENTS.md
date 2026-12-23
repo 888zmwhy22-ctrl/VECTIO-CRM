@@ -4117,8 +4117,12 @@ décision, pas paraphraser le *quoi* du code.
 
     - **OBJECTIFS** : le même sens partout, R+ → RT → CV envoyés → Besoins →
       RDV → P+ → Calls (`ETAPES_BANDEAU` = `COLONNES_CASCADE`), bandeau
-      société et « Mon périmètre » ; le taux d'une étape à la suivante est sur
-      la flèche (`TRANSITION_ENTRE`). Semaine, Mois, Trimestre, Année changent
+      société et « Mon périmètre » ; le taux entre deux étapes voisines est sur
+      la flèche (`TRANSITION_ENTRE`), qui POINTE VERS R+ (←, 23/12/2026,
+      décision de Louis) : l'activité remonte vers le résultat. Le sens du
+      glyphe ne change ni l'ordre des colonnes, ni les calculs, ni la paire
+      d'étapes que porte chaque taux (`npm run test:ecrans`, contrôle 139).
+      Semaine, Mois, Trimestre, Année changent
       objectifs ET faits (une année = la somme de ses mois) ; en vue Semaine,
       pas de « Cette semaine ». Le tableau : une ligne par personne, « fait /
       objectif » par colonne, aucun texte technique.

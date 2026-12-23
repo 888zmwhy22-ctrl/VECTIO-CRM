@@ -5751,6 +5751,7 @@ async function main() {
     await laGrilleEtLeTotalDesObjectifs();
     await lesTauxADoubleSensEtLesReglagesGeneraux(utilisateurs);
     await leRecrutementChezUnClientEtLeMailNoGo();
+    await lesFlechesDeLEntonnoirPointentVersRPlus(utilisateurs);
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
       console.log("  ✅ LES ÉCRANS DISENT LA VÉRITÉ");
@@ -7851,6 +7852,130 @@ async function lesTauxADoubleSensEtLesReglagesGeneraux(utilisateurs: Personne[])
         JSON.stringify(vue.valeur("R_PLUS")) === JSON.stringify({ valeur: 3, proposee: false }),
       `RT ${JSON.stringify(vue.valeur("RT"))}, R+ ${JSON.stringify(vue.valeur("R_PLUS"))}.`,
     );
+  } finally {
+    const ecrits = (await db.objectifSociete.findMany({ where: { societeCode: "mistral", annee: anneeProchaine }, orderBy: ORDRE_FIXE, select: { id: true } })).map((o) => o.id);
+    const tauxApres = await db.tauxEntonnoir.findMany({ where: { societeCode: "mistral" }, orderBy: ORDRE_FIXE });
+    await db.journalModification.deleteMany({
+      where: { objetId: { in: [...ecrits, ...tauxApres.map((t) => t.id)] }, creeLe: { gte: debutControle } },
+    });
+    await db.objectifSociete.deleteMany({ where: { id: { in: ecrits } } });
+    for (const t of tauxApres) {
+      const avant = tauxAvant.find((a) => a.id === t.id);
+      if (!avant) await db.tauxEntonnoir.delete({ where: { id: t.id } });
+      else await db.tauxEntonnoir.update({ where: { id: t.id }, data: { pourMille: avant.pourMille, fixeParId: avant.fixeParId } });
+    }
+  }
+}
+
+/**
+ * 139. LES FLÈCHES DE L'ENTONNOIR POINTENT VERS R+ (23/12/2026).
+ *
+ * Un changement PUREMENT visuel : la pointe de chaque flèche du bandeau
+ * d'une société va vers R+ (←). Pour s'assurer qu'en touchant au glyphe on
+ * n'a rien touché d'autre, le contrôle fixe un jeu de taux connu sur Mistral
+ * (février de l'an prochain, R+ = 3 tapé) et relit, étape par étape, le
+ * nombre déduit et le % affiché sur la flèche — calculés ICI à la main, pas
+ * en rappelant le code. Une modification de `deduireEntonnoir`,
+ * `amontNecessaire`, de la paire d'étapes que porte une flèche
+ * (`TRANSITION_ENTRE`) ou de l'ordre des colonnes fait virer au rouge. Taux et
+ * objectifs d'avant sont rendus à la fin.
+ */
+async function lesFlechesDeLEntonnoirPointentVersRPlus(utilisateurs: Personne[]) {
+  titre("139. Les flèches de l'entonnoir des objectifs pointent vers R+ ; nombres et % inchangés");
+  const cosmic = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  if (!cosmic) return verifier("un COSMIC FOUNDER existe", false);
+  const idSociete = idActionServeur("src/app/pilotage/objectifs/actions.ts", "fixerObjectifSociete");
+  const idTaux = idActionServeur("src/app/pilotage/objectifs/actions.ts", "fixerTauxEntonnoir");
+  if (!idSociete || !idTaux) return verifier("les actions du bandeau sont au manifeste de Next", false);
+  const anneeProchaine = new Date().getFullYear() + 1;
+  const fevrier = `${anneeProchaine}-02-01`;
+  const deja = await db.objectifSociete.count({ where: { societeCode: "mistral", annee: anneeProchaine } });
+  if (deja > 0) return verifier(`Mistral n'a encore aucun objectif en ${anneeProchaine} (sinon le contrôle les modifierait)`, false);
+  const tauxAvant = await db.tauxEntonnoir.findMany({ where: { societeCode: "mistral" }, orderBy: ORDRE_FIXE });
+  const debutControle = new Date();
+  const agir = (id: string, entree: unknown) =>
+    fetch(`${BASE}/pilotage/objectifs`, {
+      method: "POST",
+      headers: { ...enTetesDe(cosmic, "mistral"), "next-action": id, accept: "text/x-component", "content-type": "text/plain;charset=UTF-8" },
+      body: JSON.stringify([entree]),
+      redirect: "manual",
+    }).then((r) => r.text());
+
+  // Le jeu de taux (pour mille) et ce qu'il doit donner, calculé à la main :
+  // chaque étape = ⌈ étape de gauche ÷ taux ⌉, en partant de R+ = 3. Les taux
+  // sont choisis pour que la plupart des divisions NE tombent PAS juste :
+  // l'arrondi au-dessus est éprouvé (12 ÷ 35 % = 34,3 → 35, etc.).
+  const TAUX: [string, number, string][] = [
+    ["RT_R_PLUS", 250, "25 %"],
+    ["CV_RT", 350, "35 %"],
+    ["BESOIN_CV", 1500, "150 %"],
+    ["RDV_BESOIN", 400, "40 %"],
+    ["P_PLUS_RDV", 700, "70 %"],
+    ["CALL_RDV", 70, "7 %"],
+  ];
+  const ATTENDU: [string, number][] = [
+    ["R_PLUS", 3],
+    ["RT", 12],
+    ["CV_ENVOYE", 35],
+    ["BESOIN", 24],
+    ["RDV", 60],
+    ["P_PLUS", 86],
+    ["COLD_CALL", 858],
+  ];
+  // La flèche posée DEVANT chaque étape, de gauche à droite.
+  const FLECHE_DEVANT: Record<string, string> = {
+    RT: "RT_R_PLUS",
+    CV_ENVOYE: "CV_RT",
+    BESOIN: "BESOIN_CV",
+    RDV: "RDV_BESOIN",
+    P_PLUS: "P_PLUS_RDV",
+    COLD_CALL: "CALL_RDV",
+  };
+  try {
+    for (const [transition, pourMille] of TAUX) {
+      await agir(idTaux, { societe: "mistral", transition, pourcentage: String(pourMille / 10) });
+    }
+    await agir(idSociete, { societe: "mistral", periodicite: "MOIS", debutPeriode: fevrier, indicateur: "R_PLUS", cible: "3" });
+    const { html } = await ouvrir(`/pilotage/objectifs?periodicite=MOIS&debut=${fevrier}&societe=mistral`, cosmic);
+    const debut = html.indexOf('data-bandeau-societe="mistral"');
+    const zone = debut < 0 ? "" : html.slice(debut, html.indexOf("</section>", debut));
+
+    // (a) L'ordre des étapes, et la flèche devant chacune.
+    const ordre = [...zone.matchAll(/data-(?:fleche|etape)="([A-Z_]+)"/g)].map((m) => m[1]);
+    const ordreAttendu = ATTENDU.flatMap(([colonne]) => (FLECHE_DEVANT[colonne] ? [FLECHE_DEVANT[colonne], colonne] : [colonne]));
+    verifier(
+      "l'ordre ne change pas : R+ · RT · CV envoyés · Besoins · RDV · P+ · Calls, chaque taux sur la même flèche",
+      JSON.stringify(ordre) === JSON.stringify(ordreAttendu),
+      `Lu : ${ordre.join(" · ")}.`,
+    );
+
+    // (b) Les nombres déduits.
+    const lus = ATTENDU.map(([colonne]) => [
+      colonne,
+      Number(zone.match(new RegExp(`data-objectif-societe="${colonne}"[^>]*?data-valeur-societe="(\\d+)"`))?.[1] ?? "NaN"),
+    ]);
+    verifier(
+      "R+ = 3 donne, pour ce jeu de taux, RT 12 · CV 35 · Besoins 24 · RDV 60 · P+ 86 · Calls 858 (calculés à la main)",
+      JSON.stringify(lus) === JSON.stringify(ATTENDU),
+      `Lu : ${lus.map(([c, v]) => `${c} ${v}`).join(" · ")}.`,
+    );
+
+    // (c) Les % affichés, chacun sur sa flèche, et la pointe vers R+.
+    const fleches = TAUX.map(([transition, pourMille, affiche]) => {
+      const i = zone.indexOf(`data-fleche="${transition}"`);
+      const morceau = i < 0 ? "" : zone.slice(i, zone.indexOf("data-etape=", i));
+      const texte = morceau.replace(/<!-- -->/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+      return {
+        transition,
+        pourMille: Number(morceau.match(/data-pour-mille="(\d+)"/)?.[1] ?? "NaN") === pourMille,
+        affiche: texte.includes(affiche),
+        versRPlus: morceau.includes('data-sens-fleche="vers-r-plus"') && morceau.includes("lucide-arrow-left") && !morceau.includes("lucide-arrow-right"),
+      };
+    });
+    const mauvaisTaux = fleches.filter((f) => !f.pourMille || !f.affiche).map((f) => f.transition);
+    verifier("chaque flèche porte le même % qu'avant (25 · 35 · 150 · 40 · 70 · 7 %)", mauvaisTaux.length === 0, `En écart : ${mauvaisTaux.join(", ")}.`);
+    const mauvaisSens = fleches.filter((f) => !f.versRPlus).map((f) => f.transition);
+    verifier("chaque flèche pointe vers R+ (←), aucune vers les calls (→)", mauvaisSens.length === 0, `Dans l'autre sens : ${mauvaisSens.join(", ")}.`);
   } finally {
     const ecrits = (await db.objectifSociete.findMany({ where: { societeCode: "mistral", annee: anneeProchaine }, orderBy: ORDRE_FIXE, select: { id: true } })).map((o) => o.id);
     const tauxApres = await db.tauxEntonnoir.findMany({ where: { societeCode: "mistral" }, orderBy: ORDRE_FIXE });
