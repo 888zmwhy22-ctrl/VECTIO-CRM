@@ -745,6 +745,13 @@ export type Raccourci = { libelle: string; motsCles: string; href: string; condi
 export const ALLER_A: readonly Raccourci[] = [
   { libelle: "Mon point hebdo", motsCles: "point hebdo semaine bilan", href: "/pilotage/point-hebdo", condition: TOUJOURS },
   { libelle: "Nouveau candidat (sourcing éclair)", motsCles: "nouveau candidat creer sourcing eclair cv linkedin", href: "/candidats/sourcing", condition: permission("RECRUTEMENT_VOIR") },
+  // 24/12/2026 : créer un besoin passe par le choix Prestation / Recrutement.
+  {
+    libelle: "Créer un besoin (prestation ou recrutement)",
+    motsCles: "nouveau besoin creer prestation recrutement chasse de tete mission client",
+    href: "/besoins/creer",
+    condition: TOUJOURS,
+  },
   { libelle: "À faire", motsCles: "taches a faire relances", href: "/taches", condition: TOUJOURS },
   // 08/12/2026 : l'Explorateur n'est plus au menu (décision de Louis) ; ⌘K
   // le propose en tête (`HORS_MENU_COURT`), et la Finance y mène.
@@ -941,11 +948,16 @@ export const ROUTES: Record<string, readonly PointAcces[]> = {
   "/listes/[id]": [lien("src/app/listes/page.tsx"), lien("src/app/listes/formulaire-liste.tsx")],
   "/listes/[id]/modifier": [lien("src/app/listes/[id]/page.tsx")],
   "/besoins": [menu("besoins")],
-  "/besoins/nouveau": [lien("src/app/besoins/page.tsx"), BULLE],
+  // 24/12/2026 : UN point d'entrée pour créer un besoin — Besoins & RT (les deux
+  // onglets), la bulle, ⌘K, la fiche compte et la fiche candidat y mènent tous
+  // par `ADRESSE_DU_CHOIX` (`src/lib/choix-type-besoin.ts`). Les deux
+  // formulaires ne s'ouvrent que depuis ses cartes, avec leur type.
+  "/besoins/creer": [lien("src/lib/choix-type-besoin.ts"), ALLER],
+  "/besoins/nouveau": [lien("src/lib/choix-type-besoin.ts")],
   "/besoins/[id]": [lien("src/app/besoins/tableau-besoins.tsx"), lien("src/app/besoins/mes-rt.tsx")],
   "/besoins/[id]/modifier": [lien("src/app/besoins/[id]/page.tsx")],
-  // 23/12/2026 : le recrutement chez un client, depuis son onglet et la fiche candidat.
-  "/besoins/recrutements/nouveau": [lien("src/app/besoins/onglet-recrutement.tsx"), lien("src/app/candidats/[id]/page.tsx")],
+  // 23/12/2026 : le recrutement chez un client ; sa création passe par le choix (24/12/2026).
+  "/besoins/recrutements/nouveau": [lien("src/lib/choix-type-besoin.ts")],
   "/besoins/recrutements/[id]": [lien("src/app/besoins/onglet-recrutement.tsx"), lien("src/app/comptes/[id]/page.tsx")],
   "/comptes": [menu("comptes")],
   "/comptes/nouveau": [lien("src/app/comptes/page.tsx"), BULLE],

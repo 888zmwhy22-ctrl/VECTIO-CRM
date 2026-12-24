@@ -23,6 +23,7 @@ import { AlertTriangle, Briefcase, MessageSquare, Target, Users } from "lucide-r
 import { EnTetePage } from "@/components/layout/en-tete-page";
 import { Badge } from "@/components/ui/badge";
 import { Carte, EnTeteCarte, EtatVide, Vide, ActionEtatVide } from "@/components/ui/primitives";
+import { adresseDuChoix } from "@/lib/choix-type-besoin";
 import { preparerRendezVous } from "@/lib/services/preparation";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 import {
@@ -181,7 +182,7 @@ export default async function PagePreparation({
               icone={<Target className="size-5" />}
               titre="Aucun besoin"
               description="Aucun besoin de ce client n'est visible dans votre périmètre : le rendez-vous est à prendre comme une découverte."
-              action={<ActionEtatVide href={`/besoins/nouveau?compte=${compte.id}`}>Créer un besoin</ActionEtatVide>}
+              action={<ActionEtatVide href={adresseDuChoix({ compte: compte.id })}>Créer un besoin</ActionEtatVide>}
             />
           ) : (
             <ul className="divide-y divide-bordure">

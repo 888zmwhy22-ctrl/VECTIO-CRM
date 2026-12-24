@@ -14,13 +14,14 @@ import { Handshake } from "lucide-react";
 import { ActionPrincipale, ActionEtatVide, Carte, EtatVide } from "@/components/ui/primitives";
 import { Badge } from "@/components/ui/badge";
 import { listerRecrutementsClients } from "@/lib/services/recrutements-clients";
+import { ADRESSE_DU_CHOIX } from "@/lib/choix-type-besoin";
 import { ETAPES_RECRUTEMENT_CLIENT, STATUTS_RECRUTEMENT_CLIENT, lireReferentiel } from "@/lib/referentiels";
 import { euros } from "@/lib/baremes";
 import { formaterDate, nomComplet, cn } from "@/lib/utils";
 import { contexteLecture } from "@/lib/utilisateur-courant";
 
-export function ActionNouveauRecrutement() {
-  return <ActionPrincipale href="/besoins/recrutements/nouveau">Nouveau recrutement</ActionPrincipale>;
+export function ActionCreerUnBesoin() {
+  return <ActionPrincipale href={ADRESSE_DU_CHOIX}>Créer un besoin</ActionPrincipale>;
 }
 
 export async function OngletRecrutement({ statut, recherche }: { statut?: string; recherche?: string }) {
@@ -48,7 +49,7 @@ export async function OngletRecrutement({ statut, recherche }: { statut?: string
             icone={<Handshake className="size-5" />}
             titre={statutRetenu ? "Aucun recrutement à ce statut" : "Aucun recrutement chez un client"}
             description="Quand un client recrute en interne un candidat que vous lui présentez, suivez-le ici : il ne compte dans aucune statistique, seul son fee s'ajoute au CA, à part."
-            action={<ActionEtatVide href="/besoins/recrutements/nouveau">Nouveau recrutement</ActionEtatVide>}
+            action={<ActionEtatVide href={ADRESSE_DU_CHOIX}>Créer un besoin</ActionEtatVide>}
           />
         </Carte>
       ) : (

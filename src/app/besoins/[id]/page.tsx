@@ -16,6 +16,7 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { Building2, UserRound, Plus } from "lucide-react";
 import { EnTetePage } from "@/components/layout/en-tete-page";
+import { BandeauTypeBesoin } from "@/components/besoins/type-de-besoin";
 import {
   Carte,
   EnTeteCarte,
@@ -235,6 +236,8 @@ export default async function FicheBesoin({
       ) : null}
 
       <div className="space-y-6 p-8">
+        {/* Le type se lit sur la fiche (24/12/2026) : il ne se convertit pas — une erreur s'archive et se recrée. */}
+        <BandeauTypeBesoin type="prestation" />
         {/* --- LE BANDEAU (lot I) : tout ce qu'il faut savoir, sans défiler. --- */}
         <Carte data-bandeau-besoin>
           <div className="flex flex-wrap items-start justify-between gap-4 border-b border-bordure px-5 py-4">
