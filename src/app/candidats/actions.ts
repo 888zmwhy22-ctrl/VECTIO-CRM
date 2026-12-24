@@ -129,15 +129,29 @@ export async function changerStatutCandidat(id: string, statut: string): Promise
   return { succes: true, id };
 }
 
-/** 23/12/2026 : le mail no go marqué « envoyé » — le CRM n'envoie rien, il garde la trace. */
-export async function marquerMailNoGoEnvoye(id: string): Promise<ResultatAction> {
+/**
+ * 24/12/2026 : ouvrir le mail de no go pose la trace « ouvert le … » tout seul
+ * et rend le lien ; « Écarter et répondre » écarte d'abord, par le chemin
+ * ordinaire. Le CRM n'envoie rien (règle 25).
+ */
+export async function ouvrirMailNoGo(id: string, modeleId: string): Promise<ResultatAction & { lien?: string }> {
   const resultat = await appelerService(
-    async () => serviceMailsNoGo.marquerMailNoGoEnvoye(id, await contexteCourant()),
-    "L'envoi n'a pas pu être marqué.",
+    async () => serviceMailsNoGo.tracerMailNoGoOuvert(id, modeleId, await contexteCourant()),
+    "Le mail n'a pas pu être ouvert.",
   );
   if (!resultat.succes) return resultat;
   rafraichir(id);
-  return { succes: true, id };
+  return { succes: true, id, lien: resultat.donnees.lien };
+}
+
+export async function ecarterEtRepondre(id: string, modeleId: string): Promise<ResultatAction & { lien?: string }> {
+  const resultat = await appelerService(
+    async () => serviceMailsNoGo.ecarterEtRepondre(id, modeleId, await contexteCourant()),
+    "Le candidat n'a pas pu être écarté.",
+  );
+  if (!resultat.succes) return resultat;
+  rafraichir(id);
+  return { succes: true, id, lien: resultat.donnees.lien };
 }
 
 /** Lot E : le statut de la personne (CDI, CDD, freelance, porté, externe), d'un clic. */

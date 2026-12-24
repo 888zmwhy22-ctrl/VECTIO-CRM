@@ -32,7 +32,8 @@ import {
   archiverModeleMailNoGo,
   creerModeleMailNoGo,
   lireMailNoGoDuCandidat,
-  marquerMailNoGoEnvoye,
+  ecarterEtRepondre,
+  tracerMailNoGoOuvert,
   modifierModeleMailNoGo,
 } from "@/lib/services/mails-no-go";
 import { caRecrutement, feeDuRecrutement } from "@/lib/recrutements-clients";
@@ -207,24 +208,66 @@ describe("mail no go", () => {
     attendreReussite(await archiverModeleMailNoGo(id, false, contexteDUn(founder)));
   });
 
-  it("seulement pour un candidat en no go ; « marqué envoyé » laisse une trace au journal", async () => {
+  it("ouvrir le mail d'un candidat en no go pose seul la trace « ouvert », journalisée", async () => {
     const founder = await creerUtilisateur("FOUNDER");
     const porteur = await creerUtilisateur("MANAGER");
-    attendreReussite(await creerModeleMailNoGo({ nom: `Modèle ${unique()}`, objet: "Candidature {poste}", corps: "Bonjour {prénom}" }, contexteDUn(founder)));
+    const { id: modeleId } = attendreReussite(
+      await creerModeleMailNoGo({ nom: `Modèle ${unique()}`, objet: "Candidature {poste}", corps: "Bonjour {prénom}" }, contexteDUn(founder)),
+    );
     const candidat = await creerCandidatEnBase({ proprietaireId: porteur.id, statut: "EN_PROCESS", prenom: "Léa", email: `lea.${unique()}@exemple.fr` });
     const contexte = contexteDUn(porteur);
-    expect(await lireMailNoGoDuCandidat(candidat.id, contexte)).toBeNull();
-    attendreEchec(await marquerMailNoGoEnvoye(candidat.id, contexte, MAINTENANT));
+    expect((await lireMailNoGoDuCandidat(candidat.id, contexte))?.ecarte).toBe(false);
+    attendreEchec(await tracerMailNoGoOuvert(candidat.id, modeleId, contexte, MAINTENANT));
 
     await db.candidat.update({ where: { id: candidat.id }, data: { statut: "ECARTE" } });
     const mail = await lireMailNoGoDuCandidat(candidat.id, contexte);
-    expect(mail?.modeles.length).toBeGreaterThan(0);
+    expect(mail?.ecarte).toBe(true);
     expect(mail?.modeles.every((m) => m.lien?.startsWith(`mailto:${candidat.email}?subject=`))).toBe(true);
 
-    attendreReussite(await marquerMailNoGoEnvoye(candidat.id, contexte, MAINTENANT));
+    const { lien } = attendreReussite(await tracerMailNoGoOuvert(candidat.id, modeleId, contexte, MAINTENANT));
+    expect(lien.startsWith(`mailto:${candidat.email}?subject=`)).toBe(true);
     const relu = await db.candidat.findUniqueOrThrow({ where: { id: candidat.id } });
     expect(relu.mailNoGoEnvoyeLe).toEqual(MAINTENANT);
     expect(relu.mailNoGoEnvoyeParId).toBe(porteur.id);
     expect(await db.journalModification.count({ where: { objet: "CANDIDAT", objetId: candidat.id, champ: "mailNoGoEnvoyeLe" } })).toBe(1);
+  });
+
+  it("« Écarter et répondre » écarte par le chemin ordinaire puis ouvre le mail, en un geste", async () => {
+    const founder = await creerUtilisateur("FOUNDER");
+    const porteur = await creerUtilisateur("MANAGER");
+    const { id: modeleId } = attendreReussite(
+      await creerModeleMailNoGo({ nom: `Modèle ${unique()}`, objet: "Candidature", corps: "Bonjour {prénom}" }, contexteDUn(founder)),
+    );
+    const candidat = await creerCandidatEnBase({ proprietaireId: porteur.id, statut: "EN_PROCESS", prenom: "Léa", email: `lea.${unique()}@exemple.fr` });
+    const { lien } = attendreReussite(await ecarterEtRepondre(candidat.id, modeleId, contexteDUn(porteur), MAINTENANT));
+    expect(lien.startsWith(`mailto:${candidat.email}`)).toBe(true);
+    const relu = await db.candidat.findUniqueOrThrow({ where: { id: candidat.id } });
+    expect(relu.statut).toBe("ECARTE");
+    expect(relu.mailNoGoEnvoyeLe).toEqual(MAINTENANT);
+    const journal = await db.journalModification.findMany({ where: { objet: "CANDIDAT", objetId: candidat.id }, select: { champ: true } });
+    expect(journal.map((l) => l.champ)).toEqual(expect.arrayContaining(["statut", "mailNoGoEnvoyeLe"]));
+    // Déjà écarté : le geste se refuse, la carte « Ouvrir le mail » prend le relais.
+    attendreEchec(await ecarterEtRepondre(candidat.id, modeleId, contexteDUn(porteur), MAINTENANT));
+  });
+
+  it("sans adresse, sans modèle choisi ou en « voir comme » : rien ne s'écrit", async () => {
+    const founder = await creerUtilisateur("FOUNDER");
+    const porteur = await creerUtilisateur("MANAGER");
+    const { id: modeleId } = attendreReussite(
+      await creerModeleMailNoGo({ nom: `Modèle ${unique()}`, objet: "Candidature", corps: "Bonjour" }, contexteDUn(founder)),
+    );
+    const sansEmail = await creerCandidatEnBase({ proprietaireId: porteur.id, statut: "EN_PROCESS", prenom: "Léa" });
+    attendreEchec(await ecarterEtRepondre(sansEmail.id, modeleId, contexteDUn(porteur), MAINTENANT));
+    const candidat = await creerCandidatEnBase({ proprietaireId: porteur.id, statut: "EN_PROCESS", prenom: "Léa", email: `lea.${unique()}@exemple.fr` });
+    attendreEchec(await ecarterEtRepondre(candidat.id, "", contexteDUn(porteur), MAINTENANT));
+    const observe = contexteDUn(porteur, { observateur: { utilisateurId: founder.id, prenom: "F", nom: "O", depuisLe: MAINTENANT } as never });
+    attendreEchec(await ecarterEtRepondre(candidat.id, modeleId, observe, MAINTENANT));
+    await db.candidat.update({ where: { id: candidat.id }, data: { statut: "ECARTE" } });
+    attendreEchec(await tracerMailNoGoOuvert(candidat.id, modeleId, observe, MAINTENANT));
+    for (const id of [sansEmail.id, candidat.id]) {
+      const relu = await db.candidat.findUniqueOrThrow({ where: { id } });
+      expect(relu.mailNoGoEnvoyeLe).toBeNull();
+    }
+    expect((await db.candidat.findUniqueOrThrow({ where: { id: sansEmail.id } })).statut).toBe("EN_PROCESS");
   });
 });

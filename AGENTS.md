@@ -5004,10 +5004,23 @@ décision, pas paraphraser le *quoi* du code.
       permission `GERER_MODELES_MAILS` — Founders et Admin CRM —, journalisés,
       objet `MODELE_MAIL_NO_GO`) avec {prénom}, {poste} (dernier besoin où il
       a été présenté, sinon son poste) et {entreprise} (sa société du groupe).
-      LE CRM N'ENVOIE RIEN (règle 25) ; « Marquer comme envoyé »
-      (`marquerMailNoGoEnvoye`, droit de modifier la fiche) pose
-      `mailNoGoEnvoyeLe`, journalisé. `tests/services/recrutement-client.test.ts` ;
-      `npm run test:ecrans` (contrôle 138).
+      LE CRM N'ENVOIE RIEN (règle 25). **EN UN GESTE DEPUIS LE 24/12/2026**
+      (décision de Louis, qui retire « Marquer comme envoyé ») : OUVRIR le mail
+      pose seul la trace « mail de no go ouvert le … par … »
+      (`tracerMailNoGoOuvert`, `services/mails-no-go.ts` — « ouvert », jamais
+      « envoyé » : le CRM ne sait pas s'il est parti), dans la colonne d'avant
+      (`mailNoGoEnvoyeLe` / `…ParId`, valeur inchangée, règle 14 ; seul le
+      libellé journalisé change). Sur un candidat en recrutement (en process,
+      en veille), « Écarter et répondre » (`ecarterEtRepondre`) vérifie tout
+      (droit, adresse, modèle) puis écarte par le chemin ORDINAIRE
+      (`changerStatutCandidat` — ses droits, son journal ; aucun chemin
+      parallèle) et pose la même trace ; un candidat déjà écarté garde la carte
+      « Ouvrir le mail ». Un modèle : le geste agit ; plusieurs : on choisit sur
+      place, aucun par défaut ; aucun : le geste le dit et mène à Administration
+      › Modèles de mail no go. Droit de modifier la fiche
+      (`exigerDroitSurFiche`) : en « voir comme », ni bouton ni trace, un simple
+      lien `mailto:` qui n'écrit rien. `tests/services/recrutement-client.test.ts` ;
+      `npm run test:ecrans` (contrôles 138 et 141).
 
 100. **Créer un besoin : UN point d'entrée, un choix qu'on ne peut pas
      confondre** (décision de Louis du 24/12/2026, `src/lib/choix-type-besoin.ts`,
