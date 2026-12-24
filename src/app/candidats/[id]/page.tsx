@@ -30,10 +30,10 @@ import { BandeauArchive } from "@/components/archivage/bandeau-archive";
 import { SuppressionDeLaFiche } from "@/components/suppression/suppression-de-la-fiche";
 import { LienArchives } from "@/components/archivage/lien-archives";
 import { JournalModifications } from "@/components/journal/journal-modifications";
-import { changerStatutCandidat, changerStatutPersonne, marquerMailNoGoEnvoye, modifierChampCandidatSurPlace, restaurerCandidat } from "@/app/candidats/actions";
+import { changerStatutCandidat, changerStatutPersonne, ecarterEtRepondre, modifierChampCandidatSurPlace, ouvrirMailNoGo, restaurerCandidat } from "@/app/candidats/actions";
 import { lireMentionsRecrutement } from "@/lib/services/recrutements-clients";
 import { lireMailNoGoDuCandidat } from "@/lib/services/mails-no-go";
-import { CarteMailNoGo } from "@/components/recrutement/mail-no-go";
+import { BoutonEcarterEtRepondre, CarteMailNoGo } from "@/components/recrutement/mail-no-go";
 import { ProcessusCandidat } from "@/app/candidats/[id]/processus-candidat";
 import { BoutonDossierCompetences } from "@/components/dossier/bouton-dossier-competences";
 import { RepriseEnCours } from "@/components/manques/reprise-en-cours";
@@ -240,7 +240,7 @@ export default async function FicheCandidat({
         }
         actions={
           lectureSeule ? undefined : (
-            <div className="flex items-start gap-3">
+            <div className="flex flex-wrap items-start justify-end gap-3">
               {/* Lot E : le statut de la personne se voit et se change d'un clic. */}
               <SelecteurRapide
                 valeurInitiale={statutPersonneDe(candidat) ?? ""}
@@ -282,6 +282,10 @@ export default async function FicheCandidat({
                 <BoutonLien href={adresseDuChoix({ candidat: candidat.id })} data-bouton-recrutement="">
                   Recrutement
                 </BoutonLien>
+              ) : null}
+              {/* 24/12/2026 : écarter et ouvrir le mail de no go, en un geste. */}
+              {mailNoGo && !mailNoGo.ecarte && surPlace && !contexte.observateur ? (
+                <BoutonEcarterEtRepondre mail={mailNoGo} ecarter={ecarterEtRepondre.bind(null, candidat.id)} />
               ) : null}
               {actionPrincipale ? <ActionPrincipale href={actionPrincipale.href}>{actionPrincipale.libelle}</ActionPrincipale> : null}
             </div>
@@ -340,11 +344,11 @@ export default async function FicheCandidat({
               </ul>
             </Carte>
           ) : null}
-          {mailNoGo ? (
+          {mailNoGo?.ecarte ? (
             <CarteMailNoGo
               mail={mailNoGo}
-              marquer={marquerMailNoGoEnvoye.bind(null, candidat.id)}
-              peutMarquer={surPlace}
+              ouvrir={ouvrirMailNoGo.bind(null, candidat.id)}
+              peutTracer={surPlace && !contexte.observateur}
             />
           ) : null}
           {/* LOT E (décision de Louis du 08/12/2026) : « Pour passer en EC1 »

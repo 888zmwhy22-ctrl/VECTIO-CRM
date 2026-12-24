@@ -5754,6 +5754,7 @@ async function main() {
     await leRecrutementChezUnClientEtLeMailNoGo();
     await lesFlechesDeLEntonnoirPointentVersRPlus(utilisateurs);
     await leChoixDuTypeDeBesoin(utilisateurs);
+    await ecarterEtRepondre(utilisateurs);
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
       console.log("  ✅ LES ÉCRANS DISENT LA VÉRITÉ");
@@ -8152,6 +8153,121 @@ async function leChoixDuTypeDeBesoin(utilisateurs: Personne[]) {
 }
 
 /**
+ * 141. « Écarter et répondre » et la trace automatique du mail de no go
+ * (24/12/2026). (a) Sur un candidat en recrutement, le geste écarte par le
+ * chemin ordinaire (statut journalisé) ET rend le mail, en un geste ; (b) un
+ * candidat écarté garde « Ouvrir le mail » ; (c) ouvrir le mail pose seul la
+ * trace « ouvert le … », et « Marquer comme envoyé » n'existe plus ; (d) en
+ * « voir comme », aucune trace. Éprouvé dans les deux sens.
+ */
+async function ecarterEtRepondre(utilisateurs: Personne[]) {
+  titre("141. Mail de no go en un geste : « Écarter et répondre », trace automatique");
+  const cosmic = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  const manager = await db.habilitation.findFirst({ where: { code: "MANAGER" }, orderBy: ORDRE_FIXE, select: { id: true } });
+  if (!cosmic || !manager) return verifier("un COSMIC FOUNDER et l'habilitation Business Manager existent", false);
+  const marque = `ecrans141-${Date.now().toString(36)}`;
+  const fiche = await db.utilisateur.create({
+    data: { email: `${marque}@vectio.test`, prenom: "Bm", nom: "Controle141", habilitationId: manager.id, societes: { create: [{ societeCode: "mistral" }] } },
+    select: { id: true, prenom: true, nom: true, email: true },
+  });
+  const bm: Personne = { ...fiche, habilitation: "MANAGER" };
+  const creerCandidat = (nom: string, statut: string) =>
+    db.candidat.create({
+      data: { prenom: "Léa", nom, cleNom: cleNom("Léa", nom), source: "SAISIE_MANUELLE", email: `${nom.toLowerCase()}@exemple.fr`, proprietaireId: bm.id, statut, etape: "EC1", entite: "mistral" },
+      select: { id: true },
+    });
+  const enProcess = await creerCandidat(`Process${marque.replace(/[^a-z0-9]/g, "")}`, "EN_PROCESS");
+  const observe = await creerCandidat(`Observe${marque.replace(/[^a-z0-9]/g, "")}`, "EN_PROCESS");
+  const dejaEcarte = await creerCandidat(`Ecarte${marque.replace(/[^a-z0-9]/g, "")}`, "ECARTE");
+  const modele = await db.modeleMailNoGo.create({ data: { nom: `${marque}-modele`, objet: "Votre candidature", corps: "Bonjour {prénom}" }, select: { id: true } });
+  const debut = new Date();
+  const voirComme = (() => {
+    const t = enTetesDe(cosmic, "mistral");
+    return { ...t, cookie: `${t.cookie}; vectio-voir-comme=${bm.id}.${Date.now()}` };
+  })();
+  const appeler = async (nom: string, candidatId: string, enTetes: Record<string, string>) => {
+    const id = idActionServeur("src/app/candidats/actions.ts", nom);
+    if (!id) return null;
+    const reponse = await fetch(`${BASE}/candidats/${candidatId}`, {
+      method: "POST",
+      headers: { ...enTetes, "next-action": id, accept: "text/x-component", "content-type": "text/plain;charset=UTF-8" },
+      body: JSON.stringify([candidatId, modele.id]),
+      redirect: "manual",
+    });
+    return reponse.text();
+  };
+  const relire = (id: string) => db.candidat.findUniqueOrThrow({ where: { id }, select: { statut: true, mailNoGoEnvoyeLe: true, mailNoGoEnvoyeParId: true } });
+  try {
+    // (a) Le bouton, puis le geste.
+    const avant = await ouvrir(`/candidats/${enProcess.id}`, bm);
+    verifier(
+      "un candidat en recrutement porte « Écarter et répondre », et aucun « Marquer comme envoyé »",
+      avant.statut === 200 && avant.html.includes("data-ecarter-et-repondre=") && !avant.texte.includes("Marquer comme envoyé"),
+      `Statut ${avant.statut}.`,
+    );
+    const reponse = await appeler("ecarterEtRepondre", enProcess.id, enTetesDe(bm, "mistral"));
+    if (reponse === null) return verifier("les actions du mail no go sont au manifeste de Next", false);
+    const apres = await relire(enProcess.id);
+    const journal = await db.journalModification.findMany({ where: { objet: "CANDIDAT", objetId: enProcess.id, creeLe: { gte: debut } }, orderBy: ORDRE_FIXE, select: { champ: true, auteurId: true } });
+    verifier(
+      "« Écarter et répondre » écarte (journalisé, par qui agit) et rend le mail pré-rempli, en un geste",
+      apres.statut === "ECARTE" &&
+        reponse.includes(`mailto:${`Process${marque.replace(/[^a-z0-9]/g, "")}`.toLowerCase()}@exemple.fr?subject=`) &&
+        journal.some((l) => l.champ === "statut" && l.auteurId === bm.id),
+      `Statut ${apres.statut} ; journal ${journal.map((l) => l.champ).join(",")}.`,
+    );
+    // (b) Écarté : la carte « Ouvrir le mail » prend le relais.
+    for (const [quoi, id] of [["écarté par le geste", enProcess.id], ["déjà écarté", dejaEcarte.id]] as const) {
+      const page = await ouvrir(`/candidats/${id}`, bm);
+      verifier(
+        `un candidat ${quoi} garde « Ouvrir le mail », sans « Écarter et répondre »`,
+        page.html.includes("data-ouvrir-mail-no-go=") && !page.html.includes("data-ecarter-et-repondre="),
+      );
+    }
+    // (c) Ouvrir le mail pose SEUL la trace « ouvert ».
+    verifier("un candidat jamais ouvert n'a pas de trace", (await relire(dejaEcarte.id)).mailNoGoEnvoyeLe === null);
+    const ouverture = await appeler("ouvrirMailNoGo", dejaEcarte.id, enTetesDe(bm, "mistral"));
+    const trace = await relire(dejaEcarte.id);
+    const pageTracee = await ouvrir(`/candidats/${dejaEcarte.id}`, bm);
+    verifier(
+      "« Ouvrir le mail » pose tout seul la trace « Mail de no go ouvert le … par … », sans confirmation",
+      trace.mailNoGoEnvoyeLe !== null && trace.mailNoGoEnvoyeParId === bm.id && (ouverture ?? "").includes("mailto:") &&
+        /Mail de no go ouvert le .{1,30}? par Bm Controle141/.test(pageTracee.texte.replace(/\s+/g, " ")),
+      `Trace ${trace.mailNoGoEnvoyeLe?.toISOString() ?? "aucune"} ; réponse ${(ouverture ?? "").slice(0, 160)} ; ${pageTracee.texte.replace(/\s+/g, " ").match(/Mail de no go[^.]{0,80}/)?.[0] ?? "pas de phrase"}`,
+    );
+    verifier(
+      "« Marquer comme envoyé » n'existe plus nulle part",
+      !pageTracee.texte.includes("Marquer comme envoyé") &&
+        !readFileSync("src/components/recrutement/mail-no-go.tsx", "utf8").includes("Marquer comme envoyé") &&
+        !readFileSync("src/app/candidats/actions.ts", "utf8").includes("marquerMailNoGoEnvoye"),
+    );
+    // (d) En « voir comme » : rien ne s'écrit, ni l'écart ni la trace.
+    const vue = await fetch(`${BASE}/candidats/${observe.id}`, { headers: voirComme, redirect: "manual" }).then((r) => r.text());
+    await appeler("ecarterEtRepondre", observe.id, voirComme);
+    await db.candidat.update({ where: { id: observe.id }, data: { statut: "ECARTE" } });
+    await appeler("ouvrirMailNoGo", observe.id, voirComme);
+    const vueEcarte = await fetch(`${BASE}/candidats/${observe.id}`, { headers: voirComme, redirect: "manual" }).then((r) => r.text());
+    const observeRelu = await relire(observe.id);
+    verifier(
+      "en « voir comme » : ni « Écarter et répondre », ni trace — seul un lien mailto qui n'écrit rien",
+      !vue.includes("data-ecarter-et-repondre=") &&
+        observeRelu.mailNoGoEnvoyeLe === null &&
+        vueEcarte.includes("data-lien-mail-no-go=") &&
+        !vueEcarte.includes("data-ouvrir-mail-no-go=") &&
+        (await db.journalModification.count({ where: { objetId: observe.id, champ: { in: ["statut", "mailNoGoEnvoyeLe"] }, creeLe: { gte: debut } } })) === 0,
+      `Trace ${observeRelu.mailNoGoEnvoyeLe?.toISOString() ?? "aucune"}.`,
+    );
+  } finally {
+    const ids = [enProcess.id, observe.id, dejaEcarte.id];
+    await db.journalModification.deleteMany({ where: { creeLe: { gte: debut }, objetId: { in: [...ids, modele.id] } } });
+    await db.candidat.deleteMany({ where: { id: { in: ids } } });
+    await db.modeleMailNoGo.deleteMany({ where: { id: modele.id } });
+    await db.utilisateurSociete.deleteMany({ where: { utilisateurId: bm.id } });
+    await db.utilisateur.deleteMany({ where: { id: bm.id } });
+  }
+}
+
+/**
  * 138. RECRUTEMENT CHEZ UN CLIENT, PROFIL RECHERCHÉ ET MAIL NO GO (23/12/2026).
  *
  * Un BM (créé pour le contrôle) crée un recrutement chez SON client par
@@ -8320,10 +8436,24 @@ async function leRecrutementChezUnClientEtLeMailNoGo() {
       `Modèles créés : ${modeles.map((m) => m.nom).join(", ") || "aucun"} ; page BM ${pageAdminBm.statut}.`,
     );
     const ficheEcartee = await ouvrir(`/candidats/${ecarte.id}`, bm);
+    // 24/12/2026 : « Ouvrir le mail » est un bouton qui pose la trace et rend
+    // le mailto (contrôle 141) : on lit le mailto dans la réponse de l'action.
+    const modeleFounder = await db.modeleMailNoGo.findFirst({ where: { nom: `${marque}-founder` }, orderBy: ORDRE_FIXE, select: { id: true } });
+    const idOuvrir = idActionServeur("src/app/candidats/actions.ts", "ouvrirMailNoGo");
+    const lienRendu =
+      modeleFounder && idOuvrir
+        ? await fetch(`${BASE}/candidats/${ecarte.id}`, {
+            method: "POST",
+            headers: { ...enTetesDe(bm, "mistral"), "next-action": idOuvrir, accept: "text/x-component", "content-type": "text/plain;charset=UTF-8" },
+            body: JSON.stringify([ecarte.id, modeleFounder.id]),
+            redirect: "manual",
+          }).then((r) => r.text())
+        : "";
     verifier(
-      "un candidat en no go : « Ouvrir le mail » est un mailto pré-rempli (destinataire, objet, texte)",
+      "un candidat en no go : « Ouvrir le mail » est sur la fiche, et son mailto est pré-rempli (destinataire, objet, texte)",
       ficheEcartee.html.includes("data-mail-no-go=") &&
-        new RegExp(`href="mailto:${marque}@exemple\\.fr\\?subject=Votre%20candidature%20%3A%20[^"&]+&amp;body=Bonjour%20L%C3%A9a%2C%0D%0AMerci`).test(ficheEcartee.html),
+        ficheEcartee.html.includes("data-ouvrir-mail-no-go=") &&
+        new RegExp(`mailto:${marque}@exemple\\.fr\\?subject=Votre%20candidature%20%3A%20[^"&]+&body=Bonjour%20L%C3%A9a%2C%0D%0AMerci`).test(lienRendu),
     );
     verifier("un candidat qui n'est pas en no go n'a pas de mail de réponse négative", !ficheCandidat.html.includes("data-mail-no-go="));
   } finally {

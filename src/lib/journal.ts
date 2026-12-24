@@ -401,8 +401,8 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     etapesSautees: texte("Étapes sautées"),
     // 11/12/2026 : la société qui porte le candidat ou le consultant.
     // 23/12/2026 : le mail no go marqué « envoyé » (le CRM n'envoie rien).
-    mailNoGoEnvoyeLe: { libelle: "Mail no go envoyé le", genre: "dateHeure" },
-    mailNoGoEnvoyeParId: lien("Mail no go envoyé par", "utilisateur"),
+    mailNoGoEnvoyeLe: { libelle: "Mail de no go ouvert le", genre: "dateHeure" },
+    mailNoGoEnvoyeParId: lien("Mail de no go ouvert par", "utilisateur"),
     entite: lien("Société", "societe"),
     prenom: texte("Prénom"),
     nom: texte("Nom"),

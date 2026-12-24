@@ -28,9 +28,23 @@ Six états, et un seul fichier pour les quatre du milieu.
 
 
 
+## Écarter et répondre, trace automatique du mail no go (24/12/2026)
+
+Branche `lot/ecarter-et-repondre`, pas encore fusionnée. Règle 99 d'AGENTS.md
+(paragraphe du mail no go). Le geste vérifie TOUT avant d'écarter (adresse,
+modèle choisi, droit) : un candidat sans adresse ne se retrouve jamais écarté
+sans mail. Écart et trace restent deux écritures successives, chacune dans sa
+transaction et son journal, parce que l'écart DOIT passer par
+`changerStatutCandidat` (aucun chemin parallèle) ; si la trace échouait après
+l'écart, le candidat resterait écarté et la carte « Ouvrir le mail » permet de
+reprendre. En « voir comme », la carte montre des liens `mailto:` simples :
+ouvrir sa messagerie n'écrit rien dans le CRM. Au passage, les actions de
+l'en-tête d'une page passent à la ligne au lieu de déborder (`EnTetePage`,
+`max-w-full`) : la fiche candidat débordait déjà à 1 024 px.
+
 ## Créer un besoin : un seul point d'entrée (24/12/2026)
 
-Branche `lot/choix-type-besoin`, pas encore fusionnée. Règle 100 d'AGENTS.md.
+Branche `lot/choix-type-besoin`, fusionnée le 24/12/2026. Règle 100 d'AGENTS.md.
 Le type ne se transmet pas par un champ du formulaire (on pourrait le
 changer) mais par l'ADRESSE (`?type=…`) que seule la carte du choix pose :
 c'est la page qui décide quel formulaire elle montre, et elle renvoie au
