@@ -58,6 +58,7 @@ import {
 } from "lucide-react";
 import type { ContexteBulle, ResultatRecherche } from "@/lib/services/recherche";
 import { cn } from "@/lib/utils";
+import { ADRESSE_DU_CHOIX, adresseDuChoix } from "@/lib/choix-type-besoin";
 import { Flottant } from "@/components/ui/flottant";
 import { challengeAMettreEnAvant, contexteDeLaPage, rechercher } from "@/app/recherche/actions";
 import { ouvrirMoulinette } from "@/components/moulinette/fenetre-moulinette";
@@ -114,7 +115,7 @@ function autresActionsDe(contexte: ContexteBulle | null, chemin: string): Action
     return [
       POINT_HEBDO,
       PROSPECTER,
-      { libelle: "Nouveau besoin", href: "/besoins/nouveau", icone: Target },
+      { libelle: "Créer un besoin", href: ADRESSE_DU_CHOIX, icone: Target },
     ];
   }
   if (/^\/(candidats|consultants)(\/|$)/.test(chemin) && !contexte?.compte) {
@@ -131,7 +132,7 @@ function autresActionsDe(contexte: ContexteBulle | null, chemin: string): Action
         ? []
         : [{ libelle: `Appeler ${contact.nom}`, href: `/prospection/appel?compte=${compte.id}&statut=TOUS&contact=${contact.id}`, icone: Phone }]),
       { libelle: "Créer un rendez-vous", href: `/contacts/${contact.id}?saisie=RDV`, icone: CalendarPlus },
-      { libelle: "Créer un besoin", href: `/besoins/nouveau?compte=${compte.id}`, icone: Target },
+      { libelle: "Créer un besoin", href: adresseDuChoix({ compte: compte.id }), icone: Target },
       { libelle: `Ouvrir ${compte.nom}`, href: `/comptes/${compte.id}`, icone: Building2 },
     ];
   }
@@ -146,7 +147,7 @@ function autresActionsDe(contexte: ContexteBulle | null, chemin: string): Action
     return [
       { libelle: "Noter un appel", href: `/prospection/appel?compte=${compte.id}&statut=TOUS`, icone: Phone },
       { libelle: "Créer un rendez-vous", href: `/comptes/${compte.id}?onglet=echanges&saisie=RDV`, icone: CalendarPlus },
-      { libelle: "Créer un besoin", href: `/besoins/nouveau?compte=${compte.id}`, icone: Target },
+      { libelle: "Créer un besoin", href: adresseDuChoix({ compte: compte.id }), icone: Target },
       { libelle: "Positionner un candidat", href: `/comptes/${compte.id}?onglet=besoins`, icone: UserPlus },
       { libelle: "Ajouter un contact", href: `/contacts/nouveau?compte=${compte.id}`, icone: Users },
     ];
@@ -155,7 +156,7 @@ function autresActionsDe(contexte: ContexteBulle | null, chemin: string): Action
     PROSPECTER,
     { libelle: "Nouveau compte", href: "/comptes/nouveau", icone: Building2 },
     { libelle: "Nouveau contact", href: "/contacts/nouveau", icone: Users },
-    { libelle: "Nouveau besoin", href: "/besoins/nouveau", icone: Target },
+    { libelle: "Créer un besoin", href: ADRESSE_DU_CHOIX, icone: Target },
     POINT_HEBDO,
   ];
 }

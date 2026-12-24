@@ -28,9 +28,21 @@ Six états, et un seul fichier pour les quatre du milieu.
 
 
 
+## Créer un besoin : un seul point d'entrée (24/12/2026)
+
+Branche `lot/choix-type-besoin`, pas encore fusionnée. Règle 100 d'AGENTS.md.
+Le type ne se transmet pas par un champ du formulaire (on pourrait le
+changer) mais par l'ADRESSE (`?type=…`) que seule la carte du choix pose :
+c'est la page qui décide quel formulaire elle montre, et elle renvoie au
+choix sinon. Le bouton « Recrutement » de la fiche candidat passe lui aussi
+par le choix (le brief : aucun chemin ne crée un type en direct) ; le
+candidat suit la carte « Recrutement », la carte « Prestation » ne l'emporte
+pas (un besoin ne connaît pas de candidat à sa création). Laissés tels quels
+car ils ne passent pas par un formulaire : placement éclair, API, rendez-vous.
+
 ## Flèches de l'entonnoir vers R+ (23/12/2026)
 
-Branche `lot/fleches-entonnoir`, pas encore fusionnée. Le glyphe des flèches
+Branche `lot/fleches-entonnoir`, fusionnée le 23/12/2026. Le glyphe des flèches
 du bandeau des Objectifs passe de → à ← (vers R+). Laissés tels quels, parce
 qu'ils ne disent pas un sens de conversion : les ▲ / ▼ des jauges du Cockpit
 (un taux meilleur ou moins bon que la cible), les ← / → du tableau Besoins &

@@ -1,6 +1,13 @@
-/** Création d'un besoin client. */
+/**
+ * Création d'un besoin de PRESTATION. On n'y entre que par le choix
+ * (`/besoins/creer`, 24/12/2026) : ouverte sans `?type=prestation`, la page
+ * renvoie au choix — un lien écrit à côté ne crée jamais un type « par défaut ».
+ */
 
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
+import { BandeauTypeBesoin } from "@/components/besoins/type-de-besoin";
+import { adresseDuChoix, formulaireOuvertParLeChoix } from "@/lib/choix-type-besoin";
 import { perimetreDe } from "@/lib/services/perimetre";
 import { societesPorteusesDe } from "@/lib/services/societes";
 import { lireListesBesoin, optionsDeValeurs } from "@/lib/services/origines-besoin";
@@ -14,15 +21,16 @@ import {
 } from "@/lib/options-formulaire";
 import { contexteLecture, entiteActive } from "@/lib/utilisateur-courant";
 
-export const metadata: Metadata = { title: "Nouveau besoin" };
+export const metadata: Metadata = { title: "Nouveau besoin de prestation" };
 export const dynamic = "force-dynamic";
 
 export default async function PageNouveauBesoin({
   searchParams,
 }: {
-  searchParams: Promise<{ compte?: string }>;
+  searchParams: Promise<{ compte?: string; type?: string }>;
 }) {
   const parametres = await searchParams;
+  if (!formulaireOuvertParLeChoix("prestation", parametres.type)) redirect(adresseDuChoix({ compte: parametres.compte }));
 
   // Les menus ne proposent que ce que la personne voit (lot 9d, règle 32).
   const contexte = await contexteLecture();
@@ -43,11 +51,12 @@ export default async function PageNouveauBesoin({
   return (
     <>
       <EnTetePage
-        filAriane={[{ libelle: "Besoins", href: "/besoins" }, { libelle: "Nouveau" }]}
-        titre="Nouveau besoin"
+        filAriane={[{ libelle: "Besoins & RT", href: "/besoins" }, { libelle: "Créer", href: adresseDuChoix({ compte: parametres.compte }) }, { libelle: "Prestation" }]}
+        titre="Nouveau besoin de prestation"
         sousTitre="Enregistrez une recherche de profil exprimée par un client."
       />
-      <div className="max-w-4xl p-8">
+      <div className="max-w-4xl space-y-6 p-8">
+        <BandeauTypeBesoin type="prestation" />
         <FormulaireBesoin
           action={creerBesoin}
           comptes={comptes}

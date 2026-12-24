@@ -8,6 +8,7 @@
  * =============================================================================
  */
 
+import { adresseDuChoix } from "@/lib/choix-type-besoin";
 import { lireMentionsRecrutement } from "@/lib/services/recrutements-clients";
 import { AnnuaireCompte } from "@/app/comptes/[id]/annuaire-compte";
 import Link from "next/link";
@@ -632,8 +633,8 @@ export default async function FicheCompte({
                   Noter un appel
                 </BoutonLien>
               ) : (
-                <BoutonLien href={`/besoins/nouveau?compte=${compte.id}`}>
-                  Nouveau besoin
+                <BoutonLien href={adresseDuChoix({ compte: compte.id })}>
+                  Créer un besoin
                 </BoutonLien>
               )}
               <BoutonLien href={`/contacts/nouveau?compte=${compte.id}`}>
@@ -643,8 +644,8 @@ export default async function FicheCompte({
                 Modifier
               </BoutonLien>
               {estClient ? (
-                <ActionPrincipale href={`/besoins/nouveau?compte=${compte.id}`}>
-                  Nouveau besoin
+                <ActionPrincipale href={adresseDuChoix({ compte: compte.id })}>
+                  Créer un besoin
                 </ActionPrincipale>
               ) : (
                 <ActionPrincipale href={`/prospection/appel?compte=${compte.id}&statut=TOUS`}>
@@ -985,8 +986,8 @@ function BesoinsOuverts({ compte }: { compte: DonneesFiche }) {
         titre={`Besoins ouverts (${ouverts.length})`}
         action={
           compte.archiveLe ? undefined : (
-            <Link href={`/besoins/nouveau?compte=${compte.id}`} className="text-xs text-marque-texte hover:text-marque-texte-fort">
-              Nouveau besoin
+            <Link href={adresseDuChoix({ compte: compte.id })} className="text-xs text-marque-texte hover:text-marque-texte-fort">
+              Créer un besoin
             </Link>
           )
         }

@@ -4,6 +4,7 @@
  * RGPD, et journal des modifications.
  */
 
+import { adresseDuChoix } from "@/lib/choix-type-besoin";
 import { fichesModifiables } from "@/lib/services/perimetre";
 import { peutPlacerEnMission } from "@/lib/services/placement-eclair";
 import { listerBesoinsOuPresenter } from "@/lib/services/positionnements";
@@ -274,11 +275,11 @@ export default async function FicheCandidat({
                   recrutement chez un client (chasse de tête, hors chiffres). */}
               {presentable ? (
                 <BoutonLien href={actionPresenter.href} data-presenter-lien="" data-bouton-besoin-rt="">
-                  Besoin &amp; RT
+                  Besoin de prestation
                 </BoutonLien>
               ) : null}
               {presentable && peut(contexte, "creer", "RECRUTEMENT_CLIENT") ? (
-                <BoutonLien href={`/besoins/recrutements/nouveau?candidat=${candidat.id}`} data-bouton-recrutement="">
+                <BoutonLien href={adresseDuChoix({ candidat: candidat.id })} data-bouton-recrutement="">
                   Recrutement
                 </BoutonLien>
               ) : null}

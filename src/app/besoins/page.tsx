@@ -30,12 +30,13 @@ import { ActionPrincipale, Carte, EtatVide, ActionEtatVide } from "@/components/
 import { BarreFiltres } from "@/components/ui/barre-filtres";
 import { LienVoirArchives } from "@/components/archivage/lien-voir-archives";
 import { infosEntite } from "@/lib/entite";
+import { ADRESSE_DU_CHOIX } from "@/lib/choix-type-besoin";
 import { BM_MOI, JOURS_COLONNES_FINALES, lireTableauBesoins } from "@/lib/services/tableau-besoins";
 import { contexteLecture, entiteActive } from "@/lib/utilisateur-courant";
 import { cn } from "@/lib/utils";
 import { TableauBesoins } from "@/app/besoins/tableau-besoins";
 import { MesRt } from "@/app/besoins/mes-rt";
-import { ActionNouveauRecrutement, OngletRecrutement } from "@/app/besoins/onglet-recrutement";
+import { ActionCreerUnBesoin, OngletRecrutement } from "@/app/besoins/onglet-recrutement";
 import { ONGLETS_BESOINS } from "@/lib/plan-du-site";
 
 export const metadata: Metadata = { title: "RT & besoins" };
@@ -70,7 +71,7 @@ export default async function PageBesoins({
         <EnTetePage
           titre="RT & besoins"
           sousTitre="Recrutement chez un client : il recrute en interne un candidat que vous lui présentez. Hors pipeline, hors statistiques ; seul le fee compte, à part, en CA recrutement."
-          actions={<ActionNouveauRecrutement />}
+          actions={<ActionCreerUnBesoin />}
         >
           <OngletsBesoins actif="recrutement" />
         </EnTetePage>
@@ -132,8 +133,8 @@ export default async function PageBesoins({
         titre="RT & besoins"
         sousTitre="Glisse une carte d’une colonne à l’autre pour faire avancer le besoin, ou vers « Perdu / abandonné »."
         actions={
-          <ActionPrincipale href="/besoins/nouveau">
-            Nouveau besoin
+          <ActionPrincipale href={ADRESSE_DU_CHOIX}>
+            Créer un besoin
           </ActionPrincipale>
         }
       >
@@ -201,7 +202,7 @@ export default async function PageBesoins({
               titre="Aucun besoin dans le pipeline"
               description="Dès qu'un client exprime une recherche de profil, enregistrez-la ici : c'est ce qui relie votre prospection à votre recrutement."
               action={
-                <ActionEtatVide href="/besoins/nouveau">
+                <ActionEtatVide href={ADRESSE_DU_CHOIX}>
                   Créer un besoin
                 </ActionEtatVide>
               }

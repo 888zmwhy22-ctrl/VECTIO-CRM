@@ -3572,7 +3572,7 @@ décision, pas paraphraser le *quoi* du code.
     par un verbe et dit le geste ATTENDU, jamais « Modifier », qui reste un
     bouton secondaire : prochaine étape d'un candidat (`#processus`, ou
     « Présenter à un client » — `#presenter`, 22/12/2026 — quand il n'y a pas
-    d'étape à franchir), « Nouveau besoin » chez un client et
+    d'étape à franchir), « Créer un besoin » chez un client (le choix, règle 100) et
     « Noter un appel » chez un prospect, « Positionner un candidat » sur un
     besoin actif (`#profils`), « Appeler » sur un contact (son numéro ; ni
     opposé, ni sans numéro). Les actions d'une fiche se voient, jamais dans un
@@ -4983,9 +4983,10 @@ décision, pas paraphraser le *quoi* du code.
       facturé, jamais rapprochée d'office.
     - **À L'ÉCRAN** : un ONGLET « Recrutement » de Besoins & RT
       (`?onglet=recrutement`, `ONGLETS_BESOINS`, plan du site), aucune entrée
-      de menu (règle 34) ; « Nouveau recrutement » (`/besoins/recrutements/nouveau`)
-      et sa fiche (`/besoins/recrutements/[id]`). La fiche candidat porte DEUX
-      boutons séparés, « Besoin & RT » (positionner) et « Recrutement ». Une
+      de menu (règle 34) ; sa création passe par le choix de la règle 100
+      (`/besoins/recrutements/nouveau`) et sa fiche (`/besoins/recrutements/[id]`).
+      La fiche candidat porte DEUX boutons séparés, « Besoin de prestation »
+      (positionner) et « Recrutement » (le choix, candidat emporté). Une
       MENTION, sans chiffre, sur le client et le candidat (« Recrutement — X
       recruté par Y », `lireMentionsRecrutement`).
     - **LE VARIABLE N'EN SAIT RIEN** : rien n'est calculé ni branché ; le
@@ -5007,6 +5008,41 @@ décision, pas paraphraser le *quoi* du code.
       (`marquerMailNoGoEnvoye`, droit de modifier la fiche) pose
       `mailNoGoEnvoyeLe`, journalisé. `tests/services/recrutement-client.test.ts` ;
       `npm run test:ecrans` (contrôle 138).
+
+100. **Créer un besoin : UN point d'entrée, un choix qu'on ne peut pas
+     confondre** (décision de Louis du 24/12/2026, `src/lib/choix-type-besoin.ts`,
+     page `/besoins/creer`). Une PRESTATION (règles 18, 33) et un RECRUTEMENT
+     chez un client (règle 99) restent deux objets séparés — aucun modèle,
+     service, droit ni onglet de liste n'a changé ; seule l'ENTRÉE change.
+    - **TOUT LIEN DE CRÉATION MÈNE AU CHOIX** (`ADRESSE_DU_CHOIX`,
+      `adresseDuChoix`, qui emporte le compte ou le candidat d'où l'on vient) :
+      l'action principale « Créer un besoin » de Besoins & RT (les deux
+      onglets, état vide compris), ⌘K (`ALLER_A`), la bulle d'actions, la
+      fiche et la préparation d'un compte, le bouton « Recrutement » de la
+      fiche candidat. Seul `choix-type-besoin.ts` nomme les deux formulaires
+      (`adresseDuFormulaire`), avec leur type (`?type=prestation`,
+      `?type=recrutement`) ; un formulaire ouvert sans le bon type RENVOIE au
+      choix (`formulaireOuvertParLeChoix`, `redirect`) — un lien écrit demain
+      à côté tombe sur le choix, jamais sur un type « par défaut ». Le contrôle
+      140 refuse tout autre lien littéral vers un formulaire dans `src/`.
+    - **DEUX CARTES DÉCRITES, RIEN DE PRÉ-COCHÉ** (`CarteTypeBesoin`,
+      `src/components/besoins/type-de-besoin.tsx`, textes dans
+      `DESCRIPTION_DES_TYPES`) : titre, « c'est quoi », « ce que ça fait »
+      (les stats) ; prestation en jetons `marque`, recrutement en `dore`
+      (règle 1). Ni menu déroulant, ni case, ni carte marquée.
+    - **LE TYPE SE LIT EN PERMANENCE** (`BandeauTypeBesoin`, `data-type-besoin`) :
+      en tête des deux formulaires (« BESOIN DE PRESTATION » / « RECRUTEMENT —
+      LE CLIENT EMBAUCHE LE CANDIDAT ») et des deux fiches. Il ne se change pas
+      depuis le formulaire. **AUCUNE CONVERSION** d'un type vers l'autre : une
+      erreur s'archive et se recrée (sinon le risque de fuite dans les stats
+      reviendrait).
+    - Hors de cette porte, et voulu : le placement éclair (règle 91), l'API
+      (`creer_besoin`) et les créations implicites d'un rendez-vous créent un
+      besoin de PRESTATION par leur propre flux ; aucun ne crée de recrutement.
+    - `npm run test:ecrans` (contrôle 140 : les entrées, les deux cartes sans
+      pré-sélection, chaque formulaire et son bandeau, les renvois au choix,
+      aucun lien direct dans le code, un recrutement créé par ce chemin hors de
+      tout compteur, le type sur les deux fiches) ; le contrôle 138 reste vert.
 
 ## Avant de livrer
 

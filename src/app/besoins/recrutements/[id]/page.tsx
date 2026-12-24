@@ -8,6 +8,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { EnTetePage } from "@/components/layout/en-tete-page";
+import { BandeauTypeBesoin } from "@/components/besoins/type-de-besoin";
 import { Carte, EnTeteCarte, LigneInfo, Vide } from "@/components/ui/primitives";
 import { Badge } from "@/components/ui/badge";
 import { SelecteurRapide } from "@/components/ui/selecteur-rapide";
@@ -62,6 +63,10 @@ export default async function PageRecrutementClient({ params }: { params: Promis
           ) : undefined
         }
       />
+      <div className="px-8 pt-8">
+        {/* Le type se lit sur la fiche (24/12/2026) : il ne se convertit pas — une erreur s'archive et se recrée. */}
+        <BandeauTypeBesoin type="recrutement" />
+      </div>
       <div className="grid gap-6 p-8 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
           <Carte data-fiche-recrutement="">

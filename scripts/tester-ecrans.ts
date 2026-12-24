@@ -30,10 +30,11 @@
  */
 
 import { CLAUSE_COMPTE_CLIENT } from "@/lib/prospection";
+import { ALLER_A } from "@/lib/plan-du-site";
 import { createHash } from "node:crypto";
 import "dotenv/config";
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { creerClientPrisma } from "../src/lib/client-prisma";
 import { exigerBaseJetable } from "../src/lib/garde-base-reelle";
@@ -551,8 +552,8 @@ async function presenterAUnClientDepuisLaFiche(utilisateurs: Personne[]) {
   const fiche = await ouvrir(`/candidats/${positionnement.candidatId}`, founder);
   verifier("la fiche candidat s'ouvre", fiche.statut === 200, `Statut ${fiche.statut}.`);
   verifier(
-    "« Besoin & RT » (ou « Présenter à un client ») est sur la fiche et mène au bloc de positionnement",
-    /href="#presenter"[^>]*>\s*(Présenter à un client|Besoin &amp; RT)/.test(fiche.html) &&
+    "« Besoin de prestation » (ou « Présenter à un client ») est sur la fiche et mène au bloc de positionnement",
+    /href="#presenter"[^>]*>\s*(Présenter à un client|Besoin de prestation)/.test(fiche.html) &&
       fiche.html.includes('id="presenter"') &&
       fiche.html.includes(`data-presenter-candidat="${positionnement.candidatId}"`),
   );
@@ -5516,7 +5517,7 @@ async function lesIndicateursQualite(utilisateurs: Personne[]) {
   const fiches = Number(detail.html.match(/data-fiches-indicateur="(\d+)"/)?.[1] ?? "0");
   verifier("le détail d'un indicateur compte ce que dit sa valeur", detail.html.includes('data-detail-indicateur="COM_BESOINS"') && valeur === fiches, `Valeur ${valeur}, ${fiches} fiche(s).`);
 
-  const nouveau = await ouvrir("/besoins/nouveau", bm);
+  const nouveau = await ouvrir("/besoins/nouveau?type=prestation", bm);
   verifier("la création d'un besoin propose l'origine, obligatoire", nouveau.statut === 200 && nouveau.html.includes("data-origine="), `Statut ${nouveau.statut}.`);
 }
 
@@ -5752,6 +5753,7 @@ async function main() {
     await lesTauxADoubleSensEtLesReglagesGeneraux(utilisateurs);
     await leRecrutementChezUnClientEtLeMailNoGo();
     await lesFlechesDeLEntonnoirPointentVersRPlus(utilisateurs);
+    await leChoixDuTypeDeBesoin(utilisateurs);
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
       console.log("  ✅ LES ÉCRANS DISENT LA VÉRITÉ");
@@ -7992,6 +7994,164 @@ async function lesFlechesDeLEntonnoirPointentVersRPlus(utilisateurs: Personne[])
 }
 
 /**
+ * 140. Créer un besoin : UN point d'entrée, un choix Prestation / Recrutement
+ * (24/12/2026, `src/lib/choix-type-besoin.ts`). (a) Besoins & RT (les deux
+ * onglets), ⌘K et la bulle mènent au choix, deux cartes décrites, rien de
+ * pré-coché ; (b) chaque carte ouvre SON formulaire, avec son bandeau, et un
+ * formulaire ouvert sans le choix y renvoie ; (c) un recrutement créé par ce
+ * chemin ne bouge aucun compteur du Cockpit ; (d) le type se lit sur les deux
+ * fiches ; (e) aucun lien du code ne vise un formulaire en direct.
+ */
+async function leChoixDuTypeDeBesoin(utilisateurs: Personne[]) {
+  titre("140. Créer un besoin : un seul point d'entrée, Prestation ou Recrutement");
+  const { founder, manager: bm } = await unFounderEtUnBm(utilisateurs);
+  if (!bm || !founder) return verifier("un Founder et un Business Manager MISTRAL existent", false);
+  const marque = `ecrans140-${Date.now().toString(36)}`;
+  const debut = new Date();
+
+  // (a) Les entrées mènent au choix, avec un verbe.
+  const actionPrincipale = (html: string) => html.match(/<a[^>]*data-action-principale=""[^>]*>[\s\S]*?<\/a>/)?.[0] ?? "";
+  for (const [nom, chemin] of [["Prestation", "/besoins"], ["Recrutement", "/besoins?onglet=recrutement"]] as const) {
+    const page = await ouvrir(chemin, bm);
+    const action = actionPrincipale(page.html).replace(/<!-- -->/g, "");
+    verifier(
+      `Besoins & RT (onglet ${nom}) : l'action principale « Créer un besoin » ouvre le choix`,
+      page.statut === 200 && /href="\/besoins\/creer"/.test(action) && action.replace(/<[^>]+>/g, "").trim() === "Créer un besoin",
+      action.slice(0, 200),
+    );
+    verifier(
+      `Besoins & RT (onglet ${nom}) ne mène à aucun formulaire de création en direct`,
+      !/href="\/besoins\/(recrutements\/)?nouveau/.test(page.html),
+    );
+  }
+  const cmdK = ALLER_A.filter((r) => /besoin/i.test(r.libelle) && /creer|nouveau/.test(r.href));
+  verifier("⌘K propose « Créer un besoin » et ne mène qu'au choix", cmdK.length > 0 && cmdK.every((r) => r.href === "/besoins/creer"), JSON.stringify(cmdK.map((r) => r.href)));
+  const bulle = readFileSync("src/components/layout/bulle-actions.tsx", "utf8");
+  verifier(
+    "la bulle d'actions crée un besoin par le choix, jamais par un formulaire",
+    /adresseDuChoix|ADRESSE_DU_CHOIX/.test(bulle) && !/\/besoins\/(recrutements\/)?nouveau/.test(bulle),
+  );
+
+  const choix = await ouvrir("/besoins/creer", bm);
+  const cartes = [...choix.html.matchAll(/<a[^>]*data-choix-type="(prestation|recrutement)"[^>]*>[\s\S]*?<\/a>/g)];
+  const texte = choix.texte.replace(/\s+/g, " ");
+  verifier(
+    "le choix montre deux cartes décrites, Prestation et Recrutement",
+    choix.statut === 200 &&
+      cartes.map((c) => c[1]).join(",") === "prestation,recrutement" &&
+      texte.includes("Une mission chez le client, le consultant reste chez Vectio.") &&
+      texte.includes("Compte dans tes stats commerciales") &&
+      texte.includes("Le client embauche directement le candidat (chasse de tête).") &&
+      texte.includes("Hors stats commerciales — un fee one-shot pour le BM"),
+    `Statut ${choix.statut}, cartes ${cartes.map((c) => c[1]).join(",")}.`,
+  );
+  const zone = choix.html.match(/data-choix-type-besoin=""[\s\S]*$/)?.[0] ?? "";
+  verifier(
+    "rien n'est pré-coché : ni case, ni bouton radio, ni carte marquée choisie",
+    zone.length > 0 && !/<input|<select|aria-checked|aria-pressed="true"|aria-current|aria-selected="true"|data-choisi/.test(zone.split("</main>")[0]),
+  );
+
+  // (b) Chaque carte ouvre SON formulaire, avec son bandeau.
+  const hrefDe = (type: string) =>
+    cartes.find((c) => c[1] === type)?.[0].match(/href="([^"]*)"/)?.[1].replace(/&amp;/g, "&") ?? "";
+  const formPrestation = await ouvrir(hrefDe("prestation"), bm);
+  verifier(
+    "Prestation → le formulaire d'un besoin, sous le bandeau « Besoin de prestation »",
+    formPrestation.statut === 200 &&
+      formPrestation.html.includes('data-type-besoin="prestation"') &&
+      formPrestation.html.includes("data-origine=") &&
+      !formPrestation.html.includes('data-type-besoin="recrutement"') &&
+      /BESOIN DE PRESTATION/i.test(formPrestation.texte),
+    `${hrefDe("prestation")} → ${formPrestation.statut}`,
+  );
+  const formRecrutement = await ouvrir(hrefDe("recrutement"), bm);
+  verifier(
+    "Recrutement → le formulaire d'un recrutement, sous le bandeau « Recrutement — le client embauche le candidat »",
+    formRecrutement.statut === 200 &&
+      formRecrutement.html.includes('data-type-besoin="recrutement"') &&
+      formRecrutement.html.includes("data-formulaire-recrutement=") &&
+      !formRecrutement.html.includes('data-type-besoin="prestation"') &&
+      /Recrutement — le client embauche le candidat/i.test(formRecrutement.texte),
+    `${hrefDe("recrutement")} → ${formRecrutement.statut}`,
+  );
+  // (e) Un formulaire ouvert sans le choix y renvoie, en gardant d'où l'on vient.
+  for (const [chemin, attendu] of [
+    ["/besoins/nouveau?compte=abc", "/besoins/creer?compte=abc"],
+    ["/besoins/nouveau?type=recrutement", "/besoins/creer"],
+    ["/besoins/recrutements/nouveau?candidat=xyz", "/besoins/creer?candidat=xyz"],
+    ["/besoins/recrutements/nouveau?type=prestation&compte=abc", "/besoins/creer?compte=abc"],
+  ] as const) {
+    const reponse = await fetch(`${BASE}${chemin}`, { headers: enTetesDe(bm, "mistral"), redirect: "manual" });
+    const vers = (reponse.headers.get("location") ?? "").replace(BASE, "");
+    verifier(`${chemin} sans le bon type renvoie au choix`, reponse.status >= 300 && reponse.status < 400 && vers === attendu, `${reponse.status} → ${vers}`);
+  }
+  // (e) Dans le code, aucun lien ne vise un formulaire : seul le choix les nomme.
+  const fichiers: string[] = [];
+  const parcourir = (dossier: string) => {
+    for (const entree of readdirSync(dossier, { withFileTypes: true })) {
+      const chemin = path.join(dossier, entree.name);
+      if (entree.isDirectory()) parcourir(chemin);
+      else if (/\.tsx?$/.test(entree.name)) fichiers.push(chemin);
+    }
+  };
+  parcourir("src");
+  const directs = fichiers.filter((f) => {
+    if (f === path.join("src", "lib", "choix-type-besoin.ts") || f === path.join("src", "lib", "plan-du-site.ts")) return false;
+    return readFileSync(f, "utf8")
+      .split("\n")
+      .some((ligne) => /["'`]\/besoins\/(recrutements\/)?nouveau/.test(ligne) && !/revalidatePath|^\s*(\*|\/\/)/.test(ligne));
+  });
+  verifier("aucun chemin du code ne crée un besoin sans passer par le choix", directs.length === 0, directs.join(", "));
+
+  // (c) et (d) : un recrutement créé PAR CE CHEMIN ne compte nulle part, et le type se lit sur les fiches.
+  const compte = await db.compte.create({ data: { nom: `Client ${marque}`, entite: "mistral", proprietaireId: bm.id }, select: { id: true } });
+  try {
+    const lireCockpit = async () =>
+      [...(await ouvrir("/tableau-de-bord?onglet=activite", bm)).html.matchAll(/data-export-valeur="([^"]*)"/g)].map((m) => m[1]).join("|");
+    const idCreer = idActionServeur("src/app/besoins/recrutements/actions.ts", "creerRecrutement");
+    if (!idCreer) return verifier("l'action de création d'un recrutement est au manifeste de Next", false);
+    const cheminCarte = hrefDe("recrutement");
+    const cockpitAvant = await lireCockpit();
+    const corps = new FormData();
+    for (const [cle, valeur] of Object.entries({ compteId: compte.id, poste: `Data ${marque}` })) corps.append(`_1_${cle}`, valeur);
+    corps.append("0", JSON.stringify([null, "$K1"]));
+    await fetch(`${BASE}${cheminCarte}`, {
+      method: "POST",
+      headers: { ...enTetesDe(bm, "mistral"), "next-action": idCreer, accept: "text/x-component" },
+      body: corps,
+      redirect: "manual",
+    });
+    const recrutement = await db.recrutementClient.findFirst({ where: { compteId: compte.id }, orderBy: ORDRE_FIXE, select: { id: true } });
+    verifier("un recrutement se crée depuis la carte « Recrutement » du choix", recrutement !== null);
+    const cockpitApres = await lireCockpit();
+    verifier("ce recrutement ne bouge aucun compteur du Cockpit", cockpitAvant === cockpitApres && cockpitAvant.length > 0, `${cockpitAvant} → ${cockpitApres}`);
+    if (recrutement) {
+      const fiche = await ouvrir(`/besoins/recrutements/${recrutement.id}`, bm);
+      verifier(
+        "la fiche d'un recrutement dit son type",
+        fiche.statut === 200 && fiche.html.includes('data-type-besoin="recrutement"') && !fiche.html.includes('data-type-besoin="prestation"'),
+        `Statut ${fiche.statut}.`,
+      );
+    }
+    const besoin = await db.besoin.findFirst({ where: { archiveLe: null, supprimeLe: null, entite: "mistral" }, orderBy: ORDRE_FIXE, select: { id: true } });
+    if (!besoin) return verifier("un besoin Mistral existe", false);
+    const ficheBesoin = await ouvrir(`/besoins/${besoin.id}`, founder);
+    verifier(
+      "la fiche d'un besoin dit son type « Besoin de prestation »",
+      ficheBesoin.statut === 200 && ficheBesoin.html.includes('data-type-besoin="prestation"') && !ficheBesoin.html.includes('data-type-besoin="recrutement"'),
+      `Statut ${ficheBesoin.statut}.`,
+    );
+    const pasDeConversion = fichiers.filter((f) => /convertir.{0,30}(besoin|recrutement)|(besoin|recrutement).{0,30}convertir/i.test(readFileSync(f, "utf8")));
+    verifier("aucune conversion d'un type vers l'autre n'existe", pasDeConversion.length === 0, pasDeConversion.join(", "));
+  } finally {
+    const recrutements = (await db.recrutementClient.findMany({ where: { compteId: compte.id }, orderBy: ORDRE_FIXE, select: { id: true } })).map((r) => r.id);
+    await db.journalModification.deleteMany({ where: { creeLe: { gte: debut }, objetId: { in: [...recrutements, compte.id] } } });
+    await db.recrutementClient.deleteMany({ where: { id: { in: recrutements } } });
+    await db.compte.deleteMany({ where: { id: compte.id } });
+  }
+}
+
+/**
  * 138. RECRUTEMENT CHEZ UN CLIENT, PROFIL RECHERCHÉ ET MAIL NO GO (23/12/2026).
  *
  * Un BM (créé pour le contrôle) crée un recrutement chez SON client par
@@ -8044,7 +8204,7 @@ async function leRecrutementChezUnClientEtLeMailNoGo() {
   const debut = new Date();
   try {
     // --- Le profil recherché, la grande zone --------------------------------
-    const nouveauBesoin = await ouvrir("/besoins/nouveau", bm);
+    const nouveauBesoin = await ouvrir("/besoins/nouveau?type=prestation", bm);
     verifier(
       "« Profil recherché » du besoin est une grande zone de texte (textarea, plusieurs lignes)",
       /<textarea[^>]*id="competences"[^>]*data-profil-recherche=""|<textarea[^>]*data-profil-recherche=""[^>]*id="competences"/.test(nouveauBesoin.html),
@@ -8062,14 +8222,14 @@ async function leRecrutementChezUnClientEtLeMailNoGo() {
     );
     const ficheCandidat = await ouvrir(`/candidats/${candidat.id}`, bm);
     verifier(
-      "la fiche candidat porte deux boutons séparés, « Besoin & RT » et « Recrutement »",
+      "la fiche candidat porte deux boutons séparés, « Besoin de prestation » et « Recrutement » (qui passe par le choix)",
       ficheCandidat.html.includes("data-bouton-besoin-rt=") &&
-        new RegExp(`<a[^>]*data-bouton-recrutement=""[^>]*href="/besoins/recrutements/nouveau\\?candidat=${candidat.id}"`).test(ficheCandidat.html),
+        new RegExp(`<a[^>]*data-bouton-recrutement=""[^>]*href="/besoins/creer\\?candidat=${candidat.id}"`).test(ficheCandidat.html),
     );
 
     // --- Créer et conclure par les actions de l'écran -----------------------
     // L'écran de création s'ouvre (et, en développement, compile ses actions).
-    const pageNouveau = await ouvrir(`/besoins/recrutements/nouveau?candidat=${candidat.id}`, bm);
+    const pageNouveau = await ouvrir(`/besoins/recrutements/nouveau?type=recrutement&candidat=${candidat.id}`, bm);
     verifier("« Nouveau recrutement » s'ouvre, le candidat proposé", pageNouveau.statut === 200 && pageNouveau.html.includes("data-formulaire-recrutement="));
     const idCreer = idActionServeur("src/app/besoins/recrutements/actions.ts", "creerRecrutement");
     const idConclure = idActionServeur("src/app/besoins/recrutements/actions.ts", "conclureRecrutement");
@@ -8097,7 +8257,7 @@ async function leRecrutementChezUnClientEtLeMailNoGo() {
     const caBmAvant = await lireCaRecrutement(bm);
     const caVoisinAvant = await lireCaRecrutement(voisin);
     const estimeAvant = await lireCaEstime(bm);
-    await envoyer(idCreer, [null, "$K1"], { compteId: compte.id, contactId: contact.id, poste: `Responsable data ${marque}`, candidatId: candidat.id }, "/besoins/recrutements/nouveau");
+    await envoyer(idCreer, [null, "$K1"], { compteId: compte.id, contactId: contact.id, poste: `Responsable data ${marque}`, candidatId: candidat.id }, "/besoins/recrutements/nouveau?type=recrutement");
     const recrutement = await db.recrutementClient.findFirst({ where: { compteId: compte.id }, orderBy: ORDRE_FIXE, select: { id: true } });
     if (!recrutement) return verifier("le recrutement se crée par l'action de l'écran", false);
     await envoyer(idConclure, [recrutement.id, null, "$K1"], { salaireRecruteCentimes: "6000000", pourcentageFeesCentiemes: "20" }, `/besoins/recrutements/${recrutement.id}`);
@@ -10048,7 +10208,7 @@ async function leCompteEnLigneDuBesoin(utilisateurs: Personne[]) {
   titre("114. Nouveau besoin : « Nouveau compte » s'ouvre dans le formulaire");
   const { manager } = await unFounderEtUnBm(utilisateurs);
   if (!manager) return verifier("un Business Manager MISTRAL existe", false);
-  const page = await ouvrir("/besoins/nouveau", manager);
+  const page = await ouvrir("/besoins/nouveau?type=prestation", manager);
   verifier("le bouton « Nouveau compte » est dans le formulaire du besoin", page.statut === 200 && page.html.includes("data-nouveau-compte-en-ligne"), `Statut ${page.statut}.`);
 }
 
