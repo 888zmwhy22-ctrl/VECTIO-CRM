@@ -78,7 +78,7 @@ describe("la règle pure : la plus lointaine des deux dates", () => {
   });
 
   it("le cas « sans réponse » reste à 14 jours, étape ou pas", () => {
-    expect(reserver([echange(10, "SANS_REPONSE")], [etape(60)])?.jusquAu.getTime()).toBe(ilYa(10).getTime() + 14 * JOUR);
+    expect(reserver([echange(10, "SANS_REPONSE")], [etape(60)])?.jusquAu.getTime()).toBe(addDays(ilYa(10), 14).getTime());
     expect(reserver([echange(20, "SANS_REPONSE")], [etape(60)])).toBeNull();
   });
 
