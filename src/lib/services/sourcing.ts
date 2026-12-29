@@ -31,6 +31,7 @@
  * =============================================================================
  */
 
+import { MESSAGE_NATIONALITE_A_PRECISER, nationaliteAPreciserRefusee } from "@/lib/nationalite";
 import { preparerSourceEtSourcePar } from "@/lib/services/sources-candidat";
 import { choisirSocieteDuCandidat } from "@/lib/services/societes";
 import { randomUUID } from "node:crypto";
@@ -530,6 +531,9 @@ export async function sourcerCandidat(
 
   const refusDroit = exigerDroit(contexte, "creer", "CANDIDAT");
   if (refusDroit) return refusDroit;
+  if (nationaliteAPreciserRefusee(fiche.nationaliteCategorie, null)) {
+    return echec(MESSAGE_NATIONALITE_A_PRECISER, { nationaliteCategorie: ["Choisissez Française, UE ou Hors UE."] });
+  }
 
   // 09/12/2026 : une source active de la table, « Sourcé par » = qui source.
   const sourcing = await preparerSourceEtSourcePar(
@@ -575,7 +579,13 @@ export async function sourcerCandidat(
   if (entretien) {
     const manques = manquesPourEtape(
       {
-        candidat: { ...fiche, propositionContrat: null, propositionSalaireCentimes: null, propositionTjm: null },
+        candidat: {
+          ...fiche,
+          delaiDisponibilite: fiche.delaiDisponibilite ?? null,
+          propositionContrat: null,
+          propositionSalaireCentimes: null,
+          propositionTjm: null,
+        },
         leviers,
         documents: new Set(verifie ? ["CV"] : []),
         avisParNiveau: new Map(),
@@ -632,6 +642,8 @@ export async function sourcerCandidat(
           statut: "EN_PROCESS",
           optOut: false,
           dateCollecte: maintenant,
+          // 29/12/2026 : le délai de disponibilité part du jour du sourcing.
+          delaiDisponibilitePoseLe: fiche.delaiDisponibilite ? maintenant : null,
           // Une fiche créée sans échange n'a pas de « dernier contact ».
           dernierContactLe: issue === "FICHE" ? null : maintenant,
           // Article 14 : l'information est due dans le mois. L'échéance n'est

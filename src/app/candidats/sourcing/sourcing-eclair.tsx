@@ -32,6 +32,7 @@ import { ParcoursPropose, parcoursAEnvoyer, type LigneParcours } from "@/compone
 import type { OptionSimple } from "@/lib/options-formulaire";
 import {
   AUTORISATIONS_TRAVAIL,
+  DELAIS_DISPONIBILITE,
   AVIS_ENTRETIEN,
   LEVIERS,
   MOTIFS_NO_GO,
@@ -84,6 +85,7 @@ type Fiche = {
   coopteParNom: string;
   // Ce qu'exige l'entrée en EC1, saisi seulement pour un entretien.
   disponibleLe: string;
+  delaiDisponibilite: string;
   autorisationTravail: string;
   titreSejourJusquau: string;
   /** En centimes bruts annuels, posé par `ChampSalaire`. */
@@ -109,6 +111,7 @@ const FICHE_VIDE: Fiche = {
   coopteParCandidatId: "",
   coopteParNom: "",
   disponibleLe: "",
+  delaiDisponibilite: "",
   autorisationTravail: "",
   titreSejourJusquau: "",
   pretentionSalaireCentimes: "",
@@ -788,7 +791,7 @@ function BlocEntretien({
   // Figés à l'ouverture : un champ qu'on remplit ne doit pas disparaître sous
   // les doigts.
   const [manquants] = useState(() => ({
-    disponibleLe: !fiche.disponibleLe,
+    disponibleLe: !fiche.disponibleLe && !fiche.delaiDisponibilite,
     autorisationTravail: !fiche.autorisationTravail || fiche.autorisationTravail === "A_VERIFIER",
     typeContrat: !fiche.typeContrat,
     pretention: !fiche.pretentionSalaireCentimes && !fiche.pretentionTjm,
@@ -804,7 +807,23 @@ function BlocEntretien({
       ) : null}
       <div className="grid gap-3 sm:grid-cols-3">
         {manquants.disponibleLe ? (
-          <ChampSourcing libelle="Disponible le" type="date" valeur={fiche.disponibleLe} surChangement={(v) => maj("disponibleLe", v)} erreur={erreurDe("disponibleLe")} obligatoire />
+          <>
+            {/* 29/12/2026 : un délai d'abord ; la date précise est facultative. */}
+            <div className="flex flex-col gap-1 text-xs font-semibold text-texte-doux">
+              <span>
+                Disponibilité<span className="ml-0.5 text-danger">*</span>
+              </span>
+              <ListeChoix
+                aria-label="Délai de disponibilité"
+                options={DELAIS_DISPONIBILITE}
+                valeur={fiche.delaiDisponibilite}
+                surChangement={(v) => maj("delaiDisponibilite", v)}
+                placeholder="Choisir…"
+              />
+              {erreurDe("delaiDisponibilite") ? <span className="text-danger">{erreurDe("delaiDisponibilite")}</span> : null}
+            </div>
+            <ChampSourcing libelle="Date précise (facultative)" type="date" valeur={fiche.disponibleLe} surChangement={(v) => maj("disponibleLe", v)} erreur={erreurDe("disponibleLe")} />
+          </>
         ) : null}
         {manquants.autorisationTravail ? (
           <div className="flex flex-col gap-1 text-xs font-semibold text-texte-doux">

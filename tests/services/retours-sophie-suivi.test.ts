@@ -54,15 +54,17 @@ describe("l'autorisation de travail et la nationalité (partie B)", () => {
     attendreReussite(await modifierChampCandidat(candidat.id, { champ: "autorisationTravail", valeur: "TITRE_SEJOUR" }, contexteDUn(bm)));
   });
 
-  it("la nationalité se trouve par la recherche, sans seconde colonne", async () => {
+  it("la nationalité se filtre par son choix ; l'ancien texte reste cherchable", async () => {
     const bm = await creerUtilisateur("MANAGER");
     const nationalite = `Vectorienne${unique()}`;
     const candidat = await creerCandidatEnBase({ proprietaireId: bm.id });
-    attendreReussite(await modifierChampCandidat(candidat.id, { champ: "nationalite", valeur: nationalite }, contexteDUn(bm)));
+    await db.candidat.update({ where: { id: candidat.id }, data: { nationalite } });
+    attendreReussite(await modifierChampCandidat(candidat.id, { champ: "nationaliteCategorie", valeur: "HORS_UE" }, contexteDUn(bm)));
     const { lignes } = await listerCandidats({ recherche: nationalite }, contexteDUn(bm));
     expect(lignes.map((ligne) => ligne.id)).toEqual([candidat.id]);
-    const colonnes = Object.keys(lignes[0]).filter((cle) => cle.toLowerCase().includes("nationalit"));
-    expect(colonnes).toEqual(["nationalite"]);
+    const parChoix = await listerCandidats({ recherche: nationalite, nationalite: "HORS_UE" }, contexteDUn(bm));
+    expect(parChoix.lignes.map((ligne) => ligne.id)).toEqual([candidat.id]);
+    expect((await listerCandidats({ recherche: nationalite, nationalite: "UE" }, contexteDUn(bm))).lignes).toEqual([]);
   });
 });
 

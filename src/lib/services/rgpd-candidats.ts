@@ -374,6 +374,8 @@ export async function anonymiserCandidat(
         competences: null,
         localisation: null,
         nationalite: null,
+        // 29/12/2026 : le choix aussi — c'est la même donnée personnelle.
+        nationaliteCategorie: null,
         mobiliteDetail: null,
         autorisationTravail: null,
         titreSejourJusquau: null,

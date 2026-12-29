@@ -22,6 +22,7 @@ import { ListeChoix, optionsDeFiches } from "@/components/ui/liste-choix";
 import { FORMATS_CV, FORMATS_DOCUMENT, ZoneDepot } from "@/components/ui/zone-depot";
 import {
   AUTORISATIONS_TRAVAIL,
+  DELAIS_DISPONIBILITE,
   AVIS_ENTRETIEN,
   LEVIERS,
   MOTIFS_NO_GO,
@@ -141,6 +142,17 @@ function EditeurChampCandidat({ manque, surLeve }: ProprietesEditeur) {
 
   const saisie = (() => {
     switch (champ) {
+      case "delaiDisponibilite":
+        return (
+          <ListeChoix
+            aria-label="Délai de disponibilité"
+            options={DELAIS_DISPONIBILITE}
+            valeur={valeur("delaiDisponibilite")}
+            surChangement={fixer("delaiDisponibilite")}
+            placeholder="Choisir…"
+            className="w-56"
+          />
+        );
       case "disponibleLe":
       case "titreSejourJusquau":
         return (

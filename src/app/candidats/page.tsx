@@ -10,7 +10,7 @@
  */
 
 import { fichesModifiables } from "@/lib/services/perimetre";
-import { CelluleSurPlace } from "@/components/ui/cellule-sur-place";
+import { libelleDisponibilite } from "@/lib/disponibilite";
 import { listerSocietes } from "@/lib/services/societes";
 import { SelecteurRapide } from "@/components/ui/selecteur-rapide";
 import { changerStatutCandidat, modifierChampCandidatSurPlace } from "@/app/candidats/actions";
@@ -33,6 +33,10 @@ import {
 } from "@/components/ui/tableau";
 import {
   AUTORISATIONS_TRAVAIL,
+  DELAIS_DISPONIBILITE,
+  NATIONALITES,
+  libelle,
+  nationalitesSaisissables,
   ETAPES_RECRUTEMENT,
   ETAPES_RECRUTEMENT_EN_USAGE,
   MOBILITES,
@@ -51,7 +55,7 @@ import { libelleDeSource, lireSourcesCandidat } from "@/lib/services/sources-can
 import { listerOptionsUtilisateurs } from "@/lib/options-formulaire";
 import { ColonnesCandidats } from "@/app/candidats/colonnes";
 import { contexteLecture } from "@/lib/utilisateur-courant";
-import { cn, formaterDate, initiales, nomComplet } from "@/lib/utils";
+import { cn, initiales, nomComplet } from "@/lib/utils";
 import type { ReactNode } from "react";
 import { lireVueArchives } from "@/lib/archivage";
 import { LienVoirArchives } from "@/components/archivage/lien-voir-archives";
@@ -348,9 +352,7 @@ export default async function PageCandidats({
                     const conservation = etatConservation(candidat, maintenant);
                     const peutEcrire = modifiable(candidat);
                     const nom = nomComplet(candidat.prenom, candidat.nom);
-                    const jour = candidat.disponibleLe
-                      ? `${candidat.disponibleLe.getFullYear()}-${String(candidat.disponibleLe.getMonth() + 1).padStart(2, "0")}-${String(candidat.disponibleLe.getDate()).padStart(2, "0")}`
-                      : null;
+                    const disponibilite = libelleDisponibilite(candidat);
                     return (
                       <LigneTableau key={candidat.id}>
                         <Td>
@@ -393,15 +395,25 @@ export default async function PageCandidats({
                             <span className="text-texte-faible">—</span>
                           )}
                         </Td>
-                        <Td libelle="Disponible" className="whitespace-nowrap text-texte-doux">
-                          <CelluleSurPlace
-                            valeur={jour}
-                            genre="date"
-                            libelle={`Disponibilité de ${nom}`}
-                            modifiable={peutEcrire}
-                            affichage={candidat.disponibleLe ? <span>{formaterDate(candidat.disponibleLe)}</span> : undefined}
-                            enregistrer={modifierChampCandidatSurPlace.bind(null, candidat.id, "disponibleLe")}
-                          />
+                        {/* 29/12/2026 : le DÉLAI se choisit dans la case ; la date
+                            précise, facultative, se saisit sur la fiche et prime. */}
+                        <Td libelle="Disponible" className="whitespace-nowrap text-texte-doux" data-disponibilite-candidat={candidat.id}>
+                          {peutEcrire ? (
+                            <SelecteurRapide
+                              valeurInitiale={candidat.delaiDisponibilite ?? ""}
+                              options={DELAIS_DISPONIBILITE}
+                              libelle={`Délai de disponibilité de ${nom}`}
+                              enregistrer={modifierChampCandidatSurPlace.bind(null, candidat.id, "delaiDisponibilite")}
+                              largeur="w-[10rem]"
+                              aligne="debut"
+                              invite="Délai ?"
+                            />
+                          ) : null}
+                          {disponibilite ? (
+                            <span className="block text-xs" data-disponibilite-affichee>{disponibilite}</span>
+                          ) : peutEcrire ? null : (
+                            <span className="text-texte-faible">—</span>
+                          )}
                         </Td>
                         {/* 19/12/2026 (retours de Sophie) : nationalité et
                             autorisation de travail, modifiées dans la case. */}
@@ -422,13 +434,24 @@ export default async function PageCandidats({
                           ) : (
                             <span className="text-texte-faible">—</span>
                           )}
-                          <div className="mt-1 text-xs text-texte-doux">
-                            <CelluleSurPlace
-                              valeur={candidat.nationalite}
-                              libelle={`Nationalité de ${nom}`}
-                              modifiable={peutEcrire}
-                              enregistrer={modifierChampCandidatSurPlace.bind(null, candidat.id, "nationalite")}
-                            />
+                          {/* 29/12/2026 : la nationalité est un CHOIX (Française, UE,
+                              Hors UE) ; elle ne remplit jamais l'autorisation. */}
+                          <div className="mt-1 text-xs text-texte-doux" data-nationalite-choix={candidat.nationaliteCategorie ?? ""}>
+                            {peutEcrire ? (
+                              <SelecteurRapide
+                                valeurInitiale={candidat.nationaliteCategorie ?? ""}
+                                options={nationalitesSaisissables(candidat.nationaliteCategorie)}
+                                libelle={`Nationalité de ${nom}`}
+                                enregistrer={modifierChampCandidatSurPlace.bind(null, candidat.id, "nationaliteCategorie")}
+                                largeur="w-[10rem]"
+                                aligne="debut"
+                                invite="Nationalité ?"
+                              />
+                            ) : candidat.nationaliteCategorie ? (
+                              libelle(NATIONALITES, candidat.nationaliteCategorie)
+                            ) : (
+                              "—"
+                            )}
                           </div>
                         </Td>
                         <Td libelle="Où il en est">

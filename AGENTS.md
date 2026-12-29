@@ -563,14 +563,29 @@ décision, pas paraphraser le *quoi* du code.
     textes libres, les fichiers et les valeurs du journal, et garde le reste
     pour les statistiques. **LA NATIONALITÉ EST COLLECTÉE DEPUIS LE 18/12/2026**
     (décision de Louis, qui INVERSE l'ancienne interdiction « jamais de colonne
-    nationalité ») : `Candidat.nationalite`, texte libre sans liste fermée,
-    visible de qui voit la fiche (aucune permission dédiée), modifiable sur
-    place (`modifierChampCandidat`), reprise par l'import dans une case vide
-    seulement (règle 5), VIDÉE à l'anonymisation et RENDUE par l'export du
-    droit d'accès. Elle ne remplace pas l'autorisation de travailler en France,
-    qui reste un champ à part : une nationalité ne la remplit jamais.
-    `tests/services/nationalite-candidat.test.ts` ; `npm run test:ecrans`
-    (contrôle 94). Depuis le départ des utilisateurs
+    nationalité »), **EN CHOIX FERMÉ DEPUIS LE 29/12/2026** (décision de
+    Louis) : `Candidat.nationaliteCategorie`, Française · UE (hors France) ·
+    Hors UE (`NATIONALITES`, `ListeChoix`), plus « À préciser » pour une
+    ancienne saisie libre qu'aucune règle ne range — lisible tant que la fiche
+    la porte (`nationalitesSaisissables`), JAMAIS posée (`nationaliteAPreciserRefusee`,
+    `src/lib/nationalite.ts` : refus du service). L'ancienne colonne
+    `nationalite` n'est plus saisie : elle GARDE LE TEXTE D'ORIGINE (anciennes
+    fiches, colonne d'un import), affiché « Saisie d'origine » et cherchable
+    par la recherche libre — rien n'est perdu (règle 8). La migration
+    `20261231500100_reprise_nationalite` a rangé chaque texte par les motifs de
+    `categorieDeNationalite`, recopiés MOT POUR MOT (un test le vérifie et
+    rejoue la reprise), une ligne `MIGRATION` au journal par fiche. L'import
+    range la colonne « Nationalité » de même, garde le texte, et remplit une
+    case vide ou « À préciser » seulement (règle 5). Visible de qui voit la
+    fiche (aucune permission dédiée), modifiable sur place
+    (`modifierChampCandidat`, jamais en « voir comme »), les DEUX colonnes
+    VIDÉES à l'anonymisation et RENDUES par l'export du droit d'accès. Elle ne
+    remplace pas l'autorisation de travailler en France (`autorisationTravail`,
+    `titreSejourJusquau`), qui reste un champ à part, saisi à la main, verrou du
+    RH+ et du D+ (règle 63) : AUCUN code ne déduit l'une de l'autre — un UE n'a
+    pas besoin de titre, un Hors UE si, mais c'est l'utilisateur qui le dit sur
+    la fiche. `tests/services/nationalite-candidat.test.ts` ; `npm run
+    test:ecrans` (contrôles 94 et 142). Depuis le départ des utilisateurs
     (règle 31), un SECOND fichier anonymise :
     `src/lib/services/rgpd-utilisateurs.ts`, pour un collaborateur désactivé.
     Depuis le lot I6, un TROISIÈME, et le dernier :
@@ -5056,6 +5071,38 @@ décision, pas paraphraser le *quoi* du code.
       pré-sélection, chaque formulaire et son bandeau, les renvois au choix,
       aucun lien direct dans le code, un recrutement créé par ce chemin hors de
       tout compteur, le type sur les deux fiches) ; le contrôle 138 reste vert.
+
+101. **La disponibilité d'un candidat se dit en DÉLAI ; une date précise
+     prime quand elle est connue** (décision de Louis du 29/12/2026,
+     `src/lib/disponibilite.ts`). `Candidat.delaiDisponibilite` — Immédiate ·
+     Sous 1 mois · Sous 3 mois · Sous 6 mois · Au-delà de 6 mois
+     (`DELAIS_DISPONIBILITE`, avec leurs `jours`) — est l'entrée principale
+     (fiche, liste, formulaire, sourcing éclair, « débloquer » de l'EC1) ;
+     `disponibleLe` reste la date PRÉCISE, facultative. Migration additive
+     `20261231500000_disponibilite_delai_nationalite`.
+     - **UNE DATE INDICATIVE, JAMAIS INVENTÉE** : `disponibiliteDe` rend la
+       date précise, sinon le JOUR DE SAISIE du délai
+       (`delaiDisponibilitePoseLe`, posé par le service — `poseDuDelai` —
+       quand le délai CHANGE, jamais reçu) + ses jours, marquée
+       `approximative` (« ≈ » à l'écran, « vers le » dans une raison) ; sans
+       l'un ni l'autre, AUCUNE date — ni aujourd'hui, ni zéro. Compter depuis
+       la saisie garde la date stable d'un jour à l'autre. « Au-delà de 6
+       mois » se lit « ≈ pas avant le ».
+     - **ÉCRITE DEUX FOIS, CONFRONTÉE** : `clauseDisponibleAvant` (SQL : la
+       date précise, OU saisie ≤ limite − jours) pour les listes, et
+       `disponibleAvant` en mémoire ; un test les compare sur les mêmes
+       fiches. Le filtre « disponible sous 30 / 90 jours », le tri et
+       l'affichage du suivi, les correspondances d'un besoin (règle 59), les
+       valeurs par défaut du R+, le tableau de recrutement et le texte envoyé
+       à Claude les lisent ; aucune lecture de `disponibleLe` seul pour juger
+       une disponibilité. Le rappel de l'EC1 se lève par un délai OU une date
+       (`disponibiliteRenseignee`). L'intercontrat et le staffing (« disponible,
+       puis pris le JJ/MM », règle 19) se calculent sur les missions, inchangés.
+     - L'import lit un délai (« Immédiate », « ASAP », « sous 3 mois »,
+       « 6 mois ») comme un délai et une date comme une date
+       (`lireDisponibilite`) ; un délai complété part du jour de l'import.
+     - `tests/services/disponibilite-delai.test.ts` ; `npm run test:ecrans`
+       (contrôle 142).
 
 ## Avant de livrer
 

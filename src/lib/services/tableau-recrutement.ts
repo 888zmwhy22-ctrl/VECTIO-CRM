@@ -15,6 +15,7 @@
  * =============================================================================
  */
 
+import { CHAMPS_DISPONIBILITE, clauseDisponibleAvant, disponibiliteDe } from "@/lib/disponibilite";
 import { addDays, endOfDay, subDays } from "date-fns";
 import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
@@ -137,11 +138,11 @@ export async function lireTableauRecrutement({
       where: {
         ...candidatJoignable,
         statut: { in: ["EN_PROCESS", "EN_VEILLE"] },
-        disponibleLe: { lte: addDays(maintenant, JOURS_DISPONIBILITE) },
+        // 29/12/2026 : la date précise, ou la date indicative d'un délai.
+        AND: [clauseDisponibleAvant(addDays(maintenant, JOURS_DISPONIBILITE))],
       },
-      orderBy: { disponibleLe: "asc" },
-      take: 8,
-      select: { id: true, prenom: true, nom: true, titre: true, disponibleLe: true, etape: true },
+      take: 500,
+      select: { id: true, prenom: true, nom: true, titre: true, ...CHAMPS_DISPONIBILITE, etape: true },
     }),
     db.besoin.findMany({
       where: {
@@ -182,7 +183,11 @@ export async function lireTableauRecrutement({
     entonnoir: calculerEntonnoir(comptesParEtape, ETAPES_RECRUTEMENT_EN_USAGE, sautes),
     motifsNoGo: noGo.motifs,
     totalNoGo: noGo.total,
-    disponibles,
+    // Triés par la date effective (précise, sinon indicative), les huit premiers.
+    disponibles: disponibles
+      .map((candidat) => ({ ...candidat, disponibilite: disponibiliteDe(candidat) }))
+      .sort((a, b) => (a.disponibilite.date?.getTime() ?? 0) - (b.disponibilite.date?.getTime() ?? 0))
+      .slice(0, 8),
     besoinsSansCandidat,
     relances,
     conservationEchue,

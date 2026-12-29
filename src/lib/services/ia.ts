@@ -431,8 +431,15 @@ export async function reclasserProfilsParIa(
       seniorite: p.candidat.seniorite,
       competences: fiche?.competences ?? null,
       anneesExperience: fiche?.anneesExperience ?? null,
-      disponibilite:
-        p.candidat.disponibleLe && p.candidat.disponibleLe > maintenant ? `à partir du ${formaterDate(p.candidat.disponibleLe)}` : "disponible",
+      // 29/12/2026 : une date dérivée d'un délai se dit « vers le » ; sans
+      // disponibilité renseignée, on le dit plutôt que d'annoncer « disponible ».
+      disponibilite: intercontrat
+        ? "disponible"
+        : !p.candidat.disponibleLe
+          ? "non renseignée"
+          : p.candidat.disponibleLe > maintenant
+            ? `${p.candidat.disponibiliteApproximative ? "vers le" : "à partir du"} ${formaterDate(p.candidat.disponibleLe)}`
+            : "disponible",
       intercontrat,
       raisons: p.raisons,
       cv: lit && fiche ? cvPourIa(fiche.documents[0]?.texteCv ?? null, fiche, code) : null,

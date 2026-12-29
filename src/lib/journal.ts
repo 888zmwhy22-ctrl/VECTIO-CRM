@@ -22,6 +22,8 @@
 
 import {
   AUTORISATIONS_TRAVAIL,
+  DELAIS_DISPONIBILITE,
+  NATIONALITES,
   TYPES_ACQUISITION,
   AVIS_ENTRETIEN,
   ETAPES_BUSINESS,
@@ -414,6 +416,9 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     seniorite: referentiel("Séniorité", SENIORITES),
     anneesExperience: nombre("Années d'expérience"),
     disponibleLe: { libelle: "Disponible le", genre: "date" },
+    // 29/12/2026 : le délai de disponibilité et le jour où il a été saisi.
+    delaiDisponibilite: referentiel("Délai de disponibilité", DELAIS_DISPONIBILITE),
+    delaiDisponibilitePoseLe: { libelle: "Délai de disponibilité saisi le", genre: "date" },
     autorisationTravail: referentiel("Autorisation de travail", AUTORISATIONS_TRAVAIL),
     titreSejourJusquau: { libelle: "Titre de séjour valide jusqu'au", genre: "date" },
     typeContrat: referentiel("Type de contrat", TYPES_CONTRAT),
@@ -426,7 +431,9 @@ export const CHAMPS_SUIVIS: Record<ObjetJournalise, Record<string, DescriptionCh
     leviers: texte("Leviers"),
     levierCommentaire: texte("Commentaire sur les leviers"),
     localisation: texte("Localisation"),
-    nationalite: texte("Nationalité"),
+    // 29/12/2026 : le texte libre d'avant (gardé, plus saisi) et le choix.
+    nationalite: texte("Nationalité (texte d'origine)"),
+    nationaliteCategorie: referentiel("Nationalité", NATIONALITES),
     typeAcquisition: referentiel("Type d'acquisition", TYPES_ACQUISITION),
     mobilite: referentiel("Mobilité", MOBILITES),
     mobiliteDetail: texte("Précision de mobilité"),

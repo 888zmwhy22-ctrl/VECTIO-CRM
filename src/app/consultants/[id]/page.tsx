@@ -23,7 +23,6 @@ import { lireFicheConsultant, lireNomConsultant, type FicheConsultant } from "@/
 import { listerSocietes } from "@/lib/services/societes";
 import { fichesModifiables } from "@/lib/services/perimetre";
 import { ChampSurPlace } from "@/components/ui/champ-sur-place";
-import { CelluleSurPlace } from "@/components/ui/cellule-sur-place";
 import { modifierChampCandidatSurPlace } from "@/app/candidats/actions";
 import { FormulaireSalaire } from "@/app/consultants/[id]/formulaire-salaire";
 import { CoutsSaisis } from "@/app/consultants/[id]/couts-saisis";
@@ -41,7 +40,7 @@ import { BoutonExportPersonne } from "@/components/rgpd/bouton-export-personne";
 import { SelecteurRapide } from "@/components/ui/selecteur-rapide";
 import { BoutonDossierCompetences } from "@/components/dossier/bouton-dossier-competences";
 import { changerStatutPersonne } from "@/app/candidats/actions";
-import { STATUTS_PERSONNE, remunerationDe, statutPersonneDe } from "@/lib/referentiels";
+import { NATIONALITES, STATUTS_PERSONNE, libelle, nationalitesSaisissables, remunerationDe, statutPersonneDe } from "@/lib/referentiels";
 
 export const dynamic = "force-dynamic";
 
@@ -178,19 +177,28 @@ export default async function FicheConsultantPage({
               <LigneInfo libelle="Localisation">
                 {consultant.localisation ?? <Vide />}
               </LigneInfo>
-              {/* 18/12/2026 : le même champ que la fiche candidat (même enregistrement). */}
+              {/* 29/12/2026 : le même CHOIX que la fiche candidat (même enregistrement). */}
               <LigneInfo libelle="Nationalité">
-                <span data-nationalite-candidat={consultant.id}>
+                <span data-nationalite-candidat={consultant.id} data-nationalite-choix={consultant.nationaliteCategorie ?? ""} className="text-right">
                   {societeSurPlace ? (
-                    <CelluleSurPlace
-                      valeur={consultant.nationalite}
+                    <SelecteurRapide
+                      valeurInitiale={consultant.nationaliteCategorie ?? ""}
+                      options={nationalitesSaisissables(consultant.nationaliteCategorie)}
                       libelle={`Nationalité de ${nomComplet(consultant.prenom, consultant.nom)}`}
-                      modifiable
-                      enregistrer={modifierChampCandidatSurPlace.bind(null, consultant.id, "nationalite")}
+                      enregistrer={modifierChampCandidatSurPlace.bind(null, consultant.id, "nationaliteCategorie")}
+                      largeur="w-[11rem]"
+                      invite="Nationalité ?"
                     />
+                  ) : consultant.nationaliteCategorie ? (
+                    libelle(NATIONALITES, consultant.nationaliteCategorie)
                   ) : (
-                    consultant.nationalite ?? <Vide />
+                    <Vide />
                   )}
+                  {consultant.nationalite ? (
+                    <span className="block text-xs text-texte-doux" data-nationalite-origine>
+                      Saisie d&apos;origine : {consultant.nationalite}
+                    </span>
+                  ) : null}
                 </span>
               </LigneInfo>
               <LigneInfo libelle="Consultant depuis">

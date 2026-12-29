@@ -36,6 +36,8 @@ import { decrireChamp, formaterValeurJournal } from "@/lib/journal";
 import { filtreContacts } from "@/lib/perimetre";
 import {
   ACTIONS_JOURNAL,
+  DELAIS_DISPONIBILITE,
+  NATIONALITES,
   OBJETS_JOURNALISES,
   STATUTS_CONTACT,
   STATUTS_MISSION,
@@ -294,10 +296,14 @@ async function exporterCandidat(id: string, contexte: Contexte): Promise<Resulta
     Séniorité: candidat.seniorite,
     "Années d'expérience": candidat.anneesExperience,
     Localisation: candidat.localisation,
-    Nationalité: candidat.nationalite,
+    Nationalité: candidat.nationaliteCategorie ? libelle(NATIONALITES, candidat.nationaliteCategorie) : null,
+    "Nationalité (texte d'origine)": candidat.nationalite,
     Mobilité: candidat.mobilite,
     "Précision sur la mobilité": candidat.mobiliteDetail,
     Télétravail: candidat.teletravail,
+    "Délai de disponibilité": candidat.delaiDisponibilite
+      ? libelle(DELAIS_DISPONIBILITE, candidat.delaiDisponibilite)
+      : null,
     "Disponible le": date(candidat.disponibleLe),
     "Autorisation de travail": candidat.autorisationTravail,
     "Titre de séjour jusqu'au": date(candidat.titreSejourJusquau),

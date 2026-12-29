@@ -28,6 +28,7 @@
  * =============================================================================
  */
 
+import { CHAMPS_DISPONIBILITE, disponibiliteDe } from "@/lib/disponibilite";
 import {
   chiffresDeMissionVisibles,
   remunerationRecrutementVisible,
@@ -112,10 +113,11 @@ async function defautsDuRPlus(
 ): Promise<{ tjmVendu: number | null; demarragePrevuLe: Date }> {
   const [besoin, candidat] = await Promise.all([
     db.besoin.findUnique({ where: { id: positionnement.besoinId }, select: SELECTION_TARIF_BESOIN }),
-    db.candidat.findUnique({ where: { id: positionnement.candidatId }, select: { disponibleLe: true } }),
+    db.candidat.findUnique({ where: { id: positionnement.candidatId }, select: CHAMPS_DISPONIBILITE }),
   ]);
   const aujourdhui = new Date(maintenant.getFullYear(), maintenant.getMonth(), maintenant.getDate());
-  const disponible = candidat?.disponibleLe ?? null;
+  // La date précise, sinon la date indicative d'un délai (29/12/2026).
+  const disponible = candidat ? disponibiliteDe(candidat).date : null;
   return {
     tjmVendu: besoin
       ? tarifDuBesoin({ ...besoin, tjmVendus: besoin.positionnements.map((ligne) => ligne.tjmVendu) })
@@ -628,7 +630,10 @@ export type Suggestion = {
     nom: string;
     titre: string | null;
     seniorite: string | null;
+    /** La date précise, sinon la date INDICATIVE d'un délai (29/12/2026). */
     disponibleLe: Date | null;
+    /** Vrai quand `disponibleLe` est dérivée d'un délai : à dire « ≈ ». */
+    disponibiliteApproximative: boolean;
     pretentionTjm: number | null;
   };
   /** Sans CV, le RT sera refusé : l'écran le signale avant. */
@@ -853,7 +858,7 @@ export async function lireCorrespondances(
     titre: true,
     competences: true,
     seniorite: true,
-    disponibleLe: true,
+    ...CHAMPS_DISPONIBILITE,
     pretentionTjm: true,
     statut: true,
     proprietaireId: true,
@@ -900,6 +905,7 @@ export async function lireCorrespondances(
   const noter = (candidat: (typeof candidats)[number]): Suggestion => {
       const pretentionVisible = remunerationRecrutementVisible(contexte, visibilite, candidat, candidat);
       const enIntercontrat = intercontrats.has(candidat.id);
+      const dispo = disponibiliteDe(candidat);
       const lit = enIntercontrat || (STATUTS_TEXTES_LUS as readonly string[]).includes(candidat.statut);
       const { surLaFiche, dansLesTextes } = motsTrouves(
         mots,
@@ -920,10 +926,12 @@ export async function lireCorrespondances(
         // Sans mission, il est libre aujourd'hui : c'est sa disponibilité.
         score += 5 + BONUS_INTERCONTRAT;
         raisons.push("disponible");
-      } else if (candidat.disponibleLe && candidat.disponibleLe <= limiteDispo) {
+      } else if (dispo.date && dispo.date <= limiteDispo) {
         score += 5;
         raisons.push(
-          candidat.disponibleLe <= maintenant ? "disponible" : `disponible le ${formaterDate(candidat.disponibleLe)}`,
+          dispo.date <= maintenant
+            ? "disponible"
+            : `disponible ${dispo.approximative ? "vers le" : "le"} ${formaterDate(dispo.date)}`,
         );
       }
       if (besoin.seniorite && candidat.seniorite === besoin.seniorite) {
@@ -947,7 +955,8 @@ export async function lireCorrespondances(
           nom: candidat.nom,
           titre: candidat.titre,
           seniorite: candidat.seniorite,
-          disponibleLe: candidat.disponibleLe,
+          disponibleLe: dispo.date,
+          disponibiliteApproximative: dispo.approximative,
           pretentionTjm: pretentionVisible ? candidat.pretentionTjm : null,
         },
         aUnCv,
