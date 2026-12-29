@@ -37,6 +37,7 @@
  * =============================================================================
  */
 
+import { categorieDeNationalite } from "@/lib/nationalite";
 import { db } from "@/lib/db";
 import { normaliser } from "@/lib/utils";
 import { cleLinkedin, cleNom, cleTelephone, clesDeDedoublonnage } from "@/lib/dedoublonnage";
@@ -57,6 +58,8 @@ import {
 } from "@/lib/import/noyau-import";
 import {
   AUTORISATIONS_TRAVAIL,
+  DELAIS_DISPONIBILITE,
+  type DelaiDisponibilite,
   LEVIERS,
   SOURCES_CANDIDAT,
   STATUTS_CANDIDAT,
@@ -131,8 +134,8 @@ export function lireTypeAcquisition(valeur: string | null): string | null {
  * Autorisation de travail. Une valeur non reconnue devient « À vérifier » :
  * c'est exactement ce qu'elle est. Le texte du fichier n'est jamais recopié :
  * une nationalité (« Française ») n'est pas une autorisation de travail. Elle
- * a sa propre colonne depuis le 18/12/2026 (`nationalite`, recopiée telle
- * quelle, dans une case vide seulement — règle 5).
+ * a sa propre colonne depuis le 18/12/2026, rangée en CHOIX depuis le
+ * 29/12/2026 (`nationaliteCategorie`) — et elle ne remplit jamais celle-ci.
  */
 export function lireAutorisationTravail(valeur: string | null): string | null {
   if (!valeur) return null;
@@ -145,13 +148,28 @@ export function lireAutorisationTravail(valeur: string | null): string | null {
   return "A_VERIFIER";
 }
 
-/** « Immédiate », « ASAP » : disponible dès aujourd'hui. */
-function lireDisponibilite(valeur: string | null, maintenant: Date): Date | null {
-  if (!valeur) return null;
-  if (/^(imm|asap|tout de suite|des que possible|dispo)/.test(normaliser(valeur))) {
-    return new Date(Date.UTC(maintenant.getFullYear(), maintenant.getMonth(), maintenant.getDate()));
+/**
+ * LA DISPONIBILITÉ D'UN FICHIER (29/12/2026) : un DÉLAI (« Immédiate »,
+ * « ASAP », « sous 3 mois », « 6 mois ») ou une date. Un délai devient le
+ * délai de la fiche — jamais une date inventée ; une date reste une date
+ * précise. Ce qui n'est ni l'un ni l'autre est signalé, et rien n'est écrit.
+ */
+export function lireDisponibilite(valeur: string | null): { date: Date | null; delai: DelaiDisponibilite | null } {
+  const rien = { date: null, delai: null };
+  if (!valeur) return rien;
+  const exact = lireReferentielLibre(valeur, DELAIS_DISPONIBILITE);
+  if (exact) return { date: null, delai: exact as DelaiDisponibilite };
+  const texte = normaliser(valeur);
+  if (/^(imm|asap|tout de suite|des que possible|dispo)/.test(texte)) return { date: null, delai: "IMMEDIATE" };
+  if (/(au[ -]?dela|plus) de 6 mois|> ?6 mois/.test(texte)) return { date: null, delai: "AU_DELA_6_MOIS" };
+  const mois = /^(sous |dans |d ici |preavis (de )?)?(1|un|3|trois|6|six) mois/.exec(texte);
+  if (mois) {
+    const nombre = mois[3];
+    if (nombre === "1" || nombre === "un") return { date: null, delai: "SOUS_1_MOIS" };
+    if (nombre === "3" || nombre === "trois") return { date: null, delai: "SOUS_3_MOIS" };
+    return { date: null, delai: "SOUS_6_MOIS" };
   }
-  return lireDate(valeur);
+  return { date: lireDate(valeur), delai: null };
 }
 
 const SYNONYMES_LEVIERS: Record<string, Levier> = {
@@ -382,8 +400,9 @@ export async function executerImportCandidats({
         signalerIncomprise("Titre de séjour valide jusqu'au", champ("titreSejourJusquau") ?? "");
       }
 
-      const disponibleLe = lireDisponibilite(champ("disponibleLe"), maintenant);
-      if (champ("disponibleLe") && !disponibleLe) {
+      const disponibilite = lireDisponibilite(champ("disponibleLe"));
+      const disponibleLe = disponibilite.date;
+      if (champ("disponibleLe") && !disponibleLe && !disponibilite.delai) {
         signalerIncomprise("Disponible le", champ("disponibleLe") ?? "");
       }
 
@@ -396,6 +415,7 @@ export async function executerImportCandidats({
         seniorite: devinerSeniorite(champ("seniorite")) ?? devinerSeniorite(titre),
         anneesExperience: lireNombre(champ("anneesExperience")),
         disponibleLe,
+        delaiDisponibilite: disponibilite.delai,
         // Une date de fin de titre suffit à dire de quelle autorisation il s'agit.
         autorisationTravail:
           lireAutorisationTravail(champ("autorisationTravail")) ??
@@ -406,7 +426,11 @@ export async function executerImportCandidats({
         pretentionTjm: lireNombre(champ("pretentionTjm")),
         levierCommentaire: commentaireLeviers || null,
         localisation: champ("localisation"),
+        // 29/12/2026 : la nationalité se range en choix (Française, UE, Hors
+        // UE, sinon « À préciser ») ; le texte du fichier est gardé tel quel
+        // à côté, comme pour les anciennes fiches — rien n'est perdu.
         nationalite: champ("nationalite"),
+        nationaliteCategorie: categorieDeNationalite(champ("nationalite")),
         mobiliteDetail: champ("mobiliteDetail"),
         notes: notes || null,
       };
@@ -524,6 +548,17 @@ export async function executerImportCandidats({
         if (typeAcquisition && actuel.typeAcquisition === "NON_PRECISE") {
           aCompleter.typeAcquisition = typeAcquisition;
         }
+        // « À préciser » est la case VIDE de la nationalité choisie (règle 5) :
+        // un fichier qui la range sûrement la remplit, une valeur choisie reste.
+        if (
+          donnees.nationaliteCategorie &&
+          donnees.nationaliteCategorie !== "A_PRECISER" &&
+          actuel.nationaliteCategorie === "A_PRECISER"
+        ) {
+          aCompleter.nationaliteCategorie = donnees.nationaliteCategorie;
+        }
+        // Un délai complété part du jour de l'import.
+        if ("delaiDisponibilite" in aCompleter) aCompleter.delaiDisponibilitePoseLe = maintenant;
         // Une opposition se pose, ne se lève jamais par un import.
         if (opposition && !actuel.optOut) {
           aCompleter.optOut = true;
@@ -596,6 +631,7 @@ export async function executerImportCandidats({
             sourceParId: contexte.utilisateurId,
             dateCollecte: dateCollecte ?? maintenant,
             dernierContactLe,
+            delaiDisponibilitePoseLe: donnees.delaiDisponibilite ? maintenant : null,
             optOut: opposition,
             optOutLe: opposition ? maintenant : null,
             importBatchId: batchId,

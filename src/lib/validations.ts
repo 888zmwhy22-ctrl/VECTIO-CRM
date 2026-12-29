@@ -53,6 +53,8 @@ import {
   MOTIFS_FIN_MISSION,
   ETAPES_RECRUTEMENT,
   AUTORISATIONS_TRAVAIL,
+  DELAIS_DISPONIBILITE,
+  NATIONALITES,
   TYPES_ACQUISITION,
   STATUTS_REFERENCE,
   ETAPES_RECRUTEMENT_CLIENT,
@@ -195,6 +197,17 @@ export function parmiValeurs<T extends string>(valeurs: [T, ...T[]]) {
 }
 
 /** Liste de valeurs facultative (un `<select>` avec une option « aucun »). */
+/**
+ * Un choix d'un référentiel GARDÉ : ABSENT = inchangé (un appel d'API
+ * partiel, un formulaire qui ne le montre pas), vide = retiré.
+ */
+function choixGarde<T extends string>(referentiel: readonly EntreeReferentiel<T>[]) {
+  return z.preprocess(
+    (valeur) => (valeur === undefined ? undefined : normaliserVide(valeur) === "" ? null : valeur),
+    parmiReferentiel(referentiel).nullable().optional(),
+  );
+}
+
 function enumOptionnel<T extends string>(valeurs: [T, ...T[]]) {
   return z.preprocess(
     (valeur) => (normaliserVide(valeur) === "" ? null : valeur),
@@ -1737,7 +1750,13 @@ export const schemaCandidat = z
     seniorite: enumOptionnel(valeursAutorisees(SENIORITES)),
     anneesExperience: entierOptionnel(60, "Le nombre d'années"),
 
+    // 29/12/2026 : la disponibilité se saisit d'abord en DÉLAI ; la date
+    // précise reste facultative et prime (`src/lib/disponibilite.ts`). Le
+    // jour de saisie du délai, lui, est posé par le service, jamais reçu.
+    delaiDisponibilite: choixGarde(DELAIS_DISPONIBILITE),
     disponibleLe: dateOptionnelle,
+    // L'autorisation de travail est un champ À PART, saisi à la main : la
+    // nationalité ne la remplit jamais (règle 63).
     autorisationTravail: enumOptionnel(valeursAutorisees(AUTORISATIONS_TRAVAIL)),
     titreSejourJusquau: dateOptionnelle,
     typeContrat: enumOptionnel(valeursAutorisees(TYPES_CONTRAT)),
@@ -1746,8 +1765,10 @@ export const schemaCandidat = z
     leviers,
     levierCommentaire: texteOptionnel,
     localisation: texteOptionnel,
-    // 18/12/2026 : texte libre, sans liste fermée (règle 16 inversée).
-    nationalite: texteGarde,
+    // 29/12/2026 : la nationalité est un CHOIX (Française, UE, Hors UE) ; le
+    // texte libre d'avant n'est plus saisi (`nationalite` garde l'origine).
+    // « À préciser » se lit mais ne se pose pas : le service le refuse.
+    nationaliteCategorie: choixGarde(NATIONALITES),
     // 21/12/2026 : Annonce / Sourcing. ABSENT ou vide = inchangé (le défaut
     // de la base, « Non précisé », à la création).
     typeAcquisition: z.preprocess(
@@ -1803,13 +1824,15 @@ export const schemaCandidat = z
 export const CHAMPS_CANDIDAT_SUR_PLACE = [
   "titre",
   "disponibleLe",
+  // 29/12/2026 : le délai de disponibilité, l'entrée principale.
+  "delaiDisponibilite",
   "localisation",
   "pretentionSalaire",
   "pretentionTjm",
   // 11/12/2026 : la société qui porte le candidat (jamais le Groupe).
   "entite",
-  // 18/12/2026 : la nationalité, texte libre.
-  "nationalite",
+  // 29/12/2026 : la nationalité, en choix (le texte libre du 18/12 n'est plus saisi).
+  "nationaliteCategorie",
   // 19/12/2026 (retours de Sophie) : l'autorisation de travail en France.
   "autorisationTravail",
   // 21/12/2026 : Annonce / Sourcing / Non précisé.
@@ -1831,6 +1854,7 @@ export const schemaChampCandidatSurPlace = z.object({
 export const schemaCompletionCandidat = z.object({
   email: emailOptionnel,
   disponibleLe: dateOptionnelle,
+  delaiDisponibilite: choixGarde(DELAIS_DISPONIBILITE),
   autorisationTravail: enumOptionnel(valeursAutorisees(AUTORISATIONS_TRAVAIL)),
   titreSejourJusquau: dateOptionnelle,
   typeContrat: enumOptionnel(valeursAutorisees(TYPES_CONTRAT)),

@@ -27,6 +27,7 @@
  * =============================================================================
  */
 
+import { disponibiliteRenseignee } from "@/lib/disponibilite";
 import { db } from "@/lib/db";
 import { ACTIF } from "@/lib/archivage";
 import {
@@ -174,6 +175,7 @@ export function etapeSuivante(etape: string): EtapeRecrutement | null {
 export type CandidatPourRegles = Pick<
   Candidat,
   | "disponibleLe"
+  | "delaiDisponibilite"
   | "autorisationTravail"
   | "titreSejourJusquau"
   | "typeContrat"
@@ -256,7 +258,8 @@ export function manquesPourEtape(
 
     case "EC1": {
       if (!documents.has("CV")) rappeler("CANDIDAT_CV", "le CV en pièce jointe");
-      if (!candidat.disponibleLe) rappeler("CANDIDAT_DISPONIBILITE", "la date de disponibilité");
+      // 29/12/2026 : un délai (« Sous 3 mois ») suffit, une date précise aussi.
+      if (!disponibiliteRenseignee(candidat)) rappeler("CANDIDAT_DISPONIBILITE", "la disponibilité");
 
       verifierAutorisation(rappeler);
 

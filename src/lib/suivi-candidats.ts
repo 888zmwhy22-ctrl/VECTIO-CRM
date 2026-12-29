@@ -4,6 +4,7 @@
  * tableau de bord et la page « Suivi des candidats » le partagent.
  */
 
+import { disponibiliteDe } from "@/lib/disponibilite";
 import {
   libelleEtapeRecrutement,
   lireReferentiel,
@@ -86,6 +87,8 @@ export function ligneDeSuivi(
     typeContrat: string | null;
     source: string;
     disponibleLe: Date | null;
+    delaiDisponibilite: string | null;
+    delaiDisponibilitePoseLe: Date | null;
     suiviPar: string | null;
     dernierEntretien: { le: Date; niveau: number; par: string | null; parId?: string | null } | null;
     issue: keyof typeof ISSUES_SUIVI | null;
@@ -109,7 +112,9 @@ export function ligneDeSuivi(
       : null,
     suiviPar: ligne.suiviPar,
     source: libelleSource(ligne.source),
-    disponibleLe: ligne.disponibleLe,
+    // 29/12/2026 : la date précise, sinon la date indicative du délai (≈).
+    disponibleLe: disponibiliteDe(ligne).date,
+    disponibiliteApproximative: disponibiliteDe(ligne).approximative,
     issue: ligne.issue ? ISSUES_SUIVI[ligne.issue] : null,
     poste: ligne.titre?.trim() || null,
     pretention: pretentionDeSuivi(ligne),

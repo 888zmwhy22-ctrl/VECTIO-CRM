@@ -39,6 +39,8 @@ export type LigneSuivi = {
   suiviPar: string | null;
   source: string;
   disponibleLe: Date | null;
+  /** Vrai quand la date vient d'un délai (« ≈ »). */
+  disponibiliteApproximative: boolean;
   issue: { libelle: string; ton: TonBadge } | null;
   /** Le métier du candidat (`titre`), 21/12/2026. */
   poste: string | null;
@@ -152,7 +154,7 @@ export function TableauSuiviCandidats({
                   <td className={cn(CELLULE, "text-texte-doux")} title={ligne.source}>
                     <span className="block max-w-[5rem] truncate">{ligne.source}</span>
                   </td>
-                  <td className={cn(CELLULE, "text-texte-doux")}>{ligne.disponibleLe ? dateCourte(ligne.disponibleLe) : "—"}</td>
+                  <td className={cn(CELLULE, "text-texte-doux")}>{ligne.disponibleLe ? `${ligne.disponibiliteApproximative ? "≈ " : ""}${dateCourte(ligne.disponibleLe)}` : "—"}</td>
                   <CellulePretention pretention={ligne.pretention} />
                   <td className={cn(CELLULE, "pr-3")}>
                     {ligne.issue ? (

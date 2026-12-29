@@ -10,6 +10,7 @@ import { peutPlacerEnMission } from "@/lib/services/placement-eclair";
 import { listerBesoinsOuPresenter } from "@/lib/services/positionnements";
 import { avancementPresentation } from "@/lib/presentation-candidat";
 import { PresenterAUnClient } from "./presenter-a-un-client";
+import { libelleDisponibilite } from "@/lib/disponibilite";
 import { CelluleSurPlace } from "@/components/ui/cellule-sur-place";
 import { ChampSurPlace } from "@/components/ui/champ-sur-place";
 import { listerSocietes } from "@/lib/services/societes";
@@ -65,6 +66,8 @@ import { aLaPermission, peut, VALEUR_MASQUEE } from "@/lib/services/droits";
 import { BoutonExportPersonne } from "@/components/rgpd/bouton-export-personne";
 import {
   AUTORISATIONS_TRAVAIL,
+  DELAIS_DISPONIBILITE,
+  nationalitesSaisissables,
   TYPES_ACQUISITION,
   ETAPES_POSITIONNEMENT,
   ETAPES_RECRUTEMENT,
@@ -389,12 +392,30 @@ export default async function FicheCandidat({
                     <Vide />
                   )}
                 </LigneInfo>
-                <LigneInfo libelle="Disponible le">
+                {/* 29/12/2026 : la disponibilité se dit d'abord en DÉLAI ; la date
+                    précise, facultative, prime quand elle est connue. */}
+                <LigneInfo libelle="Disponibilité">
+                  <span data-disponibilite-candidat={candidat.id} className="text-right">
+                    <ChampSurPlace
+                      libelle={`Délai de disponibilité de ${nom}`}
+                      valeur={candidat.delaiDisponibilite}
+                      options={DELAIS_DISPONIBILITE}
+                      enregistrer={champSurPlace("delaiDisponibilite")}
+                      desactive={!surPlace}
+                    />
+                    {libelleDisponibilite(candidat) ? (
+                      <span className="block text-xs text-texte-doux" data-disponibilite-affichee>
+                        {libelleDisponibilite(candidat)}
+                      </span>
+                    ) : null}
+                  </span>
+                </LigneInfo>
+                <LigneInfo libelle="Date précise (facultative)">
                   {surPlace ? (
                     <CelluleSurPlace
                       valeur={jourIso(candidat.disponibleLe)}
                       genre="date"
-                      libelle={`Disponibilité de ${nom}`}
+                      libelle={`Date de disponibilité de ${nom}`}
                       modifiable
                       affichage={candidat.disponibleLe ? <span>{formaterDate(candidat.disponibleLe)}</span> : undefined}
                       enregistrer={champSurPlace("disponibleLe")}
@@ -709,14 +730,23 @@ export default async function FicheCandidat({
                   candidat.localisation ?? <Vide />
                 )}
               </LigneInfo>
-              {/* 18/12/2026 (décision de Louis) : texte libre, visible de qui voit la fiche. */}
+              {/* 29/12/2026 (décision de Louis) : un CHOIX — Française, UE, Hors UE —,
+                  visible de qui voit la fiche. Le texte libre d'avant reste
+                  lisible dessous. L'autorisation de travail est un champ à part. */}
               <LigneInfo libelle="Nationalité">
-                <span data-nationalite-candidat={candidat.id}>
-                  {surPlace ? (
-                    <CelluleSurPlace valeur={candidat.nationalite} libelle={`Nationalité de ${nom}`} modifiable enregistrer={champSurPlace("nationalite")} />
-                  ) : (
-                    candidat.nationalite ?? <Vide />
-                  )}
+                <span data-nationalite-candidat={candidat.id} data-nationalite-choix={candidat.nationaliteCategorie ?? ""} className="text-right">
+                  <ChampSurPlace
+                    libelle={`Nationalité de ${nom}`}
+                    valeur={candidat.nationaliteCategorie}
+                    options={nationalitesSaisissables(candidat.nationaliteCategorie)}
+                    enregistrer={champSurPlace("nationaliteCategorie")}
+                    desactive={!surPlace}
+                  />
+                  {candidat.nationalite ? (
+                    <span className="block text-xs text-texte-doux" data-nationalite-origine>
+                      Saisie d&apos;origine : {candidat.nationalite}
+                    </span>
+                  ) : null}
                 </span>
               </LigneInfo>
               <LigneInfo libelle="Mobilité">

@@ -32,6 +32,8 @@ import {
 } from "@/components/ui/champ-formulaire";
 import {
   AUTORISATIONS_TRAVAIL,
+  DELAIS_DISPONIBILITE,
+  nationalitesSaisissables,
   LEVIERS,
   MOBILITES,
   SENIORITES,
@@ -61,6 +63,8 @@ export type CandidatModifiable = {
   seniorite: string | null;
   anneesExperience: number | null;
   disponibleLe: Date | null;
+  delaiDisponibilite?: string | null;
+  nationaliteCategorie?: string | null;
   autorisationTravail: string | null;
   titreSejourJusquau: Date | null;
   typeContrat: string | null;
@@ -372,14 +376,41 @@ export function FormulaireCandidat({
           titre="Pour passer en EC1"
           description="Ce qu'exige le premier entretien, en plus du CV joint : disponibilité, autorisation de travail, prétention, levier, localisation."
         >
-          <ChampFormulaire id="disponibleLe" libelle="Disponible le" erreurs={erreurs?.disponibleLe}>
+          {/* 29/12/2026 : la disponibilité se dit d'abord en DÉLAI ; la date
+              précise est facultative et prime quand elle est connue. */}
+          <ChampFormulaire id="delaiDisponibilite" libelle="Disponibilité" erreurs={erreurs?.delaiDisponibilite}>
+            <ListeChoix
+              id="delaiDisponibilite"
+              name="delaiDisponibilite"
+              options={DELAIS_DISPONIBILITE}
+              valeurInitiale={v("delaiDisponibilite", candidat?.delaiDisponibilite ?? null)}
+              libelleVide="Non renseignée"
+            />
+          </ChampFormulaire>
+
+          <ChampFormulaire id="disponibleLe" libelle="Date précise (facultative)" aide="Si elle est connue : elle prime sur le délai." erreurs={erreurs?.disponibleLe}>
             <Champ id="disponibleLe" name="disponibleLe" type="date" defaultValue={saisie?.disponibleLe ?? prerempli?.disponibleLe ?? versChampDate(candidat?.disponibleLe)} />
+          </ChampFormulaire>
+
+          <ChampFormulaire
+            id="nationaliteCategorie"
+            libelle="Nationalité"
+            aide="Française, UE ou Hors UE. Elle ne remplit pas l'autorisation de travail, qui se renseigne à part."
+            erreurs={erreurs?.nationaliteCategorie}
+          >
+            <ListeChoix
+              id="nationaliteCategorie"
+              name="nationaliteCategorie"
+              options={nationalitesSaisissables(candidat?.nationaliteCategorie)}
+              valeurInitiale={v("nationaliteCategorie", candidat?.nationaliteCategorie ?? null)}
+              libelleVide="Non renseignée"
+            />
           </ChampFormulaire>
 
           <ChampFormulaire
             id="autorisationTravail"
             libelle="Autorisation de travail en France"
-            aide="Le droit de travailler en France. La nationalité se saisit à part, sur la fiche."
+            aide="Le droit de travailler en France, renseigné à la main : il ne se déduit jamais de la nationalité."
             erreurs={erreurs?.autorisationTravail}
           >
             <ListeChoix

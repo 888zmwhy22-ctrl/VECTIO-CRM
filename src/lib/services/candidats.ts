@@ -21,6 +21,8 @@ import { estDocumentRh } from "@/lib/referentiels";
 import { db } from "@/lib/db";
 import { preparerExperiencesDuNouveauCandidat } from "@/lib/services/experiences";
 import { addDays } from "date-fns";
+import { MESSAGE_NATIONALITE_A_PRECISER, nationaliteAPreciserRefusee } from "@/lib/nationalite";
+import { CHAMPS_DISPONIBILITE, clauseDisponibleAvant, disponibiliteDe } from "@/lib/disponibilite";
 import { ACTIF, filtreArchives } from "@/lib/archivage";
 import { filtreEcheanceAvant, PREAVIS_CONSERVATION_JOURS } from "@/lib/conservation";
 import {
@@ -121,7 +123,7 @@ export type FiltresCandidats = {
   agenceId?: string | null;
   /** 11/12/2026 : la société qui porte le candidat (son code) ; restreint l'affichage seulement. */
   societe?: string | null;
-  /** 19/12/2026 (retours de Sophie) : la nationalité, cherchée dans le texte saisi. */
+  /** 29/12/2026 : la nationalité choisie (`NATIONALITES`), une valeur exacte. */
   nationalite?: string | null;
   /** 19/12/2026 : l'autorisation de travail en France (`AUTORISATIONS_TRAVAIL`), ou `VIDE`. */
   autorisationTravail?: string | null;
@@ -163,7 +165,10 @@ function clauseCandidats(
   if (filtres.agenceId) conditions.push({ proprietaire: { is: { agenceId: filtres.agenceId } } });
   // 11/12/2026 : la société, FACULTATIVE — le vivier reste ouvert (règle 17).
   if (filtres.societe) conditions.push({ entite: filtres.societe });
-  if (filtres.nationalite) conditions.push({ nationalite: contientTexte(filtres.nationalite) });
+  // 29/12/2026 : la nationalité est un CHOIX — une valeur exacte de
+  // `NATIONALITES`. (Le texte d'origine reste cherchable par la recherche
+  // libre, `rechercheSansAccents`.)
+  if (filtres.nationalite) conditions.push({ nationaliteCategorie: filtres.nationalite });
   // 22/12/2026 : une clause DE PLUS, sous le vivier (règle 17) — jamais un
   // élargissement.
   if (filtres.mobilite) conditions.push({ mobilite: filtres.mobilite });
@@ -174,8 +179,10 @@ function clauseCandidats(
   if (filtres.disponibleSousJours) {
     // Un candidat opposé au démarchage n'est pas une piste : il n'a pas à
     // remonter dans une recherche de disponibilités (règle 4).
+    // 29/12/2026 : la date précise, ou la date INDICATIVE d'un délai
+    // (`clauseDisponibleAvant`, le jumeau SQL de `disponibiliteDe`).
     conditions.push({
-      disponibleLe: { lte: addDays(maintenant, filtres.disponibleSousJours) },
+      AND: [clauseDisponibleAvant(addDays(maintenant, filtres.disponibleSousJours))],
       optOut: false,
     });
   }
@@ -320,7 +327,7 @@ export async function listerSuiviCandidats(
 
   const legers = await db.candidat.findMany({
     where: clause,
-    select: { id: true, prenom: true, nom: true, etape: true, disponibleLe: true, source: true },
+    select: { id: true, prenom: true, nom: true, etape: true, ...CHAMPS_DISPONIBILITE, source: true },
   });
   const ids = legers.map((candidat) => candidat.id);
   const derniersEntretiens = new Map(
@@ -340,7 +347,8 @@ export async function listerSuiviCandidats(
       case "etape":
         return rangEtape(candidat.etape);
       case "dispo":
-        return candidat.disponibleLe?.getTime() ?? null;
+        // La date précise, sinon la date indicative du délai (≈).
+        return disponibiliteDe(candidat).date?.getTime() ?? null;
       case "source":
         return candidat.source ?? null;
       case "entretien":
@@ -613,7 +621,7 @@ export async function listerPipelineCandidats(
       nom: true,
       titre: true,
       etape: true,
-      disponibleLe: true,
+      ...CHAMPS_DISPONIBILITE,
       modifieLe: true,
       proprietaire: { select: { prenom: true, nom: true } },
       _count: { select: { documents: { where: { type: "CV", ...ACTIF, fichierEffaceLe: null } } } },
@@ -910,6 +918,10 @@ export async function creerCandidat(
     ...reste
   } = analyse.data;
   const cles = clesDeDedoublonnage(reste);
+  const refusNationalite = refusNationaliteAPreciser(reste.nationaliteCategorie, null);
+  if (refusNationalite) return refusNationalite;
+  // Une seule lecture de l'horloge : l'opposition et le délai saisi.
+  const horodatage = new Date();
 
   // 11/12/2026 : la société qui porte le candidat (jamais le Groupe).
   const societe = await choisirSocieteDuCandidat(entiteDemandee, contexte, { exigee: options.societeExigee });
@@ -965,7 +977,9 @@ export async function creerCandidat(
           ...(statut ? { statut } : {}),
           ...sourcing.donnees,
           optOut,
-          optOutLe: optOut ? new Date() : null,
+          optOutLe: optOut ? horodatage : null,
+          // Le délai part du jour où il est saisi (`src/lib/disponibilite.ts`).
+          delaiDisponibilitePoseLe: reste.delaiDisponibilite ? horodatage : null,
           // À défaut de choix explicite, le candidat est suivi par qui le saisit.
           proprietaireId: reste.proprietaireId ?? contexte.utilisateurId,
         },
@@ -1010,6 +1024,7 @@ export async function modifierCandidat(
   id: string,
   entree: unknown,
   contexte: Contexte,
+  maintenant: Date = new Date(),
 ): Promise<ResultatService<Candidat>> {
   const analyse = schemaCandidat.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
@@ -1067,6 +1082,8 @@ export async function modifierCandidat(
     if (actuel.pretentionTjm !== null) reste.pretentionTjm = actuel.pretentionTjm;
   }
   const cles = clesDeDedoublonnage(reste);
+  const refusNationalite = refusNationaliteAPreciser(reste.nationaliteCategorie, actuel.nationaliteCategorie);
+  if (refusNationalite) return refusNationalite;
 
   const doublon = await verifierAbsenceDeDoublon(
     { email: reste.email, cleTelephone: cles.cleTelephone, cleLinkedin: cles.cleLinkedin },
@@ -1083,6 +1100,7 @@ export async function modifierCandidat(
           ...reste,
           ...cles,
           entite,
+          ...poseDuDelai(reste.delaiDisponibilite, actuel, maintenant),
           // Absents (appel d'API partiel), statut et source restent inchangés.
           statut: statut ?? actuel.statut,
           ...sourcing.donnees,
@@ -1128,6 +1146,7 @@ export async function completerCandidat(
   id: string,
   entree: unknown,
   contexte: Contexte,
+  maintenant: Date = new Date(),
 ): Promise<ResultatService<Candidat>> {
 
   const analyse = schemaCompletionCandidat.safeParse(entree);
@@ -1168,7 +1187,10 @@ export async function completerCandidat(
   }
 
   const candidat = await db.$transaction(async (transaction) => {
-    const modifie = await transaction.candidat.update({ where: { id }, data: donnees });
+    const modifie = await transaction.candidat.update({
+      where: { id },
+      data: { ...donnees, ...(donnees.delaiDisponibilite ? poseDuDelai(donnees.delaiDisponibilite, actuel, maintenant) : {}) },
+    });
     if (leviersAjoutes.length > 0) {
       await transaction.levierCandidat.createMany({
         data: leviersAjoutes.map((levier) => ({ candidatId: id, levier })),
@@ -1316,6 +1338,7 @@ export async function modifierChampCandidat(
   id: string,
   entree: unknown,
   contexte: Contexte,
+  maintenant: Date = new Date(),
 ): Promise<ResultatService<Candidat>> {
   const analyse = schemaChampCandidatSurPlace.safeParse(entree);
   if (!analyse.success) return echecValidation(analyse.error);
@@ -1324,8 +1347,9 @@ export async function modifierChampCandidat(
   let colonne:
     | "titre"
     | "disponibleLe"
+    | "delaiDisponibilite"
     | "localisation"
-    | "nationalite"
+    | "nationaliteCategorie"
     | "autorisationTravail"
     | "pretentionSalaireCentimes"
     | "pretentionTjm"
@@ -1355,7 +1379,14 @@ export async function modifierChampCandidat(
   } else {
     colonne = champ;
     const lue = schemaCandidat.shape[
-      champ as "titre" | "disponibleLe" | "localisation" | "nationalite" | "autorisationTravail" | "pretentionTjm"
+      champ as
+        | "titre"
+        | "disponibleLe"
+        | "delaiDisponibilite"
+        | "localisation"
+        | "nationaliteCategorie"
+        | "autorisationTravail"
+        | "pretentionTjm"
     ].safeParse(brute);
     if (!lue.success) return echecValidation(lue.error);
     valeur = (lue.data as string | Date | number | null) ?? null;
@@ -1368,6 +1399,11 @@ export async function modifierChampCandidat(
 
   const refusDroit = await exigerDroitSurFiche(contexte, "modifier", "CANDIDAT", actuel);
   if (refusDroit) return refusDroit;
+
+  if (colonne === "nationaliteCategorie") {
+    const refusNationalite = refusNationaliteAPreciser(valeur as string | null, actuel.nationaliteCategorie);
+    if (refusNationalite) return refusNationalite;
+  }
 
   if (
     (colonne === "pretentionSalaireCentimes" || colonne === "pretentionTjm") &&
@@ -1387,9 +1423,40 @@ export async function modifierChampCandidat(
   if (identiques) return reussite(actuel);
 
   const candidat = await db.$transaction(async (transaction) => {
-    const modifie = await transaction.candidat.update({ where: { id }, data: { [colonne]: valeur } });
+    const modifie = await transaction.candidat.update({
+      where: { id },
+      data: {
+        [colonne]: valeur,
+        ...(colonne === "delaiDisponibilite" ? poseDuDelai(valeur as string | null, actuel, maintenant) : {}),
+      },
+    });
     await journaliserModification(transaction, "CANDIDAT", id, actuel, modifie, contexte);
     return modifie;
   });
   return reussite(candidat);
+}
+
+/**
+ * Le jour de saisie d'un délai de disponibilité (29/12/2026) : posé quand le
+ * délai CHANGE, gardé quand il est inchangé (la date indicative ne glisse pas
+ * à chaque sauvegarde), retiré avec lui. Absent de la demande : rien ne bouge.
+ */
+export function poseDuDelai(
+  delai: string | null | undefined,
+  actuel: { delaiDisponibilite: string | null; delaiDisponibilitePoseLe: Date | null } | null,
+  maintenant: Date,
+): { delaiDisponibilitePoseLe?: Date | null } {
+  if (delai === undefined) return {};
+  if (delai === null) return { delaiDisponibilitePoseLe: null };
+  if (actuel && actuel.delaiDisponibilite === delai && actuel.delaiDisponibilitePoseLe) return {};
+  return { delaiDisponibilitePoseLe: maintenant };
+}
+
+/** Le refus de la règle ci-dessus (`nationaliteAPreciserRefusee`), en message de service. */
+export function refusNationaliteAPreciser(
+  demandee: string | null | undefined,
+  actuelle: string | null,
+): EchecService | null {
+  if (!nationaliteAPreciserRefusee(demandee, actuelle)) return null;
+  return echec(MESSAGE_NATIONALITE_A_PRECISER, { nationaliteCategorie: ["Choisissez Française, UE ou Hors UE."] });
 }

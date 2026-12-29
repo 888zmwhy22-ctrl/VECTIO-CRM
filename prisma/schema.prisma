@@ -1274,7 +1274,16 @@ model Candidat {
   anneesExperience Int?
 
   // --- Ce qu'exige le passage en EC1 ---
+  /// Date PRÉCISE de disponibilité, quand elle est connue : elle prime sur le délai.
   disponibleLe              DateTime?
+  /// Délai de disponibilité (29/12/2026) : IMMEDIATE | SOUS_1_MOIS |
+  /// SOUS_3_MOIS | SOUS_6_MOIS | AU_DELA_6_MOIS — voir DELAIS_DISPONIBILITE.
+  /// L'entrée principale de la fiche ; une date indicative s'en dérive
+  /// (`src/lib/disponibilite.ts`), toujours dite approximative.
+  delaiDisponibilite        String?
+  /// Le jour où ce délai a été saisi : la date indicative en part, pour ne
+  /// pas glisser de jour en jour. Posé par le service, jamais par la saisie.
+  delaiDisponibilitePoseLe  DateTime?
   /// UE | TITRE_SEJOUR | A_VERIFIER — voir AUTORISATIONS_TRAVAIL.
   /// On enregistre le DROIT de travailler en France, JAMAIS la nationalité :
   /// celle-ci n'est pas nécessaire au recrutement, et sa collecte serait
@@ -1303,6 +1312,13 @@ model Candidat {
   /// 16) : texte libre, aucune liste fermée. Vidée à l'anonymisation, rendue
   /// par l'export du droit d'accès.
   nationalite               String?
+  /// Nationalité EN CHOIX (29/12/2026) : FRANCAISE | UE | HORS_UE, et
+  /// A_PRECISER pour une ancienne saisie libre qu'aucune règle ne range —
+  /// voir NATIONALITES. Depuis ce jour, `nationalite` ci-dessus n'est plus
+  /// saisie : elle garde le TEXTE D'ORIGINE (anciennes fiches, colonne d'un
+  /// import), pour que rien ne soit perdu. Ni l'une ni l'autre ne dit rien de
+  /// `autorisationTravail`, qui reste un champ à part (règle 63).
+  nationaliteCategorie      String?
   /// Type d'acquisition (21/12/2026) : ANNONCE | SOURCING | NON_PRECISE —
   /// voir TYPES_ACQUISITION. Orthogonal à la source (l'outil) : un candidat
   /// LinkedIn a pu répondre à une annonce ou être approché.

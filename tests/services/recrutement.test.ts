@@ -82,7 +82,7 @@ describe("passage en EC1", () => {
 
     for (const manque of [
       "le CV en pièce jointe",
-      "la date de disponibilité",
+      "la disponibilité",
       "l'autorisation de travail en France",
       "le statut recherché",
       "au moins un levier",
@@ -104,7 +104,7 @@ describe("passage en EC1", () => {
     const candidat = await candidatPretPourEc1();
     await db.candidat.update({ where: { id: candidat.id }, data: { disponibleLe: null } });
 
-    expect((await regleEteinte(candidat.id, "EC1")).message).toContain("la date de disponibilité");
+    expect((await regleEteinte(candidat.id, "EC1")).message).toContain("la disponibilité");
   });
 
   it("refuse une autorisation de travail encore « à vérifier »", async () => {

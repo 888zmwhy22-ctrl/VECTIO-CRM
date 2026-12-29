@@ -354,7 +354,8 @@ export const CHAMPS_CANDIDATS: ChampImportable[] = [
     alias: ["localisation", "ville", "location", "city", "lieu", "region", "lieu de residence"],
   },
   {
-    // 18/12/2026 : texte libre, recopié tel quel.
+    // 29/12/2026 : rangée en choix (Française, UE, Hors UE, sinon « À
+    // préciser ») ; le texte du fichier est gardé tel quel à côté.
     cle: "nationalite",
     libelle: "Nationalité",
     groupe: "Identité",
@@ -392,9 +393,10 @@ export const CHAMPS_CANDIDATS: ChampImportable[] = [
   // --- Conditions vérifiées pour l'EC1 ---
   {
     cle: "disponibleLe",
-    libelle: "Disponible le",
+    libelle: "Disponibilité",
     groupe: "Conditions",
-    aide: "Date au format jour/mois/année, ou cellule date d'Excel.",
+    // 29/12/2026 : un délai devient le délai de la fiche, une date sa date précise.
+    aide: "Un délai (« Immédiate », « Sous 3 mois », « 6 mois ») ou une date jour/mois/année.",
     alias: ["disponibilite", "disponible le", "date de disponibilite", "dispo", "availability", "date dispo"],
   },
   {

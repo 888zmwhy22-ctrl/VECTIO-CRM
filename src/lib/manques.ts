@@ -179,7 +179,9 @@ const refus = (pourquoi: string): DefinitionManque => ({ nature: "REFUS", pourqu
 export const CATALOGUE_MANQUES = {
   // --- Recrutement : entrée en EC1 -------------------------------------------
   CANDIDAT_CV: depot("CV"),
-  CANDIDAT_DISPONIBILITE: champCandidat("disponibleLe"),
+  // 29/12/2026 : la disponibilité se lève par un DÉLAI (la date précise
+  // reste facultative, sur la fiche).
+  CANDIDAT_DISPONIBILITE: champCandidat("delaiDisponibilite"),
   CANDIDAT_AUTORISATION_TRAVAIL: champCandidat("autorisationTravail"),
   CANDIDAT_TITRE_SEJOUR_FIN: champCandidat("titreSejourJusquau"),
   CANDIDAT_STATUT_RECHERCHE: champCandidat("typeContrat"),

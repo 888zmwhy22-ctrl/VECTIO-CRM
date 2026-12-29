@@ -14,11 +14,12 @@
  * =============================================================================
  */
 
+import { libelleDisponibilite } from "@/lib/disponibilite";
 import Link from "next/link";
 import { differenceInDays } from "date-fns";
 import { Badge } from "@/components/ui/badge";
 import { ETAPES_RECRUTEMENT_EN_USAGE } from "@/lib/referentiels";
-import { formaterDate, nomComplet } from "@/lib/utils";
+import { nomComplet } from "@/lib/utils";
 import type { CandidatDuPipeline } from "@/lib/services/candidats";
 
 /** Au-delà, une carte est signalée : le candidat attend peut-être un appel. */
@@ -69,7 +70,7 @@ export function ColonnesCandidats({ candidats }: { candidats: CandidatDuPipeline
                             {immobile} j sans mouvement
                           </Badge>
                         ) : null}
-                        {candidat.disponibleLe ? <span>dispo le {formaterDate(candidat.disponibleLe)}</span> : null}
+                        {libelleDisponibilite(candidat) ? <span>dispo : {libelleDisponibilite(candidat)}</span> : null}
                       </div>
                       {candidat.proprietaire ? (
                         <p className="mt-1.5 text-xs text-texte-faible">

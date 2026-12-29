@@ -681,6 +681,48 @@ export const AUTORISATIONS_TRAVAIL = [
 
 export type AutorisationTravail = (typeof AUTORISATIONS_TRAVAIL)[number]["valeur"];
 
+/**
+ * LA DISPONIBILITÉ D'UN CANDIDAT EN DÉLAI (29/12/2026, décision de Louis) :
+ * l'entrée principale de la fiche. Une date précise reste possible quand elle
+ * est connue (`disponibleLe`) et prime. `jours` sert à dériver une date
+ * INDICATIVE — date de saisie du délai + jours (`src/lib/disponibilite.ts`) —
+ * pour les calculs qui en ont besoin ; elle se dit toujours approximative.
+ * « Au-delà de 6 mois » n'a pas de borne haute : sa date indicative est le
+ * PLUS TÔT possible (+ 180 jours), jamais une date inventée plus loin.
+ */
+export const DELAIS_DISPONIBILITE = [
+  { valeur: "IMMEDIATE", libelle: "Immédiate", ton: "succes", jours: 0 },
+  { valeur: "SOUS_1_MOIS", libelle: "Sous 1 mois", ton: "info", jours: 30 },
+  { valeur: "SOUS_3_MOIS", libelle: "Sous 3 mois", ton: "info", jours: 90 },
+  { valeur: "SOUS_6_MOIS", libelle: "Sous 6 mois", ton: "attention", jours: 180 },
+  { valeur: "AU_DELA_6_MOIS", libelle: "Au-delà de 6 mois", ton: "neutre", jours: 180 },
+] as const satisfies readonly (EntreeReferentiel<string> & { jours: number })[];
+
+export type DelaiDisponibilite = (typeof DELAIS_DISPONIBILITE)[number]["valeur"];
+
+/**
+ * LA NATIONALITÉ EN TROIS CHOIX (29/12/2026, décision de Louis, qui remplace
+ * le texte libre du 18/12/2026) : Française, UE (hors France), Hors UE.
+ * « À préciser » n'est PAS proposée : elle ne sert qu'à la reprise des
+ * anciennes saisies libres qu'aucune règle ne range sûrement, et reste
+ * lisible tant que la fiche la porte (`nationalitesSaisissables`). Elle ne dit
+ * RIEN de l'autorisation de travail, qui reste un champ à part, renseigné à la
+ * main (règle 63) : aucun code ne déduit l'une de l'autre.
+ */
+export const NATIONALITES = [
+  { valeur: "FRANCAISE", libelle: "Française", ton: "neutre" },
+  { valeur: "UE", libelle: "UE (hors France)", ton: "neutre" },
+  { valeur: "HORS_UE", libelle: "Hors UE", ton: "neutre" },
+  { valeur: "A_PRECISER", libelle: "À préciser", ton: "attention", retiree: true },
+] as const satisfies readonly (EntreeReferentiel<string> & { retiree?: boolean })[];
+
+export type Nationalite = (typeof NATIONALITES)[number]["valeur"];
+
+/** Ce qu'on propose à la saisie : les trois choix, plus la valeur actuelle si c'est « À préciser ». */
+export function nationalitesSaisissables(actuelle: string | null | undefined) {
+  return NATIONALITES.filter((entree) => !("retiree" in entree) || entree.valeur === actuelle);
+}
+
 export const TYPES_CONTRAT = [
   { valeur: "SALARIE", libelle: "Salarié", ton: "info", aide: "Prétention en salaire annuel brut." },
   { valeur: "FREELANCE", libelle: "Freelance", ton: "accent", aide: "Prétention en TJM." },

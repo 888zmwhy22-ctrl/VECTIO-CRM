@@ -60,15 +60,16 @@ async function entretienMene(candidatId: string, niveau: number, avis: "GO" | "N
 describe("un manque résolu sur place débloque l'action", () => {
   it("la disponibilité complétée dans la fenêtre ouvre l'EC1 d'un clic", async () => {
     const candidat = await candidatPretPourEc1();
-    await db.candidat.update({ where: { id: candidat.id }, data: { disponibleLe: null } });
+    await db.candidat.update({ where: { id: candidat.id }, data: { disponibleLe: null, delaiDisponibilite: null } });
 
     // « Business first » : la disponibilité manquante est un RAPPEL, et la
     // compléter sur place la lève.
     const verification = attendreReussite(await recrutement.verifierPassage(candidat.id, contexteDe(null)));
     const rappel = leManque(verification.manques, "CANDIDAT_DISPONIBILITE");
-    expect(rappel.resolution).toEqual({ mode: "SUR_PLACE", editeur: "CHAMP_CANDIDAT", champ: "disponibleLe" });
+    expect(rappel.resolution).toEqual({ mode: "SUR_PLACE", editeur: "CHAMP_CANDIDAT", champ: "delaiDisponibilite" });
 
-    attendreReussite(await candidats.completerCandidat(candidat.id, { disponibleLe: "2026-12-01" }, contexteDe(null)));
+    // 29/12/2026 : un délai suffit, la date précise est facultative.
+    attendreReussite(await candidats.completerCandidat(candidat.id, { delaiDisponibilite: "SOUS_1_MOIS" }, contexteDe(null)));
     expect(attendreReussite(await passer(candidat.id, "EC1")).etape).toBe("EC1");
   });
 
