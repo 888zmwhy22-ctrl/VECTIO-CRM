@@ -57,11 +57,11 @@ describe("la règle pure : la plus lointaine des deux dates", () => {
   });
 
   it("une étape plus proche que la fenêtre ne la raccourcit pas", () => {
-    expect(reserver([echange(10)], [etape(5)])?.jusquAu.getTime()).toBe(ilYa(10).getTime() + 90 * JOUR);
+    expect(reserver([echange(10)], [etape(5)])?.jusquAu.getTime()).toBe(addDays(ilYa(10), 90).getTime());
   });
 
   it("une étape DÉPASSÉE ne prolonge rien : la fenêtre seule", () => {
-    expect(reserver([echange(10)], [etape(-5)])?.jusquAu.getTime()).toBe(ilYa(10).getTime() + 90 * JOUR);
+    expect(reserver([echange(10)], [etape(-5)])?.jusquAu.getTime()).toBe(addDays(ilYa(10), 90).getTime());
     expect(reserver([echange(100)], [etape(-5)])).toBeNull();
   });
 
@@ -86,7 +86,9 @@ describe("la règle pure : la plus lointaine des deux dates", () => {
     const liberations = new Map([["c1", ilYa(2)]]);
     const apres: EchangeJuge = { ...echange(1), consigneLe: ilYa(1) };
     // L'échange d'après la libération réserve, l'étape d'avant n'allonge rien.
-    expect(reserver([apres], [etape(200, 5)], liberations)?.jusquAu.getTime()).toBe(ilYa(1).getTime() + 90 * JOUR);
+    expect(reserver([apres], [etape(200, 5)], liberations)?.jusquAu.getTime()).toBe(addDays(ilYa(1), 90).getTime());
+    // En jours CIVILS, comme le service (`addDays`) : à cheval sur le passage à
+    // l'heure d'été, 90 jours ne font pas 90 × 24 h.
   });
 });
 

@@ -8267,11 +8267,13 @@ async function disponibiliteEtNationalite(utilisateurs: Personne[]) {
     // (d) La reprise n'a rien perdu.
     const repris = await db.journalModification.findMany({
       where: { objet: "CANDIDAT", champ: "nationaliteCategorie", origine: "MIGRATION" },
+      orderBy: ORDRE_FIXE,
       select: { objetId: true, nouvelleValeur: true },
       take: 2000,
     });
     const fiches = await db.candidat.findMany({
       where: { id: { in: repris.map((ligne) => ligne.objetId) }, anonymiseLe: null },
+      orderBy: ORDRE_FIXE,
       select: { id: true, nationalite: true },
     });
     const perdues = fiches.filter((fiche) => {
