@@ -40,7 +40,7 @@ import { BoutonExportPersonne } from "@/components/rgpd/bouton-export-personne";
 import { SelecteurRapide } from "@/components/ui/selecteur-rapide";
 import { BoutonDossierCompetences } from "@/components/dossier/bouton-dossier-competences";
 import { changerStatutPersonne } from "@/app/candidats/actions";
-import { STATUTS_PERSONNE, nationalitesSaisissables, remunerationDe, statutPersonneDe } from "@/lib/referentiels";
+import { NATIONALITES, STATUTS_PERSONNE, libelle, nationalitesSaisissables, remunerationDe, statutPersonneDe } from "@/lib/referentiels";
 
 export const dynamic = "force-dynamic";
 
@@ -180,13 +180,20 @@ export default async function FicheConsultantPage({
               {/* 29/12/2026 : le même CHOIX que la fiche candidat (même enregistrement). */}
               <LigneInfo libelle="Nationalité">
                 <span data-nationalite-candidat={consultant.id} data-nationalite-choix={consultant.nationaliteCategorie ?? ""} className="text-right">
-                  <ChampSurPlace
-                    libelle={`Nationalité de ${nomComplet(consultant.prenom, consultant.nom)}`}
-                    valeur={consultant.nationaliteCategorie}
-                    options={nationalitesSaisissables(consultant.nationaliteCategorie)}
-                    enregistrer={modifierChampCandidatSurPlace.bind(null, consultant.id, "nationaliteCategorie")}
-                    desactive={!societeSurPlace}
-                  />
+                  {societeSurPlace ? (
+                    <SelecteurRapide
+                      valeurInitiale={consultant.nationaliteCategorie ?? ""}
+                      options={nationalitesSaisissables(consultant.nationaliteCategorie)}
+                      libelle={`Nationalité de ${nomComplet(consultant.prenom, consultant.nom)}`}
+                      enregistrer={modifierChampCandidatSurPlace.bind(null, consultant.id, "nationaliteCategorie")}
+                      largeur="w-[11rem]"
+                      invite="Nationalité ?"
+                    />
+                  ) : consultant.nationaliteCategorie ? (
+                    libelle(NATIONALITES, consultant.nationaliteCategorie)
+                  ) : (
+                    <Vide />
+                  )}
                   {consultant.nationalite ? (
                     <span className="block text-xs text-texte-doux" data-nationalite-origine>
                       Saisie d&apos;origine : {consultant.nationalite}

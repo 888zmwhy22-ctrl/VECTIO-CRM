@@ -29,6 +29,7 @@
  * =============================================================================
  */
 
+import { categorieDeNationalite } from "@/lib/nationalite";
 import { CLAUSE_COMPTE_CLIENT } from "@/lib/prospection";
 import { ALLER_A } from "@/lib/plan-du-site";
 import { createHash } from "node:crypto";
@@ -5755,6 +5756,7 @@ async function main() {
     await lesFlechesDeLEntonnoirPointentVersRPlus(utilisateurs);
     await leChoixDuTypeDeBesoin(utilisateurs);
     await ecarterEtRepondre(utilisateurs);
+    await disponibiliteEtNationalite(utilisateurs);
     console.log(`\n${"═".repeat(72)}`);
     if (echecs === 0) {
       console.log("  ✅ LES ÉCRANS DISENT LA VÉRITÉ");
@@ -8149,6 +8151,141 @@ async function leChoixDuTypeDeBesoin(utilisateurs: Personne[]) {
     await db.journalModification.deleteMany({ where: { creeLe: { gte: debut }, objetId: { in: [...recrutements, compte.id] } } });
     await db.recrutementClient.deleteMany({ where: { id: { in: recrutements } } });
     await db.compte.deleteMany({ where: { id: compte.id } });
+  }
+}
+
+/**
+ * 142. CANDIDATS : LA DISPONIBILITÉ EN DÉLAI, LA NATIONALITÉ EN CHOIX
+ * (29/12/2026, décision de Louis).
+ *   (a) un délai « Sous 3 mois » se lit sur la fiche et dans la liste avec sa
+ *       date indicative (« ≈ »), entre dans « disponible sous 90 jours » et
+ *       pas dans « sous 30 jours », et le suivi le montre « ≈ » ;
+ *   (b) la nationalité se choisit parmi Française / UE / Hors UE : la fiche ne
+ *       propose rien d'autre, l'écran refuse un texte libre et « À préciser » ;
+ *   (c) l'autorisation de travail reste sur la fiche, à part : choisir une
+ *       nationalité ne la remplit jamais ;
+ *   (d) la reprise n'a rien perdu : chaque fiche reprise par la migration a
+ *       gardé son texte d'origine, rangé comme le code le range.
+ * Éprouvé dans les deux sens.
+ */
+async function disponibiliteEtNationalite(utilisateurs: Personne[]) {
+  titre("142. Candidats : la disponibilité en délai, la nationalité en choix");
+  const founder = utilisateurs.find((u) => u.habilitation === "COSMIC_FOUNDER");
+  if (!founder) return verifier("un COSMIC FOUNDER existe", false);
+  const marque = `Dispo${Date.now().toString(36)}`;
+  const maintenant = new Date();
+  const candidat = await db.candidat.create({
+    data: {
+      prenom: "Iris",
+      nom: marque,
+      proprietaireId: founder.id,
+      statut: "EN_PROCESS",
+      source: "SAISIE_MANUELLE",
+      cleNom: cleNom("Iris", marque),
+      entite: "mistral",
+      delaiDisponibilite: "SOUS_3_MOIS",
+      delaiDisponibilitePoseLe: maintenant,
+      autorisationTravail: null,
+    },
+    select: { id: true },
+  });
+  try {
+    // (a) La fiche, la liste, les filtres et le suivi.
+    const fiche = await ouvrir(`/candidats/${candidat.id}`, founder);
+    const delais = fiche.html.match(/data-delais-proposes="([^"]*)"/)?.[1] ?? "";
+    verifier(
+      "(a) la fiche propose les cinq délais et affiche « Sous 3 mois · ≈ date »",
+      fiche.statut === 200 &&
+        delais === "IMMEDIATE SOUS_1_MOIS SOUS_3_MOIS SOUS_6_MOIS AU_DELA_6_MOIS" &&
+        /Sous 3 mois\s*·\s*≈/.test(fiche.texte),
+      `Statut ${fiche.statut}, délais « ${delais} ».`,
+    );
+    const liste = await ouvrir(`/candidats?q=${marque}`, founder);
+    verifier(
+      "(a) la liste dit le délai et sa date indicative",
+      liste.statut === 200 && liste.html.includes(`data-disponibilite-candidat="${candidat.id}"`) && /Sous 3 mois\s*·\s*≈/.test(liste.texte),
+      `Statut ${liste.statut}.`,
+    );
+    const sous90 = await ouvrir(`/candidats?q=${marque}&dispo=90`, founder);
+    const sous30 = await ouvrir(`/candidats?q=${marque}&dispo=30`, founder);
+    verifier(
+      "(a) « disponible sous 90 jours » le trouve, « sous 30 jours » non",
+      sous90.html.includes(`/candidats/${candidat.id}`) && !sous30.html.includes(`/candidats/${candidat.id}`),
+      `90 j : ${sous90.html.includes(`/candidats/${candidat.id}`)} ; 30 j : ${sous30.html.includes(`/candidats/${candidat.id}`)}.`,
+    );
+    const suivi = await ouvrir(`/candidats/suivi?q=${marque}`, founder);
+    verifier("(a) le suivi montre la date indicative, marquée « ≈ »", suivi.statut === 200 && suivi.texte.includes(marque) && suivi.texte.includes("≈"), `Statut ${suivi.statut}.`);
+
+    // (b) Un choix fermé.
+    const proposees = fiche.html.match(/data-nationalites-proposees="([^"]*)"/)?.[1] ?? "";
+    verifier("(b) la fiche ne propose que Française, UE, Hors UE", proposees === "FRANCAISE UE HORS_UE", `Proposées : « ${proposees} ».`);
+    const idAction = idActionServeur("src/app/candidats/actions.ts", "modifierChampCandidatSurPlace");
+    if (!idAction) return verifier("l'action « modifierChampCandidatSurPlace » est au manifeste de Next", false);
+    const poser = (champ: string, valeur: string) =>
+      fetch(`${BASE}/candidats/${candidat.id}`, {
+        method: "POST",
+        headers: { ...enTetesDe(founder, "mistral"), "next-action": idAction, accept: "text/x-component", "content-type": "text/plain;charset=UTF-8" },
+        body: JSON.stringify([candidat.id, champ, valeur]),
+        redirect: "manual",
+      });
+    const lire = () => db.candidat.findUniqueOrThrow({ where: { id: candidat.id }, select: { nationalite: true, nationaliteCategorie: true, autorisationTravail: true, titreSejourJusquau: true } });
+    await poser("nationaliteCategorie", "Italienne");
+    await poser("nationaliteCategorie", "A_PRECISER");
+    await poser("nationalite", "Italienne");
+    const refuse = await lire();
+    verifier(
+      "(b) un texte libre et « À préciser » sont refusés par l'écran",
+      refuse.nationaliteCategorie === null && refuse.nationalite === null,
+      `Lu : ${refuse.nationaliteCategorie} / ${refuse.nationalite}.`,
+    );
+    await poser("nationaliteCategorie", "HORS_UE");
+    const choisi = await lire();
+    const ficheChoisie = await ouvrir(`/candidats/${candidat.id}`, founder);
+    verifier(
+      "(b) « Hors UE » s'enregistre et se lit sur la fiche",
+      choisi.nationaliteCategorie === "HORS_UE" && ficheChoisie.html.includes('data-nationalite-choix="HORS_UE"') && ficheChoisie.texte.includes("Hors UE"),
+      `Lu : ${choisi.nationaliteCategorie}.`,
+    );
+
+    // (c) L'autorisation de travail reste à part.
+    verifier(
+      "(c) choisir une nationalité ne remplit ni l'autorisation de travail ni le titre de séjour",
+      choisi.autorisationTravail === null && choisi.titreSejourJusquau === null,
+      `Autorisation : ${choisi.autorisationTravail}.`,
+    );
+    verifier("(c) la fiche montre toujours l'autorisation de travail, à part", ficheChoisie.texte.includes("Autorisation de travail"), "");
+    const formulaire = await ouvrir(`/candidats/${candidat.id}/modifier`, founder);
+    verifier(
+      "(c) le formulaire garde l'autorisation de travail et propose la nationalité en choix",
+      formulaire.statut === 200 &&
+        formulaire.html.includes('name="autorisationTravail"') &&
+        formulaire.html.includes('name="nationaliteCategorie"') &&
+        !formulaire.html.includes('name="nationalite"'),
+      `Statut ${formulaire.statut}.`,
+    );
+
+    // (d) La reprise n'a rien perdu.
+    const repris = await db.journalModification.findMany({
+      where: { objet: "CANDIDAT", champ: "nationaliteCategorie", origine: "MIGRATION" },
+      select: { objetId: true, nouvelleValeur: true },
+      take: 2000,
+    });
+    const fiches = await db.candidat.findMany({
+      where: { id: { in: repris.map((ligne) => ligne.objetId) }, anonymiseLe: null },
+      select: { id: true, nationalite: true },
+    });
+    const perdues = fiches.filter((fiche) => {
+      const ligne = repris.find((r) => r.objetId === fiche.id);
+      return !fiche.nationalite || categorieDeNationalite(fiche.nationalite) !== ligne?.nouvelleValeur;
+    });
+    verifier(
+      "(d) chaque fiche reprise par la migration garde son texte d'origine, rangé comme le code",
+      perdues.length === 0,
+      `${repris.length} reprises, ${perdues.length} en écart.`,
+    );
+  } finally {
+    await db.journalModification.deleteMany({ where: { objet: "CANDIDAT", objetId: candidat.id } });
+    await db.candidat.update({ where: { id: candidat.id }, data: { archiveLe: new Date(), archiveParId: founder.id } });
   }
 }
 

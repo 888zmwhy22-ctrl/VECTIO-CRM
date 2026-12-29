@@ -67,6 +67,7 @@ import { BoutonExportPersonne } from "@/components/rgpd/bouton-export-personne";
 import {
   AUTORISATIONS_TRAVAIL,
   DELAIS_DISPONIBILITE,
+  NATIONALITES,
   nationalitesSaisissables,
   TYPES_ACQUISITION,
   ETAPES_POSITIONNEMENT,
@@ -395,14 +396,24 @@ export default async function FicheCandidat({
                 {/* 29/12/2026 : la disponibilité se dit d'abord en DÉLAI ; la date
                     précise, facultative, prime quand elle est connue. */}
                 <LigneInfo libelle="Disponibilité">
-                  <span data-disponibilite-candidat={candidat.id} className="text-right">
-                    <ChampSurPlace
-                      libelle={`Délai de disponibilité de ${nom}`}
-                      valeur={candidat.delaiDisponibilite}
-                      options={DELAIS_DISPONIBILITE}
-                      enregistrer={champSurPlace("delaiDisponibilite")}
-                      desactive={!surPlace}
-                    />
+                  <span
+                    data-disponibilite-candidat={candidat.id}
+                    data-delais-proposes={DELAIS_DISPONIBILITE.map((entree) => entree.valeur).join(" ")}
+                    className="text-right"
+                  >
+                    {surPlace ? (
+                      <SelecteurRapide
+                        valeurInitiale={candidat.delaiDisponibilite ?? ""}
+                        options={DELAIS_DISPONIBILITE}
+                        libelle={`Délai de disponibilité de ${nom}`}
+                        enregistrer={champSurPlace("delaiDisponibilite")}
+                        largeur="w-[11rem]"
+                        invite="Délai ?"
+                      />
+                    ) : candidat.delaiDisponibilite ? (
+                      libelle(DELAIS_DISPONIBILITE, candidat.delaiDisponibilite)
+                    ) : null}
+                    {!surPlace && !candidat.delaiDisponibilite && !candidat.disponibleLe ? <Vide /> : null}
                     {libelleDisponibilite(candidat) ? (
                       <span className="block text-xs text-texte-doux" data-disponibilite-affichee>
                         {libelleDisponibilite(candidat)}
@@ -734,14 +745,26 @@ export default async function FicheCandidat({
                   visible de qui voit la fiche. Le texte libre d'avant reste
                   lisible dessous. L'autorisation de travail est un champ à part. */}
               <LigneInfo libelle="Nationalité">
-                <span data-nationalite-candidat={candidat.id} data-nationalite-choix={candidat.nationaliteCategorie ?? ""} className="text-right">
-                  <ChampSurPlace
-                    libelle={`Nationalité de ${nom}`}
-                    valeur={candidat.nationaliteCategorie}
-                    options={nationalitesSaisissables(candidat.nationaliteCategorie)}
-                    enregistrer={champSurPlace("nationaliteCategorie")}
-                    desactive={!surPlace}
-                  />
+                <span
+                  data-nationalite-candidat={candidat.id}
+                  data-nationalite-choix={candidat.nationaliteCategorie ?? ""}
+                  data-nationalites-proposees={nationalitesSaisissables(candidat.nationaliteCategorie).map((entree) => entree.valeur).join(" ")}
+                  className="text-right"
+                >
+                  {surPlace ? (
+                    <SelecteurRapide
+                      valeurInitiale={candidat.nationaliteCategorie ?? ""}
+                      options={nationalitesSaisissables(candidat.nationaliteCategorie)}
+                      libelle={`Nationalité de ${nom}`}
+                      enregistrer={champSurPlace("nationaliteCategorie")}
+                      largeur="w-[11rem]"
+                      invite="Nationalité ?"
+                    />
+                  ) : candidat.nationaliteCategorie ? (
+                    libelle(NATIONALITES, candidat.nationaliteCategorie)
+                  ) : (
+                    <Vide />
+                  )}
                   {candidat.nationalite ? (
                     <span className="block text-xs text-texte-doux" data-nationalite-origine>
                       Saisie d&apos;origine : {candidat.nationalite}
