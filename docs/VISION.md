@@ -112,15 +112,21 @@ a changé.
 | Pour passer à | Conditions |
 |---|---|
 | Fiche validée | CV en pièce jointe (une fiche sans CV reste « incomplète ») |
-| **EC1** | CV + disponibilité (date) + autorisation de travail + prétention + levier + localisation |
+| **EC1** | CV + disponibilité (un délai, ou une date précise) + autorisation de travail + prétention + levier + localisation |
 | EC suivant (facultatif) | EC précédent avec avis « go » |
 | **Propal** | Dernier EC **mené** « go » (l'EC1 au moins) + statut (salarié / freelance / portage) + montant proposé. **Pas le contrat** : il n'est exigé qu'au RH+. |
 | **RH+** | Contrat signé en pièce jointe + copie du titre de séjour si autorisation de travail = titre de séjour |
 
 Précisions sur les champs :
+- **Disponibilité** (29/12/2026) : un délai — Immédiate, sous 1 mois, sous
+  3 mois, sous 6 mois, au-delà de 6 mois —, et une date précise facultative
+  qui prime quand elle est connue. Un délai donne une date indicative (jour
+  de la saisie + le délai), toujours dite « ≈ ».
 - **Nationalité** (depuis le 18/12/2026, décision de Louis qui revient sur
-  « jamais la nationalité ») : texte libre, sur la fiche candidat et
-  consultant, visible de qui voit la fiche, vidée à l'anonymisation.
+  « jamais la nationalité » ; en choix depuis le 29/12/2026) : Française, UE
+  (hors France) ou Hors UE — « À préciser » pour une ancienne saisie libre
+  qu'on n'a pas su ranger, dont le texte reste lisible. Sur la fiche candidat
+  et consultant, visible de qui voit la fiche, vidée à l'anonymisation.
 - **Autorisation de travail en France** (distincte de la nationalité, qui ne
   la remplit jamais) : *Oui — UE/EEE/Suisse* | *Oui — titre de séjour valide
   jusqu'au JJ/MM/AAAA* | *À vérifier*. Alerte avant l'expiration d'un titre
@@ -1193,7 +1199,8 @@ seule étape payante : on la déclenche quand l'outil est prêt.
 | Flèches de l'entonnoir vers R+ | Bandeau des Objectifs : les flèches entre les étapes pointent vers R+ (←) — l'activité remonte vers le résultat. Purement visuel : ordre, calculs, taux et paire d'étapes inchangés (contrôle 139) | Local | **Livré** le 23/12/2026, branche `lot/fleches-entonnoir`, fusionnée le 23/12/2026. Aucune migration, aucun interrupteur |
 | Recrutement chez un client, mail no go | Onglet « Recrutement » de Besoins & RT : un client recrute en interne un candidat présenté (chasse de tête), objet à part, hors de toute statistique ; la victoire fait « Recruté chez le client » sans mission, et le fee (salaire × %) compte à part en « CA recrutement » du porteur. « Profil recherché » en grande zone ; mail no go pré-rempli (mailto) depuis des modèles gérés par les Founders. Règle 99 | Local | **Livré** le 23/12/2026, branche `lot/recrutement-nogo`, fusionnée le 23/12/2026. Migration additive `recrutement_client_mail_no_go`, aucun interrupteur |
 | Créer un besoin : un seul point d'entrée | « Créer un besoin », depuis Besoins & RT, ⌘K, la bulle, un compte ou un candidat, ouvre un choix à deux cartes décrites — Prestation (mission, comptée dans les stats) ou Recrutement (le client embauche, hors stats, un fee) —, rien de pré-coché. Chaque formulaire et chaque fiche porte un bandeau qui nomme son type ; aucune conversion, une erreur s'archive et se recrée (règle 100, contrôle 140) | Local | **Livré** le 24/12/2026, branche `lot/choix-type-besoin`, fusionnée le 24/12/2026. Aucune migration, aucun interrupteur |
-| Écarter et répondre | Sur la fiche d'un candidat en recrutement, « Écarter et répondre » le passe en no go et ouvre le mail de réponse, en un geste (on choisit le modèle s'il y en a plusieurs). Ouvrir le mail note seul « mail de no go ouvert le … par … » ; « Marquer comme envoyé » disparaît. Rien en « voir comme » (règle 99, contrôle 141) | Local | **Livré** le 24/12/2026, branche `lot/ecarter-et-repondre`, pas encore fusionnée. Aucune migration, aucun interrupteur |
+| Écarter et répondre | Sur la fiche d'un candidat en recrutement, « Écarter et répondre » le passe en no go et ouvre le mail de réponse, en un geste (on choisit le modèle s'il y en a plusieurs). Ouvrir le mail note seul « mail de no go ouvert le … par … » ; « Marquer comme envoyé » disparaît. Rien en « voir comme » (règle 99, contrôle 141) | Local | **Livré** le 24/12/2026, branche `lot/ecarter-et-repondre`, fusionnée le 24/12/2026. Aucune migration, aucun interrupteur |
+| Disponibilité en délai, nationalité en choix | Fiche, liste, formulaire et sourcing éclair : la disponibilité se choisit en délai (Immédiate · Sous 1 mois · Sous 3 mois · Sous 6 mois · Au-delà de 6 mois) avec une date indicative « ≈ » ; une date précise, facultative, prime. Filtres, suivi et correspondances lisent l'une ou l'autre. La nationalité se choisit (Française · UE · Hors UE) ; les anciens textes sont rangés, gardés en « saisie d'origine », « À préciser » sinon. L'autorisation de travail ne bouge pas et ne se déduit jamais (règles 16 et 101, contrôle 142) | Local | **Livré** le 29/12/2026, branche `lot/disponibilite-nationalite`, pas encore fusionnée. Deux migrations additives, aucun interrupteur |
 | Taux à double sens, Réglages généraux | Bandeau d'une société : taper une valeur recalcule le % qui y entre, taper un % re-déduit la valeur aval de la période ; le dernier tapé fait foi, l'amont ne bouge jamais. « Réglages généraux » réduit à cinq blocs ; jauge de charge, pipeline pondéré et écrans de conversion retirés. Règles 21, 33, 38, 63 | Local | **Livré** le 23/12/2026, branche `lot/taux-double-sens-reglages`, fusionnée le 23/12/2026. Aucune migration, aucun interrupteur |
 | Objectifs : grille en dégradé, total en somme | La grille « Détail par semaine » se colore en cinq bandes (rouge → vert), semaines à venir comprises, « RDV planifiés » sur l'objectif de P+ ; « Total du périmètre » = part perso + N-1, en lecture seule, lu partout (grille, point hebdo, Ma journée, Cockpit). Règles 21, 33 | Local | **Livré** le 23/12/2026, branche `lot/objectifs-grille-total`, fusionnée le 23/12/2026. Aucune migration, aucun interrupteur |
 | Objectifs : un Founder fixe les siens, l'échelle se dit | Correctif : la part perso tapée avant le périmètre se relit ; une valeur tapée au trimestre ou à l'année se relit telle quelle (les mois figés sont retirés, le reste réparti exactement dans les mois ouverts) ; « Objectifs mensuels / trimestriels / annuels » et « la somme des 12 mois » sur le tableau et les bandeaux. Règles 33, 38 | Local | **Livré** le 23/12/2026, branche `lot/objectifs-founder-periodes`, fusionnée le 23/12/2026. Aucune migration, aucun interrupteur |

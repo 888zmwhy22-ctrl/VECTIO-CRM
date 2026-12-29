@@ -28,9 +28,44 @@ Six états, et un seul fichier pour les quatre du milieu.
 
 
 
+## Candidats : disponibilité en délai, nationalité en choix (29/12/2026)
+
+Branche `lot/disponibilite-nationalite`, pas encore fusionnée. Règles 16
+(nationalité) et 101 (disponibilité) d'AGENTS.md. Trois choix techniques :
+
+- **Le délai compte depuis le jour où il est SAISI**, pas depuis aujourd'hui
+  (`delaiDisponibilitePoseLe`) : sinon « sous 1 mois » dit le 1er décembre
+  glisserait chaque jour et le candidat ne deviendrait jamais disponible. Le
+  jour se repose quand le délai change, jamais quand on réenregistre la fiche.
+  Durées : 0, 30, 90, 180 jours ; « Au-delà de 6 mois » prend aussi 180, la
+  borne BASSE (« pas avant le »), plutôt qu'une date inventée plus loin.
+  Jours, pas mois : la clause SQL et le calcul en mémoire restent exactement
+  équivalents (un mois de 28 à 31 jours aurait fait diverger les deux).
+- **La nationalité choisie est une NOUVELLE colonne** (`nationaliteCategorie`)
+  et non la réécriture de `nationalite` : le texte libre d'origine reste tel
+  quel, donc la reprise ne détruit rien et se vérifie (règle 8). La reprise
+  est une migration SQL dont les motifs sont ceux de `src/lib/nationalite.ts`,
+  écrits pour se lire pareil en JavaScript et en PostgreSQL ; un test vérifie
+  qu'ils y sont mot pour mot et rejoue la reprise sur des fiches d'essai.
+  Classement : une double nationalité française est « Française », une
+  nationalité de l'Union l'emporte sur une extérieure, « hors UE » écrit en
+  toutes lettres l'emporte sur le « UE » qu'il contient ; EEE et Suisse sont
+  « Hors UE » (l'autorisation de travail, elle, garde « UE / EEE / Suisse »).
+- **Aucune déduction nationalité → autorisation de travail**, voulu : c'est
+  l'utilisateur qui tranche sur la fiche ; un test casse si un code la remplit.
+
+### À vérifier à l'écran (recette)
+
+- Fiche candidat : le délai se choisit dans « Disponibilité », la date
+  indicative s'affiche dessous (« Sous 3 mois · ≈ … ») ; la date précise prime.
+- Liste Candidats, filtre « disponible sous 30 / 90 jours » avec des fiches
+  qui n'ont qu'un délai.
+- Fiche d'un candidat repris « À préciser » : le choix se fait, la saisie
+  d'origine reste lisible.
+
 ## Écarter et répondre, trace automatique du mail no go (24/12/2026)
 
-Branche `lot/ecarter-et-repondre`, pas encore fusionnée. Règle 99 d'AGENTS.md
+Branche `lot/ecarter-et-repondre`, fusionnée le 24/12/2026. Règle 99 d'AGENTS.md
 (paragraphe du mail no go). Le geste vérifie TOUT avant d'écarter (adresse,
 modèle choisi, droit) : un candidat sans adresse ne se retrouve jamais écarté
 sans mail. Écart et trace restent deux écritures successives, chacune dans sa
